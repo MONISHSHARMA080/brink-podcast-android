@@ -4,6 +4,7 @@ kotlin = "2.5.0"
 ksp = "2.3.15"
 metro = "1.6.1"
 room = "2.8.5"
+detekt = "2.0.0-alpha.8"
 coreKtx = "1.17.0"
 activityCompose = "1.12.0"
 lifecycle = "2.10.0"
@@ -16,7 +17,6 @@ coil3 = "3.7.0"
 datastore = "1.3.0"
 coroutines = "1.11.0"
 serializationJson = "1.13.0"
-junit = "4.13.2"
 
 [libraries]
 # AndroidX Core & Lifecycle
@@ -72,10 +72,6 @@ kotlinx-coroutines-core = { group = "org.jetbrains.kotlinx", name = "kotlinx-cor
 kotlinx-coroutines-android = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-android", version.ref = "coroutines" }
 kotlinx-serialization-json = { group = "org.jetbrains.kotlinx", name = "kotlinx-serialization-json", version.ref = "serializationJson" }
 
-# Testing
-junit = { group = "junit", name = "junit", version.ref = "junit" }
-kotlinx-coroutines-test = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-test", version.ref = "coroutines" }
-
 [bundles]
 ktor = [
     "ktor-client-core",
@@ -91,9 +87,9 @@ navigation3 = [
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }
-android-library = { id = "com.android.library", version.ref = "agp" }
 kotlin-compose = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }
 kotlin-serialization = { id = "org.jetbrains.kotlin.plugin.serialization", version.ref = "kotlin" }
 ksp = { id = "com.google.devtools.ksp", version.ref = "ksp" }
 metro = { id = "dev.zacsweers.metro", version.ref = "metro" }
 room = { id = "androidx.room", version.ref = "room" }
+detekt = { id = "dev.detekt", version.ref = "detekt" }

@@ -23,14 +23,3 @@ dependencyResolutionManagement {
 rootProject.name = "BrinkPodcastAndroid"
 
 include(":app")
-include(":core:model")
-include(":core:designsystem")
-include(":core:network")
-include(":core:database")
-include(":core:data")
-include(":core:playback")
-include(":feature:library")
-include(":feature:upnext")
-include(":feature:search")
-include(":feature:settings")
-include(":feature:nowplaying")
