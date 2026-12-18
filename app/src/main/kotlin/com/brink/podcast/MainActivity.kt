@@ -7,8 +7,8 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.brink.podcast.core.designsystem.theme.BrinkTheme
-import com.brink.podcast.core.model.UserSettings
+import com.brink.podcast.ui.designsystem.theme.BrinkTheme
+import com.brink.podcast.model.UserSettings
 import com.brink.podcast.ui.BrinkAppShell
 import dev.zacsweers.metrox.viewmodel.LocalMetroViewModelFactory
 

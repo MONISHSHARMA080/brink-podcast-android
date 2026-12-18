@@ -3,10 +3,10 @@ package com.brink.podcast.di
 import android.app.Application
 import android.content.Context
 import androidx.lifecycle.ViewModel
-import com.brink.podcast.core.data.SampleSeedData
-import com.brink.podcast.core.data.SettingsRepository
-import com.brink.podcast.core.model.AppScope
-import com.brink.podcast.core.playback.PodcastPlaybackController
+import com.brink.podcast.data.repository.SampleSeedData
+import com.brink.podcast.data.repository.SettingsRepository
+import com.brink.podcast.model.AppScope
+import com.brink.podcast.playback.PodcastPlaybackController
 import dev.zacsweers.metro.ContributesBinding
 import dev.zacsweers.metro.DependencyGraph
 import dev.zacsweers.metro.Inject
