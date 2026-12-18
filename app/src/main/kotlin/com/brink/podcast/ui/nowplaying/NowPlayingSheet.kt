@@ -53,6 +53,7 @@ import androidx.compose.ui.graphics.drawscope.Fill
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -68,7 +69,8 @@ import com.brink.podcast.model.PlaybackSnapshot
 import com.brink.podcast.model.PlaybackStatus
 import com.brink.podcast.ui.designsystem.components.ArtworkCanvasPalette
 import com.brink.podcast.ui.designsystem.components.ArtworkImage
-import com.brink.podcast.ui.designsystem.components.artworkCanvasPaletteFor
+import com.brink.podcast.ui.designsystem.components.SystemPlatformActions
+import com.brink.podcast.ui.designsystem.components.rememberArtworkCanvasPalette
 import com.brink.podcast.ui.designsystem.components.formatDuration
 import com.brink.podcast.ui.designsystem.liquid.LiquidGlassCircleButton
 import com.brink.podcast.ui.designsystem.liquid.NowPlayingTransitionKeys
@@ -208,9 +210,11 @@ internal fun NowPlayingSheetContent(
             }
 
             NowPlayingStageMode.Artwork -> {
-                val palette = artworkCanvasPaletteFor(
+                val context = LocalContext.current
+                val palette = rememberArtworkCanvasPalette(
+                    artworkUrl = episode?.effectiveArtworkUrl,
+                    fallbackTitle = episode?.podcastTitle.orEmpty(),
                     seedId = episode?.podcastId ?: "default",
-                    podcastTitle = episode?.podcastTitle.orEmpty(),
                     episodeTitle = episode?.title.orEmpty(),
                 )
                 val fullBleedBrush = Brush.verticalGradient(
@@ -254,6 +258,12 @@ internal fun NowPlayingSheetContent(
                     onOpenQueue = {
                         activePopover = ActiveNowPlayingPopover.None
                         onSetStageMode(NowPlayingStageMode.UpNext)
+                    },
+                    onOpenAudioOutput = {
+                        SystemPlatformActions.openAudioOutputSwitcher(context)
+                    },
+                    onShareEpisode = {
+                        episode?.let { SystemPlatformActions.shareEpisode(context, it) }
                     },
                     onTogglePopover = { target ->
                         activePopover = if (activePopover == target) {
@@ -454,6 +464,8 @@ private fun NowPlayingArtworkStage(
     onAddBookmark: () -> Unit,
     onOpenChapters: () -> Unit,
     onOpenQueue: () -> Unit,
+    onOpenAudioOutput: () -> Unit,
+    onShareEpisode: () -> Unit,
     onTogglePopover: (ActiveNowPlayingPopover) -> Unit,
 ) {
     val inkColor = if (palette.isLightCanvas) Color(0xFF111111) else Color.White
@@ -644,7 +656,9 @@ private fun NowPlayingArtworkStage(
             onDismiss = onDismiss,
             onOpenPodcast = onOpenPodcast,
             onOpenQueue = onOpenQueue,
+            onOpenAudioOutput = onOpenAudioOutput,
             onOpenOptions = { onTogglePopover(ActiveNowPlayingPopover.SpeedAndEffects) },
+            onShareEpisode = onShareEpisode,
             modifier = Modifier
                 .align(Alignment.TopCenter)
                 .statusBarsPadding(),

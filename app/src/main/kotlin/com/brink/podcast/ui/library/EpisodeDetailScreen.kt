@@ -52,6 +52,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -62,7 +63,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.brink.podcast.model.Bookmark
 import com.brink.podcast.model.Chapter
 import com.brink.podcast.ui.designsystem.components.EpisodeHeroArtwork
-import com.brink.podcast.ui.designsystem.components.artworkCanvasPaletteFor
+import com.brink.podcast.ui.designsystem.components.SystemPlatformActions
+import com.brink.podcast.ui.designsystem.components.rememberArtworkCanvasPalette
 import com.brink.podcast.ui.designsystem.components.formatDuration
 import com.brink.podcast.ui.designsystem.components.formatEditorialDate
 import com.brink.podcast.ui.designsystem.components.formatEditorialDuration
@@ -114,13 +116,15 @@ internal fun EpisodeDetailContent(
     onDeleteBookmark: (String) -> Unit,
     bottomContentPadding: PaddingValues = PaddingValues(bottom = 148.dp),
 ) {
+    val context = LocalContext.current
     val episode = uiState.episode
     var showAddBookmarkDialog by remember { mutableStateOf(false) }
     var showMoreMenu by remember { mutableStateOf(false) }
 
-    val palette = artworkCanvasPaletteFor(
+    val palette = rememberArtworkCanvasPalette(
+        artworkUrl = episode?.effectiveArtworkUrl,
+        fallbackTitle = episode?.podcastTitle.orEmpty(),
         seedId = episode?.podcastId ?: "default",
-        podcastTitle = episode?.podcastTitle.orEmpty(),
         episodeTitle = episode?.title.orEmpty(),
     )
     val inkColor = if (palette.isLightCanvas) Color(0xFF111111) else Color.White
@@ -414,6 +418,13 @@ internal fun EpisodeDetailContent(
                             onClick = {
                                 showMoreMenu = false
                                 onTogglePlayed()
+                            },
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Share Episode") },
+                            onClick = {
+                                showMoreMenu = false
+                                episode?.let { SystemPlatformActions.shareEpisode(context, it) }
                             },
                         )
                         DropdownMenuItem(

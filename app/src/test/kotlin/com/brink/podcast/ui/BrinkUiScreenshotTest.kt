@@ -41,6 +41,7 @@ import com.brink.podcast.ui.library.LibraryScreenContent
 import com.brink.podcast.ui.library.LibraryUiState
 import com.brink.podcast.ui.library.PodcastDetailContent
 import com.brink.podcast.ui.library.PodcastDetailUiState
+import com.brink.podcast.ui.library.ShowSettingsSheetContent
 import com.brink.podcast.ui.nowplaying.NowPlayingSheetContent
 import com.brink.podcast.ui.nowplaying.NowPlayingStageMode
 import com.brink.podcast.ui.nowplaying.NowPlayingUiState
@@ -151,6 +152,30 @@ class BrinkUiScreenshotTest {
         composeRule.waitForIdle()
         composeRule.activity.window.decorView.captureRoboImage(
             filePath = "$SNAPSHOT_DIR/brink_chapters_dark.png",
+        )
+    }
+
+    @Test
+    fun captureShowSettingsDark() {
+        val sampleShow = samplePodcasts().first().copy(
+            customPlaybackSpeed = 1.5f,
+            customTrimSilence = true,
+            customVoiceBoost = null,
+            introSkipSeconds = 30,
+            outroSkipSeconds = 15,
+        )
+        composeRule.setContent {
+            BrinkTheme(themeMode = ThemeMode.Dark, glassiness = 0.65f) {
+                ShowSettingsSheetContent(
+                    podcast = sampleShow,
+                    onUpdateShowSettings = { _, _, _, _, _ -> },
+                    onDone = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.activity.window.decorView.captureRoboImage(
+            filePath = "$SNAPSHOT_DIR/brink_show_settings_dark.png",
         )
     }
 

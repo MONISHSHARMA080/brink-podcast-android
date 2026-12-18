@@ -32,6 +32,8 @@ import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.StarOutline
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -41,7 +43,11 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
@@ -56,6 +62,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.brink.podcast.model.Episode
 import com.brink.podcast.model.LibraryFilter
 import com.brink.podcast.ui.designsystem.components.ArtworkImage
+import com.brink.podcast.ui.designsystem.components.SystemPlatformActions
 import com.brink.podcast.ui.designsystem.components.BrinkInlinePlayCapsule
 import com.brink.podcast.ui.designsystem.components.formatCapsuleMinutes
 import com.brink.podcast.ui.designsystem.theme.LocalBrinkColors
@@ -590,11 +597,34 @@ private fun BorderlessEpisodeRow(
                     onClick = onEnqueueNext,
                 )
                 Spacer(Modifier.width(8.dp))
-                CircularRowActionButton(
-                    icon = Icons.Rounded.MoreHoriz,
-                    contentDescription = "Episode options",
-                    onClick = onOpenEpisode,
-                )
+                val context = LocalContext.current
+                var showRowMenu by remember { mutableStateOf(false) }
+                Box {
+                    CircularRowActionButton(
+                        icon = Icons.Rounded.MoreHoriz,
+                        contentDescription = "Episode options",
+                        onClick = { showRowMenu = true },
+                    )
+                    DropdownMenu(
+                        expanded = showRowMenu,
+                        onDismissRequest = { showRowMenu = false },
+                    ) {
+                        DropdownMenuItem(
+                            text = { Text("Episode Details") },
+                            onClick = {
+                                showRowMenu = false
+                                onOpenEpisode()
+                            },
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Share Episode") },
+                            onClick = {
+                                showRowMenu = false
+                                SystemPlatformActions.shareEpisode(context, episode)
+                            },
+                        )
+                    }
+                }
             }
         }
 

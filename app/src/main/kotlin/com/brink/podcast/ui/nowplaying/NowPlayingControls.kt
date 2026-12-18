@@ -27,9 +27,15 @@ import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.Podcasts
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -60,9 +66,12 @@ internal fun NowPlayingTopBar(
     onDismiss: () -> Unit,
     onOpenPodcast: () -> Unit,
     onOpenQueue: () -> Unit,
+    onOpenAudioOutput: () -> Unit,
     onOpenOptions: () -> Unit,
+    onShareEpisode: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    var showMoreMenu by remember { mutableStateOf(false) }
     val circleFill = if (isLightCanvas) Color.White.copy(alpha = 0.42f) else Color.Black.copy(alpha = 0.22f)
     val capsuleFill = if (isLightCanvas) Color.White.copy(alpha = 0.55f) else Color.White.copy(alpha = 0.14f)
     val rimColor = if (isLightCanvas) Color.White.copy(alpha = 0.65f) else Color.White.copy(alpha = 0.22f)
@@ -131,17 +140,38 @@ internal fun NowPlayingTopBar(
                 rimColor = rimColor,
                 tint = inkColor,
                 iconSize = 18.dp,
-                onClick = onOpenOptions,
+                onClick = onOpenAudioOutput,
             )
-            FrostedTopCircleButton(
-                icon = Icons.Rounded.MoreHoriz,
-                contentDescription = "Playback options",
-                fillColor = circleFill,
-                rimColor = rimColor,
-                tint = inkColor,
-                iconSize = 18.dp,
-                onClick = onOpenOptions,
-            )
+            Box {
+                FrostedTopCircleButton(
+                    icon = Icons.Rounded.MoreHoriz,
+                    contentDescription = "Playback options",
+                    fillColor = circleFill,
+                    rimColor = rimColor,
+                    tint = inkColor,
+                    iconSize = 18.dp,
+                    onClick = { showMoreMenu = true },
+                )
+                DropdownMenu(
+                    expanded = showMoreMenu,
+                    onDismissRequest = { showMoreMenu = false },
+                ) {
+                    DropdownMenuItem(
+                        text = { Text("Playback Speed & Effects") },
+                        onClick = {
+                            showMoreMenu = false
+                            onOpenOptions()
+                        },
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Share Episode") },
+                        onClick = {
+                            showMoreMenu = false
+                            onShareEpisode()
+                        },
+                    )
+                }
+            }
         }
     }
 }

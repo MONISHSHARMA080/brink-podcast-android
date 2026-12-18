@@ -100,6 +100,26 @@ class PodcastDetailViewModel(
         }
     }
 
+    fun updateShowSettings(
+        customPlaybackSpeed: Float?,
+        customTrimSilence: Boolean?,
+        customVoiceBoost: Boolean?,
+        introSkipSeconds: Int,
+        outroSkipSeconds: Int,
+    ) {
+        val podcastId = activePodcastId.value ?: return
+        viewModelScope.launch {
+            podcastRepository.updateShowSettings(
+                podcastId = podcastId,
+                customPlaybackSpeed = customPlaybackSpeed,
+                customTrimSilence = customTrimSilence,
+                customVoiceBoost = customVoiceBoost,
+                introSkipSeconds = introSkipSeconds,
+                outroSkipSeconds = outroSkipSeconds,
+            )
+        }
+    }
+
     fun unsubscribe() {
         val podcastId = activePodcastId.value ?: return
         viewModelScope.launch {
