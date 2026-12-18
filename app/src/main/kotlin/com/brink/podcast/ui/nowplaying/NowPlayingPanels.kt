@@ -1,7 +1,7 @@
 package com.brink.podcast.ui.nowplaying
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -27,27 +28,32 @@ import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.brink.podcast.model.Bookmark
 import com.brink.podcast.model.Chapter
 import com.brink.podcast.model.Episode
 import com.brink.podcast.model.QueueEntry
 import com.brink.podcast.ui.designsystem.components.ArtworkImage
+import com.brink.podcast.ui.designsystem.components.BrinkIosSwitch
 import com.brink.podcast.ui.designsystem.components.formatChapterTimestamp
 import com.brink.podcast.ui.designsystem.components.formatDuration
 import com.brink.podcast.ui.designsystem.liquid.LiquidGlassSurface
+import com.brink.podcast.ui.designsystem.theme.LocalBrinkColors
+import com.brink.podcast.ui.designsystem.theme.LocalIsDarkTheme
 import com.brink.podcast.ui.designsystem.theme.tabularTextStyle
 import com.kyant.backdrop.Backdrop
 import java.util.Locale
@@ -65,22 +71,28 @@ internal fun ChaptersAndBookmarksStage(
     onSeekTo: (Long) -> Unit,
     onAddBookmark: () -> Unit,
 ) {
+    val colors = LocalBrinkColors.current
     val episodeDurationMs = episode?.durationMs ?: 0L
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
-        item(key = "chapters_header") {
-            ChaptersSheetHeader(chapterCount = chapters.size)
+        item(key = "chapters_subheader") {
+            ChaptersSubheader(
+                podcastTitle = episode?.podcastTitle.orEmpty(),
+                episodeTitle = episode?.title.orEmpty(),
+                chapterCount = chapters.size,
+            )
         }
+
         if (chapters.isEmpty()) {
             item(key = "chapters_empty") {
                 Text(
                     text = "No chapters in this episode.",
                     style = MaterialTheme.typography.bodyMedium,
-                    color = Color.White.copy(alpha = 0.60f),
-                    modifier = Modifier.padding(bottom = 12.dp),
+                    color = colors.textSecondary,
+                    modifier = Modifier.padding(vertical = 12.dp),
                 )
             }
         } else {
@@ -105,9 +117,8 @@ internal fun ChaptersAndBookmarksStage(
                 }
 
                 if (isCurrent) {
-                    ActiveChapterCard(
+                    ActiveChapterCapsule(
                         chapter = chapter,
-                        chapterDurationMs = chapterDurationMs,
                         progressFraction = chapterProgress,
                         onClick = { onSeekTo(chapter.startMs) },
                     )
@@ -124,32 +135,39 @@ internal fun ChaptersAndBookmarksStage(
 
         item(key = "bookmarks_header") {
             Column {
-                Spacer(modifier = Modifier.height(12.dp))
-                HorizontalDivider(color = Color.White.copy(alpha = 0.12f))
+                Spacer(modifier = Modifier.height(16.dp))
+                HorizontalDivider(thickness = 0.5.dp, color = colors.hairline)
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(top = 14.dp, bottom = 6.dp),
+                        .padding(top = 16.dp, bottom = 8.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
                         text = "Bookmarks",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = Color.White,
+                        style = TextStyle(
+                            fontSize = 17.sp,
+                            lineHeight = 22.sp,
+                            fontWeight = FontWeight.SemiBold,
+                        ),
+                        color = colors.textPrimary,
                     )
-                    Surface(
-                        shape = CircleShape,
-                        color = Color.White.copy(alpha = 0.14f),
+                    Box(
                         modifier = Modifier
                             .clip(CircleShape)
-                            .clickable(onClick = onAddBookmark),
+                            .background(colors.surfacePill)
+                            .clickable(onClick = onAddBookmark)
+                            .padding(horizontal = 12.dp, vertical = 6.dp),
                     ) {
                         Text(
                             text = "+ Add",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = Color.White,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                            style = TextStyle(
+                                fontSize = 12.sp,
+                                lineHeight = 15.sp,
+                                fontWeight = FontWeight.SemiBold,
+                            ),
+                            color = colors.textPrimary,
                         )
                     }
                 }
@@ -161,7 +179,7 @@ internal fun ChaptersAndBookmarksStage(
                 Text(
                     text = "Tap + Add to save a timestamped bookmark.",
                     style = MaterialTheme.typography.bodyMedium,
-                    color = Color.White.copy(alpha = 0.60f),
+                    color = colors.textSecondary,
                 )
             }
         } else {
@@ -176,115 +194,173 @@ internal fun ChaptersAndBookmarksStage(
 }
 
 @Composable
-private fun ChaptersSheetHeader(
+private fun ChaptersSubheader(
+    podcastTitle: String,
+    episodeTitle: String,
     chapterCount: Int,
 ) {
-    Row(
+    val colors = LocalBrinkColors.current
+    Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(top = 4.dp, bottom = 8.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
+            .padding(bottom = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(3.dp),
     ) {
-        Text(
-            text = "Chapters",
-            style = MaterialTheme.typography.titleLarge,
-            fontWeight = FontWeight.Bold,
-            color = Color.White,
-        )
-        Surface(
-            shape = CircleShape,
-            color = Color.White.copy(alpha = 0.14f),
-        ) {
+        if (podcastTitle.isNotBlank()) {
             Text(
-                text = if (chapterCount == 1) "1 chapter" else "$chapterCount chapters",
-                style = tabularTextStyle(MaterialTheme.typography.labelSmall),
-                color = Color.White.copy(alpha = 0.84f),
-                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                text = podcastTitle.uppercase(Locale.US),
+                style = TextStyle(
+                    fontSize = 11.sp,
+                    lineHeight = 14.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    letterSpacing = 0.8.sp,
+                ),
+                color = colors.textSecondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
         }
+        Text(
+            text = episodeTitle.ifBlank { "Episode Chapters" },
+            style = TextStyle(
+                fontSize = 18.sp,
+                lineHeight = 23.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = (-0.2).sp,
+            ),
+            color = colors.textPrimary,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Text(
+            text = if (chapterCount == 1) "1 chapter" else "$chapterCount chapters",
+            style = tabularTextStyle(
+                TextStyle(
+                    fontSize = 13.sp,
+                    lineHeight = 17.sp,
+                    fontWeight = FontWeight.Normal,
+                ),
+            ),
+            color = colors.textSecondary,
+        )
     }
 }
 
 @Composable
-private fun ActiveChapterCard(
+private fun ActiveChapterCapsule(
     chapter: Chapter,
-    chapterDurationMs: Long,
     progressFraction: Float,
     onClick: () -> Unit,
 ) {
-    Surface(
-        shape = RoundedCornerShape(16.dp),
-        color = Color.White.copy(alpha = 0.15f),
-        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.24f)),
+    val isDark = LocalIsDarkTheme.current
+    val colors = LocalBrinkColors.current
+    val shape = RoundedCornerShape(16.dp)
+    val rimBrush = if (isDark) {
+        Brush.linearGradient(
+            colors = listOf(
+                Color.White.copy(alpha = 0.38f),
+                Color.White.copy(alpha = 0.08f),
+                Color.White.copy(alpha = 0.22f),
+            ),
+            start = Offset.Zero,
+            end = Offset(Float.POSITIVE_INFINITY, Float.POSITIVE_INFINITY),
+        )
+    } else {
+        Brush.linearGradient(
+            colors = listOf(
+                Color.White,
+                Color.Black.copy(alpha = 0.10f),
+                Color.White,
+            ),
+        )
+    }
+    val glossBrush = Brush.verticalGradient(
+        colors = listOf(
+            Color.White.copy(alpha = if (isDark) 0.08f else 0.35f),
+            Color.Transparent,
+        ),
+    )
+    val clamped = progressFraction.coerceIn(0.04f, 1f)
+
+    Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = 4.dp)
-            .clip(RoundedCornerShape(16.dp))
-            .clickable(onClick = onClick),
+            .padding(vertical = 6.dp)
+            .clip(shape)
+            .background(colors.surfaceElevated)
+            .background(glossBrush)
+            .border(width = 0.85.dp, brush = rimBrush, shape = shape)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
+        Text(
+            text = formatChapterTimestamp(chapter.startMs),
+            style = tabularTextStyle(
+                TextStyle(
+                    fontSize = 13.sp,
+                    lineHeight = 17.sp,
+                    fontWeight = FontWeight.SemiBold,
+                ),
+            ),
+            color = colors.textPrimary,
+            modifier = Modifier.width(56.dp),
+        )
         Column(
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            Text(
+                text = chapter.title,
+                style = TextStyle(
+                    fontSize = 15.sp,
+                    lineHeight = 19.sp,
+                    fontWeight = FontWeight.Bold,
+                ),
+                color = colors.textPrimary,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(7.dp),
+                contentAlignment = Alignment.CenterStart,
             ) {
                 Box(
                     modifier = Modifier
-                        .size(28.dp)
+                        .fillMaxWidth()
+                        .height(3.dp)
                         .clip(CircleShape)
-                        .background(Color.White.copy(alpha = 0.18f)),
-                    contentAlignment = Alignment.Center,
+                        .background(colors.textPrimary.copy(alpha = 0.20f)),
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(clamped),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Icon(
-                        imageVector = Icons.Rounded.GraphicEq,
-                        contentDescription = "Current chapter",
-                        tint = Color.White,
-                        modifier = Modifier.size(16.dp),
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(3.dp)
+                            .clip(CircleShape)
+                            .background(colors.textPrimary),
                     )
-                }
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(2.dp),
-                ) {
-                    Text(
-                        text = formatChapterTimestamp(chapter.startMs),
-                        style = tabularTextStyle(MaterialTheme.typography.labelSmall),
-                        color = Color.White.copy(alpha = 0.72f),
-                    )
-                    Text(
-                        text = chapter.title,
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = Color.White,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                if (chapterDurationMs > 0L) {
-                    Text(
-                        text = formatDuration(chapterDurationMs),
-                        style = tabularTextStyle(MaterialTheme.typography.labelMedium),
-                        fontWeight = FontWeight.SemiBold,
-                        color = Color.White,
+                    Box(
+                        modifier = Modifier
+                            .size(7.dp)
+                            .clip(CircleShape)
+                            .background(colors.textPrimary),
                     )
                 }
             }
-            LinearProgressIndicator(
-                progress = { progressFraction },
-                color = Color.White,
-                trackColor = Color.White.copy(alpha = 0.22f),
-                drawStopIndicator = {},
-                gapSize = 0.dp,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(2.dp)
-                    .clip(CircleShape),
-            )
         }
+        Icon(
+            imageVector = Icons.Rounded.GraphicEq,
+            contentDescription = "Current chapter",
+            tint = colors.textPrimary,
+            modifier = Modifier.size(20.dp),
+        )
     }
 }
 
@@ -295,28 +371,39 @@ private fun InactiveChapterRow(
     isPlayed: Boolean,
     onClick: () -> Unit,
 ) {
-    val titleAlpha = if (isPlayed) 0.48f else 0.90f
-    val metaAlpha = if (isPlayed) 0.40f else 0.72f
+    val colors = LocalBrinkColors.current
+    val timestampColor = if (isPlayed) colors.textTertiary else colors.textSecondary
+    val titleColor = if (isPlayed) colors.textSecondary else colors.textPrimary
 
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(12.dp))
             .clickable(onClick = onClick)
-            .padding(horizontal = 6.dp, vertical = 11.dp),
+            .padding(horizontal = 14.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Text(
             text = formatChapterTimestamp(chapter.startMs),
-            style = tabularTextStyle(MaterialTheme.typography.labelMedium),
-            color = Color.White.copy(alpha = metaAlpha),
-            modifier = Modifier.width(54.dp),
+            style = tabularTextStyle(
+                TextStyle(
+                    fontSize = 13.sp,
+                    lineHeight = 17.sp,
+                    fontWeight = FontWeight.Normal,
+                ),
+            ),
+            color = timestampColor,
+            modifier = Modifier.width(56.dp),
         )
         Text(
             text = chapter.title,
-            style = MaterialTheme.typography.bodyMedium,
-            color = Color.White.copy(alpha = titleAlpha),
+            style = TextStyle(
+                fontSize = 15.sp,
+                lineHeight = 19.sp,
+                fontWeight = if (isPlayed) FontWeight.Normal else FontWeight.Medium,
+            ),
+            color = titleColor,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f),
@@ -324,8 +411,14 @@ private fun InactiveChapterRow(
         if (chapterDurationMs > 0L) {
             Text(
                 text = formatDuration(chapterDurationMs),
-                style = tabularTextStyle(MaterialTheme.typography.labelMedium),
-                color = Color.White.copy(alpha = metaAlpha),
+                style = tabularTextStyle(
+                    TextStyle(
+                        fontSize = 12.sp,
+                        lineHeight = 15.sp,
+                        fontWeight = FontWeight.Normal,
+                    ),
+                ),
+                color = timestampColor,
             )
         }
     }
@@ -336,45 +429,55 @@ private fun BookmarkRow(
     bookmark: Bookmark,
     onClick: () -> Unit,
 ) {
-    Surface(
-        shape = RoundedCornerShape(14.dp),
-        color = Color.White.copy(alpha = 0.08f),
+    val colors = LocalBrinkColors.current
+    val shape = RoundedCornerShape(14.dp)
+
+    Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
-            .clickable(onClick = onClick),
+            .padding(vertical = 4.dp)
+            .clip(shape)
+            .background(colors.surfaceGrouped)
+            .border(width = 0.5.dp, color = colors.hairline, shape = shape)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = bookmark.title,
+                style = TextStyle(
+                    fontSize = 14.sp,
+                    lineHeight = 19.sp,
+                    fontWeight = FontWeight.SemiBold,
+                ),
+                color = colors.textPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (bookmark.note.isNotBlank()) {
                 Text(
-                    text = bookmark.title,
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.Medium,
-                    color = Color.White,
-                    maxLines = 1,
+                    text = bookmark.note,
+                    style = TextStyle(fontSize = 12.sp, lineHeight = 16.sp),
+                    color = colors.textSecondary,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
-                if (bookmark.note.isNotBlank()) {
-                    Text(
-                        text = bookmark.note,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = Color.White.copy(alpha = 0.68f),
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
             }
-            Spacer(modifier = Modifier.width(12.dp))
-            Text(
-                text = formatChapterTimestamp(bookmark.positionMs),
-                style = tabularTextStyle(MaterialTheme.typography.labelMedium),
-                color = Color.White.copy(alpha = 0.72f),
-            )
         }
+        Spacer(modifier = Modifier.width(12.dp))
+        Text(
+            text = formatChapterTimestamp(bookmark.positionMs),
+            style = tabularTextStyle(
+                TextStyle(
+                    fontSize = 12.sp,
+                    lineHeight = 16.sp,
+                    fontWeight = FontWeight.Medium,
+                ),
+            ),
+            color = colors.textSecondary,
+        )
     }
 }
 
@@ -395,24 +498,17 @@ internal fun UpNextStage(
     onPlayEpisode: (Episode) -> Unit,
     onRemoveEpisode: (String) -> Unit,
 ) {
+    val colors = LocalBrinkColors.current
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        item {
-            Text(
-                text = "Up Next",
-                style = MaterialTheme.typography.titleMedium,
-                color = Color.White,
-                modifier = Modifier.padding(top = 4.dp, bottom = 4.dp),
-            )
-        }
         if (upNext.isEmpty()) {
             item {
                 Text(
                     text = "Your Up Next queue is empty.",
                     style = MaterialTheme.typography.bodyMedium,
-                    color = Color.White.copy(alpha = 0.62f),
+                    color = colors.textSecondary,
                 )
             }
         } else {
@@ -421,7 +517,7 @@ internal fun UpNextStage(
                 val isCurrent = ep.id == currentEpisodeId
                 Surface(
                     shape = RoundedCornerShape(14.dp),
-                    color = if (isCurrent) Color.White.copy(alpha = 0.16f) else Color.White.copy(alpha = 0.06f),
+                    color = if (isCurrent) colors.surfaceElevated else colors.surfaceGrouped,
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(14.dp))
@@ -435,8 +531,8 @@ internal fun UpNextStage(
                         ArtworkImage(
                             url = ep.effectiveArtworkUrl,
                             seedId = ep.podcastId,
+                            podcastTitle = ep.podcastTitle,
                             contentDescription = ep.title,
-                            fallbackIconSize = 18.dp,
                             modifier = Modifier
                                 .size(44.dp)
                                 .clip(RoundedCornerShape(9.dp)),
@@ -445,14 +541,14 @@ internal fun UpNextStage(
                             Text(
                                 text = ep.title,
                                 style = MaterialTheme.typography.titleSmall,
-                                color = Color.White,
+                                color = colors.textPrimary,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
                             Text(
                                 text = ep.podcastTitle,
                                 style = MaterialTheme.typography.bodySmall,
-                                color = Color.White.copy(alpha = 0.70f),
+                                color = colors.textSecondary,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
@@ -464,7 +560,7 @@ internal fun UpNextStage(
                             Icon(
                                 imageVector = Icons.Rounded.Close,
                                 contentDescription = "Remove from Up Next",
-                                tint = Color.White.copy(alpha = 0.72f),
+                                tint = colors.textSecondary,
                                 modifier = Modifier.size(18.dp),
                             )
                         }
@@ -487,10 +583,11 @@ internal fun SpeedAndEffectsPopover(
     onToggleVoiceBoost: () -> Unit,
     onClose: () -> Unit,
 ) {
+    val colors = LocalBrinkColors.current
     LiquidGlassSurface(
         backdrop = backdrop,
         shape = RoundedCornerShape(24.dp),
-        contentColor = Color.White,
+        contentColor = colors.textPrimary,
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(
@@ -505,13 +602,13 @@ internal fun SpeedAndEffectsPopover(
                 Text(
                     text = "Speed & Audio Effects",
                     style = MaterialTheme.typography.titleMedium,
-                    color = Color.White,
+                    color = colors.textPrimary,
                 )
                 IconButton(onClick = onClose, modifier = Modifier.size(28.dp)) {
                     Icon(
                         imageVector = Icons.Rounded.Close,
                         contentDescription = "Close",
-                        tint = Color.White.copy(alpha = 0.78f),
+                        tint = colors.textSecondary,
                         modifier = Modifier.size(18.dp),
                     )
                 }
@@ -525,7 +622,7 @@ internal fun SpeedAndEffectsPopover(
                     val selected = abs(speed - preset) < 0.05f
                     Surface(
                         shape = CircleShape,
-                        color = if (selected) Color.White else Color.White.copy(alpha = 0.14f),
+                        color = if (selected) colors.textPrimary else colors.surfacePill,
                         modifier = Modifier
                             .clip(CircleShape)
                             .clickable { onSelectSpeed(preset) },
@@ -533,7 +630,7 @@ internal fun SpeedAndEffectsPopover(
                         Text(
                             text = formatSpeedLabel(preset),
                             style = tabularTextStyle(MaterialTheme.typography.labelMedium),
-                            color = if (selected) Color(0xFF141418) else Color.White,
+                            color = if (selected) colors.bgCanvas else colors.textPrimary,
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
                         )
                     }
@@ -548,9 +645,9 @@ internal fun SpeedAndEffectsPopover(
                 Text(
                     text = "Trim Silence",
                     style = MaterialTheme.typography.bodyMedium,
-                    color = Color.White,
+                    color = colors.textPrimary,
                 )
-                Switch(
+                BrinkIosSwitch(
                     checked = trimSilence,
                     onCheckedChange = { onToggleTrimSilence() },
                 )
@@ -564,9 +661,9 @@ internal fun SpeedAndEffectsPopover(
                 Text(
                     text = "Voice Boost",
                     style = MaterialTheme.typography.bodyMedium,
-                    color = Color.White,
+                    color = colors.textPrimary,
                 )
-                Switch(
+                BrinkIosSwitch(
                     checked = voiceBoost,
                     onCheckedChange = { onToggleVoiceBoost() },
                 )
@@ -583,10 +680,11 @@ internal fun SleepTimerPopover(
     onSelectMinutes: (Int?) -> Unit,
     onClose: () -> Unit,
 ) {
+    val colors = LocalBrinkColors.current
     LiquidGlassSurface(
         backdrop = backdrop,
         shape = RoundedCornerShape(24.dp),
-        contentColor = Color.White,
+        contentColor = colors.textPrimary,
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(
@@ -602,13 +700,13 @@ internal fun SleepTimerPopover(
                     Text(
                         text = "Sleep Timer",
                         style = MaterialTheme.typography.titleMedium,
-                        color = Color.White,
+                        color = colors.textPrimary,
                     )
                     if (remainingMs != null) {
                         Text(
                             text = "${formatDuration(remainingMs)} remaining",
                             style = tabularTextStyle(MaterialTheme.typography.labelSmall),
-                            color = Color.White.copy(alpha = 0.72f),
+                            color = colors.textSecondary,
                         )
                     }
                 }
@@ -616,7 +714,7 @@ internal fun SleepTimerPopover(
                     Icon(
                         imageVector = Icons.Rounded.Close,
                         contentDescription = "Close",
-                        tint = Color.White.copy(alpha = 0.78f),
+                        tint = colors.textSecondary,
                         modifier = Modifier.size(18.dp),
                     )
                 }
@@ -631,7 +729,7 @@ internal fun SleepTimerPopover(
                     val isOffSelected = minutes == null && remainingMs == null
                     Surface(
                         shape = CircleShape,
-                        color = if (isOffSelected) Color.White else Color.White.copy(alpha = 0.14f),
+                        color = if (isOffSelected) colors.textPrimary else colors.surfacePill,
                         modifier = Modifier
                             .clip(CircleShape)
                             .clickable { onSelectMinutes(minutes) },
@@ -639,7 +737,7 @@ internal fun SleepTimerPopover(
                         Text(
                             text = label,
                             style = MaterialTheme.typography.labelMedium,
-                            color = if (isOffSelected) Color(0xFF141418) else Color.White,
+                            color = if (isOffSelected) colors.bgCanvas else colors.textPrimary,
                             modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
                         )
                     }
@@ -653,5 +751,5 @@ internal fun formatSpeedLabel(speed: Float): String {
     val formatted = String.format(Locale.US, "%.2f", speed)
         .trimEnd('0')
         .trimEnd('.')
-    return "${formatted}x"
+    return "${formatted}×"
 }

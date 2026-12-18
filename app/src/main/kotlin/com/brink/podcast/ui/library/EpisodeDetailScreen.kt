@@ -1,8 +1,12 @@
 package com.brink.podcast.ui.library
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -10,6 +14,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -19,24 +24,19 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
+import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.BookmarkAdd
-import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.DeleteOutline
-import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.DownloadDone
+import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.Star
-import androidx.compose.material.icons.rounded.StarBorder
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -48,15 +48,25 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.brink.podcast.ui.designsystem.components.ArtworkImage
-import com.brink.podcast.ui.designsystem.components.formatDuration
-import com.brink.podcast.ui.designsystem.components.formatRemaining
-import com.brink.podcast.ui.designsystem.theme.tabularTextStyle
 import com.brink.podcast.model.Bookmark
 import com.brink.podcast.model.Chapter
+import com.brink.podcast.ui.designsystem.components.EpisodeHeroArtwork
+import com.brink.podcast.ui.designsystem.components.artworkCanvasPaletteFor
+import com.brink.podcast.ui.designsystem.components.formatDuration
+import com.brink.podcast.ui.designsystem.components.formatEditorialDate
+import com.brink.podcast.ui.designsystem.components.formatEditorialDuration
+import com.brink.podcast.ui.designsystem.theme.tabularTextStyle
 import dev.zacsweers.metrox.viewmodel.metroViewModel
 
 @Composable
@@ -72,251 +82,348 @@ fun EpisodeDetailScreen(
     }
 
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+
+    EpisodeDetailContent(
+        uiState = uiState,
+        onBack = onBack,
+        onOpenPodcast = onOpenPodcast,
+        onPlayEpisode = viewModel::playEpisode,
+        onPlayFromPosition = viewModel::playFromPosition,
+        onEnqueueNext = viewModel::enqueueNext,
+        onToggleDownload = viewModel::toggleDownload,
+        onToggleStarred = viewModel::toggleStarred,
+        onTogglePlayed = viewModel::togglePlayed,
+        onAddBookmark = viewModel::addBookmark,
+        onDeleteBookmark = viewModel::deleteBookmark,
+        bottomContentPadding = bottomContentPadding,
+    )
+}
+
+@Composable
+internal fun EpisodeDetailContent(
+    uiState: EpisodeDetailUiState,
+    onBack: () -> Unit,
+    onOpenPodcast: (String) -> Unit,
+    onPlayEpisode: () -> Unit,
+    onPlayFromPosition: (Long) -> Unit,
+    onEnqueueNext: () -> Unit,
+    onToggleDownload: () -> Unit,
+    onToggleStarred: () -> Unit,
+    onTogglePlayed: () -> Unit,
+    onAddBookmark: (String, String) -> Unit,
+    onDeleteBookmark: (String) -> Unit,
+    bottomContentPadding: PaddingValues = PaddingValues(bottom = 148.dp),
+) {
     val episode = uiState.episode
     var showAddBookmarkDialog by remember { mutableStateOf(false) }
+    var showMoreMenu by remember { mutableStateOf(false) }
+
+    val palette = artworkCanvasPaletteFor(
+        seedId = episode?.podcastId ?: "default",
+        podcastTitle = episode?.podcastTitle.orEmpty(),
+        episodeTitle = episode?.title.orEmpty(),
+    )
+    val inkColor = if (palette.isLightCanvas) Color(0xFF111111) else Color.White
+    val fullBleedBrush = Brush.verticalGradient(
+        colors = listOf(palette.topColor, palette.bottomColor),
+    )
 
     if (showAddBookmarkDialog) {
         AddBookmarkDialog(
             onDismiss = { showAddBookmarkDialog = false },
             onSave = { title, note ->
-                viewModel.addBookmark(title, note)
+                onAddBookmark(title, note)
                 showAddBookmarkDialog = false
             },
         )
     }
 
-    LazyColumn(
+    BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background),
-        contentPadding = PaddingValues(
-            top = 8.dp,
-            bottom = bottomContentPadding.calculateBottomPadding(),
-        ),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
+            .background(fullBleedBrush),
     ) {
-        item(key = "top_bar") {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .statusBarsPadding()
-                    .padding(horizontal = 12.dp, vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                IconButton(onClick = onBack) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                        contentDescription = "Back",
+        // Upper ~55% hero zone so editorial header begins cleanly around the 55% mark like Phone 2
+        val heroHeight = (maxHeight * 0.54f).coerceAtLeast(380.dp)
+
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(
+                bottom = bottomContentPadding.calculateBottomPadding().coerceAtLeast(24.dp),
+            ),
+        ) {
+            if (episode != null) {
+                item(key = "hero_emblem") {
+                    EpisodeHeroArtwork(
+                        url = episode.effectiveArtworkUrl,
+                        seedId = episode.podcastId,
+                        podcastTitle = episode.podcastTitle,
+                        episodeTitle = episode.title,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(heroHeight)
+                            .padding(top = 64.dp),
                     )
                 }
-                Spacer(Modifier.weight(1f))
-                IconButton(onClick = viewModel::toggleStarred) {
-                    Icon(
-                        imageVector = if (episode?.isStarred == true) {
-                            Icons.Rounded.Star
-                        } else {
-                            Icons.Rounded.StarBorder
-                        },
-                        contentDescription = "Star episode",
-                        tint = if (episode?.isStarred == true) {
-                            MaterialTheme.colorScheme.primary
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        },
-                    )
-                }
-                IconButton(onClick = viewModel::togglePlayed) {
-                    Icon(
-                        imageVector = Icons.Rounded.CheckCircle,
-                        contentDescription = "Toggle played",
-                        tint = if (episode?.isPlayed == true) {
-                            MaterialTheme.colorScheme.primary
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        },
-                    )
-                }
-            }
-        }
 
-        if (episode != null) {
-            item(key = "header") {
-                Column(modifier = Modifier.padding(horizontal = 20.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        ArtworkImage(
-                            url = episode.effectiveArtworkUrl,
-                            seedId = episode.podcastId,
-                            contentDescription = episode.title,
-                            modifier = Modifier
-                                .size(88.dp)
-                                .clip(RoundedCornerShape(18.dp)),
-                            fallbackIconSize = 32.dp,
-                        )
-                        Spacer(Modifier.width(16.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = episode.podcastTitle,
-                                style = MaterialTheme.typography.labelLarge,
-                                color = MaterialTheme.colorScheme.primary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.clickable { onOpenPodcast(episode.podcastId) },
-                            )
-                            Spacer(Modifier.height(4.dp))
-                            Text(
-                                text = episode.title,
-                                style = MaterialTheme.typography.titleLarge,
-                                maxLines = 3,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            Spacer(Modifier.height(6.dp))
-                            Text(
-                                text = "${formatDuration(episode.durationMs)} • ${formatRemaining(episode.remainingMs)}",
-                                style = tabularTextStyle(MaterialTheme.typography.labelMedium),
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    }
-
-                    Spacer(Modifier.height(18.dp))
-
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Button(
-                            onClick = viewModel::playEpisode,
-                            shape = CircleShape,
-                            modifier = Modifier.weight(1f),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.PlayArrow,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp),
-                            )
-                            Spacer(Modifier.width(6.dp))
-                            Text(if (episode.positionMs > 0L) "Resume" else "Play")
-                        }
-                        OutlinedButton(
-                            onClick = viewModel::enqueueNext,
-                            shape = CircleShape,
-                        ) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Rounded.PlaylistAdd,
-                                contentDescription = "Queue next",
-                                modifier = Modifier.size(18.dp),
-                            )
-                        }
-                        OutlinedButton(
-                            onClick = viewModel::toggleDownload,
-                            shape = CircleShape,
-                        ) {
-                            Icon(
-                                imageVector = if (episode.isDownloaded) {
-                                    Icons.Rounded.DownloadDone
-                                } else {
-                                    Icons.Rounded.Download
-                                },
-                                contentDescription = "Download",
-                                modifier = Modifier.size(18.dp),
-                            )
-                        }
-                    }
-                }
-            }
-
-            if (episode.description.isNotBlank()) {
-                item(key = "show_notes") {
-                    Surface(
+                item(key = "editorial_header") {
+                    Column(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 20.dp),
-                        shape = RoundedCornerShape(20.dp),
-                        color = MaterialTheme.colorScheme.surface,
-                    ) {
-                        Column(modifier = Modifier.padding(18.dp)) {
-                            Text(
-                                text = "Show Notes",
-                                style = MaterialTheme.typography.titleMedium,
-                            )
-                            Spacer(Modifier.height(8.dp))
-                            Text(
-                                text = episode.description,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.88f),
-                            )
-                        }
-                    }
-                }
-            }
-
-            if (episode.chapters.isNotEmpty()) {
-                item(key = "chapters_header") {
-                    Text(
-                        text = "Chapters",
-                        style = MaterialTheme.typography.titleLarge,
-                        modifier = Modifier.padding(horizontal = 20.dp),
-                    )
-                }
-                items(
-                    items = episode.chapters,
-                    key = { "ch_${it.startMs}_${it.title}" },
-                ) { chapter ->
-                    ChapterRow(
-                        chapter = chapter,
-                        onJumpToChapter = { viewModel.playFromPosition(chapter.startMs) },
-                    )
-                }
-            }
-
-            item(key = "bookmarks_header") {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 20.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = "Bookmarks",
-                        style = MaterialTheme.typography.titleLarge,
-                    )
-                    TextButton(onClick = { showAddBookmarkDialog = true }) {
-                        Icon(
-                            imageVector = Icons.Rounded.BookmarkAdd,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp),
-                        )
-                        Spacer(Modifier.width(6.dp))
-                        Text("Add")
-                    }
-                }
-            }
-
-            if (uiState.bookmarks.isEmpty()) {
-                item(key = "bookmarks_empty") {
-                    Surface(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 20.dp),
-                        shape = RoundedCornerShape(18.dp),
-                        color = MaterialTheme.colorScheme.surface,
                     ) {
                         Text(
-                            text = "No bookmarks yet. Tap Add to save a timestamped note on this device.",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(16.dp),
+                            text = "${episode.podcastTitle} ›",
+                            style = TextStyle(
+                                fontSize = 13.sp,
+                                lineHeight = 17.sp,
+                                fontWeight = FontWeight.Medium,
+                            ),
+                            color = inkColor.copy(alpha = 0.65f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(6.dp))
+                                .clickable { onOpenPodcast(episode.podcastId) },
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = episode.title,
+                            style = TextStyle(
+                                fontSize = 24.sp,
+                                lineHeight = 29.sp,
+                                fontWeight = FontWeight.Bold,
+                                letterSpacing = (-0.25).sp,
+                            ),
+                            color = inkColor,
+                            maxLines = 3,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+
+                        val dateLabel = formatEditorialDate(episode.publishedEpochMs)
+                        val durationLabel = formatEditorialDuration(episode.durationMs)
+                        val metaText = if (dateLabel.isNotBlank()) {
+                            "$dateLabel · $durationLabel ·"
+                        } else {
+                            "$durationLabel ·"
+                        }
+
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Text(
+                                text = metaText,
+                                style = tabularTextStyle(
+                                    TextStyle(
+                                        fontSize = 13.sp,
+                                        lineHeight = 17.sp,
+                                        fontWeight = FontWeight.Normal,
+                                    ),
+                                ),
+                                color = inkColor.copy(alpha = 0.72f),
+                            )
+                            OverlappingHostAvatars(borderColor = palette.topColor)
+                        }
+
+                        if (episode.description.isNotBlank()) {
+                            Spacer(modifier = Modifier.height(12.dp))
+                            Text(
+                                text = episode.description,
+                                style = TextStyle(
+                                    fontSize = 15.sp,
+                                    lineHeight = 22.sp,
+                                    fontWeight = FontWeight.Normal,
+                                ),
+                                color = inkColor.copy(alpha = 0.90f),
+                            )
+                        }
+                    }
+                }
+
+                if (episode.chapters.isNotEmpty()) {
+                    item(key = "chapters_header") {
+                        Text(
+                            text = "Chapters",
+                            style = TextStyle(
+                                fontSize = 18.sp,
+                                lineHeight = 22.sp,
+                                fontWeight = FontWeight.Bold,
+                            ),
+                            color = inkColor,
+                            modifier = Modifier
+                                .padding(horizontal = 20.dp)
+                                .padding(top = 28.dp, bottom = 10.dp),
+                        )
+                    }
+                    items(
+                        items = episode.chapters,
+                        key = { "ch_${it.startMs}_${it.title}" },
+                    ) { chapter ->
+                        FullBleedChapterRow(
+                            chapter = chapter,
+                            inkColor = inkColor,
+                            onJumpToChapter = { onPlayFromPosition(chapter.startMs) },
                         )
                     }
                 }
-            } else {
-                items(
-                    items = uiState.bookmarks,
-                    key = { it.id },
-                ) { bookmark ->
-                    BookmarkRow(
-                        bookmark = bookmark,
-                        onJumpToBookmark = { viewModel.playFromPosition(bookmark.positionMs) },
-                        onDelete = { viewModel.deleteBookmark(bookmark.id) },
-                    )
+
+                if (uiState.bookmarks.isNotEmpty()) {
+                    item(key = "bookmarks_header") {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 20.dp)
+                                .padding(top = 24.dp, bottom = 8.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = "Bookmarks",
+                                style = TextStyle(
+                                    fontSize = 18.sp,
+                                    lineHeight = 22.sp,
+                                    fontWeight = FontWeight.Bold,
+                                ),
+                                color = inkColor,
+                            )
+                            Row(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(16.dp))
+                                    .background(inkColor.copy(alpha = 0.12f))
+                                    .clickable { showAddBookmarkDialog = true }
+                                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.BookmarkAdd,
+                                    contentDescription = null,
+                                    tint = inkColor,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                                Text(
+                                    text = "Add",
+                                    style = TextStyle(
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                    ),
+                                    color = inkColor,
+                                )
+                            }
+                        }
+                    }
+                    items(
+                        items = uiState.bookmarks,
+                        key = { it.id },
+                    ) { bookmark ->
+                        FullBleedBookmarkRow(
+                            bookmark = bookmark,
+                            inkColor = inkColor,
+                            onJumpToBookmark = { onPlayFromPosition(bookmark.positionMs) },
+                            onDelete = { onDeleteBookmark(bookmark.id) },
+                        )
+                    }
+                }
+            }
+        }
+
+        // Top floating translucent controls: standalone ‹, right standalone ▶ + shared [↓ •••] capsule
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .align(Alignment.TopCenter)
+                .statusBarsPadding()
+                .padding(top = 12.dp, start = 16.dp, end = 16.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            EpisodeTopCircleButton(
+                icon = Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
+                contentDescription = "Back",
+                inkColor = inkColor,
+                onClick = onBack,
+            )
+
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                EpisodeTopCircleButton(
+                    icon = Icons.Rounded.PlayArrow,
+                    contentDescription = "Play episode",
+                    inkColor = inkColor,
+                    onClick = onPlayEpisode,
+                )
+
+                // Shared 36dp frosted capsule holding ↓ and •••
+                Box {
+                    Row(
+                        modifier = Modifier
+                            .height(36.dp)
+                            .clip(RoundedCornerShape(18.dp))
+                            .background(inkColor.copy(alpha = 0.14f))
+                            .border(0.75.dp, inkColor.copy(alpha = 0.22f), RoundedCornerShape(18.dp))
+                            .padding(horizontal = 12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(16.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(
+                            imageVector = if (episode?.isDownloaded == true) {
+                                Icons.Rounded.DownloadDone
+                            } else {
+                                Icons.Rounded.ArrowDownward
+                            },
+                            contentDescription = "Download episode",
+                            tint = inkColor,
+                            modifier = Modifier
+                                .size(19.dp)
+                                .clickable(role = Role.Button, onClick = onToggleDownload),
+                        )
+                        Icon(
+                            imageVector = Icons.Rounded.MoreHoriz,
+                            contentDescription = "More episode options",
+                            tint = inkColor,
+                            modifier = Modifier
+                                .size(19.dp)
+                                .clickable(role = Role.Button, onClick = { showMoreMenu = true }),
+                        )
+                    }
+
+                    DropdownMenu(
+                        expanded = showMoreMenu,
+                        onDismissRequest = { showMoreMenu = false },
+                    ) {
+                        DropdownMenuItem(
+                            text = { Text("Play Next") },
+                            onClick = {
+                                showMoreMenu = false
+                                onEnqueueNext()
+                            },
+                        )
+                        DropdownMenuItem(
+                            text = { Text(if (episode?.isStarred == true) "Unstar Episode" else "Star Episode") },
+                            onClick = {
+                                showMoreMenu = false
+                                onToggleStarred()
+                            },
+                        )
+                        DropdownMenuItem(
+                            text = { Text(if (episode?.isPlayed == true) "Mark Unplayed" else "Mark Played") },
+                            onClick = {
+                                showMoreMenu = false
+                                onTogglePlayed()
+                            },
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Add Bookmark") },
+                            onClick = {
+                                showMoreMenu = false
+                                showAddBookmarkDialog = true
+                            },
+                        )
+                    }
                 }
             }
         }
@@ -324,84 +431,184 @@ fun EpisodeDetailScreen(
 }
 
 @Composable
-private fun ChapterRow(
-    chapter: Chapter,
-    onJumpToChapter: () -> Unit,
+private fun EpisodeTopCircleButton(
+    icon: ImageVector,
+    contentDescription: String,
+    inkColor: Color,
+    onClick: () -> Unit,
 ) {
-    Surface(
+    Box(
         modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 20.dp)
-            .clip(RoundedCornerShape(16.dp))
-            .clickable(onClick = onJumpToChapter),
-        shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surface,
+            .size(36.dp)
+            .clip(CircleShape)
+            .background(inkColor.copy(alpha = 0.14f))
+            .border(0.75.dp, inkColor.copy(alpha = 0.22f), CircleShape)
+            .clickable(role = Role.Button, onClick = onClick),
+        contentAlignment = Alignment.Center,
     ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = formatDuration(chapter.startMs),
-                style = tabularTextStyle(MaterialTheme.typography.labelLarge),
-                color = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.width(64.dp),
-            )
-            Text(
-                text = chapter.title,
-                style = MaterialTheme.typography.bodyMedium,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
-            )
-        }
+        Icon(
+            imageVector = icon,
+            contentDescription = contentDescription,
+            tint = inkColor,
+            modifier = Modifier.size(19.dp),
+        )
+    }
+}
+
+/**
+ * Two overlapping 20dp circular illustrated host avatar badges matching Phone 2's metadata row.
+ */
+@Composable
+private fun OverlappingHostAvatars(borderColor: Color) {
+    Box(modifier = Modifier.width(35.dp).height(20.dp)) {
+        IllustratedHostBadge(
+            skinTone = Color(0xFFF3C6A5),
+            hairColor = Color(0xFF4A3122),
+            shirtColor = Color(0xFF2B4C7E),
+            bgColor = Color(0xFFF5F1E8),
+            borderColor = borderColor,
+            modifier = Modifier.size(20.dp),
+        )
+        IllustratedHostBadge(
+            skinTone = Color(0xFFEBC09E),
+            hairColor = Color(0xFF2D221C),
+            shirtColor = Color(0xFF8B3A3A),
+            bgColor = Color(0xFFEAECE8),
+            borderColor = borderColor,
+            modifier = Modifier
+                .offset(x = 15.dp)
+                .size(20.dp),
+        )
     }
 }
 
 @Composable
-private fun BookmarkRow(
+private fun IllustratedHostBadge(
+    skinTone: Color,
+    hairColor: Color,
+    shirtColor: Color,
+    bgColor: Color,
+    borderColor: Color,
+    modifier: Modifier = Modifier,
+) {
+    Canvas(
+        modifier = modifier
+            .clip(CircleShape)
+            .border(1.dp, borderColor, CircleShape),
+    ) {
+        val w = size.width
+        val h = size.height
+        drawCircle(color = bgColor)
+        drawCircle(
+            color = shirtColor,
+            radius = w * 0.42f,
+            center = Offset(w * 0.5f, h * 0.96f),
+        )
+        drawCircle(
+            color = hairColor,
+            radius = w * 0.25f,
+            center = Offset(w * 0.5f, h * 0.36f),
+        )
+        drawCircle(
+            color = skinTone,
+            radius = w * 0.21f,
+            center = Offset(w * 0.5f, h * 0.44f),
+        )
+    }
+}
+
+@Composable
+private fun FullBleedChapterRow(
+    chapter: Chapter,
+    inkColor: Color,
+    onJumpToChapter: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 20.dp, vertical = 4.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .background(inkColor.copy(alpha = 0.10f))
+            .clickable(onClick = onJumpToChapter)
+            .padding(horizontal = 14.dp, vertical = 11.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = formatDuration(chapter.startMs),
+            style = tabularTextStyle(
+                TextStyle(
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold,
+                ),
+            ),
+            color = inkColor.copy(alpha = 0.72f),
+            modifier = Modifier.width(64.dp),
+        )
+        Text(
+            text = chapter.title,
+            style = TextStyle(
+                fontSize = 14.sp,
+                lineHeight = 19.sp,
+                fontWeight = FontWeight.Medium,
+            ),
+            color = inkColor,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+    }
+}
+
+@Composable
+private fun FullBleedBookmarkRow(
     bookmark: Bookmark,
+    inkColor: Color,
     onJumpToBookmark: () -> Unit,
     onDelete: () -> Unit,
 ) {
-    Surface(
+    Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 20.dp)
-            .clip(RoundedCornerShape(16.dp))
-            .clickable(onClick = onJumpToBookmark),
-        shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surface,
+            .padding(horizontal = 20.dp, vertical = 4.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .background(inkColor.copy(alpha = 0.10f))
+            .clickable(onClick = onJumpToBookmark)
+            .padding(start = 14.dp, end = 6.dp, top = 10.dp, bottom = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Row(
-            modifier = Modifier.padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = formatDuration(bookmark.positionMs),
+                style = tabularTextStyle(
+                    TextStyle(
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    ),
+                ),
+                color = inkColor.copy(alpha = 0.72f),
+            )
+            Text(
+                text = bookmark.title,
+                style = TextStyle(
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.SemiBold,
+                ),
+                color = inkColor,
+            )
+            if (bookmark.note.isNotBlank()) {
                 Text(
-                    text = formatDuration(bookmark.positionMs),
-                    style = tabularTextStyle(MaterialTheme.typography.labelMedium),
-                    color = MaterialTheme.colorScheme.primary,
-                )
-                Text(
-                    text = bookmark.title,
-                    style = MaterialTheme.typography.titleSmall,
-                )
-                if (bookmark.note.isNotBlank()) {
-                    Text(
-                        text = bookmark.note,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-            IconButton(onClick = onDelete) {
-                Icon(
-                    imageVector = Icons.Rounded.DeleteOutline,
-                    contentDescription = "Delete bookmark",
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    text = bookmark.note,
+                    style = TextStyle(fontSize = 13.sp, lineHeight = 18.sp),
+                    color = inkColor.copy(alpha = 0.78f),
                 )
             }
+        }
+        IconButton(onClick = onDelete) {
+            Icon(
+                imageVector = Icons.Rounded.DeleteOutline,
+                contentDescription = "Delete bookmark",
+                tint = inkColor.copy(alpha = 0.75f),
+            )
         }
     }
 }

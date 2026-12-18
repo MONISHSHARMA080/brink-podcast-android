@@ -10,6 +10,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
@@ -18,11 +19,11 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -30,22 +31,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.FormatListBulleted
-import androidx.compose.material.icons.automirrored.rounded.QueueMusic
-import androidx.compose.material.icons.rounded.Bedtime
-import androidx.compose.material.icons.rounded.BookmarkAdd
-import androidx.compose.material.icons.rounded.Forward30
-import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Pause
-import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.RecordVoiceOver
-import androidx.compose.material.icons.rounded.FastForward
-import androidx.compose.material.icons.rounded.FastRewind
-import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -56,30 +44,40 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.scale
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Fill
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.brink.podcast.model.Episode
 import com.brink.podcast.model.PlaybackSnapshot
 import com.brink.podcast.model.PlaybackStatus
+import com.brink.podcast.ui.designsystem.components.ArtworkCanvasPalette
 import com.brink.podcast.ui.designsystem.components.ArtworkImage
-import com.brink.podcast.ui.designsystem.components.artworkBrushFor
+import com.brink.podcast.ui.designsystem.components.artworkCanvasPaletteFor
 import com.brink.podcast.ui.designsystem.components.formatDuration
 import com.brink.podcast.ui.designsystem.liquid.LiquidGlassCircleButton
-import com.brink.podcast.ui.designsystem.liquid.LiquidGlassSlider
-import com.brink.podcast.ui.designsystem.liquid.LiquidGlassSurface
 import com.brink.podcast.ui.designsystem.liquid.NowPlayingTransitionKeys
 import com.brink.podcast.ui.designsystem.liquid.optionalSharedBounds
 import com.brink.podcast.ui.designsystem.liquid.optionalSharedElement
-import com.brink.podcast.ui.designsystem.theme.BrinkDarkSurfaceTheme
+import com.brink.podcast.ui.designsystem.theme.LocalBrinkColors
 import com.brink.podcast.ui.designsystem.theme.tabularTextStyle
 import com.kyant.backdrop.Backdrop
+import com.kyant.backdrop.backdrops.LayerBackdrop
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import dev.zacsweers.metrox.viewmodel.metroViewModel
@@ -150,11 +148,6 @@ internal fun NowPlayingSheetContent(
     var activePopover by remember { mutableStateOf(ActiveNowPlayingPopover.None) }
     var dragDownAccumulated by remember { mutableFloatStateOf(0f) }
 
-    val artworkScale by animateFloatAsState(
-        targetValue = if (isPlaying) 1f else 0.90f,
-        animationSpec = spring(dampingRatio = 0.72f, stiffness = 320f),
-        label = "nowPlayingArtworkScale",
-    )
     val dragOffsetY by animateFloatAsState(
         targetValue = (dragDownAccumulated * 0.45f).coerceIn(0f, 140f),
         animationSpec = spring(dampingRatio = 0.85f, stiffness = 500f),
@@ -162,230 +155,106 @@ internal fun NowPlayingSheetContent(
     )
 
     val backdrop = rememberLayerBackdrop()
-    val durationMs = snapshot.durationMs.coerceAtLeast(1L)
-    val progress = (snapshot.positionMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f)
-    val remainingMs = (snapshot.durationMs - snapshot.positionMs).coerceAtLeast(0L)
-
-    val fullArtworkShape = RoundedCornerShape(22.dp)
-    val compactArtworkShape = RoundedCornerShape(10.dp)
     val sheetClipShape = RoundedCornerShape(26.dp)
 
-    BrinkDarkSurfaceTheme {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .optionalSharedBounds(
-                    key = NowPlayingTransitionKeys.PlayerContainer,
-                    sharedTransitionScope = sharedTransitionScope,
-                    animatedVisibilityScope = animatedVisibilityScope,
-                    zIndexInOverlay = 1f,
-                    clipShape = sheetClipShape,
-                )
-                .graphicsLayer { translationY = dragOffsetY }
-                .pointerInput(Unit) {
-                    detectVerticalDragGestures(
-                        onDragStart = { dragDownAccumulated = 0f },
-                        onVerticalDrag = { _, dragAmount ->
-                            dragDownAccumulated = (dragDownAccumulated + dragAmount).coerceAtLeast(0f)
-                        },
-                        onDragEnd = {
-                            val shouldDismiss = dragDownAccumulated > 140f
-                            dragDownAccumulated = 0f
-                            if (shouldDismiss) onDismiss()
-                        },
-                        onDragCancel = { dragDownAccumulated = 0f },
-                    )
-                },
-        ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .layerBackdrop(backdrop)
-                    .background(artworkBrushFor(episode?.podcastId ?: "default"))
-                    .background(
-                        Brush.verticalGradient(
-                            colors = listOf(Color(0x4D000000), Color(0xD90A0A0D)),
-                        ),
-                    ),
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .optionalSharedBounds(
+                key = NowPlayingTransitionKeys.PlayerContainer,
+                sharedTransitionScope = sharedTransitionScope,
+                animatedVisibilityScope = animatedVisibilityScope,
+                zIndexInOverlay = 1f,
+                clipShape = sheetClipShape,
             )
-
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .statusBarsPadding()
-                    .navigationBarsPadding()
-                    .padding(horizontal = 24.dp, vertical = 10.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable(onClick = onDismiss)
-                        .padding(vertical = 8.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .width(40.dp)
-                            .height(5.dp)
-                            .clip(CircleShape)
-                            .background(Color.White.copy(alpha = 0.45f)),
-                    )
-                }
-
-                if (uiState.stageMode != NowPlayingStageMode.Artwork) {
-                    CompactEpisodeHeader(
-                        backdrop = backdrop,
-                        episode = episode,
-                        artworkShape = compactArtworkShape,
-                        sharedTransitionScope = sharedTransitionScope,
-                        animatedVisibilityScope = animatedVisibilityScope,
-                        onReturnToArtwork = { onSetStageMode(NowPlayingStageMode.Artwork) },
-                        onOpenPodcast = { podcastId ->
-                            onDismiss()
-                            onOpenPodcast(podcastId)
-                        },
-                        onAddBookmark = onAddBookmark,
-                    )
-                }
-
-                NowPlayingStageArea(
-                    uiState = uiState,
+            .graphicsLayer { translationY = dragOffsetY }
+            .pointerInput(Unit) {
+                detectVerticalDragGestures(
+                    onDragStart = { dragDownAccumulated = 0f },
+                    onVerticalDrag = { _, dragAmount ->
+                        dragDownAccumulated = (dragDownAccumulated + dragAmount).coerceAtLeast(0f)
+                    },
+                    onDragEnd = {
+                        val shouldDismiss = dragDownAccumulated > 140f
+                        dragDownAccumulated = 0f
+                        if (shouldDismiss) onDismiss()
+                    },
+                    onDragCancel = { dragDownAccumulated = 0f },
+                )
+            },
+    ) {
+        when (uiState.stageMode) {
+            NowPlayingStageMode.Chapters -> {
+                ChaptersModalView(
+                    backdrop = backdrop,
                     episode = episode,
+                    bookmarks = uiState.bookmarks,
                     positionMs = snapshot.positionMs,
-                    artworkScale = artworkScale,
-                    fullArtworkShape = fullArtworkShape,
-                    sharedTransitionScope = sharedTransitionScope,
-                    animatedVisibilityScope = animatedVisibilityScope,
                     onSeekTo = onSeekTo,
                     onAddBookmark = onAddBookmark,
-                    onPlayQueueEpisode = onPlayQueueEpisode,
-                    onRemoveQueueEpisode = onRemoveQueueEpisode,
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth(),
+                    onClose = { onSetStageMode(NowPlayingStageMode.Artwork) },
+                )
+            }
+
+            NowPlayingStageMode.UpNext -> {
+                UpNextModalView(
+                    backdrop = backdrop,
+                    upNext = uiState.upNext,
+                    currentEpisodeId = episode?.id,
+                    onPlayEpisode = onPlayQueueEpisode,
+                    onRemoveEpisode = onRemoveQueueEpisode,
+                    onClose = { onSetStageMode(NowPlayingStageMode.Artwork) },
+                )
+            }
+
+            NowPlayingStageMode.Artwork -> {
+                val palette = artworkCanvasPaletteFor(
+                    seedId = episode?.podcastId ?: "default",
+                    podcastTitle = episode?.podcastTitle.orEmpty(),
+                    episodeTitle = episode?.title.orEmpty(),
+                )
+                val fullBleedBrush = Brush.verticalGradient(
+                    0.0f to palette.topColor,
+                    0.56f to palette.topColor,
+                    1.0f to palette.bottomColor,
                 )
 
-                Spacer(modifier = Modifier.height(12.dp))
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .layerBackdrop(backdrop)
+                        .background(fullBleedBrush),
+                )
 
-                if (uiState.stageMode == NowPlayingStageMode.Artwork) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = episode?.title ?: "Not Playing",
-                                style = MaterialTheme.typography.headlineSmall,
-                                fontWeight = FontWeight.Bold,
-                                color = Color.White,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            Text(
-                                text = episode?.podcastTitle ?: "Brink Podcast",
-                                style = MaterialTheme.typography.titleMedium,
-                                color = Color.White.copy(alpha = 0.74f),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.clickable(enabled = episode != null) {
-                                    episode?.podcastId?.let { podcastId ->
-                                        onDismiss()
-                                        onOpenPodcast(podcastId)
-                                    }
-                                },
-                            )
-                        }
-                        LiquidGlassCircleButton(
-                            backdrop = backdrop,
-                            icon = Icons.Rounded.BookmarkAdd,
-                            contentDescription = "Add Bookmark",
-                            tint = Color.White,
-                            onClick = onAddBookmark,
-                            size = 38.dp,
-                            iconSize = 19.dp,
-                        )
-                    }
-                    Spacer(modifier = Modifier.height(10.dp))
-                }
-
-                LiquidGlassSlider(
-                    value = progress,
-                    onValueChange = { fraction ->
-                        if (snapshot.durationMs > 0L) {
-                            onSeekTo((fraction * snapshot.durationMs).toLong())
+                NowPlayingArtworkStage(
+                    palette = palette,
+                    uiState = uiState,
+                    episode = episode,
+                    snapshot = snapshot,
+                    isPlaying = isPlaying,
+                    activePopover = activePopover,
+                    sharedTransitionScope = sharedTransitionScope,
+                    animatedVisibilityScope = animatedVisibilityScope,
+                    onDismiss = onDismiss,
+                    onOpenPodcast = {
+                        episode?.podcastId?.let { id ->
+                            onDismiss()
+                            onOpenPodcast(id)
                         }
                     },
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = formatDuration(snapshot.positionMs),
-                        style = tabularTextStyle(MaterialTheme.typography.labelSmall),
-                        color = Color.White.copy(alpha = 0.74f),
-                    )
-                    SpeedAndEffectsBadge(
-                        speed = snapshot.playbackSpeed,
-                        trimSilence = snapshot.trimSilenceEnabled,
-                        voiceBoost = snapshot.voiceBoostEnabled,
-                        sleepTimerRemainingMs = snapshot.sleepTimerRemainingMs,
-                        onClick = {
-                            activePopover = if (activePopover == ActiveNowPlayingPopover.SpeedAndEffects) {
-                                ActiveNowPlayingPopover.None
-                            } else {
-                                ActiveNowPlayingPopover.SpeedAndEffects
-                            }
-                        },
-                    )
-                    Text(
-                        text = "-${formatDuration(remainingMs)}",
-                        style = tabularTextStyle(MaterialTheme.typography.labelSmall),
-                        color = Color.White.copy(alpha = 0.74f),
-                    )
-                }
-
-                Spacer(modifier = Modifier.height(10.dp))
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceEvenly,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    SkipTransportButton(
-                        seconds = uiState.skipBackwardSeconds,
-                        isForward = false,
-                        onClick = onSkipBackward,
-                    )
-                    IconButton(
-                        onClick = onTogglePlayPause,
-                        modifier = Modifier.size(72.dp),
-                    ) {
-                        Icon(
-                            imageVector = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                            contentDescription = if (isPlaying) "Pause" else "Play",
-                            tint = Color.White,
-                            modifier = Modifier.size(54.dp),
-                        )
-                    }
-                    SkipTransportButton(
-                        seconds = uiState.skipForwardSeconds,
-                        isForward = true,
-                        onClick = onSkipForward,
-                    )
-                }
-
-                Spacer(modifier = Modifier.height(14.dp))
-
-                NowPlayingToolBar(
-                    backdrop = backdrop,
-                    activePopover = activePopover,
-                    stageMode = uiState.stageMode,
-                    sleepTimerActive = snapshot.sleepTimerRemainingMs != null,
+                    onTogglePlayPause = onTogglePlayPause,
+                    onSeekTo = onSeekTo,
+                    onSkipBackward = onSkipBackward,
+                    onSkipForward = onSkipForward,
+                    onAddBookmark = onAddBookmark,
+                    onOpenChapters = {
+                        activePopover = ActiveNowPlayingPopover.None
+                        onSetStageMode(NowPlayingStageMode.Chapters)
+                    },
+                    onOpenQueue = {
+                        activePopover = ActiveNowPlayingPopover.None
+                        onSetStageMode(NowPlayingStageMode.UpNext)
+                    },
                     onTogglePopover = { target ->
                         activePopover = if (activePopover == target) {
                             ActiveNowPlayingPopover.None
@@ -393,35 +262,173 @@ internal fun NowPlayingSheetContent(
                             target
                         }
                     },
-                    onToggleStage = { target ->
+                )
+
+                NowPlayingPopoverOverlay(
+                    backdrop = backdrop,
+                    activePopover = activePopover,
+                    snapshot = snapshot,
+                    onSelectSpeed = onSelectSpeed,
+                    onToggleTrimSilence = onToggleTrimSilence,
+                    onToggleVoiceBoost = onToggleVoiceBoost,
+                    onSelectSleepTimer = { minutes ->
+                        onSelectSleepTimer(minutes)
                         activePopover = ActiveNowPlayingPopover.None
-                        val next = if (uiState.stageMode == target) {
-                            NowPlayingStageMode.Artwork
-                        } else {
-                            target
-                        }
-                        onSetStageMode(next)
                     },
+                    onClose = { activePopover = ActiveNowPlayingPopover.None },
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .navigationBarsPadding()
+                        .padding(horizontal = 20.dp)
+                        .padding(bottom = 84.dp),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ChaptersModalView(
+    backdrop: LayerBackdrop,
+    episode: Episode?,
+    bookmarks: List<com.brink.podcast.model.Bookmark>,
+    positionMs: Long,
+    onSeekTo: (Long) -> Unit,
+    onAddBookmark: () -> Unit,
+    onClose: () -> Unit,
+) {
+    val colors = LocalBrinkColors.current
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .layerBackdrop(backdrop)
+            .background(colors.bgSheet),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .statusBarsPadding()
+                .navigationBarsPadding()
+                .padding(horizontal = 16.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Spacer(Modifier.height(10.dp))
+            Box(
+                modifier = Modifier
+                    .width(36.dp)
+                    .height(4.dp)
+                    .clip(CircleShape)
+                    .background(colors.textTertiary.copy(alpha = 0.55f)),
+            )
+            Spacer(Modifier.height(10.dp))
+
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(40.dp),
+            ) {
+                Text(
+                    text = "Chapters",
+                    style = TextStyle(
+                        fontSize = 17.sp,
+                        lineHeight = 22.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    ),
+                    color = colors.textPrimary,
+                    modifier = Modifier.align(Alignment.Center),
+                )
+                LiquidGlassCircleButton(
+                    backdrop = backdrop,
+                    icon = Icons.Rounded.Close,
+                    contentDescription = "Close chapters",
+                    tint = colors.textPrimary,
+                    onClick = onClose,
+                    size = 36.dp,
+                    iconSize = 18.dp,
+                    modifier = Modifier.align(Alignment.CenterEnd),
                 )
             }
 
-            NowPlayingPopoverOverlay(
-                backdrop = backdrop,
-                activePopover = activePopover,
-                snapshot = snapshot,
-                onSelectSpeed = onSelectSpeed,
-                onToggleTrimSilence = onToggleTrimSilence,
-                onToggleVoiceBoost = onToggleVoiceBoost,
-                onSelectSleepTimer = { minutes ->
-                    onSelectSleepTimer(minutes)
-                    activePopover = ActiveNowPlayingPopover.None
-                },
-                onClose = { activePopover = ActiveNowPlayingPopover.None },
+            Spacer(Modifier.height(12.dp))
+
+            ChaptersAndBookmarksStage(
+                episode = episode,
+                chapters = episode?.chapters.orEmpty(),
+                bookmarks = bookmarks,
+                positionMs = positionMs,
+                onSeekTo = onSeekTo,
+                onAddBookmark = onAddBookmark,
+            )
+        }
+    }
+}
+
+@Composable
+private fun UpNextModalView(
+    backdrop: LayerBackdrop,
+    upNext: List<com.brink.podcast.model.QueueEntry>,
+    currentEpisodeId: String?,
+    onPlayEpisode: (Episode) -> Unit,
+    onRemoveEpisode: (String) -> Unit,
+    onClose: () -> Unit,
+) {
+    val colors = LocalBrinkColors.current
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .layerBackdrop(backdrop)
+            .background(colors.bgSheet),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .statusBarsPadding()
+                .navigationBarsPadding()
+                .padding(horizontal = 16.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Spacer(Modifier.height(10.dp))
+            Box(
                 modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .navigationBarsPadding()
-                    .padding(horizontal = 24.dp)
-                    .padding(bottom = 86.dp),
+                    .width(36.dp)
+                    .height(4.dp)
+                    .clip(CircleShape)
+                    .background(colors.textTertiary.copy(alpha = 0.55f)),
+            )
+            Spacer(Modifier.height(10.dp))
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(40.dp),
+            ) {
+                Text(
+                    text = "Queue",
+                    style = TextStyle(
+                        fontSize = 17.sp,
+                        lineHeight = 22.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    ),
+                    color = colors.textPrimary,
+                    modifier = Modifier.align(Alignment.Center),
+                )
+                LiquidGlassCircleButton(
+                    backdrop = backdrop,
+                    icon = Icons.Rounded.Close,
+                    contentDescription = "Close queue",
+                    tint = colors.textPrimary,
+                    onClick = onClose,
+                    size = 36.dp,
+                    iconSize = 18.dp,
+                    modifier = Modifier.align(Alignment.CenterEnd),
+                )
+            }
+            Spacer(Modifier.height(12.dp))
+            UpNextStage(
+                upNext = upNext,
+                currentEpisodeId = currentEpisodeId,
+                onPlayEpisode = onPlayEpisode,
+                onRemoveEpisode = onRemoveEpisode,
             )
         }
     }
@@ -429,139 +436,271 @@ internal fun NowPlayingSheetContent(
 
 @OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
-private fun NowPlayingStageArea(
+private fun NowPlayingArtworkStage(
+    palette: ArtworkCanvasPalette,
     uiState: NowPlayingUiState,
     episode: Episode?,
-    positionMs: Long,
-    artworkScale: Float,
-    fullArtworkShape: RoundedCornerShape,
+    snapshot: PlaybackSnapshot,
+    isPlaying: Boolean,
+    activePopover: ActiveNowPlayingPopover,
     sharedTransitionScope: SharedTransitionScope?,
     animatedVisibilityScope: AnimatedVisibilityScope?,
+    onDismiss: () -> Unit,
+    onOpenPodcast: () -> Unit,
+    onTogglePlayPause: () -> Unit,
     onSeekTo: (Long) -> Unit,
+    onSkipBackward: () -> Unit,
+    onSkipForward: () -> Unit,
     onAddBookmark: () -> Unit,
-    onPlayQueueEpisode: (Episode) -> Unit,
-    onRemoveQueueEpisode: (String) -> Unit,
-    modifier: Modifier = Modifier,
+    onOpenChapters: () -> Unit,
+    onOpenQueue: () -> Unit,
+    onTogglePopover: (ActiveNowPlayingPopover) -> Unit,
 ) {
-    Box(
-        modifier = modifier,
-        contentAlignment = Alignment.Center,
-    ) {
-        when (uiState.stageMode) {
-            NowPlayingStageMode.Artwork -> {
+    val inkColor = if (palette.isLightCanvas) Color(0xFF111111) else Color.White
+    val durationMs = snapshot.durationMs.coerceAtLeast(1L)
+    val progress = (snapshot.positionMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f)
+    val remainingMs = (snapshot.durationMs - snapshot.positionMs).coerceAtLeast(0L)
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .navigationBarsPadding(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            // Top full-bleed artwork container filling remaining ~54% height with smooth bottom dissolve
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f),
+            ) {
                 ArtworkImage(
                     url = episode?.effectiveArtworkUrl.orEmpty(),
                     seedId = episode?.podcastId ?: "default",
+                    podcastTitle = episode?.podcastTitle.orEmpty(),
                     contentDescription = episode?.title,
-                    fallbackIconSize = 96.dp,
                     modifier = Modifier
-                        .fillMaxWidth(0.90f)
-                        .aspectRatio(1f)
+                        .fillMaxSize()
                         .optionalSharedElement(
                             key = NowPlayingTransitionKeys.Artwork,
                             sharedTransitionScope = sharedTransitionScope,
                             animatedVisibilityScope = animatedVisibilityScope,
                             zIndexInOverlay = 2f,
-                            clipShape = fullArtworkShape,
-                        )
-                        .scale(artworkScale)
-                        .clip(fullArtworkShape),
+                            clipShape = RoundedCornerShape(0.dp),
+                        ),
+                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(88.dp)
+                        .align(Alignment.BottomCenter)
+                        .background(
+                            Brush.verticalGradient(
+                                0.0f to Color.Transparent,
+                                0.55f to palette.topColor.copy(alpha = 0.62f),
+                                1.0f to palette.topColor,
+                            ),
+                        ),
                 )
             }
 
-            NowPlayingStageMode.Chapters -> {
-                ChaptersAndBookmarksStage(
-                    episode = episode,
-                    chapters = episode?.chapters.orEmpty(),
-                    bookmarks = uiState.bookmarks,
-                    positionMs = positionMs,
-                    onSeekTo = onSeekTo,
-                    onAddBookmark = onAddBookmark,
+            // Editorial title block: show link -> 6dp -> 2-line title
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Text(
+                    text = "${episode?.podcastTitle ?: "Brink Podcast"} ›",
+                    style = TextStyle(
+                        fontSize = 13.sp,
+                        lineHeight = 17.sp,
+                        fontWeight = FontWeight.Medium,
+                    ),
+                    color = inkColor.copy(alpha = 0.58f),
+                    textAlign = TextAlign.Center,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable(enabled = episode != null, onClick = onOpenPodcast)
+                        .padding(horizontal = 6.dp, vertical = 2.dp),
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+                Text(
+                    text = episode?.title ?: "Not Playing",
+                    style = TextStyle(
+                        fontSize = 21.sp,
+                        lineHeight = 26.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = (-0.3).sp,
+                    ),
+                    color = inkColor,
+                    textAlign = TextAlign.Center,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
 
-            NowPlayingStageMode.UpNext -> {
-                UpNextStage(
-                    upNext = uiState.upNext,
-                    currentEpisodeId = episode?.id,
-                    onPlayEpisode = onPlayQueueEpisode,
-                    onRemoveEpisode = onRemoveQueueEpisode,
+            Spacer(modifier = Modifier.height(18.dp))
+
+            // Flat scrubber -> 8dp -> tabular timestamps
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 22.dp),
+            ) {
+                BrinkFlatScrubber(
+                    progress = progress,
+                    inkColor = inkColor,
+                    onSeekFraction = { fraction ->
+                        if (snapshot.durationMs > 0L) {
+                            onSeekTo((fraction * snapshot.durationMs).toLong())
+                        }
+                    },
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text(
+                        text = formatDuration(snapshot.positionMs),
+                        style = tabularTextStyle(
+                            TextStyle(
+                                fontSize = 11.sp,
+                                lineHeight = 14.sp,
+                                fontWeight = FontWeight.Medium,
+                            ),
+                        ),
+                        color = inkColor.copy(alpha = 0.58f),
+                    )
+                    Text(
+                        text = "-${formatDuration(remainingMs)}",
+                        style = tabularTextStyle(
+                            TextStyle(
+                                fontSize = 11.sp,
+                                lineHeight = 14.sp,
+                                fontWeight = FontWeight.Medium,
+                            ),
+                        ),
+                        color = inkColor.copy(alpha = 0.58f),
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(24.dp))
+
+            // Transport row: 50dp frosted skip-15 <- 26dp -> 76dp white Play circle <- 26dp -> 50dp frosted skip-30
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(26.dp, Alignment.CenterHorizontally),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                SkipTransportControl(
+                    seconds = uiState.skipBackwardSeconds,
+                    isForward = false,
+                    isLightCanvas = palette.isLightCanvas,
+                    inkColor = inkColor,
+                    onClick = onSkipBackward,
+                )
+
+                PlayPausePrimaryCircle(
+                    isPlaying = isPlaying,
+                    accentColor = palette.playAccentColor,
+                    onClick = onTogglePlayPause,
+                )
+
+                SkipTransportControl(
+                    seconds = uiState.skipForwardSeconds,
+                    isForward = true,
+                    isLightCanvas = palette.isLightCanvas,
+                    inkColor = inkColor,
+                    onClick = onSkipForward,
                 )
             }
+
+            Spacer(modifier = Modifier.height(28.dp))
+
+            // Compact bottom utility row (38dp height, SpaceBetween, 20dp horizontal & bottom padding)
+            NowPlayingBottomActionRow(
+                isLightCanvas = palette.isLightCanvas,
+                inkColor = inkColor,
+                playbackSpeed = snapshot.playbackSpeed,
+                sleepActive = activePopover == ActiveNowPlayingPopover.SleepTimer || snapshot.sleepTimerRemainingMs != null,
+                onFavorite = onAddBookmark,
+                onToggleSpeed = { onTogglePopover(ActiveNowPlayingPopover.SpeedAndEffects) },
+                onBookmark = onAddBookmark,
+                onToggleSleep = { onTogglePopover(ActiveNowPlayingPopover.SleepTimer) },
+                onOpenChapters = onOpenChapters,
+            )
         }
+
+        // Top floating translucent control bar overlaid cleanly over the full-bleed artwork
+        NowPlayingTopBar(
+            isLightCanvas = palette.isLightCanvas,
+            inkColor = inkColor,
+            onDismiss = onDismiss,
+            onOpenPodcast = onOpenPodcast,
+            onOpenQueue = onOpenQueue,
+            onOpenOptions = { onTogglePopover(ActiveNowPlayingPopover.SpeedAndEffects) },
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .statusBarsPadding(),
+        )
     }
 }
 
 @Composable
-private fun NowPlayingToolBar(
-    backdrop: Backdrop,
-    activePopover: ActiveNowPlayingPopover,
-    stageMode: NowPlayingStageMode,
-    sleepTimerActive: Boolean,
-    onTogglePopover: (ActiveNowPlayingPopover) -> Unit,
-    onToggleStage: (NowPlayingStageMode) -> Unit,
+private fun PlayPausePrimaryCircle(
+    isPlaying: Boolean,
+    accentColor: Color,
+    onClick: () -> Unit,
 ) {
-    LiquidGlassSurface(
-        backdrop = backdrop,
-        shape = CircleShape,
-        contentColor = Color.White,
+    val label = if (isPlaying) "Pause" else "Play"
+    Box(
+        modifier = Modifier
+            .size(76.dp)
+            .shadow(
+                elevation = 8.dp,
+                shape = CircleShape,
+                ambientColor = Color.Black.copy(alpha = 0.14f),
+                spotColor = Color.Black.copy(alpha = 0.22f),
+            )
+            .clip(CircleShape)
+            .background(Color.White)
+            .semantics { contentDescription = label }
+            .clickable(role = Role.Button, onClick = onClick),
+        contentAlignment = Alignment.Center,
     ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 18.dp, vertical = 4.dp),
-            horizontalArrangement = Arrangement.spacedBy(20.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            val speedActive = activePopover == ActiveNowPlayingPopover.SpeedAndEffects
-            val sleepActive = activePopover == ActiveNowPlayingPopover.SleepTimer || sleepTimerActive
-            val chaptersActive = stageMode == NowPlayingStageMode.Chapters
-            val upNextActive = stageMode == NowPlayingStageMode.UpNext
-
-            IconButton(
-                onClick = { onTogglePopover(ActiveNowPlayingPopover.SpeedAndEffects) },
+        if (isPlaying) {
+            Icon(
+                imageVector = Icons.Rounded.Pause,
+                contentDescription = null,
+                tint = accentColor,
+                modifier = Modifier.size(36.dp),
+            )
+        } else {
+            // Bold 34dp tall rounded Play triangle with 2.5dp optical start offset (~45% of 76dp circle)
+            Canvas(
                 modifier = Modifier
-                    .clip(CircleShape)
-                    .background(if (speedActive) Color.White.copy(alpha = 0.20f) else Color.Transparent),
+                    .offset(x = 2.5.dp)
+                    .size(width = 30.dp, height = 34.dp),
             ) {
-                Icon(
-                    imageVector = Icons.Rounded.Speed,
-                    contentDescription = "Speed and Audio Effects",
-                    tint = if (speedActive) Color.White else Color.White.copy(alpha = 0.72f),
-                )
-            }
-            IconButton(
-                onClick = { onTogglePopover(ActiveNowPlayingPopover.SleepTimer) },
-                modifier = Modifier
-                    .clip(CircleShape)
-                    .background(if (sleepActive) Color.White.copy(alpha = 0.20f) else Color.Transparent),
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.Bedtime,
-                    contentDescription = "Sleep Timer",
-                    tint = if (sleepActive) Color.White else Color.White.copy(alpha = 0.72f),
-                )
-            }
-            IconButton(
-                onClick = { onToggleStage(NowPlayingStageMode.Chapters) },
-                modifier = Modifier
-                    .clip(CircleShape)
-                    .background(if (chaptersActive) Color.White.copy(alpha = 0.20f) else Color.Transparent),
-            ) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Rounded.FormatListBulleted,
-                    contentDescription = "Chapters and Bookmarks",
-                    tint = if (chaptersActive) Color.White else Color.White.copy(alpha = 0.72f),
-                )
-            }
-            IconButton(
-                onClick = { onToggleStage(NowPlayingStageMode.UpNext) },
-                modifier = Modifier
-                    .clip(CircleShape)
-                    .background(if (upNextActive) Color.White.copy(alpha = 0.20f) else Color.Transparent),
-            ) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Rounded.QueueMusic,
-                    contentDescription = "Up Next",
-                    tint = if (upNextActive) Color.White else Color.White.copy(alpha = 0.72f),
+                val cornerStroke = 3.2.dp.toPx()
+                val inset = cornerStroke * 0.5f
+                val triangle = Path().apply {
+                    moveTo(inset, inset)
+                    lineTo(size.width - inset, size.height * 0.5f)
+                    lineTo(inset, size.height - inset)
+                    close()
+                }
+                drawPath(path = triangle, color = accentColor, style = Fill)
+                drawPath(
+                    path = triangle,
+                    color = accentColor,
+                    style = Stroke(width = cornerStroke, join = StrokeJoin.Round),
                 )
             }
         }
@@ -611,158 +750,5 @@ private fun NowPlayingPopoverOverlay(
 
             ActiveNowPlayingPopover.None -> Unit
         }
-    }
-}
-
-@OptIn(ExperimentalSharedTransitionApi::class)
-@Composable
-private fun CompactEpisodeHeader(
-    backdrop: Backdrop,
-    episode: Episode?,
-    artworkShape: RoundedCornerShape,
-    sharedTransitionScope: SharedTransitionScope?,
-    animatedVisibilityScope: AnimatedVisibilityScope?,
-    onReturnToArtwork: () -> Unit,
-    onOpenPodcast: (String) -> Unit,
-    onAddBookmark: () -> Unit,
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        ArtworkImage(
-            url = episode?.effectiveArtworkUrl.orEmpty(),
-            seedId = episode?.podcastId ?: "default",
-            contentDescription = episode?.title,
-            fallbackIconSize = 22.dp,
-            modifier = Modifier
-                .optionalSharedElement(
-                    key = NowPlayingTransitionKeys.Artwork,
-                    sharedTransitionScope = sharedTransitionScope,
-                    animatedVisibilityScope = animatedVisibilityScope,
-                    zIndexInOverlay = 2f,
-                    clipShape = artworkShape,
-                )
-                .size(50.dp)
-                .clip(artworkShape)
-                .clickable(onClick = onReturnToArtwork),
-        )
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = episode?.title ?: "Not Playing",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-                color = Color.White,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                text = episode?.podcastTitle ?: "Brink Podcast",
-                style = MaterialTheme.typography.bodyMedium,
-                color = Color.White.copy(alpha = 0.72f),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.clickable(enabled = episode != null) {
-                    episode?.podcastId?.let(onOpenPodcast)
-                },
-            )
-        }
-        LiquidGlassCircleButton(
-            backdrop = backdrop,
-            icon = Icons.Rounded.BookmarkAdd,
-            contentDescription = "Add Bookmark",
-            tint = Color.White,
-            onClick = onAddBookmark,
-            size = 36.dp,
-            iconSize = 18.dp,
-        )
-    }
-}
-
-@Composable
-private fun SpeedAndEffectsBadge(
-    speed: Float,
-    trimSilence: Boolean,
-    voiceBoost: Boolean,
-    sleepTimerRemainingMs: Long?,
-    onClick: () -> Unit,
-) {
-    Surface(
-        shape = CircleShape,
-        color = Color.White.copy(alpha = 0.14f),
-        modifier = Modifier
-            .clip(CircleShape)
-            .clickable(onClick = onClick),
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            Text(
-                text = formatSpeedLabel(speed),
-                style = tabularTextStyle(MaterialTheme.typography.labelSmall),
-                fontWeight = FontWeight.SemiBold,
-                color = Color.White,
-            )
-            if (trimSilence) {
-                Icon(
-                    imageVector = Icons.Rounded.GraphicEq,
-                    contentDescription = "Trim Silence On",
-                    tint = Color.White,
-                    modifier = Modifier.size(13.dp),
-                )
-            }
-            if (voiceBoost) {
-                Icon(
-                    imageVector = Icons.Rounded.RecordVoiceOver,
-                    contentDescription = "Voice Boost On",
-                    tint = Color.White,
-                    modifier = Modifier.size(13.dp),
-                )
-            }
-            if (sleepTimerRemainingMs != null) {
-                Text(
-                    text = "· ${formatDuration(sleepTimerRemainingMs)}",
-                    style = tabularTextStyle(MaterialTheme.typography.labelSmall),
-                    color = Color.White.copy(alpha = 0.72f),
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun SkipTransportButton(
-    seconds: Int,
-    isForward: Boolean,
-    onClick: () -> Unit,
-) {
-    Column(
-        horizontalAlignment = Alignment.CenterHorizontally,
-        modifier = Modifier
-            .clip(CircleShape)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 6.dp),
-    ) {
-        val skipIcon = when {
-            isForward && seconds == 30 -> Icons.Rounded.Forward30
-            isForward -> Icons.Rounded.FastForward
-            else -> Icons.Rounded.FastRewind
-        }
-        Icon(
-            imageVector = skipIcon,
-            contentDescription = if (isForward) "Skip forward $seconds seconds" else "Skip backward $seconds seconds",
-            tint = Color.White,
-            modifier = Modifier.size(34.dp),
-        )
-        Text(
-            text = if (isForward) "+${seconds}s" else "-${seconds}s",
-            style = tabularTextStyle(MaterialTheme.typography.labelSmall),
-            color = Color.White.copy(alpha = 0.78f),
-        )
     }
 }

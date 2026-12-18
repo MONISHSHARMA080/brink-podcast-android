@@ -33,6 +33,8 @@ import com.brink.podcast.ui.designsystem.liquid.LiquidBottomChromeScrim
 import com.brink.podcast.ui.designsystem.liquid.LiquidBottomDock
 import com.brink.podcast.ui.designsystem.liquid.LiquidTabItem
 import com.brink.podcast.ui.designsystem.theme.BrinkTheme
+import com.brink.podcast.ui.library.EpisodeDetailContent
+import com.brink.podcast.ui.library.EpisodeDetailUiState
 import com.brink.podcast.ui.library.LibraryLayoutMode
 import com.brink.podcast.ui.library.LibraryQuickCounts
 import com.brink.podcast.ui.library.LibraryScreenContent
@@ -91,8 +93,53 @@ class BrinkUiScreenshotTest {
 
     @OptIn(ExperimentalSharedTransitionApi::class)
     @Test
+    fun captureNowPlayingDark() {
+        val sampleState = sampleDecoderNowPlayingState()
+        composeRule.setContent {
+            BrinkTheme(themeMode = ThemeMode.Dark, glassiness = 0.65f) {
+                NowPlayingSheetContent(
+                    uiState = sampleState,
+                    onDismiss = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.activity.window.decorView.captureRoboImage(
+            filePath = "$SNAPSHOT_DIR/brink_now_playing_dark.png",
+        )
+    }
+
+    @Test
+    fun captureEpisodeDetailFullBleed() {
+        val sampleState = sampleRolexEpisodeDetailState()
+        composeRule.setContent {
+            BrinkTheme(themeMode = ThemeMode.Dark, glassiness = 0.65f) {
+                EpisodeDetailContent(
+                    uiState = sampleState,
+                    onBack = {},
+                    onOpenPodcast = {},
+                    onPlayEpisode = {},
+                    onPlayFromPosition = {},
+                    onEnqueueNext = {},
+                    onToggleDownload = {},
+                    onToggleStarred = {},
+                    onTogglePlayed = {},
+                    onAddBookmark = { _, _ -> },
+                    onDeleteBookmark = {},
+                    bottomContentPadding = PaddingValues(bottom = 24.dp),
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.activity.window.decorView.captureRoboImage(
+            filePath = "$SNAPSHOT_DIR/brink_episode_detail_fullbleed.png",
+        )
+    }
+
+    @OptIn(ExperimentalSharedTransitionApi::class)
+    @Test
     fun captureNowPlayingChaptersDark() {
-        val sampleState = sampleNowPlayingChaptersState()
+        val sampleState = sampleNowPlayingState(stageMode = NowPlayingStageMode.Chapters)
         composeRule.setContent {
             BrinkTheme(themeMode = ThemeMode.Dark, glassiness = 0.65f) {
                 NowPlayingSheetContent(
@@ -209,7 +256,7 @@ private fun LibraryWithFloatingDockPreview() {
                 onPlayEpisode = {},
                 onEnqueueNext = {},
                 onDismissError = {},
-                bottomContentPadding = PaddingValues(bottom = 176.dp),
+                bottomContentPadding = PaddingValues(bottom = 156.dp),
                 modifier = Modifier
                     .fillMaxSize()
                     .layerBackdrop(backdrop),
@@ -223,7 +270,7 @@ private fun LibraryWithFloatingDockPreview() {
                 visible = true,
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
-                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                    .padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
             ) {
                 LiquidBottomDock(
                     backdrop = backdrop,
@@ -303,6 +350,64 @@ private fun sampleHeroEpisode(): Episode = Episode(
     ),
 )
 
+private fun sampleDecoderNowPlayingState(): NowPlayingUiState {
+    val decoderEpisode = Episode(
+        id = "ep-decoder-jensen",
+        podcastId = "podcast-decoder",
+        podcastTitle = "Decoder with Nilay Patel",
+        title = "Jensen Huang is out. What did China want from him?",
+        description = "Nilay Patel unpacks export controls, AI compute demand, and what comes next.",
+        audioUrl = "https://example.com/decoder-jensen.mp3",
+        durationMs = 1_824_000L,
+        positionMs = 959_000L,
+        isPlayed = false,
+        isStarred = false,
+    )
+    return NowPlayingUiState(
+        snapshot = PlaybackSnapshot(
+            currentEpisode = decoderEpisode,
+            status = PlaybackStatus.Paused,
+            positionMs = 959_000L,
+            durationMs = 1_824_000L,
+            playbackSpeed = 2.0f,
+            trimSilenceEnabled = false,
+            voiceBoostEnabled = false,
+        ),
+        stageMode = NowPlayingStageMode.Artwork,
+        skipBackwardSeconds = 15,
+        skipForwardSeconds = 30,
+    )
+}
+
+private fun sampleRolexEpisodeDetailState(): EpisodeDetailUiState {
+    val rolexEpisode = Episode(
+        id = "ep-acquired-rolex",
+        podcastId = "podcast-acquired",
+        podcastTitle = "Acquired",
+        title = "Rolex",
+        description = "Rolex is a series of paradoxes. They sell obsolete and objectively inferior mechanical " +
+            "devices for 10-1000x the price of their superior digital successors... and demand is stronger " +
+            "than ever in history! Their products are comparable to a Hermès Birkin bag in price, luxury " +
+            "status and waitlist times... yet they produce over 1m units / year (roughly 10x annual Birkin " +
+            "production). They make the most universally recognized and desired Swiss watches on earth, " +
+            "yet they are owned by a private charitable foundation that never discloses financials, never " +
+            "answers to Wall Street, and plans in decades rather than quarters. In this episode, we trace " +
+            "Hans Wilsdorf's century-long quest for chronometric precision, the waterproof Oyster case, " +
+            "and how Rolex turned scarcity and vertical integration into the most resilient luxury brand " +
+            "in modern history.",
+        audioUrl = "https://example.com/acquired-rolex.mp3",
+        publishedEpochMs = 1_746_230_400_000L, // May 3, 2025 UTC
+        durationMs = 17_460_000L, // 4h 51 min
+        positionMs = 0L,
+        isPlayed = false,
+        isStarred = true,
+    )
+    return EpisodeDetailUiState(
+        episode = rolexEpisode,
+        bookmarks = emptyList(),
+    )
+}
+
 private fun sampleEpisodes(): List<Episode> = listOf(
     sampleHeroEpisode(),
     Episode(
@@ -361,9 +466,9 @@ private fun samplePlaybackSnapshot(playbackSpeed: Float = 1.25f): PlaybackSnapsh
     )
 }
 
-private fun sampleNowPlayingChaptersState(): NowPlayingUiState = NowPlayingUiState(
+private fun sampleNowPlayingState(stageMode: NowPlayingStageMode): NowPlayingUiState = NowPlayingUiState(
     snapshot = samplePlaybackSnapshot(),
-    stageMode = NowPlayingStageMode.Chapters,
+    stageMode = stageMode,
     bookmarks = listOf(
         Bookmark(
             id = "bm-1",
