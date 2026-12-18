@@ -1,0 +1,305 @@
+package com.brink.podcast.ui
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.ExperimentalSharedTransitionApi
+import androidx.compose.animation.SharedTransitionLayout
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.QueueMusic
+import androidx.compose.material.icons.rounded.LibraryMusic
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.navigation3.runtime.NavBackStack
+import androidx.navigation3.runtime.NavKey
+import androidx.navigation3.runtime.entryProvider
+import androidx.navigation3.runtime.rememberNavBackStack
+import androidx.navigation3.ui.NavDisplay
+import com.brink.podcast.core.designsystem.liquid.LiquidBottomDock
+import com.brink.podcast.core.designsystem.liquid.LiquidTabItem
+import com.brink.podcast.core.model.UserSettings
+import com.brink.podcast.core.playback.PodcastPlaybackController
+import com.brink.podcast.feature.library.EpisodeDetailScreen
+import com.brink.podcast.feature.library.LibraryScreen
+import com.brink.podcast.feature.library.PodcastDetailScreen
+import com.brink.podcast.feature.nowplaying.NowPlayingSheet
+import com.brink.podcast.feature.search.SearchScreen
+import com.brink.podcast.feature.settings.SettingsScreen
+import com.brink.podcast.feature.upnext.UpNextScreen
+import com.brink.podcast.navigation.BrinkRoute
+import com.kyant.backdrop.backdrops.layerBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
+
+private val PrimaryDockTabs: List<LiquidTabItem<BrinkRoute>> = listOf(
+    LiquidTabItem(
+        route = BrinkRoute.Library,
+        label = "Library",
+        icon = Icons.Rounded.LibraryMusic,
+    ),
+    LiquidTabItem(
+        route = BrinkRoute.UpNext,
+        label = "Up Next",
+        icon = Icons.AutoMirrored.Rounded.QueueMusic,
+    ),
+    LiquidTabItem(
+        route = BrinkRoute.Settings,
+        label = "Settings",
+        icon = Icons.Rounded.Settings,
+    ),
+)
+
+private val SearchDockTab = LiquidTabItem<BrinkRoute>(
+    route = BrinkRoute.Search,
+    label = "Search",
+    icon = Icons.Rounded.Search,
+)
+
+private enum class TopLevelTab(val route: BrinkRoute) {
+    Library(BrinkRoute.Library),
+    UpNext(BrinkRoute.UpNext),
+    Settings(BrinkRoute.Settings),
+    Search(BrinkRoute.Search),
+    ;
+
+    companion object {
+        fun fromRoute(route: BrinkRoute): TopLevelTab =
+            entries.firstOrNull { it.route == route } ?: Library
+    }
+}
+
+@OptIn(ExperimentalSharedTransitionApi::class)
+@Composable
+fun BrinkAppShell(
+    playbackController: PodcastPlaybackController,
+    userSettings: UserSettings,
+) {
+    val playbackSnapshot by playbackController.snapshot.collectAsStateWithLifecycle()
+
+    // Per-tab Navigation 3 back stacks
+    val libraryBackStack = rememberNavBackStack(BrinkRoute.Library)
+    val upNextBackStack = rememberNavBackStack(BrinkRoute.UpNext)
+    val settingsBackStack = rememberNavBackStack(BrinkRoute.Settings)
+    val searchBackStack = rememberNavBackStack(BrinkRoute.Search)
+
+    var selectedTabKey by rememberSaveable { mutableStateOf(TopLevelTab.Library) }
+    var dockMinimized by rememberSaveable { mutableStateOf(false) }
+    var nowPlayingExpanded by rememberSaveable { mutableStateOf(false) }
+    var scrollAccumulator by remember { mutableFloatStateOf(0f) }
+
+    val selectedTab: BrinkRoute = selectedTabKey.route
+    val activeBackStack: NavBackStack<NavKey> = when (selectedTabKey) {
+        TopLevelTab.Library -> libraryBackStack
+        TopLevelTab.UpNext -> upNextBackStack
+        TopLevelTab.Settings -> settingsBackStack
+        TopLevelTab.Search -> searchBackStack
+    }
+
+    fun expandDock() {
+        dockMinimized = false
+        scrollAccumulator = 0f
+    }
+
+    fun selectTab(tab: BrinkRoute) {
+        expandDock()
+        val target = TopLevelTab.fromRoute(tab)
+        if (selectedTabKey == target) {
+            while (activeBackStack.size > 1) {
+                activeBackStack.removeAt(activeBackStack.lastIndex)
+            }
+        } else {
+            selectedTabKey = target
+        }
+    }
+
+    fun navigateTo(route: BrinkRoute) {
+        expandDock()
+        if (activeBackStack.lastOrNull() != route) {
+            activeBackStack.add(route)
+        }
+    }
+
+    fun navigateBack() {
+        if (activeBackStack.size > 1) {
+            activeBackStack.removeAt(activeBackStack.lastIndex)
+        } else if (selectedTabKey != TopLevelTab.Library) {
+            selectedTabKey = TopLevelTab.Library
+        }
+    }
+
+    BackHandler(enabled = nowPlayingExpanded) {
+        nowPlayingExpanded = false
+    }
+
+    // Scroll-to-minimize connection for the floating LiquidBottomDock
+    val dockNestedScrollConnection = remember {
+        object : NestedScrollConnection {
+            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                val dy = available.y
+                if (dy < -2f) {
+                    scrollAccumulator = (scrollAccumulator + dy).coerceAtLeast(-120f)
+                    if (scrollAccumulator <= -48f && !dockMinimized) {
+                        dockMinimized = true
+                    }
+                } else if (dy > 2f) {
+                    scrollAccumulator = (scrollAccumulator + dy).coerceAtMost(120f)
+                    if (scrollAccumulator >= 36f && dockMinimized) {
+                        dockMinimized = false
+                    }
+                }
+                return Offset.Zero
+            }
+        }
+    }
+
+    val contentBackdrop = rememberLayerBackdrop()
+    val bottomPadding = PaddingValues(bottom = if (dockMinimized) 104.dp else 164.dp)
+
+    SharedTransitionLayout(modifier = Modifier.fillMaxSize()) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .nestedScroll(dockNestedScrollConnection),
+        ) {
+            NavDisplay(
+                backStack = activeBackStack,
+                onBack = ::navigateBack,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .layerBackdrop(contentBackdrop),
+                entryProvider = entryProvider {
+                    entry<BrinkRoute.Library> {
+                        LibraryScreen(
+                            onOpenPodcast = { podcastId ->
+                                navigateTo(BrinkRoute.PodcastDetail(podcastId))
+                            },
+                            onOpenEpisode = { episodeId ->
+                                navigateTo(BrinkRoute.EpisodeDetail(episodeId))
+                            },
+                            onOpenSearch = { selectTab(BrinkRoute.Search) },
+                            bottomContentPadding = bottomPadding,
+                        )
+                    }
+
+                    entry<BrinkRoute.UpNext> {
+                        UpNextScreen(
+                            onOpenEpisode = { episodeId ->
+                                navigateTo(BrinkRoute.EpisodeDetail(episodeId))
+                            },
+                            onOpenNowPlaying = { nowPlayingExpanded = true },
+                            bottomContentPadding = bottomPadding,
+                        )
+                    }
+
+                    entry<BrinkRoute.Settings> {
+                        SettingsScreen(bottomContentPadding = bottomPadding)
+                    }
+
+                    entry<BrinkRoute.Search> {
+                        SearchScreen(
+                            onOpenPodcast = { podcastId ->
+                                navigateTo(BrinkRoute.PodcastDetail(podcastId))
+                            },
+                            onOpenEpisode = { episodeId ->
+                                navigateTo(BrinkRoute.EpisodeDetail(episodeId))
+                            },
+                            bottomContentPadding = bottomPadding,
+                        )
+                    }
+
+                    entry<BrinkRoute.PodcastDetail> { route ->
+                        PodcastDetailScreen(
+                            podcastId = route.podcastId,
+                            onBack = ::navigateBack,
+                            onOpenEpisode = { episodeId ->
+                                navigateTo(BrinkRoute.EpisodeDetail(episodeId))
+                            },
+                            bottomContentPadding = bottomPadding,
+                        )
+                    }
+
+                    entry<BrinkRoute.EpisodeDetail> { route ->
+                        EpisodeDetailScreen(
+                            episodeId = route.episodeId,
+                            onBack = ::navigateBack,
+                            onOpenPodcast = { podcastId ->
+                                navigateTo(BrinkRoute.PodcastDetail(podcastId))
+                            },
+                            bottomContentPadding = bottomPadding,
+                        )
+                    }
+                },
+            )
+
+            AnimatedVisibility(
+                visible = !nowPlayingExpanded,
+                enter = fadeIn(),
+                exit = fadeOut(),
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .navigationBarsPadding()
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+            ) {
+                LiquidBottomDock(
+                    backdrop = contentBackdrop,
+                    minimized = dockMinimized,
+                    primaryTabs = PrimaryDockTabs,
+                    searchTab = SearchDockTab,
+                    selectedRoute = selectedTab,
+                    snapshot = playbackSnapshot,
+                    onSelectRoute = ::selectTab,
+                    onExpandDock = ::expandDock,
+                    onTogglePlayPause = playbackController::togglePlayPause,
+                    onSkipForward = {
+                        playbackController.skipForward(userSettings.skipForwardSeconds)
+                    },
+                    onSkipBackward = {
+                        playbackController.skipBackward(userSettings.skipBackwardSeconds)
+                    },
+                    onOpenNowPlaying = { nowPlayingExpanded = true },
+                    sharedTransitionScope = this@SharedTransitionLayout,
+                    playerVisibilityScope = this@AnimatedVisibility,
+                )
+            }
+
+            AnimatedVisibility(
+                visible = nowPlayingExpanded,
+                enter = slideInVertically(initialOffsetY = { it / 6 }) + fadeIn(),
+                exit = slideOutVertically(targetOffsetY = { it / 6 }) + fadeOut(),
+                modifier = Modifier.fillMaxSize(),
+            ) {
+                NowPlayingSheet(
+                    onDismiss = { nowPlayingExpanded = false },
+                    onOpenPodcast = { podcastId ->
+                        nowPlayingExpanded = false
+                        navigateTo(BrinkRoute.PodcastDetail(podcastId))
+                    },
+                    sharedTransitionScope = this@SharedTransitionLayout,
+                    animatedVisibilityScope = this@AnimatedVisibility,
+                )
+            }
+        }
+    }
+}
