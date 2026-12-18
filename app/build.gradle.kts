@@ -124,7 +124,7 @@ dependencies {
 
     // Images (Coil 3 + Ktor 3)
     implementation(libs.coil.compose)
-    implementation(libs.coil.network-ktor3)
+    implementation(libs.coil.network.ktor3)
 
     // KotlinX
     implementation(libs.kotlinx.serialization.json)
