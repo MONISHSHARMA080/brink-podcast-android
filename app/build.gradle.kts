@@ -6,6 +6,7 @@ plugins {
     alias(libs.plugins.metro)
     alias(libs.plugins.room)
     alias(libs.plugins.detekt)
+    alias(libs.plugins.roborazzi)
 }
 
 android {
@@ -38,10 +39,35 @@ android {
         compose = true
     }
 
+    testOptions {
+        unitTests {
+            isIncludeAndroidResources = true
+            isReturnDefaultValues = true
+            all {
+                val localRobolectricDeps = file("/home/spark/robolectric-deps")
+                val offlineProp = providers.systemProperty("robolectric.offline").orNull
+                    ?: if (localRobolectricDeps.isDirectory) "true" else null
+                val depDirProp = providers.systemProperty("robolectric.dependency.dir").orNull
+                    ?: if (localRobolectricDeps.isDirectory) localRobolectricDeps.absolutePath else null
+
+                offlineProp?.let { v -> it.systemProperty("robolectric.offline", v) }
+                depDirProp?.let { v -> it.systemProperty("robolectric.dependency.dir", v) }
+                providers.systemProperty("roborazzi.tmpdir").orNull?.let { v ->
+                    it.systemProperty("java.io.tmpdir", v)
+                    it.systemProperty("org.conscrypt.tmpdir", v)
+                }
+            }
+        }
+    }
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_21
         targetCompatibility = JavaVersion.VERSION_21
     }
+}
+
+roborazzi {
+    outputDir.set(file("src/test/snapshots"))
 }
 
 room {
@@ -64,6 +90,7 @@ dependencies {
     implementation(libs.androidx.compose.material3)
     implementation(libs.androidx.compose.material.icons.extended)
     debugImplementation(libs.androidx.compose.ui.tooling)
+    debugImplementation(libs.androidx.compose.ui.test.manifest)
 
     // AndroidX Core, Lifecycle & DataStore
     implementation(libs.androidx.core.ktx)
@@ -97,10 +124,19 @@ dependencies {
 
     // Images (Coil 3 + Ktor 3)
     implementation(libs.coil.compose)
-    implementation(libs.coil.network.ktor3)
+    implementation(libs.coil.network-ktor3)
 
     // KotlinX
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.kotlinx.coroutines.core)
     implementation(libs.kotlinx.coroutines.android)
+
+    // JVM Screenshot Testing (Roborazzi + Robolectric)
+    testImplementation(libs.junit)
+    testImplementation(platform(libs.androidx.compose.bom))
+    testImplementation(libs.androidx.compose.ui.test.junit4)
+    testImplementation(libs.robolectric)
+    testImplementation(libs.roborazzi)
+    testImplementation(libs.roborazzi.compose)
+    testImplementation(libs.roborazzi.junit.rule)
 }
