@@ -25,6 +25,7 @@ import com.brink.podcast.model.LibraryFilter
 import com.brink.podcast.model.PlaybackSnapshot
 import com.brink.podcast.model.PlaybackStatus
 import com.brink.podcast.model.Podcast
+import com.brink.podcast.model.QueueEntry
 import com.brink.podcast.model.ThemeMode
 import com.brink.podcast.model.UserSettings
 import com.brink.podcast.navigation.BrinkRoute
@@ -36,10 +37,14 @@ import com.brink.podcast.ui.library.LibraryLayoutMode
 import com.brink.podcast.ui.library.LibraryQuickCounts
 import com.brink.podcast.ui.library.LibraryScreenContent
 import com.brink.podcast.ui.library.LibraryUiState
+import com.brink.podcast.ui.library.PodcastDetailContent
+import com.brink.podcast.ui.library.PodcastDetailUiState
 import com.brink.podcast.ui.nowplaying.NowPlayingSheetContent
 import com.brink.podcast.ui.nowplaying.NowPlayingStageMode
 import com.brink.podcast.ui.nowplaying.NowPlayingUiState
 import com.brink.podcast.ui.settings.SettingsScreenContent
+import com.brink.podcast.ui.upnext.UpNextScreenContent
+import com.brink.podcast.ui.upnext.UpNextUiState
 import com.github.takahirom.roborazzi.captureRoboImage
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
@@ -124,6 +129,55 @@ class BrinkUiScreenshotTest {
         composeRule.waitForIdle()
         composeRule.activity.window.decorView.captureRoboImage(
             filePath = "$SNAPSHOT_DIR/brink_settings_glassiness.png",
+        )
+    }
+
+    @Test
+    fun capturePodcastDetailDark() {
+        val sampleState = samplePodcastDetailState()
+        composeRule.setContent {
+            BrinkTheme(themeMode = ThemeMode.Dark, glassiness = 0.65f) {
+                PodcastDetailContent(
+                    uiState = sampleState,
+                    onBack = {},
+                    onOpenEpisode = {},
+                    onToggleStarred = {},
+                    onRefresh = {},
+                    onUnsubscribe = {},
+                    onPlayEpisode = {},
+                    onEnqueueNext = {},
+                    onToggleDownload = {},
+                    bottomContentPadding = PaddingValues(bottom = 64.dp),
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.activity.window.decorView.captureRoboImage(
+            filePath = "$SNAPSHOT_DIR/brink_podcast_detail_dark.png",
+        )
+    }
+
+    @Test
+    fun captureUpNextDark() {
+        val sampleState = sampleUpNextState()
+        composeRule.setContent {
+            BrinkTheme(themeMode = ThemeMode.Dark, glassiness = 0.65f) {
+                UpNextScreenContent(
+                    uiState = sampleState,
+                    onOpenEpisode = {},
+                    onOpenNowPlaying = {},
+                    onClearQueue = {},
+                    onPlayEpisode = {},
+                    onMoveUp = {},
+                    onMoveDown = {},
+                    onRemoveFromQueue = {},
+                    bottomContentPadding = PaddingValues(bottom = 64.dp),
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.activity.window.decorView.captureRoboImage(
+            filePath = "$SNAPSHOT_DIR/brink_upnext_dark.png",
         )
     }
 }
@@ -322,3 +376,25 @@ private fun sampleNowPlayingChaptersState(): NowPlayingUiState = NowPlayingUiSta
     skipBackwardSeconds = 15,
     skipForwardSeconds = 30,
 )
+
+private fun samplePodcastDetailState(): PodcastDetailUiState = PodcastDetailUiState(
+    podcast = samplePodcasts().first().copy(
+        description = "Design is everywhere in our lives, perhaps most importantly in the places where we've just stopped noticing.",
+    ),
+    episodes = sampleEpisodes(),
+    isRefreshing = false,
+)
+
+private fun sampleUpNextState(): UpNextUiState {
+    val episodes = sampleEpisodes()
+    val entries = listOf(
+        QueueEntry(episode = episodes[1], queueOrder = 0),
+        QueueEntry(episode = episodes[2], queueOrder = 1),
+    )
+    return UpNextUiState(
+        entries = entries,
+        playbackSnapshot = samplePlaybackSnapshot(playbackSpeed = 1.2f),
+        effectiveSpeed = 1.2f,
+        totalRemainingMs = entries.sumOf { it.episode.remainingMs },
+    )
+}

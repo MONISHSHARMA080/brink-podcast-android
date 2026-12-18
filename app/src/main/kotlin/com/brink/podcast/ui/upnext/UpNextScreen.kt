@@ -54,8 +54,34 @@ fun UpNextScreen(
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
 
+    UpNextScreenContent(
+        uiState = uiState,
+        onOpenEpisode = onOpenEpisode,
+        onOpenNowPlaying = onOpenNowPlaying,
+        onClearQueue = viewModel::clearQueue,
+        onPlayEpisode = viewModel::playEpisode,
+        onMoveUp = viewModel::moveUp,
+        onMoveDown = viewModel::moveDown,
+        onRemoveFromQueue = viewModel::removeFromQueue,
+        bottomContentPadding = bottomContentPadding,
+    )
+}
+
+@Composable
+internal fun UpNextScreenContent(
+    uiState: UpNextUiState,
+    onOpenEpisode: (String) -> Unit,
+    onOpenNowPlaying: () -> Unit,
+    onClearQueue: () -> Unit,
+    onPlayEpisode: (Episode) -> Unit,
+    onMoveUp: (Int) -> Unit,
+    onMoveDown: (Int) -> Unit,
+    onRemoveFromQueue: (String) -> Unit,
+    bottomContentPadding: PaddingValues = PaddingValues(bottom = 148.dp),
+    modifier: Modifier = Modifier,
+) {
     LazyColumn(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background),
         contentPadding = PaddingValues(
@@ -69,7 +95,7 @@ fun UpNextScreen(
                 queueCount = uiState.entries.size,
                 totalRemainingMs = uiState.totalRemainingMs,
                 speed = uiState.effectiveSpeed,
-                onClearQueue = viewModel::clearQueue,
+                onClearQueue = onClearQueue,
             )
         }
 
@@ -121,11 +147,11 @@ fun UpNextScreen(
                     speed = uiState.effectiveSpeed,
                     canMoveUp = index > 0,
                     canMoveDown = index < uiState.entries.lastIndex,
-                    onPlay = { viewModel.playEpisode(entry.episode) },
+                    onPlay = { onPlayEpisode(entry.episode) },
                     onOpenEpisode = { onOpenEpisode(entry.episode.id) },
-                    onMoveUp = { viewModel.moveUp(index) },
-                    onMoveDown = { viewModel.moveDown(index) },
-                    onRemove = { viewModel.removeFromQueue(entry.episode.id) },
+                    onMoveUp = { onMoveUp(index) },
+                    onMoveDown = { onMoveDown(index) },
+                    onRemove = { onRemoveFromQueue(entry.episode.id) },
                 )
             }
         }
