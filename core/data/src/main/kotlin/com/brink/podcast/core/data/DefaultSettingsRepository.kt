@@ -1,0 +1,114 @@
+package com.brink.podcast.core.data
+
+import android.app.Application
+import android.content.Context
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.floatPreferencesKey
+import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.preferencesDataStore
+import com.brink.podcast.core.model.AppScope
+import com.brink.podcast.core.model.ThemeMode
+import com.brink.podcast.core.model.UserSettings
+import dev.zacsweers.metro.ContributesBinding
+import dev.zacsweers.metro.Inject
+import dev.zacsweers.metro.SingleIn
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.withContext
+
+internal val Context.brinkSettingsDataStore: DataStore<Preferences> by preferencesDataStore(
+    name = "brink_settings",
+)
+
+@SingleIn(AppScope::class)
+@ContributesBinding(AppScope::class)
+@Inject
+class DefaultSettingsRepository(
+    private val application: Application,
+    @IoDispatcher private val ioDispatcher: CoroutineDispatcher,
+) : SettingsRepository {
+
+    private val dataStore: DataStore<Preferences>
+        get() = application.brinkSettingsDataStore
+
+    override fun observeSettings(): Flow<UserSettings> =
+        dataStore.data
+            .map { prefs ->
+                UserSettings(
+                    glassiness = (prefs[KEY_LIQUID_GLASS_LEVEL] ?: UserSettings.DEFAULT_GLASSINESS)
+                        .coerceIn(0.0f, 1.0f),
+                    themeMode = prefs[KEY_THEME_MODE]
+                        ?.let { name -> ThemeMode.entries.firstOrNull { it.name == name } }
+                        ?: ThemeMode.System,
+                    defaultPlaybackSpeed = (prefs[KEY_DEFAULT_PLAYBACK_SPEED] ?: 1.0f)
+                        .coerceIn(0.5f, 3.0f),
+                    skipBackwardSeconds = (prefs[KEY_SKIP_BACKWARD_SECONDS] ?: 15)
+                        .coerceIn(5, 120),
+                    skipForwardSeconds = (prefs[KEY_SKIP_FORWARD_SECONDS] ?: 30)
+                        .coerceIn(5, 120),
+                    trimSilence = prefs[KEY_TRIM_SILENCE] ?: false,
+                    voiceBoost = prefs[KEY_VOICE_BOOST] ?: false,
+                )
+            }
+            .flowOn(ioDispatcher)
+
+    override suspend fun setGlassiness(value: Float) = withContext(ioDispatcher) {
+        dataStore.edit { prefs ->
+            prefs[KEY_LIQUID_GLASS_LEVEL] = value.coerceIn(0.0f, 1.0f)
+        }
+        Unit
+    }
+
+    override suspend fun setThemeMode(mode: ThemeMode) = withContext(ioDispatcher) {
+        dataStore.edit { prefs ->
+            prefs[KEY_THEME_MODE] = mode.name
+        }
+        Unit
+    }
+
+    override suspend fun setDefaultPlaybackSpeed(speed: Float) = withContext(ioDispatcher) {
+        dataStore.edit { prefs ->
+            prefs[KEY_DEFAULT_PLAYBACK_SPEED] = speed.coerceIn(0.5f, 3.0f)
+        }
+        Unit
+    }
+
+    override suspend fun setSkipIntervals(backwardSeconds: Int, forwardSeconds: Int) =
+        withContext(ioDispatcher) {
+            dataStore.edit { prefs ->
+                prefs[KEY_SKIP_BACKWARD_SECONDS] = backwardSeconds.coerceIn(5, 120)
+                prefs[KEY_SKIP_FORWARD_SECONDS] = forwardSeconds.coerceIn(5, 120)
+            }
+            Unit
+        }
+
+    override suspend fun setTrimSilence(enabled: Boolean) = withContext(ioDispatcher) {
+        dataStore.edit { prefs ->
+            prefs[KEY_TRIM_SILENCE] = enabled
+        }
+        Unit
+    }
+
+    override suspend fun setVoiceBoost(enabled: Boolean) = withContext(ioDispatcher) {
+        dataStore.edit { prefs ->
+            prefs[KEY_VOICE_BOOST] = enabled
+        }
+        Unit
+    }
+
+    companion object {
+        private val KEY_LIQUID_GLASS_LEVEL = floatPreferencesKey("liquid_glass_level")
+        private val KEY_THEME_MODE = stringPreferencesKey("theme_mode")
+        private val KEY_DEFAULT_PLAYBACK_SPEED = floatPreferencesKey("default_playback_speed")
+        private val KEY_SKIP_BACKWARD_SECONDS = intPreferencesKey("skip_backward_seconds")
+        private val KEY_SKIP_FORWARD_SECONDS = intPreferencesKey("skip_forward_seconds")
+        private val KEY_TRIM_SILENCE = booleanPreferencesKey("trim_silence")
+        private val KEY_VOICE_BOOST = booleanPreferencesKey("voice_boost")
+    }
+}

@@ -1,0 +1,121 @@
+package com.brink.podcast.core.data
+
+import android.app.Application
+import com.brink.podcast.core.database.BookmarkDao
+import com.brink.podcast.core.database.BookmarkEntity
+import com.brink.podcast.core.database.EpisodeDao
+import com.brink.podcast.core.model.AppScope
+import com.brink.podcast.core.model.Bookmark
+import com.brink.podcast.core.model.Episode
+import com.brink.podcast.core.network.PodcastNetworkDataSource
+import dev.zacsweers.metro.ContributesBinding
+import dev.zacsweers.metro.Inject
+import dev.zacsweers.metro.SingleIn
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onStart
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.util.UUID
+
+@SingleIn(AppScope::class)
+@ContributesBinding(AppScope::class)
+@Inject
+class DefaultEpisodeRepository(
+    private val application: Application,
+    private val episodeDao: EpisodeDao,
+    private val bookmarkDao: BookmarkDao,
+    private val networkDataSource: PodcastNetworkDataSource,
+    private val sampleSeedData: SampleSeedData,
+    @IoDispatcher private val ioDispatcher: CoroutineDispatcher,
+) : EpisodeRepository {
+
+    override fun observeEpisodesForPodcast(podcastId: String): Flow<List<Episode>> =
+        episodeDao.observeEpisodesForPodcast(podcastId)
+            .map { rows -> rows.map { it.toDomain() } }
+            .flowOn(ioDispatcher)
+
+    override fun observeAllEpisodes(): Flow<List<Episode>> =
+        episodeDao.observeAllEpisodes()
+            .onStart { sampleSeedData.seedIfEmpty() }
+            .map { rows -> rows.map { it.toDomain() } }
+            .flowOn(ioDispatcher)
+
+    override fun observeEpisode(episodeId: String): Flow<Episode?> =
+        episodeDao.observeEpisode(episodeId)
+            .map { it?.toDomain() }
+            .flowOn(ioDispatcher)
+
+    override fun observeBookmarks(episodeId: String): Flow<List<Bookmark>> =
+        bookmarkDao.observeBookmarks(episodeId)
+            .map { rows -> rows.map { it.toDomain() } }
+            .flowOn(ioDispatcher)
+
+    override suspend fun updatePlaybackProgress(
+        episodeId: String,
+        positionMs: Long,
+        isPlayed: Boolean,
+    ) = withContext(ioDispatcher) {
+        episodeDao.updatePlaybackProgress(
+            episodeId = episodeId,
+            positionMs = positionMs.coerceAtLeast(0L),
+            isPlayed = isPlayed,
+        )
+    }
+
+    override suspend fun markPlayed(episodeId: String, played: Boolean) =
+        withContext(ioDispatcher) {
+            episodeDao.markPlayed(episodeId = episodeId, played = played)
+        }
+
+    override suspend fun toggleStarred(episodeId: String) = withContext(ioDispatcher) {
+        episodeDao.toggleStarred(episodeId)
+    }
+
+    override suspend fun downloadEpisode(episodeId: String): Result<String> =
+        withContext(ioDispatcher) {
+            runCatching {
+                val episode = episodeDao.getEpisode(episodeId)
+                    ?: error("Episode not found: $episodeId")
+                val episodesDir = File(application.filesDir, "episodes")
+                val destination = File(episodesDir, "${episode.id}.mp3")
+                networkDataSource.downloadFile(url = episode.audioUrl, destination = destination)
+                episodeDao.updateLocalFilePath(
+                    episodeId = episodeId,
+                    localFilePath = destination.absolutePath,
+                )
+                destination.absolutePath
+            }
+        }
+
+    override suspend fun deleteDownload(episodeId: String) = withContext(ioDispatcher) {
+        val episode = episodeDao.getEpisode(episodeId)
+        episode?.localFilePath?.let { path ->
+            runCatching { File(path).delete() }
+        }
+        episodeDao.updateLocalFilePath(episodeId = episodeId, localFilePath = null)
+    }
+
+    override suspend fun addBookmark(
+        episodeId: String,
+        positionMs: Long,
+        title: String,
+        note: String,
+    ) = withContext(ioDispatcher) {
+        val bookmark = BookmarkEntity(
+            id = UUID.randomUUID().toString(),
+            episodeId = episodeId,
+            positionMs = positionMs.coerceAtLeast(0L),
+            title = title.trim().ifBlank { "Bookmark" },
+            note = note.trim(),
+            createdEpochMs = System.currentTimeMillis(),
+        )
+        bookmarkDao.upsertBookmark(bookmark)
+    }
+
+    override suspend fun deleteBookmark(bookmarkId: String) = withContext(ioDispatcher) {
+        bookmarkDao.deleteBookmark(bookmarkId)
+    }
+}
