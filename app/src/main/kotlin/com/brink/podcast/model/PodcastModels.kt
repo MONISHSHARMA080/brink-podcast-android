@@ -20,6 +20,11 @@ data class Podcast(
     val isStarred: Boolean = false,
     val unplayedCount: Int = 0,
     val lastSyncedEpochMs: Long = 0L,
+    val customPlaybackSpeed: Float? = null,
+    val customTrimSilence: Boolean? = null,
+    val customVoiceBoost: Boolean? = null,
+    val introSkipSeconds: Int = 0,
+    val outroSkipSeconds: Int = 0,
 )
 
 @Serializable

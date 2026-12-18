@@ -54,6 +54,11 @@ class DefaultPodcastRepository(
                 val mergedPodcast = parsed.podcast.copy(
                     isSubscribed = true,
                     isStarred = existingPodcast?.isStarred ?: false,
+                    customPlaybackSpeed = existingPodcast?.customPlaybackSpeed,
+                    customTrimSilence = existingPodcast?.customTrimSilence,
+                    customVoiceBoost = existingPodcast?.customVoiceBoost,
+                    introSkipSeconds = existingPodcast?.introSkipSeconds ?: 0,
+                    outroSkipSeconds = existingPodcast?.outroSkipSeconds ?: 0,
                 )
                 val existingEpisodes = episodeDao.getEpisodesForPodcast(mergedPodcast.id)
                     .associateBy { it.id }
@@ -113,6 +118,24 @@ class DefaultPodcastRepository(
 
     override suspend fun toggleStarred(podcastId: String) = withContext(ioDispatcher) {
         podcastDao.toggleStarred(podcastId)
+    }
+
+    override suspend fun updateShowSettings(
+        podcastId: String,
+        customPlaybackSpeed: Float?,
+        customTrimSilence: Boolean?,
+        customVoiceBoost: Boolean?,
+        introSkipSeconds: Int,
+        outroSkipSeconds: Int,
+    ) = withContext(ioDispatcher) {
+        podcastDao.updateShowSettings(
+            podcastId = podcastId,
+            customPlaybackSpeed = customPlaybackSpeed,
+            customTrimSilence = customTrimSilence,
+            customVoiceBoost = customVoiceBoost,
+            introSkipSeconds = introSkipSeconds.coerceAtLeast(0),
+            outroSkipSeconds = outroSkipSeconds.coerceAtLeast(0),
+        )
     }
 
     override suspend fun unsubscribe(podcastId: String) = withContext(ioDispatcher) {

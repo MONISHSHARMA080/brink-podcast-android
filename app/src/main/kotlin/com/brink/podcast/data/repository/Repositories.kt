@@ -16,6 +16,14 @@ interface PodcastRepository {
     suspend fun refreshPodcast(podcastId: String): Result<Unit>
     suspend fun refreshAllPodcasts(): Result<Unit>
     suspend fun toggleStarred(podcastId: String)
+    suspend fun updateShowSettings(
+        podcastId: String,
+        customPlaybackSpeed: Float?,
+        customTrimSilence: Boolean?,
+        customVoiceBoost: Boolean?,
+        introSkipSeconds: Int,
+        outroSkipSeconds: Int,
+    )
     suspend fun unsubscribe(podcastId: String)
     suspend fun searchDirectory(query: String): Result<List<DirectoryPodcast>>
     suspend fun importOpml(opmlXml: String): Result<Int>

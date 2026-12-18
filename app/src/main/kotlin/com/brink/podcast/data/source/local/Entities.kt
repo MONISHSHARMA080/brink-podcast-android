@@ -29,6 +29,11 @@ data class PodcastEntity(
     val isSubscribed: Boolean = true,
     val isStarred: Boolean = false,
     val lastSyncedEpochMs: Long = 0L,
+    val customPlaybackSpeed: Float? = null,
+    val customTrimSilence: Boolean? = null,
+    val customVoiceBoost: Boolean? = null,
+    val introSkipSeconds: Int = 0,
+    val outroSkipSeconds: Int = 0,
 ) {
     fun toDomain(unplayedCount: Int = 0): Podcast = Podcast(
         id = id,
@@ -42,6 +47,11 @@ data class PodcastEntity(
         isStarred = isStarred,
         unplayedCount = unplayedCount,
         lastSyncedEpochMs = lastSyncedEpochMs,
+        customPlaybackSpeed = customPlaybackSpeed,
+        customTrimSilence = customTrimSilence,
+        customVoiceBoost = customVoiceBoost,
+        introSkipSeconds = introSkipSeconds,
+        outroSkipSeconds = outroSkipSeconds,
     )
 
     companion object {
@@ -56,6 +66,11 @@ data class PodcastEntity(
             isSubscribed = podcast.isSubscribed,
             isStarred = podcast.isStarred,
             lastSyncedEpochMs = podcast.lastSyncedEpochMs,
+            customPlaybackSpeed = podcast.customPlaybackSpeed,
+            customTrimSilence = podcast.customTrimSilence,
+            customVoiceBoost = podcast.customVoiceBoost,
+            introSkipSeconds = podcast.introSkipSeconds,
+            outroSkipSeconds = podcast.outroSkipSeconds,
         )
     }
 }

@@ -47,6 +47,26 @@ interface PodcastDao {
     @Query("UPDATE podcasts SET isStarred = NOT isStarred WHERE id = :podcastId")
     suspend fun toggleStarred(podcastId: String)
 
+    @Query(
+        """
+        UPDATE podcasts
+        SET customPlaybackSpeed = :customPlaybackSpeed,
+            customTrimSilence = :customTrimSilence,
+            customVoiceBoost = :customVoiceBoost,
+            introSkipSeconds = :introSkipSeconds,
+            outroSkipSeconds = :outroSkipSeconds
+        WHERE id = :podcastId
+        """
+    )
+    suspend fun updateShowSettings(
+        podcastId: String,
+        customPlaybackSpeed: Float?,
+        customTrimSilence: Boolean?,
+        customVoiceBoost: Boolean?,
+        introSkipSeconds: Int,
+        outroSkipSeconds: Int,
+    )
+
     @Query("DELETE FROM podcasts WHERE id = :podcastId")
     suspend fun deletePodcast(podcastId: String)
 }

@@ -16,7 +16,7 @@ import dev.zacsweers.metro.SingleIn
         QueueItemEntity::class,
         BookmarkEntity::class,
     ],
-    version = 1,
+    version = 2,
     exportSchema = false,
 )
 abstract class BrinkDatabase : RoomDatabase() {
