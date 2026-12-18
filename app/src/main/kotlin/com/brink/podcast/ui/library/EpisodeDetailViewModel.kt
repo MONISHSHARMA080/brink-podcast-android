@@ -1,0 +1,145 @@
+package com.brink.podcast.ui.library
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.brink.podcast.data.repository.EpisodeRepository
+import com.brink.podcast.data.repository.QueueRepository
+import com.brink.podcast.model.AppScope
+import com.brink.podcast.model.Bookmark
+import com.brink.podcast.model.Episode
+import com.brink.podcast.playback.PodcastPlaybackController
+import dev.zacsweers.metro.ContributesIntoMap
+import dev.zacsweers.metro.Inject
+import dev.zacsweers.metrox.viewmodel.ViewModelKey
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+
+data class EpisodeDetailUiState(
+    val episode: Episode? = null,
+    val bookmarks: List<Bookmark> = emptyList(),
+    val statusMessage: String? = null,
+)
+
+@OptIn(ExperimentalCoroutinesApi::class)
+@ContributesIntoMap(AppScope::class)
+@ViewModelKey(EpisodeDetailViewModel::class)
+@Inject
+class EpisodeDetailViewModel(
+    private val episodeRepository: EpisodeRepository,
+    private val queueRepository: QueueRepository,
+    private val playbackController: PodcastPlaybackController,
+) : ViewModel() {
+
+    private val activeEpisodeId = MutableStateFlow<String?>(null)
+    private val statusMessage = MutableStateFlow<String?>(null)
+
+    val uiState: StateFlow<EpisodeDetailUiState> = activeEpisodeId
+        .filterNotNull()
+        .flatMapLatest { episodeId ->
+            combine(
+                episodeRepository.observeEpisode(episodeId),
+                episodeRepository.observeBookmarks(episodeId),
+                statusMessage,
+            ) { episode, bookmarks, message ->
+                EpisodeDetailUiState(
+                    episode = episode,
+                    bookmarks = bookmarks,
+                    statusMessage = message,
+                )
+            }
+        }
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = EpisodeDetailUiState(),
+        )
+
+    fun loadEpisode(episodeId: String) {
+        if (activeEpisodeId.value != episodeId) {
+            activeEpisodeId.value = episodeId
+            statusMessage.value = null
+        }
+    }
+
+    fun playEpisode() {
+        val episode = uiState.value.episode ?: return
+        playbackController.playEpisode(episode)
+    }
+
+    fun playFromPosition(positionMs: Long) {
+        val episode = uiState.value.episode ?: return
+        playbackController.playEpisode(episode)
+        playbackController.seekTo(positionMs)
+    }
+
+    fun enqueueNext() {
+        val episodeId = activeEpisodeId.value ?: return
+        viewModelScope.launch {
+            queueRepository.enqueueNext(episodeId)
+            statusMessage.value = "Queued next"
+        }
+    }
+
+    fun toggleDownload() {
+        val episode = uiState.value.episode ?: return
+        viewModelScope.launch {
+            if (episode.isDownloaded) {
+                episodeRepository.deleteDownload(episode.id)
+                statusMessage.value = "Download deleted"
+            } else {
+                episodeRepository.downloadEpisode(episode.id)
+                statusMessage.value = "Downloading episode"
+            }
+        }
+    }
+
+    fun toggleStarred() {
+        val episodeId = activeEpisodeId.value ?: return
+        viewModelScope.launch {
+            episodeRepository.toggleStarred(episodeId)
+        }
+    }
+
+    fun togglePlayed() {
+        val episode = uiState.value.episode ?: return
+        viewModelScope.launch {
+            episodeRepository.markPlayed(episode.id, !episode.isPlayed)
+        }
+    }
+
+    fun addBookmark(title: String, note: String) {
+        val episode = uiState.value.episode ?: return
+        val currentSnapshot = playbackController.snapshot.value
+        val positionMs = if (currentSnapshot.currentEpisode?.id == episode.id) {
+            currentSnapshot.positionMs
+        } else {
+            episode.positionMs
+        }
+        viewModelScope.launch {
+            episodeRepository.addBookmark(
+                episodeId = episode.id,
+                positionMs = positionMs,
+                title = title.ifBlank { "Bookmark" },
+                note = note.trim(),
+            )
+            statusMessage.value = "Bookmark saved"
+        }
+    }
+
+    fun deleteBookmark(bookmarkId: String) {
+        viewModelScope.launch {
+            episodeRepository.deleteBookmark(bookmarkId)
+        }
+    }
+
+    fun dismissStatus() {
+        statusMessage.value = null
+    }
+}
