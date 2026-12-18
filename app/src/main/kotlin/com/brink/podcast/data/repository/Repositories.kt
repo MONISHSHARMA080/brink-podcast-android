@@ -26,6 +26,7 @@ interface EpisodeRepository {
     fun observeAllEpisodes(): Flow<List<Episode>>
     fun observeEpisode(episodeId: String): Flow<Episode?>
     fun observeBookmarks(episodeId: String): Flow<List<Bookmark>>
+    fun observeAllBookmarks(): Flow<List<Bookmark>>
     suspend fun updatePlaybackProgress(episodeId: String, positionMs: Long, isPlayed: Boolean)
     suspend fun markPlayed(episodeId: String, played: Boolean)
     suspend fun toggleStarred(episodeId: String)

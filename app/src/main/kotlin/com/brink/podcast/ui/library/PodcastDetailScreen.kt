@@ -1,5 +1,6 @@
 package com.brink.podcast.ui.library
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -44,17 +45,20 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.brink.podcast.model.Episode
+import com.brink.podcast.model.Podcast
 import com.brink.podcast.ui.designsystem.components.ArtworkImage
 import com.brink.podcast.ui.designsystem.components.artworkBrushFor
 import com.brink.podcast.ui.designsystem.components.formatDuration
 import com.brink.podcast.ui.designsystem.components.formatRemaining
-import com.brink.podcast.model.Episode
-import com.brink.podcast.model.Podcast
 import dev.zacsweers.metrox.viewmodel.metroViewModel
 
 @Composable
@@ -70,10 +74,43 @@ fun PodcastDetailScreen(
     }
 
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+
+    PodcastDetailContent(
+        uiState = uiState,
+        onBack = onBack,
+        onOpenEpisode = onOpenEpisode,
+        onToggleStarred = viewModel::toggleStarred,
+        onRefresh = viewModel::refresh,
+        onUnsubscribe = {
+            viewModel.unsubscribe()
+            onBack()
+        },
+        onPlayEpisode = viewModel::playEpisode,
+        onEnqueueNext = viewModel::enqueueNext,
+        onToggleDownload = viewModel::toggleDownload,
+        bottomContentPadding = bottomContentPadding,
+    )
+}
+
+@Composable
+internal fun PodcastDetailContent(
+    uiState: PodcastDetailUiState,
+    onBack: () -> Unit,
+    onOpenEpisode: (String) -> Unit,
+    onToggleStarred: () -> Unit,
+    onRefresh: () -> Unit,
+    onUnsubscribe: () -> Unit,
+    onPlayEpisode: (Episode) -> Unit,
+    onEnqueueNext: (String) -> Unit,
+    onToggleDownload: (Episode) -> Unit,
+    bottomContentPadding: PaddingValues = PaddingValues(bottom = 148.dp),
+    modifier: Modifier = Modifier,
+) {
     val podcast = uiState.podcast
+    val latestEpisode = uiState.episodes.firstOrNull()
 
     LazyColumn(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background),
         contentPadding = PaddingValues(bottom = bottomContentPadding.calculateBottomPadding()),
@@ -82,14 +119,13 @@ fun PodcastDetailScreen(
         item(key = "hero") {
             PodcastHeroHeader(
                 podcast = podcast,
+                latestEpisode = latestEpisode,
                 isRefreshing = uiState.isRefreshing,
                 onBack = onBack,
-                onToggleStarred = viewModel::toggleStarred,
-                onRefresh = viewModel::refresh,
-                onUnsubscribe = {
-                    viewModel.unsubscribe()
-                    onBack()
-                },
+                onToggleStarred = onToggleStarred,
+                onRefresh = onRefresh,
+                onPlayLatest = { latestEpisode?.let(onPlayEpisode) },
+                onUnsubscribe = onUnsubscribe,
             )
         }
 
@@ -123,6 +159,7 @@ fun PodcastDetailScreen(
                 Text(
                     text = "Episodes",
                     style = MaterialTheme.typography.titleLarge,
+                    color = MaterialTheme.colorScheme.onBackground,
                 )
                 Text(
                     text = "${uiState.episodes.size} total",
@@ -139,9 +176,9 @@ fun PodcastDetailScreen(
             PodcastEpisodeCard(
                 episode = episode,
                 onOpenEpisode = { onOpenEpisode(episode.id) },
-                onPlay = { viewModel.playEpisode(episode) },
-                onEnqueueNext = { viewModel.enqueueNext(episode.id) },
-                onToggleDownload = { viewModel.toggleDownload(episode) },
+                onPlay = { onPlayEpisode(episode) },
+                onEnqueueNext = { onEnqueueNext(episode.id) },
+                onToggleDownload = { onToggleDownload(episode) },
             )
         }
     }
@@ -150,10 +187,12 @@ fun PodcastDetailScreen(
 @Composable
 private fun PodcastHeroHeader(
     podcast: Podcast?,
+    latestEpisode: Episode?,
     isRefreshing: Boolean,
     onBack: () -> Unit,
     onToggleStarred: () -> Unit,
     onRefresh: () -> Unit,
+    onPlayLatest: () -> Unit,
     onUnsubscribe: () -> Unit,
 ) {
     val backgroundColor = MaterialTheme.colorScheme.background
@@ -163,10 +202,11 @@ private fun PodcastHeroHeader(
             .background(artworkBrushFor(podcast?.id ?: "podcast"))
             .background(
                 Brush.verticalGradient(
-                    colors = listOf(
-                        Color.Black.copy(alpha = 0.20f),
-                        Color.Black.copy(alpha = 0.45f),
-                        backgroundColor,
+                    colorStops = arrayOf(
+                        0.0f to Color.Black.copy(alpha = 0.14f),
+                        0.52f to Color.Black.copy(alpha = 0.42f),
+                        0.84f to backgroundColor.copy(alpha = 0.88f),
+                        1.0f to backgroundColor,
                     ),
                 ),
             ),
@@ -176,77 +216,154 @@ private fun PodcastHeroHeader(
                 .fillMaxWidth()
                 .statusBarsPadding()
                 .padding(horizontal = 20.dp, vertical = 12.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                IconButton(onClick = onBack) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                        contentDescription = "Back",
-                        tint = Color.White,
-                    )
-                }
-                Row {
-                    IconButton(onClick = onRefresh, enabled = !isRefreshing) {
+                Surface(
+                    shape = CircleShape,
+                    color = Color.Black.copy(alpha = 0.28f),
+                    modifier = Modifier.size(40.dp),
+                ) {
+                    IconButton(onClick = onBack) {
                         Icon(
-                            imageVector = Icons.Rounded.Refresh,
-                            contentDescription = "Refresh feed",
+                            imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                            contentDescription = "Back",
                             tint = Color.White,
                         )
                     }
-                    IconButton(onClick = onToggleStarred) {
-                        Icon(
-                            imageVector = if (podcast?.isStarred == true) {
-                                Icons.Rounded.Star
-                            } else {
-                                Icons.Rounded.StarBorder
-                            },
-                            contentDescription = "Star podcast",
-                            tint = Color.White,
-                        )
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Surface(
+                        shape = CircleShape,
+                        color = Color.Black.copy(alpha = 0.28f),
+                        modifier = Modifier.size(40.dp),
+                    ) {
+                        IconButton(onClick = onRefresh, enabled = !isRefreshing) {
+                            Icon(
+                                imageVector = Icons.Rounded.Refresh,
+                                contentDescription = "Refresh feed",
+                                tint = Color.White,
+                            )
+                        }
+                    }
+                    Surface(
+                        shape = CircleShape,
+                        color = Color.Black.copy(alpha = 0.28f),
+                        modifier = Modifier.size(40.dp),
+                    ) {
+                        IconButton(onClick = onToggleStarred) {
+                            Icon(
+                                imageVector = if (podcast?.isStarred == true) {
+                                    Icons.Rounded.Star
+                                } else {
+                                    Icons.Rounded.StarBorder
+                                },
+                                contentDescription = "Star podcast",
+                                tint = Color.White,
+                            )
+                        }
                     }
                 }
             }
 
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(14.dp))
 
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                ArtworkImage(
-                    url = podcast?.artworkUrl.orEmpty(),
-                    seedId = podcast?.id ?: "podcast",
-                    contentDescription = podcast?.title,
-                    modifier = Modifier
-                        .size(116.dp)
-                        .clip(RoundedCornerShape(22.dp)),
-                    fallbackIconSize = 40.dp,
-                )
-                Spacer(Modifier.width(16.dp))
-                Column(modifier = Modifier.weight(1f)) {
+            ArtworkImage(
+                url = podcast?.artworkUrl.orEmpty(),
+                seedId = podcast?.id ?: "podcast",
+                contentDescription = podcast?.title,
+                modifier = Modifier
+                    .size(184.dp)
+                    .shadow(18.dp, RoundedCornerShape(28.dp))
+                    .clip(RoundedCornerShape(28.dp)),
+                fallbackIconSize = 64.dp,
+            )
+
+            Spacer(Modifier.height(18.dp))
+
+            Text(
+                text = podcast?.title ?: "Loading show...",
+                style = MaterialTheme.typography.headlineMedium,
+                fontWeight = FontWeight.Bold,
+                color = Color.White,
+                textAlign = TextAlign.Center,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+
+            Spacer(Modifier.height(4.dp))
+
+            Text(
+                text = podcast?.author.orEmpty(),
+                style = MaterialTheme.typography.titleSmall,
+                color = Color.White.copy(alpha = 0.84f),
+                textAlign = TextAlign.Center,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+
+            if (!podcast?.category.isNullOrBlank()) {
+                Spacer(Modifier.height(8.dp))
+                Surface(
+                    shape = CircleShape,
+                    color = Color.White.copy(alpha = 0.16f),
+                ) {
                     Text(
-                        text = podcast?.title ?: "Loading show...",
-                        style = MaterialTheme.typography.headlineSmall,
-                        color = Color.White,
-                        maxLines = 3,
-                        overflow = TextOverflow.Ellipsis,
+                        text = podcast?.category.orEmpty(),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Color.White.copy(alpha = 0.92f),
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
                     )
-                    Spacer(Modifier.height(4.dp))
+                }
+            }
+
+            Spacer(Modifier.height(18.dp))
+
+            if (latestEpisode != null) {
+                Button(
+                    onClick = onPlayLatest,
+                    shape = CircleShape,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = Color.White,
+                        contentColor = Color(0xFF141418),
+                    ),
+                    contentPadding = PaddingValues(horizontal = 24.dp, vertical = 12.dp),
+                    modifier = Modifier.fillMaxWidth(0.76f),
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.PlayArrow,
+                        contentDescription = null,
+                        modifier = Modifier.size(20.dp),
+                    )
+                    Spacer(Modifier.width(6.dp))
                     Text(
-                        text = podcast?.author.orEmpty(),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = Color.White.copy(alpha = 0.85f),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
+                        text = "Play Latest",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold,
                     )
-                    if (!podcast?.category.isNullOrBlank()) {
-                        Spacer(Modifier.height(6.dp))
-                        Text(
-                            text = podcast?.category.orEmpty(),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = Color.White.copy(alpha = 0.72f),
-                        )
+                }
+                Spacer(Modifier.height(10.dp))
+            }
+
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedButton(
+                    onClick = onToggleStarred,
+                    shape = CircleShape,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.65f)),
+                ) {
+                    Text(if (podcast?.isStarred == true) "Starred" else "Star Show")
+                }
+                if (podcast?.isSubscribed == true) {
+                    OutlinedButton(
+                        onClick = onUnsubscribe,
+                        shape = CircleShape,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.65f)),
+                    ) {
+                        Text("Unsubscribe")
                     }
                 }
             }
@@ -256,32 +373,12 @@ private fun PodcastHeroHeader(
                 Text(
                     text = podcast?.description.orEmpty(),
                     style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.88f),
+                    color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.86f),
+                    textAlign = TextAlign.Start,
                     maxLines = 4,
                     overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.fillMaxWidth(),
                 )
-            }
-
-            Spacer(Modifier.height(16.dp))
-
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Button(
-                    onClick = onToggleStarred,
-                    shape = CircleShape,
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.primary,
-                    ),
-                ) {
-                    Text(if (podcast?.isStarred == true) "Starred" else "Star Show")
-                }
-                if (podcast?.isSubscribed == true) {
-                    OutlinedButton(
-                        onClick = onUnsubscribe,
-                        shape = CircleShape,
-                    ) {
-                        Text("Unsubscribe")
-                    }
-                }
             }
         }
     }

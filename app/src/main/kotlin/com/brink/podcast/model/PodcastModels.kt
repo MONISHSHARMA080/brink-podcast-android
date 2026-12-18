@@ -118,6 +118,7 @@ enum class LibraryFilter {
     All,
     InProgress,
     Downloaded,
+    Bookmarks,
     Unplayed,
     Starred,
 }

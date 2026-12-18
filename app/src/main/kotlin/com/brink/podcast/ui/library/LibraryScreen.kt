@@ -1,5 +1,6 @@
 package com.brink.podcast.ui.library
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -17,7 +18,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -25,13 +25,14 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
 import androidx.compose.material.icons.automirrored.rounded.ViewList
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Bookmark
+import androidx.compose.material.icons.rounded.DownloadDone
 import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -45,16 +46,31 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.brink.podcast.ui.designsystem.components.ArtworkImage
-import com.brink.podcast.ui.designsystem.components.formatRemaining
 import com.brink.podcast.model.Episode
 import com.brink.podcast.model.LibraryFilter
 import com.brink.podcast.model.Podcast
+import com.brink.podcast.ui.designsystem.components.ArtworkImage
+import com.brink.podcast.ui.designsystem.components.artworkBrushFor
+import com.brink.podcast.ui.designsystem.components.formatHeroRemaining
+import com.brink.podcast.ui.designsystem.components.formatRemaining
+import androidx.compose.ui.unit.sp
+import com.brink.podcast.ui.designsystem.theme.LocalIsDarkTheme
+import com.brink.podcast.ui.designsystem.theme.tabularTextStyle
 import dev.zacsweers.metrox.viewmodel.metroViewModel
+
+private val TileDownloadsColor = Color(0xFF0A84FF)
+private val TileBookmarksColor = Color(0xFFFF9F0A)
+private val TileStarredColor = Color(0xFFAF52DE)
+private val TileInProgressColor = Color(0xFF30D158)
+private val LightGroupedCanvas = Color(0xFFF2F2F7)
+private val LightTileHairline = Color(0x12000000)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -62,17 +78,53 @@ fun LibraryScreen(
     onOpenPodcast: (String) -> Unit,
     onOpenEpisode: (String) -> Unit,
     onOpenSearch: () -> Unit,
-    bottomContentPadding: PaddingValues = PaddingValues(bottom = 148.dp),
+    bottomContentPadding: PaddingValues = PaddingValues(bottom = 176.dp),
     viewModel: LibraryViewModel = metroViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
 
+    LibraryScreenContent(
+        uiState = uiState,
+        onOpenPodcast = onOpenPodcast,
+        onOpenEpisode = onOpenEpisode,
+        onOpenSearch = onOpenSearch,
+        onToggleQuickFilter = viewModel::toggleQuickFilter,
+        onResetFilter = { viewModel.selectFilter(LibraryFilter.All) },
+        onToggleLayout = viewModel::toggleLayoutMode,
+        onRefresh = viewModel::refreshAll,
+        onPlayEpisode = viewModel::playEpisode,
+        onEnqueueNext = viewModel::enqueueNext,
+        onDismissError = viewModel::dismissError,
+        bottomContentPadding = bottomContentPadding,
+    )
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun LibraryScreenContent(
+    uiState: LibraryUiState,
+    onOpenPodcast: (String) -> Unit,
+    onOpenEpisode: (String) -> Unit,
+    onOpenSearch: () -> Unit,
+    onToggleQuickFilter: (LibraryFilter) -> Unit,
+    onResetFilter: () -> Unit,
+    onToggleLayout: () -> Unit,
+    onRefresh: () -> Unit,
+    onPlayEpisode: (Episode) -> Unit,
+    onEnqueueNext: (String) -> Unit,
+    onDismissError: () -> Unit,
+    bottomContentPadding: PaddingValues = PaddingValues(bottom = 176.dp),
+    modifier: Modifier = Modifier,
+) {
+    val isDark = LocalIsDarkTheme.current
+    val canvasColor = if (isDark) MaterialTheme.colorScheme.background else LightGroupedCanvas
+
     PullToRefreshBox(
         isRefreshing = uiState.isRefreshing,
-        onRefresh = viewModel::refreshAll,
-        modifier = Modifier
+        onRefresh = onRefresh,
+        modifier = modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background),
+            .background(canvasColor),
     ) {
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
@@ -86,58 +138,33 @@ fun LibraryScreen(
                 LibraryEditorialHeader(
                     layoutMode = uiState.layoutMode,
                     isRefreshing = uiState.isRefreshing,
-                    onToggleLayout = viewModel::toggleLayoutMode,
-                    onRefresh = viewModel::refreshAll,
+                    onToggleLayout = onToggleLayout,
+                    onRefresh = onRefresh,
                     onAddFeed = onOpenSearch,
                 )
             }
 
-            item(key = "filters") {
-                LibraryFilterRow(
+            item(key = "quick_access_grid") {
+                QuickAccessTileGrid(
+                    counts = uiState.quickCounts,
                     selectedFilter = uiState.selectedFilter,
-                    onSelectFilter = viewModel::selectFilter,
+                    onToggleFilter = onToggleQuickFilter,
                 )
             }
 
             uiState.errorMessage?.let { error ->
                 item(key = "error") {
-                    Surface(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 20.dp),
-                        shape = RoundedCornerShape(16.dp),
-                        color = MaterialTheme.colorScheme.errorContainer,
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(
-                                text = error,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onErrorContainer,
-                                modifier = Modifier.weight(1f),
-                            )
-                            TextButton(onClick = viewModel::dismissError) {
-                                Text("Dismiss")
-                            }
-                        }
-                    }
+                    LibraryErrorBanner(error = error, onDismiss = onDismissError)
                 }
             }
 
-            if (uiState.continueListening.isNotEmpty() && uiState.selectedFilter == LibraryFilter.All) {
-                item(key = "continue_listening_header") {
-                    SectionHeading(
-                        title = "Continue Listening",
-                        subtitle = "${uiState.continueListening.size} in progress",
-                    )
-                }
-                item(key = "continue_listening_strip") {
-                    ContinueListeningStrip(
-                        episodes = uiState.continueListening,
-                        onPlay = viewModel::playEpisode,
-                        onOpenEpisode = onOpenEpisode,
+            val heroEpisode = uiState.continueListening.firstOrNull()
+            if (heroEpisode != null && uiState.selectedFilter == LibraryFilter.All) {
+                item(key = "hero_continue_listening") {
+                    HeroContinueListeningCard(
+                        episode = heroEpisode,
+                        onPlay = { onPlayEpisode(heroEpisode) },
+                        onOpenEpisode = { onOpenEpisode(heroEpisode.id) },
                     )
                 }
             }
@@ -147,7 +174,7 @@ fun LibraryScreen(
                     LibraryEmptyState(
                         selectedFilter = uiState.selectedFilter,
                         onOpenSearch = onOpenSearch,
-                        onResetFilter = { viewModel.selectFilter(LibraryFilter.All) },
+                        onResetFilter = onResetFilter,
                     )
                 }
             } else {
@@ -187,10 +214,15 @@ fun LibraryScreen(
                     }
                 }
 
-                if (uiState.selectedFilter != LibraryFilter.All && uiState.filteredEpisodes.isNotEmpty()) {
-                    item(key = "filtered_episodes_header") {
+                if (uiState.filteredEpisodes.isNotEmpty()) {
+                    item(key = "episodes_header") {
+                        val heading = if (uiState.selectedFilter == LibraryFilter.All) {
+                            "Recent Episodes"
+                        } else {
+                            "${uiState.selectedFilter.displayLabel()} Episodes"
+                        }
                         SectionHeading(
-                            title = "${uiState.selectedFilter.displayLabel()} Episodes",
+                            title = heading,
                             subtitle = "${uiState.filteredEpisodes.size} episodes",
                         )
                     }
@@ -201,11 +233,293 @@ fun LibraryScreen(
                         LibraryEpisodeRow(
                             episode = episode,
                             onOpenEpisode = { onOpenEpisode(episode.id) },
-                            onPlay = { viewModel.playEpisode(episode) },
-                            onEnqueueNext = { viewModel.enqueueNext(episode.id) },
+                            onPlay = { onPlayEpisode(episode) },
+                            onEnqueueNext = { onEnqueueNext(episode.id) },
                         )
                     }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun QuickAccessTileGrid(
+    counts: LibraryQuickCounts,
+    selectedFilter: LibraryFilter,
+    onToggleFilter: (LibraryFilter) -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 20.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            QuickAccessTile(
+                title = "Downloads",
+                count = counts.downloads,
+                icon = Icons.Rounded.DownloadDone,
+                accentColor = TileDownloadsColor,
+                selected = selectedFilter == LibraryFilter.Downloaded,
+                onClick = { onToggleFilter(LibraryFilter.Downloaded) },
+                modifier = Modifier.weight(1f),
+            )
+            QuickAccessTile(
+                title = "Bookmarks",
+                count = counts.bookmarks,
+                icon = Icons.Rounded.Bookmark,
+                accentColor = TileBookmarksColor,
+                selected = selectedFilter == LibraryFilter.Bookmarks,
+                onClick = { onToggleFilter(LibraryFilter.Bookmarks) },
+                modifier = Modifier.weight(1f),
+            )
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            QuickAccessTile(
+                title = "Starred",
+                count = counts.starred,
+                icon = Icons.Rounded.Star,
+                accentColor = TileStarredColor,
+                selected = selectedFilter == LibraryFilter.Starred,
+                onClick = { onToggleFilter(LibraryFilter.Starred) },
+                modifier = Modifier.weight(1f),
+            )
+            QuickAccessTile(
+                title = "In Progress",
+                count = counts.inProgress,
+                icon = Icons.Rounded.Schedule,
+                accentColor = TileInProgressColor,
+                selected = selectedFilter == LibraryFilter.InProgress,
+                onClick = { onToggleFilter(LibraryFilter.InProgress) },
+                modifier = Modifier.weight(1f),
+            )
+        }
+    }
+}
+
+@Composable
+private fun QuickAccessTile(
+    title: String,
+    count: Int,
+    icon: ImageVector,
+    accentColor: Color,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val isDark = LocalIsDarkTheme.current
+    val containerColor = when {
+        selected -> accentColor.copy(alpha = 0.16f)
+        isDark -> MaterialTheme.colorScheme.surface
+        else -> Color.White
+    }
+    val borderStroke = when {
+        selected -> BorderStroke(1.5.dp, accentColor.copy(alpha = 0.65f))
+        isDark -> BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
+        else -> BorderStroke(1.dp, LightTileHairline)
+    }
+
+    Surface(
+        modifier = modifier
+            .clip(RoundedCornerShape(20.dp))
+            .clickable(onClick = onClick),
+        shape = RoundedCornerShape(20.dp),
+        color = containerColor,
+        border = borderStroke,
+        tonalElevation = if (selected) 0.dp else 1.dp,
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(34.dp)
+                        .clip(CircleShape)
+                        .background(accentColor.copy(alpha = 0.18f)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = null,
+                        tint = accentColor,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+                Text(
+                    text = count.toString(),
+                    style = tabularTextStyle(MaterialTheme.typography.titleLarge),
+                    fontWeight = FontWeight.Bold,
+                    color = if (selected) accentColor else MaterialTheme.colorScheme.onSurface,
+                )
+            }
+            Text(
+                text = title,
+                style = MaterialTheme.typography.labelLarge,
+                color = if (selected) accentColor else MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+@Composable
+private fun HeroContinueListeningCard(
+    episode: Episode,
+    onPlay: () -> Unit,
+    onOpenEpisode: () -> Unit,
+) {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 20.dp)
+            .clip(RoundedCornerShape(24.dp))
+            .background(artworkBrushFor(episode.podcastId))
+            .background(
+                Brush.linearGradient(
+                    colors = listOf(
+                        Color.Black.copy(alpha = 0.24f),
+                        Color.Black.copy(alpha = 0.62f),
+                    ),
+                ),
+            )
+            .clickable(onClick = onOpenEpisode),
+    ) {
+        Column(
+            modifier = Modifier.padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                ArtworkImage(
+                    url = episode.effectiveArtworkUrl,
+                    seedId = episode.podcastId,
+                    contentDescription = episode.title,
+                    modifier = Modifier
+                        .size(76.dp)
+                        .clip(RoundedCornerShape(16.dp)),
+                    fallbackIconSize = 30.dp,
+                )
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(3.dp),
+                ) {
+                    Text(
+                        text = "CONTINUE LISTENING",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = Color.White.copy(alpha = 0.78f),
+                    )
+                    Text(
+                        text = episode.title,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = Color.White,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = episode.podcastTitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Color.White.copy(alpha = 0.80f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+
+            LinearProgressIndicator(
+                progress = { episode.progressFraction },
+                color = Color.White,
+                trackColor = Color.White.copy(alpha = 0.24f),
+                drawStopIndicator = {},
+                gapSize = 0.dp,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(4.dp)
+                    .clip(CircleShape),
+            )
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Surface(
+                    shape = CircleShape,
+                    color = Color.White,
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .clickable(onClick = onPlay),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 9.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.PlayArrow,
+                            contentDescription = "Resume episode",
+                            tint = Color(0xFF141418),
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Text(
+                            text = formatHeroRemaining(episode.remainingMs),
+                            style = tabularTextStyle(MaterialTheme.typography.labelLarge),
+                            fontWeight = FontWeight.SemiBold,
+                            color = Color(0xFF141418),
+                        )
+                    }
+                }
+                Text(
+                    text = "${(episode.progressFraction * 100).toInt()}% played",
+                    style = tabularTextStyle(MaterialTheme.typography.labelSmall),
+                    color = Color.White.copy(alpha = 0.78f),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun LibraryErrorBanner(
+    error: String,
+    onDismiss: () -> Unit,
+) {
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 20.dp),
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.errorContainer,
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = error,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onErrorContainer,
+                modifier = Modifier.weight(1f),
+            )
+            TextButton(onClick = onDismiss) {
+                Text("Dismiss")
             }
         }
     }
@@ -226,18 +540,12 @@ private fun LibraryEditorialHeader(
             .padding(start = 20.dp, end = 12.dp, top = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = "Library",
-                style = MaterialTheme.typography.displaySmall,
-                color = MaterialTheme.colorScheme.onBackground,
-            )
-            Text(
-                text = "Your local-first podcast collection",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
+        Text(
+            text = "Library",
+            style = MaterialTheme.typography.displaySmall,
+            color = MaterialTheme.colorScheme.onBackground,
+            modifier = Modifier.weight(1f),
+        )
         IconButton(onClick = onRefresh, enabled = !isRefreshing) {
             Icon(
                 imageVector = Icons.Rounded.Refresh,
@@ -267,112 +575,6 @@ private fun LibraryEditorialHeader(
 }
 
 @Composable
-private fun LibraryFilterRow(
-    selectedFilter: LibraryFilter,
-    onSelectFilter: (LibraryFilter) -> Unit,
-) {
-    LazyRow(
-        contentPadding = PaddingValues(horizontal = 20.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        items(LibraryFilter.entries) { filter ->
-            val selected = filter == selectedFilter
-            FilterChip(
-                selected = selected,
-                onClick = { onSelectFilter(filter) },
-                label = {
-                    Text(
-                        text = filter.displayLabel(),
-                        style = MaterialTheme.typography.labelLarge,
-                    )
-                },
-                shape = CircleShape,
-                colors = FilterChipDefaults.filterChipColors(
-                    selectedContainerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f),
-                    selectedLabelColor = MaterialTheme.colorScheme.primary,
-                ),
-            )
-        }
-    }
-}
-
-@Composable
-private fun ContinueListeningStrip(
-    episodes: List<Episode>,
-    onPlay: (Episode) -> Unit,
-    onOpenEpisode: (String) -> Unit,
-) {
-    LazyRow(
-        contentPadding = PaddingValues(horizontal = 20.dp),
-        horizontalArrangement = Arrangement.spacedBy(14.dp),
-    ) {
-        items(episodes, key = { it.id }) { episode ->
-            Surface(
-                modifier = Modifier
-                    .width(268.dp)
-                    .clip(RoundedCornerShape(20.dp))
-                    .clickable { onOpenEpisode(episode.id) },
-                shape = RoundedCornerShape(20.dp),
-                color = MaterialTheme.colorScheme.surface,
-                tonalElevation = 1.dp,
-            ) {
-                Column(modifier = Modifier.padding(14.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        ArtworkImage(
-                            url = episode.effectiveArtworkUrl,
-                            seedId = episode.podcastId,
-                            contentDescription = episode.title,
-                            modifier = Modifier
-                                .size(56.dp)
-                                .clip(RoundedCornerShape(12.dp)),
-                            fallbackIconSize = 24.dp,
-                        )
-                        Spacer(Modifier.width(12.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = episode.podcastTitle,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            Text(
-                                text = episode.title,
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.SemiBold,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                        IconButton(onClick = { onPlay(episode) }) {
-                            Icon(
-                                imageVector = Icons.Rounded.PlayArrow,
-                                contentDescription = "Resume episode",
-                                tint = MaterialTheme.colorScheme.primary,
-                            )
-                        }
-                    }
-                    Spacer(Modifier.height(10.dp))
-                    LinearProgressIndicator(
-                        progress = { episode.progressFraction },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(4.dp)
-                            .clip(CircleShape),
-                    )
-                    Spacer(Modifier.height(6.dp))
-                    Text(
-                        text = formatRemaining(episode.remainingMs),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
 private fun PodcastGridRow(
     podcasts: List<Podcast>,
     onOpenPodcast: (String) -> Unit,
@@ -387,7 +589,6 @@ private fun PodcastGridRow(
             Column(
                 modifier = Modifier
                     .weight(1f)
-                    .clip(RoundedCornerShape(16.dp))
                     .clickable { onOpenPodcast(podcast.id) },
             ) {
                 Box {
@@ -421,12 +622,16 @@ private fun PodcastGridRow(
                 Text(
                     text = podcast.title,
                     style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onBackground,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
                     text = podcast.author,
-                    style = MaterialTheme.typography.labelSmall,
+                    style = MaterialTheme.typography.bodySmall.copy(
+                        fontSize = 12.sp,
+                        lineHeight = 16.sp,
+                    ),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -552,7 +757,7 @@ private fun LibraryEpisodeRow(
                 )
                 Text(
                     text = formatRemaining(episode.remainingMs),
-                    style = MaterialTheme.typography.labelSmall,
+                    style = tabularTextStyle(MaterialTheme.typography.labelSmall),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
@@ -637,6 +842,7 @@ private fun SectionHeading(
         Text(
             text = title,
             style = MaterialTheme.typography.titleLarge,
+            color = MaterialTheme.colorScheme.onBackground,
         )
         Text(
             text = subtitle,
@@ -649,7 +855,8 @@ private fun SectionHeading(
 private fun LibraryFilter.displayLabel(): String = when (this) {
     LibraryFilter.All -> "All"
     LibraryFilter.InProgress -> "In Progress"
-    LibraryFilter.Downloaded -> "Downloaded"
+    LibraryFilter.Downloaded -> "Downloads"
+    LibraryFilter.Bookmarks -> "Bookmarks"
     LibraryFilter.Unplayed -> "Unplayed"
     LibraryFilter.Starred -> "Starred"
 }

@@ -6,6 +6,7 @@ import com.brink.podcast.data.repository.EpisodeRepository
 import com.brink.podcast.data.repository.PodcastRepository
 import com.brink.podcast.data.repository.QueueRepository
 import com.brink.podcast.model.AppScope
+import com.brink.podcast.model.Bookmark
 import com.brink.podcast.model.Episode
 import com.brink.podcast.model.LibraryFilter
 import com.brink.podcast.model.Podcast
@@ -25,10 +26,18 @@ enum class LibraryLayoutMode {
     List,
 }
 
+data class LibraryQuickCounts(
+    val downloads: Int = 0,
+    val bookmarks: Int = 0,
+    val starred: Int = 0,
+    val inProgress: Int = 0,
+)
+
 data class LibraryUiState(
     val podcasts: List<Podcast> = emptyList(),
     val filteredEpisodes: List<Episode> = emptyList(),
     val continueListening: List<Episode> = emptyList(),
+    val quickCounts: LibraryQuickCounts = LibraryQuickCounts(),
     val selectedFilter: LibraryFilter = LibraryFilter.All,
     val layoutMode: LibraryLayoutMode = LibraryLayoutMode.Grid,
     val isRefreshing: Boolean = false,
@@ -50,64 +59,29 @@ class LibraryViewModel(
     private val isRefreshing = MutableStateFlow(false)
     private val errorMessage = MutableStateFlow<String?>(null)
 
-    val uiState: StateFlow<LibraryUiState> = combine(
+    private val libraryData = combine(
         podcastRepository.observePodcasts(),
         episodeRepository.observeAllEpisodes(),
+        episodeRepository.observeAllBookmarks(),
+    ) { podcasts, episodes, bookmarks ->
+        LibraryDataSnapshot(podcasts, episodes, bookmarks)
+    }
+
+    val uiState: StateFlow<LibraryUiState> = combine(
+        libraryData,
         selectedFilter,
         layoutMode,
         isRefreshing,
         errorMessage,
-    ) { values ->
-        @Suppress("UNCHECKED_CAST")
-        val podcasts = values[0] as List<Podcast>
-        @Suppress("UNCHECKED_CAST")
-        val allEpisodes = values[1] as List<Episode>
-        val filter = values[2] as LibraryFilter
-        val layout = values[3] as LibraryLayoutMode
-        val refreshing = values[4] as Boolean
-        val error = values[5] as String?
-
-        val filteredPodcasts = when (filter) {
-            LibraryFilter.All -> podcasts
-            LibraryFilter.Starred -> podcasts.filter { it.isStarred }
-            LibraryFilter.Unplayed -> podcasts.filter { it.unplayedCount > 0 }
-            LibraryFilter.Downloaded -> {
-                val downloadedIds = allEpisodes.asSequence()
-                    .filter { it.isDownloaded }
-                    .map { it.podcastId }
-                    .toSet()
-                podcasts.filter { it.id in downloadedIds }
-            }
-            LibraryFilter.InProgress -> {
-                val inProgressIds = allEpisodes.asSequence()
-                    .filter { !it.isPlayed && it.positionMs > 0L }
-                    .map { it.podcastId }
-                    .toSet()
-                podcasts.filter { it.id in inProgressIds }
-            }
-        }
-
-        val filteredEpisodes = when (filter) {
-            LibraryFilter.All -> allEpisodes.take(20)
-            LibraryFilter.InProgress -> allEpisodes.filter { !it.isPlayed && it.positionMs > 0L }
-            LibraryFilter.Downloaded -> allEpisodes.filter { it.isDownloaded }
-            LibraryFilter.Unplayed -> allEpisodes.filter { !it.isPlayed }
-            LibraryFilter.Starred -> allEpisodes.filter { it.isStarred }
-        }
-
-        val continueListening = allEpisodes
-            .filter { !it.isPlayed && it.positionMs > 0L }
-            .sortedByDescending { it.publishedEpochMs }
-            .take(8)
-
-        LibraryUiState(
-            podcasts = filteredPodcasts,
-            filteredEpisodes = filteredEpisodes,
-            continueListening = continueListening,
-            selectedFilter = filter,
-            layoutMode = layout,
-            isRefreshing = refreshing,
-            errorMessage = error,
+    ) { data, filter, layout, refreshing, error ->
+        buildLibraryUiState(
+            podcasts = data.podcasts,
+            allEpisodes = data.episodes,
+            allBookmarks = data.bookmarks,
+            filter = filter,
+            layout = layout,
+            refreshing = refreshing,
+            error = error,
         )
     }.stateIn(
         scope = viewModelScope,
@@ -117,6 +91,14 @@ class LibraryViewModel(
 
     fun selectFilter(filter: LibraryFilter) {
         selectedFilter.value = filter
+    }
+
+    fun toggleQuickFilter(filter: LibraryFilter) {
+        selectedFilter.value = if (selectedFilter.value == filter) {
+            LibraryFilter.All
+        } else {
+            filter
+        }
     }
 
     fun toggleLayoutMode() {
@@ -155,5 +137,90 @@ class LibraryViewModel(
 
     fun dismissError() {
         errorMessage.value = null
+    }
+}
+
+private data class LibraryDataSnapshot(
+    val podcasts: List<Podcast>,
+    val episodes: List<Episode>,
+    val bookmarks: List<Bookmark>,
+)
+
+private fun buildLibraryUiState(
+    podcasts: List<Podcast>,
+    allEpisodes: List<Episode>,
+    allBookmarks: List<Bookmark>,
+    filter: LibraryFilter,
+    layout: LibraryLayoutMode,
+    refreshing: Boolean,
+    error: String?,
+): LibraryUiState {
+    val bookmarkedEpisodeIds = allBookmarks.asSequence().map { it.episodeId }.toSet()
+    val inProgressEpisodes = allEpisodes.filter { !it.isPlayed && it.positionMs > 0L }
+    val downloadedEpisodes = allEpisodes.filter { it.isDownloaded }
+    val starredEpisodes = allEpisodes.filter { it.isStarred }
+    val bookmarkedEpisodes = allEpisodes.filter { it.id in bookmarkedEpisodeIds }
+
+    val filteredPodcasts = filterPodcasts(
+        podcasts = podcasts,
+        downloadedEpisodes = downloadedEpisodes,
+        inProgressEpisodes = inProgressEpisodes,
+        bookmarkedEpisodes = bookmarkedEpisodes,
+        filter = filter,
+    )
+
+    val filteredEpisodes = when (filter) {
+        LibraryFilter.All -> allEpisodes.take(12)
+        LibraryFilter.InProgress -> inProgressEpisodes
+        LibraryFilter.Downloaded -> downloadedEpisodes
+        LibraryFilter.Bookmarks -> bookmarkedEpisodes
+        LibraryFilter.Unplayed -> allEpisodes.filter { !it.isPlayed }
+        LibraryFilter.Starred -> starredEpisodes
+    }
+
+    val continueListening = inProgressEpisodes
+        .sortedByDescending { it.publishedEpochMs }
+        .take(8)
+
+    val quickCounts = LibraryQuickCounts(
+        downloads = downloadedEpisodes.size,
+        bookmarks = allBookmarks.size,
+        starred = starredEpisodes.size + podcasts.count { it.isStarred },
+        inProgress = inProgressEpisodes.size,
+    )
+
+    return LibraryUiState(
+        podcasts = filteredPodcasts,
+        filteredEpisodes = filteredEpisodes,
+        continueListening = continueListening,
+        quickCounts = quickCounts,
+        selectedFilter = filter,
+        layoutMode = layout,
+        isRefreshing = refreshing,
+        errorMessage = error,
+    )
+}
+
+private fun filterPodcasts(
+    podcasts: List<Podcast>,
+    downloadedEpisodes: List<Episode>,
+    inProgressEpisodes: List<Episode>,
+    bookmarkedEpisodes: List<Episode>,
+    filter: LibraryFilter,
+): List<Podcast> = when (filter) {
+    LibraryFilter.All -> podcasts
+    LibraryFilter.Starred -> podcasts.filter { it.isStarred }
+    LibraryFilter.Unplayed -> podcasts.filter { it.unplayedCount > 0 }
+    LibraryFilter.Downloaded -> {
+        val ids = downloadedEpisodes.asSequence().map { it.podcastId }.toSet()
+        podcasts.filter { it.id in ids }
+    }
+    LibraryFilter.InProgress -> {
+        val ids = inProgressEpisodes.asSequence().map { it.podcastId }.toSet()
+        podcasts.filter { it.id in ids }
+    }
+    LibraryFilter.Bookmarks -> {
+        val ids = bookmarkedEpisodes.asSequence().map { it.podcastId }.toSet()
+        podcasts.filter { it.id in ids }
     }
 }

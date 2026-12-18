@@ -55,8 +55,14 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.layout.offset
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.IntOffset
+import kotlin.math.roundToInt
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
@@ -338,6 +344,7 @@ fun LiquidGlassSlider(
     onValueChangeFinished: () -> Unit = {},
     activeColor: Color = Color.White,
     inactiveColor: Color = Color.White.copy(alpha = 0.24f),
+    showThumb: Boolean = false,
 ) {
     val currentOnValueChange by rememberUpdatedState(onValueChange)
     val currentOnValueChangeFinished by rememberUpdatedState(onValueChangeFinished)
@@ -349,11 +356,14 @@ fun LiquidGlassSlider(
         label = "liquidSliderHeight",
     )
     val clamped = value.coerceIn(0f, 1f)
+    val thumbSize = 24.dp
+    val thumbPx = with(LocalDensity.current) { thumbSize.toPx() }
+    val thumbOffsetX = ((widthPx.toFloat() - thumbPx).coerceAtLeast(0f) * clamped).roundToInt()
 
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .height(28.dp)
+            .height(if (showThumb) 32.dp else 28.dp)
             .onSizeChanged { widthPx = it.width.coerceAtLeast(1) }
             .pointerInput(Unit) {
                 detectTapGestures { offset ->
@@ -398,7 +408,46 @@ fun LiquidGlassSlider(
                     .background(activeColor),
             )
         }
+        if (showThumb) {
+            Box(
+                modifier = Modifier
+                    .offset { IntOffset(x = thumbOffsetX, y = 0) }
+                    .size(thumbSize)
+                    .shadow(elevation = 4.dp, shape = CircleShape)
+                    .clip(CircleShape)
+                    .background(Color.White)
+                    .border(
+                        width = 0.75.dp,
+                        color = Color.Black.copy(alpha = 0.14f),
+                        shape = CircleShape,
+                    ),
+            )
+        }
     }
+}
+
+/**
+ * Soft `140.dp` vertical gradient scrim anchored behind the floating [LiquidBottomDock]
+ * so scrolling feed rows fade smoothly beneath the Liquid Glass chrome.
+ */
+@Composable
+fun LiquidBottomChromeScrim(
+    modifier: Modifier = Modifier,
+) {
+    val bgColor = MaterialTheme.colorScheme.background
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(140.dp)
+            .background(
+                Brush.verticalGradient(
+                    colors = listOf(
+                        Color.Transparent,
+                        bgColor.copy(alpha = 0.92f),
+                    ),
+                ),
+            ),
+    )
 }
 
 /**
@@ -582,10 +631,11 @@ private fun <T> LiquidBottomTabPill(
         shape = RoundedCornerShape(27.dp),
         modifier = modifier.then(tabPillModifier),
     ) {
+        val isDark = LocalIsDarkTheme.current
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 5.dp, vertical = 5.dp),
+                .padding(4.dp),
             horizontalArrangement = Arrangement.SpaceEvenly,
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -597,10 +647,10 @@ private fun <T> LiquidBottomTabPill(
                 } else {
                     MaterialTheme.colorScheme.onSurface.copy(alpha = 0.78f)
                 }
-                val pillBg = if (selected) {
-                    MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f)
-                } else {
-                    Color.Transparent
+                val pillBg = when {
+                    !selected -> Color.Transparent
+                    isDark -> Color.White.copy(alpha = 0.14f)
+                    else -> MaterialTheme.colorScheme.primary.copy(alpha = 0.15f)
                 }
 
                 Column(

@@ -128,6 +128,9 @@ interface BookmarkDao {
     @Query("SELECT * FROM bookmarks WHERE episodeId = :episodeId ORDER BY positionMs ASC")
     fun observeBookmarks(episodeId: String): Flow<List<BookmarkEntity>>
 
+    @Query("SELECT * FROM bookmarks ORDER BY createdEpochMs DESC")
+    fun observeAllBookmarks(): Flow<List<BookmarkEntity>>
+
     @Upsert
     suspend fun upsertBookmark(bookmark: BookmarkEntity)
 

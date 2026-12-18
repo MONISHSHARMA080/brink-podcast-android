@@ -39,7 +39,8 @@ import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.RecordVoiceOver
-import androidx.compose.material.icons.rounded.Replay10
+import androidx.compose.material.icons.rounded.FastForward
+import androidx.compose.material.icons.rounded.FastRewind
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -64,6 +65,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.brink.podcast.model.Episode
+import com.brink.podcast.model.PlaybackSnapshot
+import com.brink.podcast.model.PlaybackStatus
 import com.brink.podcast.ui.designsystem.components.ArtworkImage
 import com.brink.podcast.ui.designsystem.components.artworkBrushFor
 import com.brink.podcast.ui.designsystem.components.formatDuration
@@ -75,8 +79,6 @@ import com.brink.podcast.ui.designsystem.liquid.optionalSharedBounds
 import com.brink.podcast.ui.designsystem.liquid.optionalSharedElement
 import com.brink.podcast.ui.designsystem.theme.BrinkDarkSurfaceTheme
 import com.brink.podcast.ui.designsystem.theme.tabularTextStyle
-import com.brink.podcast.model.Episode
-import com.brink.podcast.model.PlaybackStatus
 import com.kyant.backdrop.Backdrop
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
@@ -98,6 +100,49 @@ fun NowPlayingSheet(
     viewModel: NowPlayingViewModel = metroViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+
+    NowPlayingSheetContent(
+        uiState = uiState,
+        onDismiss = onDismiss,
+        onOpenPodcast = onOpenPodcast,
+        onTogglePlayPause = viewModel::togglePlayPause,
+        onSeekTo = viewModel::seekTo,
+        onSkipBackward = viewModel::skipBackward,
+        onSkipForward = viewModel::skipForward,
+        onSelectSpeed = viewModel::setSpeed,
+        onToggleTrimSilence = viewModel::toggleTrimSilence,
+        onToggleVoiceBoost = viewModel::toggleVoiceBoost,
+        onSelectSleepTimer = viewModel::setSleepTimer,
+        onSetStageMode = viewModel::setStageMode,
+        onAddBookmark = viewModel::addQuickBookmark,
+        onPlayQueueEpisode = viewModel::playQueueEpisode,
+        onRemoveQueueEpisode = viewModel::removeQueueEpisode,
+        sharedTransitionScope = sharedTransitionScope,
+        animatedVisibilityScope = animatedVisibilityScope,
+    )
+}
+
+@OptIn(ExperimentalSharedTransitionApi::class)
+@Composable
+internal fun NowPlayingSheetContent(
+    uiState: NowPlayingUiState,
+    onDismiss: () -> Unit,
+    onOpenPodcast: (String) -> Unit = {},
+    onTogglePlayPause: () -> Unit = {},
+    onSeekTo: (Long) -> Unit = {},
+    onSkipBackward: () -> Unit = {},
+    onSkipForward: () -> Unit = {},
+    onSelectSpeed: (Float) -> Unit = {},
+    onToggleTrimSilence: () -> Unit = {},
+    onToggleVoiceBoost: () -> Unit = {},
+    onSelectSleepTimer: (Int?) -> Unit = {},
+    onSetStageMode: (NowPlayingStageMode) -> Unit = {},
+    onAddBookmark: () -> Unit = {},
+    onPlayQueueEpisode: (Episode) -> Unit = {},
+    onRemoveQueueEpisode: (String) -> Unit = {},
+    sharedTransitionScope: SharedTransitionScope? = null,
+    animatedVisibilityScope: AnimatedVisibilityScope? = null,
+) {
     val snapshot = uiState.snapshot
     val episode = snapshot.currentEpisode
     val isPlaying = snapshot.status == PlaybackStatus.Playing
@@ -172,7 +217,6 @@ fun NowPlayingSheet(
                     .padding(horizontal = 24.dp, vertical = 10.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                // Grabber pill (tap or swipe down to dismiss)
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -196,12 +240,12 @@ fun NowPlayingSheet(
                         artworkShape = compactArtworkShape,
                         sharedTransitionScope = sharedTransitionScope,
                         animatedVisibilityScope = animatedVisibilityScope,
-                        onReturnToArtwork = { viewModel.setStageMode(NowPlayingStageMode.Artwork) },
+                        onReturnToArtwork = { onSetStageMode(NowPlayingStageMode.Artwork) },
                         onOpenPodcast = { podcastId ->
                             onDismiss()
                             onOpenPodcast(podcastId)
                         },
-                        onAddBookmark = viewModel::addQuickBookmark,
+                        onAddBookmark = onAddBookmark,
                     )
                 }
 
@@ -213,10 +257,10 @@ fun NowPlayingSheet(
                     fullArtworkShape = fullArtworkShape,
                     sharedTransitionScope = sharedTransitionScope,
                     animatedVisibilityScope = animatedVisibilityScope,
-                    onSeekTo = viewModel::seekTo,
-                    onAddBookmark = viewModel::addQuickBookmark,
-                    onPlayQueueEpisode = viewModel::playQueueEpisode,
-                    onRemoveQueueEpisode = viewModel::removeQueueEpisode,
+                    onSeekTo = onSeekTo,
+                    onAddBookmark = onAddBookmark,
+                    onPlayQueueEpisode = onPlayQueueEpisode,
+                    onRemoveQueueEpisode = onRemoveQueueEpisode,
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxWidth(),
@@ -258,7 +302,7 @@ fun NowPlayingSheet(
                             icon = Icons.Rounded.BookmarkAdd,
                             contentDescription = "Add Bookmark",
                             tint = Color.White,
-                            onClick = viewModel::addQuickBookmark,
+                            onClick = onAddBookmark,
                             size = 38.dp,
                             iconSize = 19.dp,
                         )
@@ -270,7 +314,7 @@ fun NowPlayingSheet(
                     value = progress,
                     onValueChange = { fraction ->
                         if (snapshot.durationMs > 0L) {
-                            viewModel.seekTo((fraction * snapshot.durationMs).toLong())
+                            onSeekTo((fraction * snapshot.durationMs).toLong())
                         }
                     },
                     modifier = Modifier.fillMaxWidth(),
@@ -315,10 +359,10 @@ fun NowPlayingSheet(
                     SkipTransportButton(
                         seconds = uiState.skipBackwardSeconds,
                         isForward = false,
-                        onClick = viewModel::skipBackward,
+                        onClick = onSkipBackward,
                     )
                     IconButton(
-                        onClick = viewModel::togglePlayPause,
+                        onClick = onTogglePlayPause,
                         modifier = Modifier.size(72.dp),
                     ) {
                         Icon(
@@ -331,7 +375,7 @@ fun NowPlayingSheet(
                     SkipTransportButton(
                         seconds = uiState.skipForwardSeconds,
                         isForward = true,
-                        onClick = viewModel::skipForward,
+                        onClick = onSkipForward,
                     )
                 }
 
@@ -356,7 +400,7 @@ fun NowPlayingSheet(
                         } else {
                             target
                         }
-                        viewModel.setStageMode(next)
+                        onSetStageMode(next)
                     },
                 )
             }
@@ -365,11 +409,11 @@ fun NowPlayingSheet(
                 backdrop = backdrop,
                 activePopover = activePopover,
                 snapshot = snapshot,
-                onSelectSpeed = viewModel::setSpeed,
-                onToggleTrimSilence = viewModel::toggleTrimSilence,
-                onToggleVoiceBoost = viewModel::toggleVoiceBoost,
+                onSelectSpeed = onSelectSpeed,
+                onToggleTrimSilence = onToggleTrimSilence,
+                onToggleVoiceBoost = onToggleVoiceBoost,
                 onSelectSleepTimer = { minutes ->
-                    viewModel.setSleepTimer(minutes)
+                    onSelectSleepTimer(minutes)
                     activePopover = ActiveNowPlayingPopover.None
                 },
                 onClose = { activePopover = ActiveNowPlayingPopover.None },
@@ -427,6 +471,7 @@ private fun NowPlayingStageArea(
 
             NowPlayingStageMode.Chapters -> {
                 ChaptersAndBookmarksStage(
+                    episode = episode,
                     chapters = episode?.chapters.orEmpty(),
                     bookmarks = uiState.bookmarks,
                     positionMs = positionMs,
@@ -466,48 +511,57 @@ private fun NowPlayingToolBar(
             horizontalArrangement = Arrangement.spacedBy(20.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            IconButton(onClick = { onTogglePopover(ActiveNowPlayingPopover.SpeedAndEffects) }) {
+            val speedActive = activePopover == ActiveNowPlayingPopover.SpeedAndEffects
+            val sleepActive = activePopover == ActiveNowPlayingPopover.SleepTimer || sleepTimerActive
+            val chaptersActive = stageMode == NowPlayingStageMode.Chapters
+            val upNextActive = stageMode == NowPlayingStageMode.UpNext
+
+            IconButton(
+                onClick = { onTogglePopover(ActiveNowPlayingPopover.SpeedAndEffects) },
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .background(if (speedActive) Color.White.copy(alpha = 0.20f) else Color.Transparent),
+            ) {
                 Icon(
                     imageVector = Icons.Rounded.Speed,
                     contentDescription = "Speed and Audio Effects",
-                    tint = if (activePopover == ActiveNowPlayingPopover.SpeedAndEffects) {
-                        MaterialTheme.colorScheme.primary
-                    } else {
-                        Color.White
-                    },
+                    tint = if (speedActive) Color.White else Color.White.copy(alpha = 0.72f),
                 )
             }
-            IconButton(onClick = { onTogglePopover(ActiveNowPlayingPopover.SleepTimer) }) {
+            IconButton(
+                onClick = { onTogglePopover(ActiveNowPlayingPopover.SleepTimer) },
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .background(if (sleepActive) Color.White.copy(alpha = 0.20f) else Color.Transparent),
+            ) {
                 Icon(
                     imageVector = Icons.Rounded.Bedtime,
                     contentDescription = "Sleep Timer",
-                    tint = if (activePopover == ActiveNowPlayingPopover.SleepTimer || sleepTimerActive) {
-                        MaterialTheme.colorScheme.primary
-                    } else {
-                        Color.White
-                    },
+                    tint = if (sleepActive) Color.White else Color.White.copy(alpha = 0.72f),
                 )
             }
-            IconButton(onClick = { onToggleStage(NowPlayingStageMode.Chapters) }) {
+            IconButton(
+                onClick = { onToggleStage(NowPlayingStageMode.Chapters) },
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .background(if (chaptersActive) Color.White.copy(alpha = 0.20f) else Color.Transparent),
+            ) {
                 Icon(
                     imageVector = Icons.AutoMirrored.Rounded.FormatListBulleted,
                     contentDescription = "Chapters and Bookmarks",
-                    tint = if (stageMode == NowPlayingStageMode.Chapters) {
-                        MaterialTheme.colorScheme.primary
-                    } else {
-                        Color.White
-                    },
+                    tint = if (chaptersActive) Color.White else Color.White.copy(alpha = 0.72f),
                 )
             }
-            IconButton(onClick = { onToggleStage(NowPlayingStageMode.UpNext) }) {
+            IconButton(
+                onClick = { onToggleStage(NowPlayingStageMode.UpNext) },
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .background(if (upNextActive) Color.White.copy(alpha = 0.20f) else Color.Transparent),
+            ) {
                 Icon(
                     imageVector = Icons.AutoMirrored.Rounded.QueueMusic,
                     contentDescription = "Up Next",
-                    tint = if (stageMode == NowPlayingStageMode.UpNext) {
-                        MaterialTheme.colorScheme.primary
-                    } else {
-                        Color.White
-                    },
+                    tint = if (upNextActive) Color.White else Color.White.copy(alpha = 0.72f),
                 )
             }
         }
@@ -518,7 +572,7 @@ private fun NowPlayingToolBar(
 private fun NowPlayingPopoverOverlay(
     backdrop: Backdrop,
     activePopover: ActiveNowPlayingPopover,
-    snapshot: com.brink.podcast.model.PlaybackSnapshot,
+    snapshot: PlaybackSnapshot,
     onSelectSpeed: (Float) -> Unit,
     onToggleTrimSilence: () -> Unit,
     onToggleVoiceBoost: () -> Unit,
@@ -658,7 +712,7 @@ private fun SpeedAndEffectsBadge(
                 Icon(
                     imageVector = Icons.Rounded.GraphicEq,
                     contentDescription = "Trim Silence On",
-                    tint = MaterialTheme.colorScheme.primary,
+                    tint = Color.White,
                     modifier = Modifier.size(13.dp),
                 )
             }
@@ -666,7 +720,7 @@ private fun SpeedAndEffectsBadge(
                 Icon(
                     imageVector = Icons.Rounded.RecordVoiceOver,
                     contentDescription = "Voice Boost On",
-                    tint = MaterialTheme.colorScheme.primary,
+                    tint = Color.White,
                     modifier = Modifier.size(13.dp),
                 )
             }
@@ -674,7 +728,7 @@ private fun SpeedAndEffectsBadge(
                 Text(
                     text = "· ${formatDuration(sleepTimerRemainingMs)}",
                     style = tabularTextStyle(MaterialTheme.typography.labelSmall),
-                    color = MaterialTheme.colorScheme.primary,
+                    color = Color.White.copy(alpha = 0.72f),
                 )
             }
         }
@@ -694,8 +748,13 @@ private fun SkipTransportButton(
             .clickable(onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 6.dp),
     ) {
+        val skipIcon = when {
+            isForward && seconds == 30 -> Icons.Rounded.Forward30
+            isForward -> Icons.Rounded.FastForward
+            else -> Icons.Rounded.FastRewind
+        }
         Icon(
-            imageVector = if (isForward) Icons.Rounded.Forward30 else Icons.Rounded.Replay10,
+            imageVector = skipIcon,
             contentDescription = if (isForward) "Skip forward $seconds seconds" else "Skip backward $seconds seconds",
             tint = Color.White,
             modifier = Modifier.size(34.dp),

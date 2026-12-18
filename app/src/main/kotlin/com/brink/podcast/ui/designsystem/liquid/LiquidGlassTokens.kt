@@ -45,9 +45,9 @@ data class LiquidGlassTokens(
             }
 
             val fallbackSurface = if (isDark) {
-                Color(0xFF1B1B20).copy(alpha = lerpFloat(0.98f, 0.84f, g))
+                Color(0xFF1B1B20).copy(alpha = lerpFloat(0.98f, 0.86f, g))
             } else {
-                Color(0xFFF4F4F8).copy(alpha = lerpFloat(0.98f, 0.88f, g))
+                Color(0xFFF7F7FA).copy(alpha = lerpFloat(0.98f, 0.90f, g))
             }
 
             val borderWidth = lerpFloat(0.5f, 1.0f, g).dp

@@ -1,6 +1,8 @@
 package com.brink.podcast.ui.settings
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,10 +15,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -25,8 +24,6 @@ import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Podcasts
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -40,16 +37,19 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.brink.podcast.model.ThemeMode
+import com.brink.podcast.model.UserSettings
 import com.brink.podcast.ui.designsystem.liquid.LiquidGlassSlider
 import com.brink.podcast.ui.designsystem.liquid.LiquidGlassSurface
 import com.brink.podcast.ui.designsystem.theme.tabularTextStyle
-import com.brink.podcast.model.ThemeMode
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import dev.zacsweers.metrox.viewmodel.metroViewModel
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 private val PlaybackSpeedOptions = listOf(1.0f, 1.1f, 1.2f, 1.5f, 2.0f)
@@ -58,14 +58,39 @@ private val SkipForwardOptions = listOf(15, 30, 45, 60)
 
 @Composable
 fun SettingsScreen(
-    bottomContentPadding: PaddingValues = PaddingValues(bottom = 148.dp),
+    bottomContentPadding: PaddingValues = PaddingValues(bottom = 160.dp),
     viewModel: SettingsViewModel = metroViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-    val settings = uiState.settings
 
+    SettingsScreenContent(
+        settings = uiState.settings,
+        onSetGlassiness = viewModel::setGlassiness,
+        onCommitGlassiness = viewModel::commitGlassiness,
+        onSetThemeMode = viewModel::setThemeMode,
+        onSetDefaultPlaybackSpeed = viewModel::setDefaultPlaybackSpeed,
+        onSetSkipIntervals = viewModel::setSkipIntervals,
+        onSetTrimSilence = viewModel::setTrimSilence,
+        onSetVoiceBoost = viewModel::setVoiceBoost,
+        bottomContentPadding = bottomContentPadding,
+    )
+}
+
+@Composable
+internal fun SettingsScreenContent(
+    settings: UserSettings,
+    onSetGlassiness: (Float) -> Unit = {},
+    onCommitGlassiness: () -> Unit = {},
+    onSetThemeMode: (ThemeMode) -> Unit = {},
+    onSetDefaultPlaybackSpeed: (Float) -> Unit = {},
+    onSetSkipIntervals: (Int, Int) -> Unit = { _, _ -> },
+    onSetTrimSilence: (Boolean) -> Unit = {},
+    onSetVoiceBoost: (Boolean) -> Unit = {},
+    bottomContentPadding: PaddingValues = PaddingValues(bottom = 160.dp),
+    modifier: Modifier = Modifier,
+) {
     LazyColumn(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background),
         contentPadding = PaddingValues(
@@ -84,6 +109,7 @@ fun SettingsScreen(
                 Text(
                     text = "Settings",
                     style = MaterialTheme.typography.displaySmall,
+                    color = MaterialTheme.colorScheme.onBackground,
                 )
                 Text(
                     text = "Tune Liquid Glass optics, playback defaults, and local storage",
@@ -128,10 +154,11 @@ fun SettingsScreen(
 
                 LiquidGlassSlider(
                     value = settings.glassiness,
-                    onValueChange = viewModel::setGlassiness,
-                    onValueChangeFinished = viewModel::commitGlassiness,
+                    onValueChange = onSetGlassiness,
+                    onValueChangeFinished = onCommitGlassiness,
                     activeColor = MaterialTheme.colorScheme.primary,
                     inactiveColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.16f),
+                    showThumb = true,
                 )
 
                 Row(
@@ -162,15 +189,10 @@ fun SettingsScreen(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     ThemeMode.entries.forEach { mode ->
-                        FilterChip(
+                        SettingsSegmentedPill(
+                            label = mode.name,
                             selected = settings.themeMode == mode,
-                            onClick = { viewModel.setThemeMode(mode) },
-                            label = { Text(mode.name) },
-                            shape = CircleShape,
-                            colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f),
-                                selectedLabelColor = MaterialTheme.colorScheme.primary,
-                            ),
+                            onClick = { onSetThemeMode(mode) },
                             modifier = Modifier.weight(1f),
                         )
                     }
@@ -186,23 +208,18 @@ fun SettingsScreen(
                     style = MaterialTheme.typography.titleMedium,
                 )
                 Spacer(Modifier.height(8.dp))
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(PlaybackSpeedOptions) { speed ->
-                        val selected = kotlin.math.abs(settings.defaultPlaybackSpeed - speed) < 0.01f
-                        FilterChip(
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    PlaybackSpeedOptions.forEach { speed ->
+                        val selected = abs(settings.defaultPlaybackSpeed - speed) < 0.01f
+                        SettingsSegmentedPill(
+                            label = "${"%.1f".format(speed)}×",
                             selected = selected,
-                            onClick = { viewModel.setDefaultPlaybackSpeed(speed) },
-                            label = {
-                                Text(
-                                    text = "${"%.1f".format(speed)}×",
-                                    style = tabularTextStyle(MaterialTheme.typography.labelLarge),
-                                )
-                            },
-                            shape = CircleShape,
-                            colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f),
-                                selectedLabelColor = MaterialTheme.colorScheme.primary,
-                            ),
+                            onClick = { onSetDefaultPlaybackSpeed(speed) },
+                            tabular = true,
+                            modifier = Modifier.weight(1f),
                         )
                     }
                 }
@@ -214,19 +231,19 @@ fun SettingsScreen(
                     style = MaterialTheme.typography.titleMedium,
                 )
                 Spacer(Modifier.height(8.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
                     SkipBackwardOptions.forEach { seconds ->
-                        FilterChip(
+                        SettingsSegmentedPill(
+                            label = "${seconds}s",
                             selected = settings.skipBackwardSeconds == seconds,
                             onClick = {
-                                viewModel.setSkipIntervals(seconds, settings.skipForwardSeconds)
+                                onSetSkipIntervals(seconds, settings.skipForwardSeconds)
                             },
-                            label = { Text("${seconds}s") },
-                            shape = CircleShape,
-                            colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f),
-                                selectedLabelColor = MaterialTheme.colorScheme.primary,
-                            ),
+                            tabular = true,
+                            modifier = Modifier.weight(1f),
                         )
                     }
                 }
@@ -238,19 +255,19 @@ fun SettingsScreen(
                     style = MaterialTheme.typography.titleMedium,
                 )
                 Spacer(Modifier.height(8.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
                     SkipForwardOptions.forEach { seconds ->
-                        FilterChip(
+                        SettingsSegmentedPill(
+                            label = "${seconds}s",
                             selected = settings.skipForwardSeconds == seconds,
                             onClick = {
-                                viewModel.setSkipIntervals(settings.skipBackwardSeconds, seconds)
+                                onSetSkipIntervals(settings.skipBackwardSeconds, seconds)
                             },
-                            label = { Text("${seconds}s") },
-                            shape = CircleShape,
-                            colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f),
-                                selectedLabelColor = MaterialTheme.colorScheme.primary,
-                            ),
+                            tabular = true,
+                            modifier = Modifier.weight(1f),
                         )
                     }
                 }
@@ -261,7 +278,7 @@ fun SettingsScreen(
                     title = "Adaptive Trim Silence",
                     subtitle = "Automatically shorten quiet pauses during spoken-word episodes",
                     checked = settings.trimSilence,
-                    onCheckedChange = viewModel::setTrimSilence,
+                    onCheckedChange = onSetTrimSilence,
                 )
 
                 Spacer(Modifier.height(12.dp))
@@ -270,7 +287,7 @@ fun SettingsScreen(
                     title = "Voice Boost",
                     subtitle = "Enhance dialogue clarity and normalize vocal loudness",
                     checked = settings.voiceBoost,
-                    onCheckedChange = viewModel::setVoiceBoost,
+                    onCheckedChange = onSetVoiceBoost,
                 )
             }
         }
@@ -323,6 +340,56 @@ fun SettingsScreen(
 }
 
 @Composable
+private fun SettingsSegmentedPill(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    tabular: Boolean = false,
+) {
+    val containerColor = if (selected) {
+        MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)
+    } else {
+        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
+    }
+    val borderStroke = if (selected) {
+        BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.55f))
+    } else {
+        BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f))
+    }
+    val textColor = if (selected) {
+        MaterialTheme.colorScheme.primary
+    } else {
+        MaterialTheme.colorScheme.onSurface.copy(alpha = 0.84f)
+    }
+    val baseStyle = MaterialTheme.typography.labelLarge
+    val textStyle = if (tabular) tabularTextStyle(baseStyle) else baseStyle
+
+    Surface(
+        modifier = modifier
+            .height(36.dp)
+            .clip(CircleShape)
+            .clickable(onClick = onClick),
+        shape = CircleShape,
+        color = containerColor,
+        border = borderStroke,
+    ) {
+        Box(
+            modifier = Modifier.fillMaxSize(),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = label,
+                style = textStyle,
+                color = textColor,
+                textAlign = TextAlign.Center,
+                maxLines = 1,
+            )
+        }
+    }
+}
+
+@Composable
 private fun LiveLiquidGlassPreviewCard(
     glassiness: Float,
 ) {
@@ -334,7 +401,7 @@ private fun LiveLiquidGlassPreviewCard(
             .height(168.dp)
             .clip(RoundedCornerShape(22.dp)),
     ) {
-        // Vibrant colorful artwork-inspired backdrop captured by previewBackdrop
+        // Vibrant colorful artwork-inspired backdrop with soft radial bokeh orbs
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -350,22 +417,33 @@ private fun LiveLiquidGlassPreviewCard(
                     ),
                 ),
         ) {
-            // Decorative color orbs to make real-time refraction & blur unmistakable
             Box(
                 modifier = Modifier
                     .align(Alignment.TopStart)
-                    .padding(16.dp)
-                    .size(72.dp)
-                    .clip(CircleShape)
-                    .background(Color(0xFFE8AA14).copy(alpha = 0.72f)),
+                    .size(136.dp)
+                    .background(
+                        Brush.radialGradient(
+                            colors = listOf(
+                                Color(0xFFFFC145).copy(alpha = 0.82f),
+                                Color(0xFFFFC145).copy(alpha = 0.28f),
+                                Color.Transparent,
+                            ),
+                        ),
+                    ),
             )
             Box(
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
-                    .padding(end = 24.dp, bottom = 12.dp)
-                    .size(84.dp)
-                    .clip(CircleShape)
-                    .background(Color(0xFF39A2DB).copy(alpha = 0.75f)),
+                    .size(152.dp)
+                    .background(
+                        Brush.radialGradient(
+                            colors = listOf(
+                                Color(0xFF39A2DB).copy(alpha = 0.85f),
+                                Color(0xFF39A2DB).copy(alpha = 0.30f),
+                                Color.Transparent,
+                            ),
+                        ),
+                    ),
             )
             Row(
                 modifier = Modifier
@@ -425,7 +503,7 @@ private fun LiveLiquidGlassPreviewCard(
                 }
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "Designing Calm Audio Tools",
+                        text = "Designing Calm Audio",
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.SemiBold,
                         maxLines = 1,

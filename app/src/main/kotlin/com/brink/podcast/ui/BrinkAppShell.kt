@@ -38,6 +38,7 @@ import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.ui.NavDisplay
+import com.brink.podcast.ui.designsystem.liquid.LiquidBottomChromeScrim
 import com.brink.podcast.ui.designsystem.liquid.LiquidBottomDock
 import com.brink.podcast.ui.designsystem.liquid.LiquidTabItem
 import com.brink.podcast.model.UserSettings
@@ -175,7 +176,7 @@ fun BrinkAppShell(
     }
 
     val contentBackdrop = rememberLayerBackdrop()
-    val bottomPadding = PaddingValues(bottom = if (dockMinimized) 104.dp else 164.dp)
+    val bottomPadding = PaddingValues(bottom = if (dockMinimized) 104.dp else 176.dp)
 
     SharedTransitionLayout(modifier = Modifier.fillMaxSize()) {
         Box(
@@ -257,31 +258,34 @@ fun BrinkAppShell(
                 visible = !nowPlayingExpanded,
                 enter = fadeIn(),
                 exit = fadeOut(),
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .navigationBarsPadding()
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                modifier = Modifier.align(Alignment.BottomCenter),
             ) {
-                LiquidBottomDock(
-                    backdrop = contentBackdrop,
-                    minimized = dockMinimized,
-                    primaryTabs = PrimaryDockTabs,
-                    searchTab = SearchDockTab,
-                    selectedRoute = selectedTab,
-                    snapshot = playbackSnapshot,
-                    onSelectRoute = ::selectTab,
-                    onExpandDock = ::expandDock,
-                    onTogglePlayPause = playbackController::togglePlayPause,
-                    onSkipForward = {
-                        playbackController.skipForward(userSettings.skipForwardSeconds)
-                    },
-                    onSkipBackward = {
-                        playbackController.skipBackward(userSettings.skipBackwardSeconds)
-                    },
-                    onOpenNowPlaying = { nowPlayingExpanded = true },
-                    sharedTransitionScope = this@SharedTransitionLayout,
-                    playerVisibilityScope = this@AnimatedVisibility,
-                )
+                Box(contentAlignment = Alignment.BottomCenter) {
+                    LiquidBottomChromeScrim()
+                    LiquidBottomDock(
+                        backdrop = contentBackdrop,
+                        minimized = dockMinimized,
+                        primaryTabs = PrimaryDockTabs,
+                        searchTab = SearchDockTab,
+                        selectedRoute = selectedTab,
+                        snapshot = playbackSnapshot,
+                        onSelectRoute = ::selectTab,
+                        onExpandDock = ::expandDock,
+                        onTogglePlayPause = playbackController::togglePlayPause,
+                        onSkipForward = {
+                            playbackController.skipForward(userSettings.skipForwardSeconds)
+                        },
+                        onSkipBackward = {
+                            playbackController.skipBackward(userSettings.skipBackwardSeconds)
+                        },
+                        onOpenNowPlaying = { nowPlayingExpanded = true },
+                        sharedTransitionScope = this@SharedTransitionLayout,
+                        playerVisibilityScope = this@AnimatedVisibility,
+                        modifier = Modifier
+                            .navigationBarsPadding()
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                    )
+                }
             }
 
             AnimatedVisibility(

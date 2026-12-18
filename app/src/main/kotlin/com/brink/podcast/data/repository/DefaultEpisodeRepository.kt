@@ -53,6 +53,11 @@ class DefaultEpisodeRepository(
             .map { rows -> rows.map { it.toDomain() } }
             .flowOn(ioDispatcher)
 
+    override fun observeAllBookmarks(): Flow<List<Bookmark>> =
+        bookmarkDao.observeAllBookmarks()
+            .map { rows -> rows.map { it.toDomain() } }
+            .flowOn(ioDispatcher)
+
     override suspend fun updatePlaybackProgress(
         episodeId: String,
         positionMs: Long,
