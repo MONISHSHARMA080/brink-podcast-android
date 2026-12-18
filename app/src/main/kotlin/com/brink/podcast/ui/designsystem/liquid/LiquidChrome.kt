@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -55,34 +56,37 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.foundation.layout.offset
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.unit.IntOffset
-import kotlin.math.roundToInt
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.brink.podcast.model.Episode
+import com.brink.podcast.model.PlaybackSnapshot
+import com.brink.podcast.model.PlaybackStatus
 import com.brink.podcast.ui.designsystem.components.ArtworkImage
 import com.brink.podcast.ui.designsystem.components.formatRemaining
+import com.brink.podcast.ui.designsystem.theme.LocalBrinkColors
 import com.brink.podcast.ui.designsystem.theme.LocalIsDarkTheme
 import com.brink.podcast.ui.designsystem.theme.LocalLiquidGlassLevel
 import com.brink.podcast.ui.designsystem.theme.tabularTextStyle
-import com.brink.podcast.model.PlaybackSnapshot
-import com.brink.podcast.model.PlaybackStatus
 import com.kyant.backdrop.Backdrop
 import com.kyant.backdrop.drawBackdrop
 import com.kyant.backdrop.effects.blur
 import com.kyant.backdrop.effects.lens
 import com.kyant.backdrop.effects.vibrancy
+import kotlin.math.roundToInt
 
 data class LiquidTabItem<T>(
     val route: T,
@@ -185,19 +189,21 @@ fun Modifier.optionalSharedElement(
 }
 
 /**
- * Floating iOS 26 Liquid Glass container for navigation, transport chrome, and popovers.
- * Driven continuously by [LocalLiquidGlassLevel] (or [glassinessOverride] for live previews)
- * via [LiquidGlassTokens.from], completely bypassing AGSL [drawBackdrop] when glassiness < 0.02f
- * or on Android < 13 (API 33).
+ * Multi-layer iOS 26 Liquid Glass container driven continuously by [LocalLiquidGlassLevel]
+ * (or [glassinessOverride]):
+ * 1. Ambient shadow (`10dp * g`)
+ * 2. Translucent body fill (plus AGSL `drawBackdrop` on API 33+ when `useBackdropShader`)
+ * 3. Vertical inner glass gloss gradient
+ * 4. Diagonal `0.85dp` specular rim + optional subtle outer hairline in Light Mode
  */
 @Composable
 fun LiquidGlassSurface(
     backdrop: Backdrop,
     modifier: Modifier = Modifier,
-    shape: Shape = RoundedCornerShape(28.dp),
+    shape: Shape = RoundedCornerShape(29.dp),
     glassinessOverride: Float? = null,
     tintOverride: Color? = null,
-    contentColor: Color = MaterialTheme.colorScheme.onSurface,
+    contentColor: Color = LocalBrinkColors.current.textPrimary,
     content: @Composable BoxScope.() -> Unit,
 ) {
     val isDark = LocalIsDarkTheme.current
@@ -205,10 +211,25 @@ fun LiquidGlassSurface(
     val tokens = remember(effectiveGlassiness, isDark) {
         LiquidGlassTokens.from(glassiness = effectiveGlassiness, isDark = isDark)
     }
-    val surfaceColor = tintOverride ?: tokens.surfaceTint
+    val fillColor = tintOverride ?: tokens.bodyFill
+    val fallbackFillColor = tintOverride ?: tokens.fallbackBodyFill
+    val shadowModifier = if (tokens.shadowElevation > 0.dp) {
+        Modifier.shadow(
+            elevation = tokens.shadowElevation,
+            shape = shape,
+            ambientColor = Color.Black.copy(alpha = 0.35f),
+            spotColor = Color.Black.copy(alpha = 0.45f),
+        )
+    } else {
+        Modifier
+    }
+    val outerHairlineModifier = tokens.outerHairline?.let { hairlineColor ->
+        Modifier.border(width = 0.5.dp, color = hairlineColor, shape = shape)
+    } ?: Modifier
 
     val glassModifier = if (tokens.useBackdropShader && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
         modifier
+            .then(shadowModifier)
             .drawBackdrop(
                 backdrop = backdrop,
                 shape = { shape },
@@ -228,15 +249,21 @@ fun LiquidGlassSurface(
                     }
                 },
                 onDrawSurface = {
-                    drawRect(surfaceColor)
+                    drawRect(fillColor)
                 },
             )
+            .clip(shape)
+            .background(tokens.innerGloss)
             .border(width = tokens.borderWidth, brush = tokens.specularRim, shape = shape)
+            .then(outerHairlineModifier)
     } else {
         modifier
+            .then(shadowModifier)
             .clip(shape)
-            .background(tintOverride ?: tokens.fallbackSurface)
+            .background(fallbackFillColor)
+            .background(tokens.innerGloss)
             .border(width = tokens.borderWidth, brush = tokens.specularRim, shape = shape)
+            .then(outerHairlineModifier)
     }
 
     Box(modifier = glassModifier) {
@@ -254,7 +281,7 @@ fun LiquidGlassCircleButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     iconModifier: Modifier = Modifier,
-    tint: Color = MaterialTheme.colorScheme.onSurface,
+    tint: Color = LocalBrinkColors.current.textPrimary,
     tintSurfaceOverride: Color? = null,
     glassinessOverride: Float? = null,
     size: Dp = 44.dp,
@@ -268,7 +295,6 @@ fun LiquidGlassCircleButton(
         contentColor = tint,
         modifier = modifier
             .size(size)
-            .clip(CircleShape)
             .clickable(onClick = onClick),
     ) {
         Icon(
@@ -290,9 +316,10 @@ fun LiquidGlassCapsuleButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     icon: ImageVector? = null,
-    contentColor: Color = MaterialTheme.colorScheme.primary,
+    contentColor: Color = LocalBrinkColors.current.textPrimary,
     tintOverride: Color? = null,
     glassinessOverride: Float? = null,
+    height: Dp = 36.dp,
 ) {
     LiquidGlassSurface(
         backdrop = backdrop,
@@ -301,14 +328,13 @@ fun LiquidGlassCapsuleButton(
         tintOverride = tintOverride,
         contentColor = contentColor,
         modifier = modifier
-            .height(48.dp)
-            .clip(CircleShape)
+            .height(height)
             .clickable(onClick = onClick),
     ) {
         Row(
             modifier = Modifier
                 .align(Alignment.Center)
-                .padding(horizontal = 18.dp),
+                .padding(horizontal = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.Center,
         ) {
@@ -317,14 +343,17 @@ fun LiquidGlassCapsuleButton(
                     imageVector = icon,
                     contentDescription = null,
                     tint = contentColor,
-                    modifier = Modifier.size(20.dp),
+                    modifier = Modifier.size(16.dp),
                 )
                 Spacer(modifier = Modifier.width(6.dp))
             }
             Text(
                 text = label,
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.SemiBold,
+                style = TextStyle(
+                    fontSize = 13.sp,
+                    lineHeight = 16.sp,
+                    fontWeight = FontWeight.SemiBold,
+                ),
                 color = contentColor,
                 maxLines = 1,
             )
@@ -333,8 +362,8 @@ fun LiquidGlassCapsuleButton(
 }
 
 /**
- * Capsule pill slider expanding from `7.dp` to `12.dp` while dragging.
- * Shared by both playback scrubbing in Now Playing and the Settings Glassiness Slider.
+ * Slim iOS 26 scrubber/slider (`4.dp` resting track expanding smoothly while dragging,
+ * with optional `24.dp` `#FFFFFF` shadow thumb).
  */
 @Composable
 fun LiquidGlassSlider(
@@ -342,17 +371,18 @@ fun LiquidGlassSlider(
     onValueChange: (Float) -> Unit,
     modifier: Modifier = Modifier,
     onValueChangeFinished: () -> Unit = {},
-    activeColor: Color = Color.White,
-    inactiveColor: Color = Color.White.copy(alpha = 0.24f),
+    activeColor: Color = LocalBrinkColors.current.textPrimary,
+    inactiveColor: Color = LocalBrinkColors.current.textPrimary.copy(alpha = 0.22f),
     showThumb: Boolean = false,
+    restingTrackHeight: Dp = 4.dp,
 ) {
     val currentOnValueChange by rememberUpdatedState(onValueChange)
     val currentOnValueChangeFinished by rememberUpdatedState(onValueChangeFinished)
     var widthPx by remember { mutableIntStateOf(1) }
     var isDragging by remember { mutableStateOf(false) }
     val trackHeight by animateDpAsState(
-        targetValue = if (isDragging) 12.dp else 7.dp,
-        animationSpec = spring(dampingRatio = 0.7f, stiffness = 420f),
+        targetValue = if (isDragging) restingTrackHeight + 4.dp else restingTrackHeight,
+        animationSpec = spring(dampingRatio = 0.72f, stiffness = 420f),
         label = "liquidSliderHeight",
     )
     val clamped = value.coerceIn(0f, 1f)
@@ -363,7 +393,7 @@ fun LiquidGlassSlider(
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .height(if (showThumb) 32.dp else 28.dp)
+            .height(if (showThumb) 32.dp else 24.dp)
             .onSizeChanged { widthPx = it.width.coerceAtLeast(1) }
             .pointerInput(Unit) {
                 detectTapGestures { offset ->
@@ -417,8 +447,8 @@ fun LiquidGlassSlider(
                     .clip(CircleShape)
                     .background(Color.White)
                     .border(
-                        width = 0.75.dp,
-                        color = Color.Black.copy(alpha = 0.14f),
+                        width = 0.5.dp,
+                        color = Color.Black.copy(alpha = 0.12f),
                         shape = CircleShape,
                     ),
             )
@@ -427,23 +457,24 @@ fun LiquidGlassSlider(
 }
 
 /**
- * Soft `140.dp` vertical gradient scrim anchored behind the floating [LiquidBottomDock]
- * so scrolling feed rows fade smoothly beneath the Liquid Glass chrome.
+ * Subtle `48.dp` bottom fade scrim (`#000000` `0f -> 0.85f` dark, `#F2F2F7` `0f -> 0.85f` light)
+ * anchored behind the floating [LiquidBottomDock].
  */
 @Composable
 fun LiquidBottomChromeScrim(
     modifier: Modifier = Modifier,
 ) {
-    val bgColor = MaterialTheme.colorScheme.background
+    val bgColor = LocalBrinkColors.current.bgCanvas
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .height(140.dp)
+            .height(172.dp)
             .background(
                 Brush.verticalGradient(
-                    colors = listOf(
-                        Color.Transparent,
-                        bgColor.copy(alpha = 0.92f),
+                    colorStops = arrayOf(
+                        0.0f to bgColor.copy(alpha = 0f),
+                        0.45f to bgColor.copy(alpha = 0.72f),
+                        1.0f to bgColor.copy(alpha = 0.96f),
                     ),
                 ),
             ),
@@ -451,10 +482,9 @@ fun LiquidBottomChromeScrim(
 }
 
 /**
- * Floating Apple-style Liquid Glass bottom dock:
- * - Floating tab pill + detached bottom-right Search circle
- * - Standard Apple Podcasts / Apple Music floating [LiquidMiniPlayer] sitting `8.dp` above the tab pill
- * - Smoothly morphs into a compact single-row dock on scroll
+ * Floating iOS 26 Liquid Glass bottom dock:
+ * - Main Tab Capsule (`weight(1f)`, `60.dp`, `RoundedCornerShape(30.dp)`) + `10.dp` gap + `60.dp` Search Orb
+ * - Standard Apple Podcasts / Apple Music floating [LiquidMiniPlayer] (`58.dp`, `RoundedCornerShape(29.dp)`) `8.dp` above
  */
 @OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
@@ -475,9 +505,9 @@ fun <T> LiquidBottomDock(
     sharedTransitionScope: SharedTransitionScope? = null,
     playerVisibilityScope: AnimatedVisibilityScope? = null,
 ) {
+    val colors = LocalBrinkColors.current
     val activeTabItem = primaryTabs.firstOrNull { it.route == selectedRoute } ?: primaryTabs.first()
-    val searchSelected = selectedRoute == searchTab.route
-    val searchSlotEndPadding = 64.dp
+    val searchSlotEndPadding = 70.dp
 
     Box(modifier = modifier.fillMaxWidth()) {
         AnimatedContent(
@@ -496,7 +526,7 @@ fun <T> LiquidBottomDock(
                 animatedVisibilityScope = dockMorphScope,
                 boundsTransform = DockMorphBoundsTransform,
                 zIndexInOverlay = 0f,
-                clipShape = RoundedCornerShape(if (isMinimized) 26.dp else 20.dp),
+                clipShape = RoundedCornerShape(29.dp),
             )
             val tabPillMorphModifier = Modifier.optionalSharedBounds(
                 key = DockTransitionKeys.TabPill,
@@ -506,7 +536,7 @@ fun <T> LiquidBottomDock(
                 exit = fadeOut(tween(durationMillis = 45)),
                 boundsTransform = DockMorphBoundsTransform,
                 zIndexInOverlay = 0.25f,
-                clipShape = RoundedCornerShape(27.dp),
+                clipShape = RoundedCornerShape(30.dp),
             )
             val activeTabIconMorphModifier = Modifier.optionalSharedElement(
                 key = DockTransitionKeys.ActiveTabIcon,
@@ -528,9 +558,9 @@ fun <T> LiquidBottomDock(
                         backdrop = backdrop,
                         icon = activeTabItem.icon,
                         contentDescription = "Expand ${activeTabItem.label} tabs",
-                        tint = MaterialTheme.colorScheme.primary,
+                        tint = colors.textPrimary,
                         onClick = onExpandDock,
-                        size = 54.dp,
+                        size = 60.dp,
                         iconSize = 22.dp,
                         modifier = tabPillMorphModifier,
                         iconModifier = activeTabIconMorphModifier,
@@ -604,9 +634,9 @@ fun <T> LiquidBottomDock(
             backdrop = backdrop,
             icon = Icons.Rounded.Search,
             contentDescription = searchTab.label,
-            tint = if (searchSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+            tint = colors.textPrimary,
             onClick = { onSelectRoute(searchTab.route) },
-            size = 54.dp,
+            size = 60.dp,
             iconSize = 22.dp,
             modifier = Modifier
                 .align(Alignment.BottomEnd)
@@ -626,15 +656,20 @@ private fun <T> LiquidBottomTabPill(
     tabPillModifier: Modifier = Modifier,
     activeTabIconModifier: Modifier = Modifier,
 ) {
+    val isDark = LocalIsDarkTheme.current
+    val colors = LocalBrinkColors.current
+
     LiquidGlassSurface(
         backdrop = backdrop,
-        shape = RoundedCornerShape(27.dp),
-        modifier = modifier.then(tabPillModifier),
+        shape = RoundedCornerShape(30.dp),
+        modifier = modifier
+            .height(60.dp)
+            .then(tabPillModifier),
     ) {
-        val isDark = LocalIsDarkTheme.current
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .fillMaxHeight()
                 .padding(4.dp),
             horizontalArrangement = Arrangement.SpaceEvenly,
             verticalAlignment = Alignment.CenterVertically,
@@ -642,25 +677,22 @@ private fun <T> LiquidBottomTabPill(
             primaryTabs.forEach { tab ->
                 val selected = selectedRoute == tab.route
                 val isMorphAnchor = tab.route == activeTabRoute
-                val tint = if (selected) {
-                    MaterialTheme.colorScheme.primary
-                } else {
-                    MaterialTheme.colorScheme.onSurface.copy(alpha = 0.78f)
-                }
+                val tint = if (selected) colors.textPrimary else colors.textSecondary
                 val pillBg = when {
                     !selected -> Color.Transparent
                     isDark -> Color.White.copy(alpha = 0.14f)
-                    else -> MaterialTheme.colorScheme.primary.copy(alpha = 0.15f)
+                    else -> Color.Black.copy(alpha = 0.07f)
                 }
 
                 Column(
                     modifier = Modifier
                         .weight(1f)
-                        .clip(RoundedCornerShape(22.dp))
+                        .fillMaxHeight()
+                        .clip(RoundedCornerShape(24.dp))
                         .background(pillBg)
-                        .clickable { onSelectRoute(tab.route) }
-                        .padding(vertical = 5.dp),
+                        .clickable { onSelectRoute(tab.route) },
                     horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center,
                 ) {
                     Icon(
                         imageVector = tab.icon,
@@ -668,13 +700,17 @@ private fun <T> LiquidBottomTabPill(
                         tint = tint,
                         modifier = Modifier
                             .then(if (isMorphAnchor) activeTabIconModifier else Modifier)
-                            .size(20.dp),
+                            .size(21.dp),
                     )
+                    Spacer(modifier = Modifier.height(2.dp))
                     Text(
                         text = tab.label,
-                        style = MaterialTheme.typography.labelSmall,
+                        style = TextStyle(
+                            fontSize = 10.sp,
+                            lineHeight = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                        ),
                         color = tint,
-                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
                         maxLines = 1,
                     )
                 }
@@ -684,11 +720,10 @@ private fun <T> LiquidBottomTabPill(
 }
 
 /**
- * Standard Apple Podcasts / Apple Music floating mini-player:
- * - `38.dp` rounded artwork (`36.dp` when compact) with shared-element transition
- * - Episode title + show name & remaining time
- * - Play/Pause + Skip Forward 30s buttons
- * - Horizontal swipe (`-15s` / `+30s`) and tap to expand `NowPlayingSheet`
+ * Standard Apple Podcasts / Apple Music floating mini-player (`58.dp` height, `RoundedCornerShape(29.dp)`):
+ * - `40.dp` artwork (`10.dp` radius), `10.dp` gap
+ * - 2-line title (`14.sp SemiBold textPrimary`) + subtitle (`12.sp textSecondary`)
+ * - Monochrome `36.dp` Play/Pause + `36.dp` Skip-30s
  */
 @OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
@@ -700,26 +735,30 @@ fun LiquidMiniPlayer(
     onOpenNowPlaying: () -> Unit,
     modifier: Modifier = Modifier,
     compact: Boolean = false,
+    glassinessOverride: Float? = null,
     onSkipBackward: () -> Unit = {},
     sharedTransitionScope: SharedTransitionScope? = null,
     playerVisibilityScope: AnimatedVisibilityScope? = null,
 ) {
+    val colors = LocalBrinkColors.current
     val episode = snapshot.currentEpisode
     val isPlaying = snapshot.status == PlaybackStatus.Playing
     val currentOnSkipForward by rememberUpdatedState(onSkipForward)
     val currentOnSkipBackward by rememberUpdatedState(onSkipBackward)
     var dragAccumulated by remember { mutableFloatStateOf(0f) }
 
-    val shape = RoundedCornerShape(if (compact) 26.dp else 20.dp)
-    val artworkShape = RoundedCornerShape(if (compact) 10.dp else 9.dp)
+    val shape = RoundedCornerShape(29.dp)
+    val artworkShape = RoundedCornerShape(10.dp)
     val subtitle = formatMiniPlayerSubtitle(episode = episode, snapshot = snapshot)
 
     LiquidGlassSurface(
         backdrop = backdrop,
         shape = shape,
-        contentColor = MaterialTheme.colorScheme.onSurface,
+        glassinessOverride = glassinessOverride,
+        contentColor = colors.textPrimary,
         modifier = modifier
             .fillMaxWidth()
+            .height(58.dp)
             .optionalSharedBounds(
                 key = NowPlayingTransitionKeys.PlayerContainer,
                 sharedTransitionScope = sharedTransitionScope,
@@ -727,7 +766,6 @@ fun LiquidMiniPlayer(
                 zIndexInOverlay = 1f,
                 clipShape = shape,
             )
-            .clip(shape)
             .pointerInput(Unit) {
                 detectHorizontalDragGestures(
                     onDragStart = { dragAccumulated = 0f },
@@ -748,20 +786,16 @@ fun LiquidMiniPlayer(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(
-                    start = if (compact) 8.dp else 10.dp,
-                    end = 4.dp,
-                    top = if (compact) 6.dp else 7.dp,
-                    bottom = if (compact) 6.dp else 7.dp,
-                ),
+                .fillMaxHeight()
+                .padding(start = 10.dp, end = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             ArtworkImage(
                 url = episode?.effectiveArtworkUrl.orEmpty(),
                 seedId = episode?.podcastId ?: "default",
+                podcastTitle = episode?.podcastTitle.orEmpty(),
                 contentDescription = episode?.title,
-                fallbackIconSize = 20.dp,
                 modifier = Modifier
                     .optionalSharedElement(
                         key = NowPlayingTransitionKeys.Artwork,
@@ -770,22 +804,35 @@ fun LiquidMiniPlayer(
                         zIndexInOverlay = 2f,
                         clipShape = artworkShape,
                     )
-                    .size(if (compact) 36.dp else 38.dp)
+                    .size(40.dp)
                     .clip(artworkShape),
             )
 
-            Column(modifier = Modifier.weight(1f)) {
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.Center,
+            ) {
                 Text(
                     text = episode?.title ?: "Not Playing",
-                    style = MaterialTheme.typography.titleSmall,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
+                    style = TextStyle(
+                        fontSize = 14.sp,
+                        lineHeight = 16.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    ),
+                    color = colors.textPrimary,
+                    maxLines = if (compact) 1 else 2,
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
                     text = subtitle,
-                    style = tabularTextStyle(MaterialTheme.typography.bodySmall),
-                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.72f),
+                    style = tabularTextStyle(
+                        TextStyle(
+                            fontSize = 12.sp,
+                            lineHeight = 14.sp,
+                            fontWeight = FontWeight.Normal,
+                        ),
+                    ),
+                    color = colors.textSecondary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -802,7 +849,7 @@ fun LiquidMiniPlayer(
 }
 
 private fun formatMiniPlayerSubtitle(
-    episode: com.brink.podcast.model.Episode?,
+    episode: Episode?,
     snapshot: PlaybackSnapshot,
 ): String {
     if (episode == null) return "Brink Podcast"
@@ -821,21 +868,28 @@ private fun LiquidMiniPlayerControls(
     onTogglePlayPause: () -> Unit,
     onSkipForward: () -> Unit,
 ) {
-    IconButton(onClick = onTogglePlayPause, modifier = Modifier.size(40.dp)) {
-        Icon(
-            imageVector = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-            contentDescription = if (isPlaying) "Pause" else "Play",
-            tint = MaterialTheme.colorScheme.onSurface,
-        )
-    }
-
-    if (!compact) {
-        IconButton(onClick = onSkipForward, modifier = Modifier.size(40.dp)) {
+    val iconColor = LocalBrinkColors.current.textPrimary
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        IconButton(onClick = onTogglePlayPause, modifier = Modifier.size(36.dp)) {
             Icon(
-                imageVector = Icons.Rounded.Forward30,
-                contentDescription = "Skip forward 30 seconds",
-                tint = MaterialTheme.colorScheme.onSurface,
+                imageVector = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                contentDescription = if (isPlaying) "Pause" else "Play",
+                tint = iconColor,
+                modifier = Modifier.size(22.dp),
             )
+        }
+        if (!compact) {
+            IconButton(onClick = onSkipForward, modifier = Modifier.size(36.dp)) {
+                Icon(
+                    imageVector = Icons.Rounded.Forward30,
+                    contentDescription = "Skip forward 30 seconds",
+                    tint = iconColor,
+                    modifier = Modifier.size(21.dp),
+                )
+            }
         }
     }
 }

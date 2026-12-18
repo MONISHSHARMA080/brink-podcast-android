@@ -1,8 +1,8 @@
 package com.brink.podcast.ui.settings
 
+import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,32 +19,35 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Forward30
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Lock
-import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.Podcasts
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.brink.podcast.model.Episode
+import com.brink.podcast.model.PlaybackSnapshot
+import com.brink.podcast.model.PlaybackStatus
 import com.brink.podcast.model.ThemeMode
 import com.brink.podcast.model.UserSettings
+import com.brink.podcast.ui.designsystem.components.BrinkIosSegmentedControl
+import com.brink.podcast.ui.designsystem.components.BrinkIosSwitch
 import com.brink.podcast.ui.designsystem.liquid.LiquidGlassSlider
-import com.brink.podcast.ui.designsystem.liquid.LiquidGlassSurface
+import com.brink.podcast.ui.designsystem.liquid.LiquidMiniPlayer
+import com.brink.podcast.ui.designsystem.theme.LocalBrinkColors
 import com.brink.podcast.ui.designsystem.theme.tabularTextStyle
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
@@ -58,7 +61,7 @@ private val SkipForwardOptions = listOf(15, 30, 45, 60)
 
 @Composable
 fun SettingsScreen(
-    bottomContentPadding: PaddingValues = PaddingValues(bottom = 160.dp),
+    bottomContentPadding: PaddingValues = PaddingValues(bottom = 156.dp),
     viewModel: SettingsViewModel = metroViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -86,193 +89,232 @@ internal fun SettingsScreenContent(
     onSetSkipIntervals: (Int, Int) -> Unit = { _, _ -> },
     onSetTrimSilence: (Boolean) -> Unit = {},
     onSetVoiceBoost: (Boolean) -> Unit = {},
-    bottomContentPadding: PaddingValues = PaddingValues(bottom = 160.dp),
+    bottomContentPadding: PaddingValues = PaddingValues(bottom = 156.dp),
     modifier: Modifier = Modifier,
 ) {
+    val colors = LocalBrinkColors.current
+
     LazyColumn(
         modifier = modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background),
+            .background(colors.bgCanvas),
         contentPadding = PaddingValues(
-            top = 8.dp,
             bottom = bottomContentPadding.calculateBottomPadding(),
         ),
         verticalArrangement = Arrangement.spacedBy(20.dp),
     ) {
         item(key = "header") {
-            Column(
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .statusBarsPadding()
-                    .padding(horizontal = 20.dp, vertical = 12.dp),
+                    .height(44.dp)
+                    .padding(horizontal = 16.dp),
+                contentAlignment = Alignment.Center,
             ) {
                 Text(
                     text = "Settings",
-                    style = MaterialTheme.typography.displaySmall,
-                    color = MaterialTheme.colorScheme.onBackground,
-                )
-                Text(
-                    text = "Tune Liquid Glass optics, playback defaults, and local storage",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = TextStyle(
+                        fontSize = 17.sp,
+                        lineHeight = 22.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    ),
+                    color = colors.textPrimary,
                 )
             }
         }
 
-        // Section 1: Appearance & Liquid Glass
         item(key = "appearance_section") {
-            SettingsSectionCard(title = "Appearance & Liquid Glass") {
-                LiveLiquidGlassPreviewCard(glassiness = settings.glassiness)
+            InsetGroupedSection(title = "APPEARANCE & LIQUID GLASS") {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    LiveLiquidGlassPreviewCard(glassiness = settings.glassiness)
 
-                Spacer(Modifier.height(16.dp))
+                    Spacer(Modifier.height(16.dp))
 
-                val percentage = (settings.glassiness * 100f).roundToInt()
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column {
+                    val percentage = (settings.glassiness * 100f).roundToInt()
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column {
+                            Text(
+                                text = "Glassiness",
+                                style = TextStyle(
+                                    fontSize = 15.sp,
+                                    lineHeight = 20.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                ),
+                                color = colors.textPrimary,
+                            )
+                            Text(
+                                text = glassinessTierLabel(settings.glassiness),
+                                style = TextStyle(fontSize = 12.sp, lineHeight = 16.sp),
+                                color = colors.textSecondary,
+                            )
+                        }
                         Text(
-                            text = "Glassiness",
-                            style = MaterialTheme.typography.titleMedium,
-                        )
-                        Text(
-                            text = glassinessTierLabel(settings.glassiness),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            text = "$percentage%",
+                            style = tabularTextStyle(
+                                TextStyle(
+                                    fontSize = 16.sp,
+                                    lineHeight = 20.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                ),
+                            ),
+                            color = colors.accentBrink,
                         )
                     }
-                    Text(
-                        text = "$percentage%",
-                        style = tabularTextStyle(MaterialTheme.typography.titleMedium),
-                        color = MaterialTheme.colorScheme.primary,
+
+                    Spacer(Modifier.height(8.dp))
+
+                    LiquidGlassSlider(
+                        value = settings.glassiness,
+                        onValueChange = onSetGlassiness,
+                        onValueChangeFinished = onCommitGlassiness,
+                        activeColor = colors.accentBrink,
+                        inactiveColor = colors.textPrimary.copy(alpha = 0.16f),
+                        showThumb = true,
+                        restingTrackHeight = 4.dp,
                     )
-                }
 
-                Spacer(Modifier.height(8.dp))
-
-                LiquidGlassSlider(
-                    value = settings.glassiness,
-                    onValueChange = onSetGlassiness,
-                    onValueChangeFinished = onCommitGlassiness,
-                    activeColor = MaterialTheme.colorScheme.primary,
-                    inactiveColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.16f),
-                    showThumb = true,
-                )
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Text(
-                        text = "0% Solid",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Text(
-                        text = "100% Full Liquid Glass",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-
-                Spacer(Modifier.height(20.dp))
-
-                Text(
-                    text = "Theme",
-                    style = MaterialTheme.typography.titleMedium,
-                )
-                Spacer(Modifier.height(8.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    ThemeMode.entries.forEach { mode ->
-                        SettingsSegmentedPill(
-                            label = mode.name,
-                            selected = settings.themeMode == mode,
-                            onClick = { onSetThemeMode(mode) },
-                            modifier = Modifier.weight(1f),
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Text(
+                            text = "0% Solid",
+                            style = TextStyle(fontSize = 11.sp, lineHeight = 14.sp),
+                            color = colors.textSecondary,
+                        )
+                        Text(
+                            text = "100% Full Liquid Glass",
+                            style = TextStyle(fontSize = 11.sp, lineHeight = 14.sp),
+                            color = colors.textSecondary,
                         )
                     }
+                }
+
+                HorizontalDivider(
+                    modifier = Modifier.padding(horizontal = 16.dp),
+                    thickness = 0.5.dp,
+                    color = colors.hairline,
+                )
+
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Text(
+                        text = "Theme",
+                        style = TextStyle(
+                            fontSize = 15.sp,
+                            lineHeight = 20.sp,
+                            fontWeight = FontWeight.SemiBold,
+                        ),
+                        color = colors.textPrimary,
+                    )
+                    BrinkIosSegmentedControl(
+                        options = ThemeMode.entries,
+                        selectedOption = settings.themeMode,
+                        labelFor = { it.name },
+                        onSelect = onSetThemeMode,
+                    )
                 }
             }
         }
 
-        // Section 2: Playback & Audio
         item(key = "playback_section") {
-            SettingsSectionCard(title = "Playback & Audio") {
-                Text(
-                    text = "Default Playback Speed",
-                    style = MaterialTheme.typography.titleMedium,
-                )
-                Spacer(Modifier.height(8.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+            InsetGroupedSection(title = "PLAYBACK & AUDIO") {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    PlaybackSpeedOptions.forEach { speed ->
-                        val selected = abs(settings.defaultPlaybackSpeed - speed) < 0.01f
-                        SettingsSegmentedPill(
-                            label = "${"%.1f".format(speed)}×",
-                            selected = selected,
-                            onClick = { onSetDefaultPlaybackSpeed(speed) },
-                            tabular = true,
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
+                    Text(
+                        text = "Default Playback Speed",
+                        style = TextStyle(
+                            fontSize = 15.sp,
+                            lineHeight = 20.sp,
+                            fontWeight = FontWeight.SemiBold,
+                        ),
+                        color = colors.textPrimary,
+                    )
+                    val matchedSpeed = PlaybackSpeedOptions.minByOrNull { abs(it - settings.defaultPlaybackSpeed) }
+                        ?: 1.0f
+                    BrinkIosSegmentedControl(
+                        options = PlaybackSpeedOptions,
+                        selectedOption = matchedSpeed,
+                        labelFor = { "${"%.1f".format(it)}×" },
+                        onSelect = onSetDefaultPlaybackSpeed,
+                        tabular = true,
+                    )
                 }
 
-                Spacer(Modifier.height(16.dp))
-
-                Text(
-                    text = "Skip Backward",
-                    style = MaterialTheme.typography.titleMedium,
+                HorizontalDivider(
+                    modifier = Modifier.padding(horizontal = 16.dp),
+                    thickness = 0.5.dp,
+                    color = colors.hairline,
                 )
-                Spacer(Modifier.height(8.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    SkipBackwardOptions.forEach { seconds ->
-                        SettingsSegmentedPill(
-                            label = "${seconds}s",
-                            selected = settings.skipBackwardSeconds == seconds,
-                            onClick = {
-                                onSetSkipIntervals(seconds, settings.skipForwardSeconds)
-                            },
-                            tabular = true,
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
+                    Text(
+                        text = "Skip Backward",
+                        style = TextStyle(
+                            fontSize = 15.sp,
+                            lineHeight = 20.sp,
+                            fontWeight = FontWeight.SemiBold,
+                        ),
+                        color = colors.textPrimary,
+                    )
+                    BrinkIosSegmentedControl(
+                        options = SkipBackwardOptions,
+                        selectedOption = settings.skipBackwardSeconds,
+                        labelFor = { "${it}s" },
+                        onSelect = { seconds ->
+                            onSetSkipIntervals(seconds, settings.skipForwardSeconds)
+                        },
+                        tabular = true,
+                    )
                 }
 
-                Spacer(Modifier.height(14.dp))
-
-                Text(
-                    text = "Skip Forward",
-                    style = MaterialTheme.typography.titleMedium,
+                HorizontalDivider(
+                    modifier = Modifier.padding(horizontal = 16.dp),
+                    thickness = 0.5.dp,
+                    color = colors.hairline,
                 )
-                Spacer(Modifier.height(8.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    SkipForwardOptions.forEach { seconds ->
-                        SettingsSegmentedPill(
-                            label = "${seconds}s",
-                            selected = settings.skipForwardSeconds == seconds,
-                            onClick = {
-                                onSetSkipIntervals(settings.skipBackwardSeconds, seconds)
-                            },
-                            tabular = true,
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
+                    Text(
+                        text = "Skip Forward",
+                        style = TextStyle(
+                            fontSize = 15.sp,
+                            lineHeight = 20.sp,
+                            fontWeight = FontWeight.SemiBold,
+                        ),
+                        color = colors.textPrimary,
+                    )
+                    BrinkIosSegmentedControl(
+                        options = SkipForwardOptions,
+                        selectedOption = settings.skipForwardSeconds,
+                        labelFor = { "${it}s" },
+                        onSelect = { seconds ->
+                            onSetSkipIntervals(settings.skipBackwardSeconds, seconds)
+                        },
+                        tabular = true,
+                    )
                 }
 
-                Spacer(Modifier.height(16.dp))
+                HorizontalDivider(
+                    modifier = Modifier.padding(horizontal = 16.dp),
+                    thickness = 0.5.dp,
+                    color = colors.hairline,
+                )
 
                 SettingsToggleRow(
                     title = "Adaptive Trim Silence",
@@ -281,7 +323,11 @@ internal fun SettingsScreenContent(
                     onCheckedChange = onSetTrimSilence,
                 )
 
-                Spacer(Modifier.height(12.dp))
+                HorizontalDivider(
+                    modifier = Modifier.padding(horizontal = 16.dp),
+                    thickness = 0.5.dp,
+                    color = colors.hairline,
+                )
 
                 SettingsToggleRow(
                     title = "Voice Boost",
@@ -292,45 +338,45 @@ internal fun SettingsScreenContent(
             }
         }
 
-        // Section 3: Local-First & Privacy
         item(key = "privacy_section") {
-            SettingsSectionCard(title = "Local-First & Privacy") {
+            InsetGroupedSection(title = "LOCAL-FIRST & PRIVACY") {
                 Row(
+                    modifier = Modifier.padding(16.dp),
                     verticalAlignment = Alignment.Top,
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    Surface(
-                        shape = CircleShape,
-                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
-                        modifier = Modifier.size(40.dp),
+                    Box(
+                        modifier = Modifier
+                            .size(36.dp)
+                            .clip(CircleShape)
+                            .background(colors.accentBrink.copy(alpha = 0.14f)),
+                        contentAlignment = Alignment.Center,
                     ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = Icons.Rounded.Lock,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(20.dp),
-                            )
-                        }
+                        Icon(
+                            imageVector = Icons.Rounded.Lock,
+                            contentDescription = null,
+                            tint = colors.accentBrink,
+                            modifier = Modifier.size(18.dp),
+                        )
                     }
                     Column(
                         modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
                         Text(
                             text = "100% On-Device Storage",
-                            style = MaterialTheme.typography.titleMedium,
+                            style = TextStyle(
+                                fontSize = 15.sp,
+                                lineHeight = 20.sp,
+                                fontWeight = FontWeight.SemiBold,
+                            ),
+                            color = colors.textPrimary,
                         )
                         Text(
                             text = "Your subscriptions, playback progress, queue, bookmarks, and preferences live " +
                                 "exclusively in local Room and DataStore storage on this device.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        Text(
-                            text = "Direct RSS feed parsing, portable OPML import, zero cloud lock-in, and zero analytics or telemetry.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            style = TextStyle(fontSize = 13.sp, lineHeight = 18.sp),
+                            color = colors.textSecondary,
                         )
                     }
                 }
@@ -339,69 +385,36 @@ internal fun SettingsScreenContent(
     }
 }
 
-@Composable
-private fun SettingsSegmentedPill(
-    label: String,
-    selected: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    tabular: Boolean = false,
-) {
-    val containerColor = if (selected) {
-        MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)
-    } else {
-        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
-    }
-    val borderStroke = if (selected) {
-        BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.55f))
-    } else {
-        BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f))
-    }
-    val textColor = if (selected) {
-        MaterialTheme.colorScheme.primary
-    } else {
-        MaterialTheme.colorScheme.onSurface.copy(alpha = 0.84f)
-    }
-    val baseStyle = MaterialTheme.typography.labelLarge
-    val textStyle = if (tabular) tabularTextStyle(baseStyle) else baseStyle
-
-    Surface(
-        modifier = modifier
-            .height(36.dp)
-            .clip(CircleShape)
-            .clickable(onClick = onClick),
-        shape = CircleShape,
-        color = containerColor,
-        border = borderStroke,
-    ) {
-        Box(
-            modifier = Modifier.fillMaxSize(),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text(
-                text = label,
-                style = textStyle,
-                color = textColor,
-                textAlign = TextAlign.Center,
-                maxLines = 1,
-            )
-        }
-    }
-}
-
+@OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
 private fun LiveLiquidGlassPreviewCard(
     glassiness: Float,
 ) {
     val previewBackdrop = rememberLayerBackdrop()
+    val previewSnapshot = remember {
+        PlaybackSnapshot(
+            currentEpisode = Episode(
+                id = "preview-brink",
+                podcastId = "brink-studio",
+                podcastTitle = "Brink Studio",
+                title = "Designing Calm Audio",
+                audioUrl = "",
+                durationMs = 2_400_000L,
+                positionMs = 960_000L,
+            ),
+            status = PlaybackStatus.Paused,
+            positionMs = 960_000L,
+            durationMs = 2_400_000L,
+        )
+    }
 
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .height(168.dp)
-            .clip(RoundedCornerShape(22.dp)),
+            .height(164.dp)
+            .clip(RoundedCornerShape(18.dp)),
     ) {
-        // Vibrant colorful artwork-inspired backdrop with soft radial bokeh orbs
+        // Vibrant editorial mesh backdrop (#FF5A26 + #FFB340 + #1A6B8A)
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -409,10 +422,9 @@ private fun LiveLiquidGlassPreviewCard(
                 .background(
                     Brush.linearGradient(
                         colors = listOf(
-                            Color(0xFF4F28B8),
-                            Color(0xFFB8336A),
-                            Color(0xFFF06449),
-                            Color(0xFF0E6BA8),
+                            Color(0xFFFF5A26),
+                            Color(0xFFFFB340),
+                            Color(0xFF1A6B8A),
                         ),
                     ),
                 ),
@@ -420,12 +432,12 @@ private fun LiveLiquidGlassPreviewCard(
             Box(
                 modifier = Modifier
                     .align(Alignment.TopStart)
-                    .size(136.dp)
+                    .size(144.dp)
                     .background(
                         Brush.radialGradient(
                             colors = listOf(
-                                Color(0xFFFFC145).copy(alpha = 0.82f),
-                                Color(0xFFFFC145).copy(alpha = 0.28f),
+                                Color(0xFFFFB340).copy(alpha = 0.85f),
+                                Color(0xFFFF5A26).copy(alpha = 0.35f),
                                 Color.Transparent,
                             ),
                         ),
@@ -434,12 +446,12 @@ private fun LiveLiquidGlassPreviewCard(
             Box(
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
-                    .size(152.dp)
+                    .size(160.dp)
                     .background(
                         Brush.radialGradient(
                             colors = listOf(
-                                Color(0xFF39A2DB).copy(alpha = 0.85f),
-                                Color(0xFF39A2DB).copy(alpha = 0.30f),
+                                Color(0xFF1A6B8A).copy(alpha = 0.90f),
+                                Color(0xFF1A6B8A).copy(alpha = 0.30f),
                                 Color.Transparent,
                             ),
                         ),
@@ -448,109 +460,78 @@ private fun LiveLiquidGlassPreviewCard(
             Row(
                 modifier = Modifier
                     .align(Alignment.TopEnd)
-                    .padding(14.dp),
+                    .padding(12.dp)
+                    .clip(CircleShape)
+                    .background(Color.Black.copy(alpha = 0.28f))
+                    .padding(horizontal = 10.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
             ) {
                 Icon(
                     imageVector = Icons.Rounded.GraphicEq,
                     contentDescription = null,
-                    tint = Color.White.copy(alpha = 0.9f),
-                    modifier = Modifier.size(16.dp),
+                    tint = Color.White,
+                    modifier = Modifier.size(13.dp),
                 )
                 Text(
                     text = "LIVE PREVIEW",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = Color.White.copy(alpha = 0.9f),
+                    style = TextStyle(
+                        fontSize = 10.sp,
+                        lineHeight = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 0.6.sp,
+                    ),
+                    color = Color.White,
                 )
             }
         }
 
-        // Floating sample mini-player pill driven directly by settings.glassiness
-        LiquidGlassSurface(
+        LiquidMiniPlayer(
             backdrop = previewBackdrop,
-            shape = RoundedCornerShape(20.dp),
+            snapshot = previewSnapshot,
             glassinessOverride = glassiness,
+            onTogglePlayPause = {},
+            onSkipForward = {},
+            onOpenNowPlaying = {},
             modifier = Modifier
                 .align(Alignment.BottomCenter)
-                .padding(horizontal = 14.dp, vertical = 14.dp)
-                .fillMaxWidth(),
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(38.dp)
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(
-                            Brush.linearGradient(
-                                colors = listOf(Color(0xFF7B2FF7), Color(0xFFF06449)),
-                            ),
-                        ),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Podcasts,
-                        contentDescription = null,
-                        tint = Color.White,
-                        modifier = Modifier.size(20.dp),
-                    )
-                }
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "Designing Calm Audio",
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                        text = "Brink Studio · 24m left",
-                        style = tabularTextStyle(MaterialTheme.typography.bodySmall),
-                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.72f),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                Icon(
-                    imageVector = Icons.Rounded.PlayArrow,
-                    contentDescription = null,
-                    modifier = Modifier.size(22.dp),
-                )
-                Icon(
-                    imageVector = Icons.Rounded.Forward30,
-                    contentDescription = null,
-                    modifier = Modifier.size(22.dp),
-                )
-            }
-        }
+                .padding(horizontal = 12.dp, vertical = 12.dp),
+        )
     }
 }
 
 @Composable
-private fun SettingsSectionCard(
+private fun InsetGroupedSection(
     title: String,
     content: @Composable () -> Unit,
 ) {
-    Surface(
+    val colors = LocalBrinkColors.current
+    Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 20.dp),
-        shape = RoundedCornerShape(24.dp),
-        color = MaterialTheme.colorScheme.surface,
+            .padding(horizontal = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Column(modifier = Modifier.padding(18.dp)) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleLarge,
-            )
-            Spacer(Modifier.height(14.dp))
-            content()
+        Text(
+            text = title,
+            style = TextStyle(
+                fontSize = 12.sp,
+                lineHeight = 15.sp,
+                fontWeight = FontWeight.SemiBold,
+                letterSpacing = 0.6.sp,
+            ),
+            color = colors.textSecondary,
+            modifier = Modifier.padding(horizontal = 8.dp),
+        )
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(16.dp),
+            color = colors.surfaceGrouped,
+            border = BorderStroke(0.5.dp, colors.hairline),
+        ) {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                content()
+            }
         }
     }
 }
@@ -562,23 +543,34 @@ private fun SettingsToggleRow(
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
 ) {
+    val colors = LocalBrinkColors.current
     Row(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 13.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Column(modifier = Modifier.weight(1f)) {
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
             Text(
                 text = title,
-                style = MaterialTheme.typography.titleMedium,
+                style = TextStyle(
+                    fontSize = 15.sp,
+                    lineHeight = 20.sp,
+                    fontWeight = FontWeight.SemiBold,
+                ),
+                color = colors.textPrimary,
             )
             Text(
                 text = subtitle,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = TextStyle(fontSize = 12.sp, lineHeight = 16.sp),
+                color = colors.textSecondary,
             )
         }
-        Switch(
+        BrinkIosSwitch(
             checked = checked,
             onCheckedChange = onCheckedChange,
         )

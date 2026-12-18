@@ -1,5 +1,9 @@
 package com.brink.podcast.ui.designsystem.components
 
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.TimeZone
 import kotlin.math.roundToLong
 
 /**
@@ -50,6 +54,26 @@ fun formatRemaining(ms: Long, speed: Float = 1f): String {
 }
 
 /**
+ * Compact duration label for Brink inline progress play capsules, e.g. `"20 min"` or `"1h 35m"`.
+ */
+fun formatCapsuleMinutes(ms: Long, speed: Float = 1f): String {
+    val safeSpeed = speed.coerceAtLeast(0.25f)
+    val adjustedMs = (ms.coerceAtLeast(0L) / safeSpeed).roundToLong()
+    val totalSeconds = (adjustedMs / 1_000L).coerceAtLeast(0L)
+    if (totalSeconds <= 0L) return "Done"
+    if (totalSeconds < 60L) return "${totalSeconds}s"
+
+    val totalMinutes = (totalSeconds + 30L) / 60L
+    val hours = totalMinutes / 60L
+    val minutes = totalMinutes % 60L
+    return when {
+        hours > 0L && minutes > 0L -> "${hours}h ${minutes}m"
+        hours > 0L -> "${hours}h"
+        else -> "$minutes min"
+    }
+}
+
+/**
  * Formats remaining episode time for hero capsule buttons, e.g. `"20 min left"` or `"1h 15m left"`.
  */
 fun formatHeroRemaining(ms: Long, speed: Float = 1f): String {
@@ -67,4 +91,30 @@ fun formatHeroRemaining(ms: Long, speed: Float = 1f): String {
         hours > 0L -> "${hours}h left"
         else -> "$minutes min left"
     }
+}
+
+/**
+ * Formats an editorial episode duration such as `"4h 51 min"` or `"42 min"`.
+ */
+fun formatEditorialDuration(ms: Long): String {
+    val totalMinutes = ((ms.coerceAtLeast(0L) / 1_000L) + 30L) / 60L
+    val hours = totalMinutes / 60L
+    val minutes = totalMinutes % 60L
+    return when {
+        hours > 0L && minutes > 0L -> "${hours}h $minutes min"
+        hours > 0L -> "${hours}h"
+        minutes > 0L -> "$minutes min"
+        else -> "1 min"
+    }
+}
+
+/**
+ * Formats an epoch timestamp as a short editorial date such as `"3 May"`.
+ */
+fun formatEditorialDate(epochMs: Long): String {
+    if (epochMs <= 0L) return ""
+    val formatter = SimpleDateFormat("d MMM", Locale.US).apply {
+        timeZone = TimeZone.getTimeZone("UTC")
+    }
+    return formatter.format(Date(epochMs))
 }

@@ -1,7 +1,7 @@
 package com.brink.podcast.ui.library
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -17,26 +17,20 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.ChevronLeft
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.DownloadDone
+import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material.icons.rounded.Star
-import androidx.compose.material.icons.rounded.StarBorder
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -48,17 +42,23 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.brink.podcast.model.Episode
 import com.brink.podcast.model.Podcast
 import com.brink.podcast.ui.designsystem.components.ArtworkImage
-import com.brink.podcast.ui.designsystem.components.artworkBrushFor
-import com.brink.podcast.ui.designsystem.components.formatDuration
-import com.brink.podcast.ui.designsystem.components.formatRemaining
+import com.brink.podcast.ui.designsystem.components.BrinkInlinePlayCapsule
+import com.brink.podcast.ui.designsystem.components.artworkAccentColorFor
+import com.brink.podcast.ui.designsystem.components.formatCapsuleMinutes
+import com.brink.podcast.ui.designsystem.theme.LocalBrinkColors
 import dev.zacsweers.metrox.viewmodel.metroViewModel
 
 @Composable
@@ -66,7 +66,7 @@ fun PodcastDetailScreen(
     podcastId: String,
     onBack: () -> Unit,
     onOpenEpisode: (String) -> Unit,
-    bottomContentPadding: PaddingValues = PaddingValues(bottom = 148.dp),
+    bottomContentPadding: PaddingValues = PaddingValues(bottom = 156.dp),
     viewModel: PodcastDetailViewModel = metroViewModel(key = "podcast_detail_$podcastId"),
 ) {
     LaunchedEffect(podcastId) {
@@ -99,22 +99,22 @@ internal fun PodcastDetailContent(
     onOpenEpisode: (String) -> Unit,
     onToggleStarred: () -> Unit,
     onRefresh: () -> Unit,
-    onUnsubscribe: () -> Unit,
+    @Suppress("UNUSED_PARAMETER") onUnsubscribe: () -> Unit,
     onPlayEpisode: (Episode) -> Unit,
     onEnqueueNext: (String) -> Unit,
     onToggleDownload: (Episode) -> Unit,
-    bottomContentPadding: PaddingValues = PaddingValues(bottom = 148.dp),
+    bottomContentPadding: PaddingValues = PaddingValues(bottom = 156.dp),
     modifier: Modifier = Modifier,
 ) {
+    val colors = LocalBrinkColors.current
     val podcast = uiState.podcast
     val latestEpisode = uiState.episodes.firstOrNull()
 
     LazyColumn(
         modifier = modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background),
+            .background(colors.bgCanvas),
         contentPadding = PaddingValues(bottom = bottomContentPadding.calculateBottomPadding()),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item(key = "hero") {
             PodcastHeroHeader(
@@ -125,7 +125,6 @@ internal fun PodcastDetailContent(
                 onToggleStarred = onToggleStarred,
                 onRefresh = onRefresh,
                 onPlayLatest = { latestEpisode?.let(onPlayEpisode) },
-                onUnsubscribe = onUnsubscribe,
             )
         }
 
@@ -134,14 +133,14 @@ internal fun PodcastDetailContent(
                 Surface(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 20.dp),
+                        .padding(horizontal = 16.dp, vertical = 8.dp),
                     shape = RoundedCornerShape(14.dp),
-                    color = MaterialTheme.colorScheme.surfaceVariant,
+                    color = colors.surfaceGrouped,
                 ) {
                     Text(
                         text = message,
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = colors.textSecondary,
                         modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
                     )
                 }
@@ -152,29 +151,35 @@ internal fun PodcastDetailContent(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 20.dp, vertical = 4.dp),
+                    .padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 6.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
+                verticalAlignment = Alignment.Bottom,
             ) {
                 Text(
                     text = "Episodes",
-                    style = MaterialTheme.typography.titleLarge,
-                    color = MaterialTheme.colorScheme.onBackground,
+                    style = TextStyle(
+                        fontSize = 20.sp,
+                        lineHeight = 25.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = (-0.2).sp,
+                    ),
+                    color = colors.textPrimary,
                 )
                 Text(
-                    text = "${uiState.episodes.size} total",
+                    text = "${uiState.episodes.size} episodes",
                     style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = colors.textSecondary,
                 )
             }
         }
 
-        items(
+        itemsIndexed(
             items = uiState.episodes,
-            key = { it.id },
-        ) { episode ->
-            PodcastEpisodeCard(
+            key = { _, ep -> ep.id },
+        ) { index, episode ->
+            BorderlessPodcastEpisodeRow(
                 episode = episode,
+                showDivider = index < uiState.episodes.lastIndex,
                 onOpenEpisode = { onOpenEpisode(episode.id) },
                 onPlay = { onPlayEpisode(episode) },
                 onEnqueueNext = { onEnqueueNext(episode.id) },
@@ -193,20 +198,22 @@ private fun PodcastHeroHeader(
     onToggleStarred: () -> Unit,
     onRefresh: () -> Unit,
     onPlayLatest: () -> Unit,
-    onUnsubscribe: () -> Unit,
 ) {
-    val backgroundColor = MaterialTheme.colorScheme.background
+    val colors = LocalBrinkColors.current
+    val accent = artworkAccentColorFor(podcast?.id ?: "podcast", podcast?.title.orEmpty())
+    val heroTop = lerp(accent, Color.Black, 0.14f)
+    val heroMid = lerp(accent, colors.bgCanvas, 0.48f)
+
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .background(artworkBrushFor(podcast?.id ?: "podcast"))
             .background(
                 Brush.verticalGradient(
                     colorStops = arrayOf(
-                        0.0f to Color.Black.copy(alpha = 0.14f),
-                        0.52f to Color.Black.copy(alpha = 0.42f),
-                        0.84f to backgroundColor.copy(alpha = 0.88f),
-                        1.0f to backgroundColor,
+                        0.0f to heroTop,
+                        0.55f to heroMid,
+                        0.88f to colors.bgCanvas.copy(alpha = 0.92f),
+                        1.0f to colors.bgCanvas,
                     ),
                 ),
             ),
@@ -215,7 +222,7 @@ private fun PodcastHeroHeader(
             modifier = Modifier
                 .fillMaxWidth()
                 .statusBarsPadding()
-                .padding(horizontal = 20.dp, vertical = 12.dp),
+                .padding(horizontal = 16.dp, vertical = 10.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Row(
@@ -223,159 +230,151 @@ private fun PodcastHeroHeader(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Surface(
-                    shape = CircleShape,
-                    color = Color.Black.copy(alpha = 0.28f),
-                    modifier = Modifier.size(40.dp),
-                ) {
-                    IconButton(onClick = onBack) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                            contentDescription = "Back",
-                            tint = Color.White,
-                        )
-                    }
-                }
+                HeroGlassCircleButton(
+                    icon = Icons.Rounded.ChevronLeft,
+                    contentDescription = "Back",
+                    onClick = onBack,
+                    size = 36.dp,
+                    iconSize = 22.dp,
+                )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Surface(
-                        shape = CircleShape,
-                        color = Color.Black.copy(alpha = 0.28f),
-                        modifier = Modifier.size(40.dp),
-                    ) {
-                        IconButton(onClick = onRefresh, enabled = !isRefreshing) {
-                            Icon(
-                                imageVector = Icons.Rounded.Refresh,
-                                contentDescription = "Refresh feed",
-                                tint = Color.White,
-                            )
-                        }
-                    }
-                    Surface(
-                        shape = CircleShape,
-                        color = Color.Black.copy(alpha = 0.28f),
-                        modifier = Modifier.size(40.dp),
-                    ) {
-                        IconButton(onClick = onToggleStarred) {
-                            Icon(
-                                imageVector = if (podcast?.isStarred == true) {
-                                    Icons.Rounded.Star
-                                } else {
-                                    Icons.Rounded.StarBorder
-                                },
-                                contentDescription = "Star podcast",
-                                tint = Color.White,
-                            )
-                        }
-                    }
+                    HeroGlassCircleButton(
+                        icon = Icons.Rounded.PlayArrow,
+                        contentDescription = "Play latest",
+                        onClick = onPlayLatest,
+                        enabled = latestEpisode != null,
+                        size = 36.dp,
+                        iconSize = 20.dp,
+                    )
+                    HeroGlassCircleButton(
+                        icon = Icons.Rounded.Download,
+                        contentDescription = "Refresh episodes",
+                        onClick = onRefresh,
+                        enabled = !isRefreshing,
+                        size = 36.dp,
+                        iconSize = 18.dp,
+                    )
+                    HeroGlassCircleButton(
+                        icon = Icons.Rounded.MoreHoriz,
+                        contentDescription = "Show options",
+                        onClick = onToggleStarred,
+                        size = 36.dp,
+                        iconSize = 20.dp,
+                    )
                 }
             }
 
-            Spacer(Modifier.height(14.dp))
+            Spacer(Modifier.height(16.dp))
 
+            val artworkShape = RoundedCornerShape(22.dp)
             ArtworkImage(
                 url = podcast?.artworkUrl.orEmpty(),
                 seedId = podcast?.id ?: "podcast",
+                podcastTitle = podcast?.title.orEmpty(),
                 contentDescription = podcast?.title,
                 modifier = Modifier
-                    .size(184.dp)
-                    .shadow(18.dp, RoundedCornerShape(28.dp))
-                    .clip(RoundedCornerShape(28.dp)),
-                fallbackIconSize = 64.dp,
+                    .size(188.dp)
+                    .shadow(
+                        elevation = 20.dp,
+                        shape = artworkShape,
+                        ambientColor = Color.Black.copy(alpha = 0.45f),
+                        spotColor = Color.Black.copy(alpha = 0.55f),
+                    )
+                    .clip(artworkShape),
             )
 
             Spacer(Modifier.height(18.dp))
 
+            val metadataLine = listOfNotNull(
+                podcast?.author?.takeIf { it.isNotBlank() },
+                podcast?.category?.takeIf { it.isNotBlank() },
+            ).joinToString(" · ")
+
+            if (metadataLine.isNotBlank()) {
+                Text(
+                    text = metadataLine,
+                    style = TextStyle(
+                        fontSize = 13.sp,
+                        lineHeight = 17.sp,
+                        fontWeight = FontWeight.Medium,
+                    ),
+                    color = Color.White.copy(alpha = 0.78f),
+                    textAlign = TextAlign.Center,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Spacer(Modifier.height(4.dp))
+            }
+
             Text(
                 text = podcast?.title ?: "Loading show...",
-                style = MaterialTheme.typography.headlineMedium,
-                fontWeight = FontWeight.Bold,
+                style = TextStyle(
+                    fontSize = 26.sp,
+                    lineHeight = 31.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = (-0.4).sp,
+                ),
                 color = Color.White,
                 textAlign = TextAlign.Center,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
 
-            Spacer(Modifier.height(4.dp))
+            Spacer(Modifier.height(16.dp))
 
-            Text(
-                text = podcast?.author.orEmpty(),
-                style = MaterialTheme.typography.titleSmall,
-                color = Color.White.copy(alpha = 0.84f),
-                textAlign = TextAlign.Center,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-
-            if (!podcast?.category.isNullOrBlank()) {
-                Spacer(Modifier.height(8.dp))
-                Surface(
-                    shape = CircleShape,
-                    color = Color.White.copy(alpha = 0.16f),
-                ) {
-                    Text(
-                        text = podcast?.category.orEmpty(),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = Color.White.copy(alpha = 0.92f),
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
-                    )
-                }
-            }
-
-            Spacer(Modifier.height(18.dp))
-
-            if (latestEpisode != null) {
-                Button(
-                    onClick = onPlayLatest,
-                    shape = CircleShape,
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = Color.White,
-                        contentColor = Color(0xFF141418),
-                    ),
-                    contentPadding = PaddingValues(horizontal = 24.dp, vertical = 12.dp),
-                    modifier = Modifier.fillMaxWidth(0.76f),
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.PlayArrow,
-                        contentDescription = null,
-                        modifier = Modifier.size(20.dp),
-                    )
-                    Spacer(Modifier.width(6.dp))
-                    Text(
-                        text = "Play Latest",
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.Bold,
-                    )
-                }
-                Spacer(Modifier.height(10.dp))
-            }
-
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                OutlinedButton(
-                    onClick = onToggleStarred,
-                    shape = CircleShape,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.65f)),
-                ) {
-                    Text(if (podcast?.isStarred == true) "Starred" else "Star Show")
-                }
-                if (podcast?.isSubscribed == true) {
-                    OutlinedButton(
-                        onClick = onUnsubscribe,
-                        shape = CircleShape,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.65f)),
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (latestEpisode != null) {
+                    Row(
+                        modifier = Modifier
+                            .height(42.dp)
+                            .clip(CircleShape)
+                            .background(Color.White)
+                            .clickable(onClick = onPlayLatest)
+                            .padding(horizontal = 22.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
-                        Text("Unsubscribe")
+                        Icon(
+                            imageVector = Icons.Rounded.PlayArrow,
+                            contentDescription = null,
+                            tint = Color.Black,
+                            modifier = Modifier.size(19.dp),
+                        )
+                        Text(
+                            text = "Play Latest",
+                            style = TextStyle(
+                                fontSize = 15.sp,
+                                lineHeight = 18.sp,
+                                fontWeight = FontWeight.SemiBold,
+                            ),
+                            color = Color.Black,
+                        )
                     }
                 }
+                HeroGlassCircleButton(
+                    icon = Icons.Rounded.MoreHoriz,
+                    contentDescription = "More show actions",
+                    onClick = onToggleStarred,
+                    size = 42.dp,
+                    iconSize = 20.dp,
+                )
             }
 
             if (!podcast?.description.isNullOrBlank()) {
                 Spacer(Modifier.height(16.dp))
                 Text(
                     text = podcast?.description.orEmpty(),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.86f),
+                    style = TextStyle(
+                        fontSize = 14.sp,
+                        lineHeight = 20.sp,
+                        fontWeight = FontWeight.Normal,
+                    ),
+                    color = colors.textPrimary.copy(alpha = 0.80f),
                     textAlign = TextAlign.Start,
-                    maxLines = 4,
+                    maxLines = 3,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.fillMaxWidth(),
                 )
@@ -385,28 +384,72 @@ private fun PodcastHeroHeader(
 }
 
 @Composable
-private fun PodcastEpisodeCard(
+private fun HeroGlassCircleButton(
+    icon: ImageVector,
+    contentDescription: String,
+    onClick: () -> Unit,
+    size: Dp,
+    iconSize: Dp,
+    enabled: Boolean = true,
+) {
+    Box(
+        modifier = Modifier
+            .size(size)
+            .clip(CircleShape)
+            .background(Color.Black.copy(alpha = 0.34f))
+            .border(
+                width = 0.85.dp,
+                brush = Brush.linearGradient(
+                    colors = listOf(Color.White.copy(alpha = 0.34f), Color.White.copy(alpha = 0.08f)),
+                ),
+                shape = CircleShape,
+            )
+            .clickable(enabled = enabled, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = contentDescription,
+            tint = Color.White,
+            modifier = Modifier.size(iconSize),
+        )
+    }
+}
+
+@Composable
+private fun BorderlessPodcastEpisodeRow(
     episode: Episode,
+    showDivider: Boolean,
     onOpenEpisode: () -> Unit,
     onPlay: () -> Unit,
     onEnqueueNext: () -> Unit,
     onToggleDownload: () -> Unit,
 ) {
-    Surface(
+    val colors = LocalBrinkColors.current
+    val durationLabel = formatCapsuleMinutes(
+        ms = if (episode.positionMs > 0L && !episode.isPlayed) episode.remainingMs else episode.durationMs,
+    )
+
+    Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 20.dp)
-            .clip(RoundedCornerShape(18.dp))
             .clickable(onClick = onOpenEpisode),
-        shape = RoundedCornerShape(18.dp),
-        color = MaterialTheme.colorScheme.surface,
     ) {
-        Column(modifier = Modifier.padding(14.dp)) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+        ) {
             Row(verticalAlignment = Alignment.Top) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = episode.title,
-                        style = MaterialTheme.typography.titleMedium,
+                        style = TextStyle(
+                            fontSize = 15.sp,
+                            lineHeight = 20.sp,
+                            fontWeight = FontWeight.SemiBold,
+                        ),
+                        color = colors.textPrimary,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -414,8 +457,12 @@ private fun PodcastEpisodeCard(
                         Spacer(Modifier.height(4.dp))
                         Text(
                             text = episode.description,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            style = TextStyle(
+                                fontSize = 13.sp,
+                                lineHeight = 18.sp,
+                                fontWeight = FontWeight.Normal,
+                            ),
+                            color = colors.textSecondary,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -426,21 +473,10 @@ private fun PodcastEpisodeCard(
                     Icon(
                         imageVector = Icons.Rounded.CheckCircle,
                         contentDescription = "Played",
-                        tint = MaterialTheme.colorScheme.primary,
+                        tint = colors.textSecondary,
                         modifier = Modifier.size(18.dp),
                     )
                 }
-            }
-
-            if (episode.positionMs > 0L && !episode.isPlayed) {
-                Spacer(Modifier.height(10.dp))
-                LinearProgressIndicator(
-                    progress = { episode.progressFraction },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(3.dp)
-                        .clip(CircleShape),
-                )
             }
 
             Spacer(Modifier.height(10.dp))
@@ -449,59 +485,60 @@ private fun PodcastEpisodeCard(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Surface(
-                    shape = CircleShape,
-                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
-                    modifier = Modifier
-                        .clip(CircleShape)
-                        .clickable(onClick = onPlay),
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.PlayArrow,
-                            contentDescription = "Play episode",
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(18.dp),
-                        )
-                        Spacer(Modifier.width(4.dp))
-                        Text(
-                            text = if (episode.positionMs > 0L && !episode.isPlayed) {
-                                formatRemaining(episode.remainingMs)
-                            } else {
-                                formatDuration(episode.durationMs)
-                            },
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.primary,
-                        )
-                    }
-                }
+                BrinkInlinePlayCapsule(
+                    durationLabel = durationLabel,
+                    progressFraction = episode.progressFraction,
+                    onClick = onPlay,
+                )
                 Spacer(Modifier.weight(1f))
-                IconButton(onClick = onEnqueueNext) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Rounded.PlaylistAdd,
-                        contentDescription = "Add to Up Next",
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                IconButton(onClick = onToggleDownload) {
-                    Icon(
-                        imageVector = if (episode.isDownloaded) {
-                            Icons.Rounded.DownloadDone
-                        } else {
-                            Icons.Rounded.Download
-                        },
-                        contentDescription = if (episode.isDownloaded) "Remove download" else "Download episode",
-                        tint = if (episode.isDownloaded) {
-                            MaterialTheme.colorScheme.primary
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        },
-                    )
-                }
+                DetailCircleActionButton(
+                    icon = Icons.AutoMirrored.Rounded.PlaylistAdd,
+                    contentDescription = "Add to Up Next",
+                    tint = colors.textSecondary,
+                    onClick = onEnqueueNext,
+                )
+                Spacer(Modifier.width(8.dp))
+                DetailCircleActionButton(
+                    icon = if (episode.isDownloaded) Icons.Rounded.DownloadDone else Icons.Rounded.Download,
+                    contentDescription = if (episode.isDownloaded) "Remove download" else "Download episode",
+                    tint = if (episode.isDownloaded) colors.textPrimary else colors.textSecondary,
+                    onClick = onToggleDownload,
+                )
             }
         }
+
+        if (showDivider) {
+            HorizontalDivider(
+                modifier = Modifier.padding(horizontal = 16.dp),
+                thickness = 0.5.dp,
+                color = colors.hairlineCanvas,
+            )
+        }
+    }
+}
+
+@Composable
+private fun DetailCircleActionButton(
+    icon: ImageVector,
+    contentDescription: String,
+    tint: Color,
+    onClick: () -> Unit,
+) {
+    val colors = LocalBrinkColors.current
+    Box(
+        modifier = Modifier
+            .size(32.dp)
+            .clip(CircleShape)
+            .background(colors.surfaceGrouped)
+            .border(width = 0.5.dp, color = colors.hairline, shape = CircleShape)
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = contentDescription,
+            tint = tint,
+            modifier = Modifier.size(17.dp),
+        )
     }
 }

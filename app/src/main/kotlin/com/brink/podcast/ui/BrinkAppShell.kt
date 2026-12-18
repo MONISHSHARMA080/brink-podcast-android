@@ -38,11 +38,12 @@ import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.ui.NavDisplay
+import com.brink.podcast.model.UserSettings
+import com.brink.podcast.navigation.BrinkRoute
+import com.brink.podcast.playback.PodcastPlaybackController
 import com.brink.podcast.ui.designsystem.liquid.LiquidBottomChromeScrim
 import com.brink.podcast.ui.designsystem.liquid.LiquidBottomDock
 import com.brink.podcast.ui.designsystem.liquid.LiquidTabItem
-import com.brink.podcast.model.UserSettings
-import com.brink.podcast.playback.PodcastPlaybackController
 import com.brink.podcast.ui.library.EpisodeDetailScreen
 import com.brink.podcast.ui.library.LibraryScreen
 import com.brink.podcast.ui.library.PodcastDetailScreen
@@ -50,7 +51,6 @@ import com.brink.podcast.ui.nowplaying.NowPlayingSheet
 import com.brink.podcast.ui.search.SearchScreen
 import com.brink.podcast.ui.settings.SettingsScreen
 import com.brink.podcast.ui.upnext.UpNextScreen
-import com.brink.podcast.navigation.BrinkRoute
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 
@@ -99,7 +99,6 @@ fun BrinkAppShell(
 ) {
     val playbackSnapshot by playbackController.snapshot.collectAsStateWithLifecycle()
 
-    // Per-tab Navigation 3 back stacks
     val libraryBackStack = rememberNavBackStack(BrinkRoute.Library)
     val upNextBackStack = rememberNavBackStack(BrinkRoute.UpNext)
     val settingsBackStack = rememberNavBackStack(BrinkRoute.Settings)
@@ -154,7 +153,6 @@ fun BrinkAppShell(
         nowPlayingExpanded = false
     }
 
-    // Scroll-to-minimize connection for the floating LiquidBottomDock
     val dockNestedScrollConnection = remember {
         object : NestedScrollConnection {
             override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
@@ -176,7 +174,7 @@ fun BrinkAppShell(
     }
 
     val contentBackdrop = rememberLayerBackdrop()
-    val bottomPadding = PaddingValues(bottom = if (dockMinimized) 104.dp else 176.dp)
+    val bottomPadding = PaddingValues(bottom = if (dockMinimized) 104.dp else 156.dp)
 
     SharedTransitionLayout(modifier = Modifier.fillMaxSize()) {
         Box(
@@ -283,7 +281,7 @@ fun BrinkAppShell(
                         playerVisibilityScope = this@AnimatedVisibility,
                         modifier = Modifier
                             .navigationBarsPadding()
-                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                            .padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
                     )
                 }
             }
