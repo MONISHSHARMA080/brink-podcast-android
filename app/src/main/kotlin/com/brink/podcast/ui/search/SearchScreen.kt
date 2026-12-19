@@ -8,6 +8,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -34,6 +35,7 @@ import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CheckCircle
@@ -45,8 +47,6 @@ import androidx.compose.material.icons.rounded.RssFeed
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -59,28 +59,35 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.brink.podcast.model.DirectoryPodcast
 import com.brink.podcast.model.Episode
 import com.brink.podcast.model.Podcast
 import com.brink.podcast.ui.designsystem.components.ArtworkImage
+import com.brink.podcast.ui.designsystem.components.BrinkIosSegmentedControl
 import com.brink.podcast.ui.designsystem.liquid.LiquidGlassSurface
 import com.brink.podcast.ui.designsystem.theme.LocalBrinkColors
+import com.kyant.backdrop.Backdrop
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import dev.zacsweers.metrox.viewmodel.metroViewModel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.distinctUntilChanged
 
 @Composable
 fun SearchScreen(
@@ -175,6 +182,7 @@ internal fun SearchScreenContent(
     bottomContentPadding: PaddingValues = PaddingValues(bottom = 172.dp),
     modifier: Modifier = Modifier,
 ) {
+    val colors = LocalBrinkColors.current
     val searchBarBackdrop = rememberLayerBackdrop()
     val bannerText = uiState.errorMessage ?: uiState.statusMessage
     val isErrorBanner = uiState.errorMessage != null
@@ -182,52 +190,38 @@ internal fun SearchScreenContent(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background),
+            .background(colors.bgCanvas),
     ) {
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
                 .layerBackdrop(searchBarBackdrop),
             contentPadding = PaddingValues(
-                top = 100.dp,
+                top = 128.dp,
                 bottom = bottomContentPadding.calculateBottomPadding(),
             ),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             item(key = "scope_selector") {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 20.dp),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    SearchScope.entries.forEach { scopeItem ->
-                        FilterChip(
-                            selected = uiState.scope == scopeItem,
-                            onClick = { onSelectScope(scopeItem) },
-                            label = {
-                                Text(
-                                    text = when (scopeItem) {
-                                        SearchScope.InLibrary -> "In Library"
-                                        SearchScope.Directory -> "Directory"
-                                    },
-                                )
-                            },
-                            shape = CircleShape,
-                            colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f),
-                                selectedLabelColor = MaterialTheme.colorScheme.primary,
-                            ),
-                        )
-                    }
-                }
+                BrinkIosSegmentedControl(
+                    options = SearchScope.entries,
+                    selectedOption = uiState.scope,
+                    labelFor = { scopeItem ->
+                        when (scopeItem) {
+                            SearchScope.InLibrary -> "In Library"
+                            SearchScope.Directory -> "Directory"
+                        }
+                    },
+                    onSelect = onSelectScope,
+                    modifier = Modifier.padding(horizontal = 16.dp),
+                )
             }
 
             item(key = "direct_import_cards") {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 20.dp),
+                        .padding(horizontal = 16.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     DirectActionCard(
@@ -262,18 +256,34 @@ internal fun SearchScreenContent(
             }
         }
 
-        FloatingSearchBar(
-            backdrop = searchBarBackdrop,
-            query = uiState.query,
-            onQueryChange = onQueryChange,
-            onSubmit = onSubmitDirectorySearch,
+        Column(
             modifier = Modifier
                 .align(Alignment.TopCenter)
-                .statusBarsPadding()
-                .padding(horizontal = 20.dp, vertical = 14.dp)
                 .fillMaxWidth()
-                .height(54.dp),
-        )
+                .statusBarsPadding()
+                .padding(horizontal = 16.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Text(
+                text = "Search",
+                style = TextStyle(
+                    fontSize = 30.sp,
+                    lineHeight = 36.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = (-0.4).sp,
+                ),
+                color = colors.textPrimary,
+            )
+            FloatingSearchBar(
+                backdrop = searchBarBackdrop,
+                query = uiState.query,
+                onQueryChange = onQueryChange,
+                onSubmit = onSubmitDirectorySearch,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(50.dp),
+            )
+        }
 
         AnimatedVisibility(
             visible = bannerText != null,
@@ -282,7 +292,7 @@ internal fun SearchScreenContent(
             modifier = Modifier
                 .align(Alignment.TopCenter)
                 .statusBarsPadding()
-                .padding(top = 76.dp, start = 20.dp, end = 20.dp),
+                .padding(top = 114.dp, start = 20.dp, end = 20.dp),
         ) {
             if (bannerText != null) {
                 FloatingStatusToast(
@@ -298,7 +308,7 @@ internal fun SearchScreenContent(
 
 @Composable
 private fun FloatingStatusToast(
-    backdrop: com.kyant.backdrop.Backdrop,
+    backdrop: Backdrop,
     message: String,
     isError: Boolean,
     onDismiss: () -> Unit,
@@ -353,12 +363,13 @@ private fun LazyListScope.directoryResultsSection(
         }
     } else if (uiState.directoryResults.isEmpty()) {
         item(key = "directory_hint") {
+            val colors = LocalBrinkColors.current
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 20.dp),
-                shape = RoundedCornerShape(20.dp),
-                color = MaterialTheme.colorScheme.surface,
+                    .padding(horizontal = 16.dp),
+                shape = RoundedCornerShape(18.dp),
+                color = colors.surfaceGrouped,
             ) {
                 Column(modifier = Modifier.padding(20.dp)) {
                     Text(
@@ -368,12 +379,13 @@ private fun LazyListScope.directoryResultsSection(
                             "No directory matches"
                         },
                         style = MaterialTheme.typography.titleMedium,
+                        color = colors.textPrimary,
                     )
                     Spacer(Modifier.height(4.dp))
                     Text(
                         text = "Find shows via iTunes Search API or paste any RSS feed URL directly without an account.",
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = colors.textSecondary,
                     )
                 }
             }
@@ -407,7 +419,7 @@ private fun LazyListScope.localResultsSection(
             Text(
                 text = "Shows in Library",
                 style = MaterialTheme.typography.titleMedium,
-                modifier = Modifier.padding(horizontal = 20.dp),
+                modifier = Modifier.padding(horizontal = 16.dp),
             )
         }
         items(
@@ -426,7 +438,7 @@ private fun LazyListScope.localResultsSection(
             Text(
                 text = "Episodes in Library",
                 style = MaterialTheme.typography.titleMedium,
-                modifier = Modifier.padding(horizontal = 20.dp),
+                modifier = Modifier.padding(horizontal = 16.dp),
             )
         }
         items(
@@ -443,17 +455,18 @@ private fun LazyListScope.localResultsSection(
 
     if (uiState.localPodcasts.isEmpty() && uiState.localEpisodes.isEmpty()) {
         item(key = "local_empty") {
+            val colors = LocalBrinkColors.current
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 20.dp),
-                shape = RoundedCornerShape(20.dp),
-                color = MaterialTheme.colorScheme.surface,
+                    .padding(horizontal = 16.dp),
+                shape = RoundedCornerShape(18.dp),
+                color = colors.surfaceGrouped,
             ) {
                 Text(
                     text = "No matching shows or episodes in your local library.",
                     style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = colors.textSecondary,
                     modifier = Modifier.padding(20.dp),
                 )
             }
@@ -463,12 +476,32 @@ private fun LazyListScope.localResultsSection(
 
 @Composable
 private fun FloatingSearchBar(
-    backdrop: com.kyant.backdrop.Backdrop,
+    backdrop: Backdrop,
     query: String,
     onQueryChange: (String) -> Unit,
     onSubmit: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val colors = LocalBrinkColors.current
+    val textFieldState = rememberTextFieldState(initialText = query)
+    val latestQuery by rememberUpdatedState(query)
+    val latestOnQueryChange by rememberUpdatedState(onQueryChange)
+
+    LaunchedEffect(query) {
+        if (textFieldState.text.toString() != query) {
+            textFieldState.setTextAndPlaceCursorAtEnd(query)
+        }
+    }
+    LaunchedEffect(textFieldState) {
+        snapshotFlow { textFieldState.text.toString() }
+            .distinctUntilChanged()
+            .collect { current ->
+                if (current != latestQuery) {
+                    latestOnQueryChange(current)
+                }
+            }
+    }
+
     LiquidGlassSurface(
         backdrop = backdrop,
         shape = CircleShape,
@@ -483,28 +516,16 @@ private fun FloatingSearchBar(
             Icon(
                 imageVector = Icons.Rounded.Search,
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(20.dp),
+                tint = colors.textSecondary,
+                modifier = Modifier.size(19.dp),
             )
             Spacer(Modifier.width(10.dp))
-            val textFieldState = rememberTextFieldState(initialText = query)
-            androidx.compose.runtime.LaunchedEffect(query) {
-                if (textFieldState.text.toString() != query) {
-                    textFieldState.setTextAndPlaceCursorAtEnd(query)
-                }
-            }
-            androidx.compose.runtime.LaunchedEffect(textFieldState) {
-                androidx.compose.runtime.snapshotFlow { textFieldState.text.toString() }
-                    .collect { current ->
-                        if (current != query) onQueryChange(current)
-                    }
-            }
             Box(modifier = Modifier.weight(1f)) {
                 if (textFieldState.text.isEmpty()) {
                     Text(
                         text = "Search podcasts, episodes, or topics",
                         style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = colors.textSecondary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -513,9 +534,9 @@ private fun FloatingSearchBar(
                     state = textFieldState,
                     lineLimits = TextFieldLineLimits.SingleLine,
                     textStyle = MaterialTheme.typography.bodyLarge.copy(
-                        color = MaterialTheme.colorScheme.onSurface,
+                        color = colors.textPrimary,
                     ),
-                    cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                    cursorBrush = SolidColor(colors.accentBrink),
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                     onKeyboardAction = { onSubmit() },
                     modifier = Modifier.fillMaxWidth(),
@@ -532,6 +553,7 @@ private fun FloatingSearchBar(
                     Icon(
                         imageVector = Icons.Rounded.Close,
                         contentDescription = "Clear search",
+                        tint = colors.textSecondary,
                         modifier = Modifier.size(18.dp),
                     )
                 }
@@ -548,12 +570,13 @@ private fun DirectActionCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val colors = LocalBrinkColors.current
     Surface(
         modifier = modifier
             .clip(RoundedCornerShape(18.dp))
             .clickable(onClick = onClick),
         shape = RoundedCornerShape(18.dp),
-        color = MaterialTheme.colorScheme.surface,
+        color = colors.surfaceGrouped,
     ) {
         Row(
             modifier = Modifier.padding(14.dp),
@@ -561,15 +584,15 @@ private fun DirectActionCard(
         ) {
             Surface(
                 shape = CircleShape,
-                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
-                modifier = Modifier.size(38.dp),
+                color = colors.accentBrink.copy(alpha = 0.14f),
+                modifier = Modifier.size(36.dp),
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
                         imageVector = icon,
                         contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(20.dp),
+                        tint = colors.accentBrink,
+                        modifier = Modifier.size(19.dp),
                     )
                 }
             }
@@ -578,12 +601,13 @@ private fun DirectActionCard(
                 Text(
                     text = title,
                     style = MaterialTheme.typography.titleSmall,
+                    color = colors.textPrimary,
                     maxLines = 1,
                 )
                 Text(
                     text = subtitle,
                     style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = colors.textSecondary,
                     maxLines = 1,
                 )
             }
@@ -598,14 +622,20 @@ private fun DirectoryResultRow(
     onClick: () -> Unit,
     onSubscribe: () -> Unit,
 ) {
+    val colors = LocalBrinkColors.current
+    val subtitle = listOfNotNull(
+        podcast.author.takeIf { it.isNotBlank() },
+        podcast.category.takeIf { it.isNotBlank() },
+    ).joinToString(" · ")
+
     Surface(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 20.dp)
+            .padding(horizontal = 16.dp)
             .clip(RoundedCornerShape(18.dp))
             .clickable(onClick = onClick),
         shape = RoundedCornerShape(18.dp),
-        color = MaterialTheme.colorScheme.surface,
+        color = colors.surfaceGrouped,
     ) {
         Row(
             modifier = Modifier.padding(12.dp),
@@ -614,35 +644,65 @@ private fun DirectoryResultRow(
             ArtworkImage(
                 url = podcast.artworkUrl,
                 seedId = podcast.feedUrl,
+                podcastTitle = podcast.title,
                 contentDescription = podcast.title,
                 modifier = Modifier
-                    .size(58.dp)
+                    .size(56.dp)
                     .clip(RoundedCornerShape(12.dp)),
                 fallbackIconSize = 24.dp,
             )
             Spacer(Modifier.width(12.dp))
-            Column(modifier = Modifier.weight(1f)) {
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
                 Text(
                     text = podcast.title,
-                    style = MaterialTheme.typography.titleSmall,
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                    color = colors.textPrimary,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
-                Text(
-                    text = podcast.author,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                if (subtitle.isNotBlank()) {
+                    Text(
+                        text = subtitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.textSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
-            IconButton(onClick = onSubscribe, enabled = !isSubscribed) {
+            Spacer(Modifier.width(8.dp))
+            Box(
+                modifier = Modifier
+                    .size(32.dp)
+                    .clip(CircleShape)
+                    .background(
+                        if (isSubscribed) colors.accentSwitchOn.copy(alpha = 0.16f) else colors.surfacePill,
+                    )
+                    .border(
+                        width = 0.5.dp,
+                        color = if (isSubscribed) colors.accentSwitchOn.copy(alpha = 0.35f) else colors.hairline,
+                        shape = CircleShape,
+                    )
+                    .clickable(enabled = !isSubscribed, onClick = onSubscribe),
+                contentAlignment = Alignment.Center,
+            ) {
                 Icon(
                     imageVector = if (isSubscribed) Icons.Rounded.Check else Icons.Rounded.Add,
                     contentDescription = if (isSubscribed) "Subscribed" else "Subscribe",
-                    tint = MaterialTheme.colorScheme.primary,
+                    tint = if (isSubscribed) colors.accentSwitchOn else colors.textPrimary,
+                    modifier = Modifier.size(18.dp),
                 )
             }
+            Spacer(Modifier.width(4.dp))
+            Icon(
+                imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                contentDescription = null,
+                tint = colors.textTertiary,
+                modifier = Modifier.size(18.dp),
+            )
         }
     }
 }
@@ -652,14 +712,15 @@ private fun LocalPodcastResultRow(
     podcast: Podcast,
     onClick: () -> Unit,
 ) {
+    val colors = LocalBrinkColors.current
     Surface(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 20.dp)
+            .padding(horizontal = 16.dp)
             .clip(RoundedCornerShape(18.dp))
             .clickable(onClick = onClick),
         shape = RoundedCornerShape(18.dp),
-        color = MaterialTheme.colorScheme.surface,
+        color = colors.surfaceGrouped,
     ) {
         Row(
             modifier = Modifier.padding(12.dp),
@@ -668,6 +729,7 @@ private fun LocalPodcastResultRow(
             ArtworkImage(
                 url = podcast.artworkUrl,
                 seedId = podcast.id,
+                podcastTitle = podcast.title,
                 contentDescription = podcast.title,
                 modifier = Modifier
                     .size(54.dp)
@@ -678,18 +740,25 @@ private fun LocalPodcastResultRow(
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = podcast.title,
-                    style = MaterialTheme.typography.titleSmall,
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                    color = colors.textPrimary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
                     text = podcast.author,
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = colors.textSecondary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
+            Icon(
+                imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                contentDescription = null,
+                tint = colors.textTertiary,
+                modifier = Modifier.size(18.dp),
+            )
         }
     }
 }
@@ -700,14 +769,15 @@ private fun LocalEpisodeResultRow(
     onOpenEpisode: () -> Unit,
     onPlay: () -> Unit,
 ) {
+    val colors = LocalBrinkColors.current
     Surface(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 20.dp)
+            .padding(horizontal = 16.dp)
             .clip(RoundedCornerShape(18.dp))
             .clickable(onClick = onOpenEpisode),
         shape = RoundedCornerShape(18.dp),
-        color = MaterialTheme.colorScheme.surface,
+        color = colors.surfaceGrouped,
     ) {
         Row(
             modifier = Modifier.padding(12.dp),
@@ -716,6 +786,7 @@ private fun LocalEpisodeResultRow(
             ArtworkImage(
                 url = episode.effectiveArtworkUrl,
                 seedId = episode.podcastId,
+                podcastTitle = episode.podcastTitle,
                 contentDescription = episode.title,
                 modifier = Modifier
                     .size(50.dp)
@@ -727,13 +798,14 @@ private fun LocalEpisodeResultRow(
                 Text(
                     text = episode.podcastTitle,
                     style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = colors.textSecondary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
                     text = episode.title,
-                    style = MaterialTheme.typography.titleSmall,
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                    color = colors.textPrimary,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -742,7 +814,7 @@ private fun LocalEpisodeResultRow(
                 Icon(
                     imageVector = Icons.Rounded.PlayArrow,
                     contentDescription = "Play episode",
-                    tint = MaterialTheme.colorScheme.primary,
+                    tint = colors.accentBrink,
                 )
             }
         }
