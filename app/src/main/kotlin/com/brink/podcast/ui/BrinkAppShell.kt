@@ -4,10 +4,13 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionLayout
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
@@ -15,6 +18,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
+import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
@@ -46,6 +50,7 @@ import com.brink.podcast.playback.PodcastPlaybackController
 import com.brink.podcast.ui.designsystem.liquid.LiquidBottomChromeScrim
 import com.brink.podcast.ui.designsystem.liquid.LiquidBottomDock
 import com.brink.podcast.ui.designsystem.liquid.LiquidTabItem
+import com.brink.podcast.ui.home.HomeScreen
 import com.brink.podcast.ui.library.EpisodeDetailScreen
 import com.brink.podcast.ui.library.LibraryScreen
 import com.brink.podcast.ui.library.PodcastDetailScreen
@@ -57,6 +62,11 @@ import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 
 private val PrimaryDockTabs: List<LiquidTabItem<BrinkRoute>> = listOf(
+    LiquidTabItem(
+        route = BrinkRoute.Home,
+        label = "Home",
+        icon = Icons.Rounded.Home,
+    ),
     LiquidTabItem(
         route = BrinkRoute.Library,
         label = "Library",
@@ -81,6 +91,7 @@ private val SearchDockTab = LiquidTabItem<BrinkRoute>(
 )
 
 private enum class TopLevelTab(val route: BrinkRoute) {
+    Home(BrinkRoute.Home),
     Library(BrinkRoute.Library),
     UpNext(BrinkRoute.UpNext),
     Settings(BrinkRoute.Settings),
@@ -89,7 +100,7 @@ private enum class TopLevelTab(val route: BrinkRoute) {
 
     companion object {
         fun fromRoute(route: BrinkRoute): TopLevelTab =
-            entries.firstOrNull { it.route == route } ?: Library
+            entries.firstOrNull { it.route == route } ?: Home
     }
 }
 
@@ -101,18 +112,20 @@ fun BrinkAppShell(
 ) {
     val playbackSnapshot by playbackController.snapshot.collectAsStateWithLifecycle()
 
+    val homeBackStack = rememberNavBackStack(BrinkRoute.Home)
     val libraryBackStack = rememberNavBackStack(BrinkRoute.Library)
     val upNextBackStack = rememberNavBackStack(BrinkRoute.UpNext)
     val settingsBackStack = rememberNavBackStack(BrinkRoute.Settings)
     val searchBackStack = rememberNavBackStack(BrinkRoute.Search)
 
-    var selectedTabKey by rememberSaveable { mutableStateOf(TopLevelTab.Library) }
+    var selectedTabKey by rememberSaveable { mutableStateOf(TopLevelTab.Home) }
     var dockMinimized by rememberSaveable { mutableStateOf(false) }
     var nowPlayingExpanded by rememberSaveable { mutableStateOf(false) }
     var scrollAccumulator by remember { mutableFloatStateOf(0f) }
 
     val selectedTab: BrinkRoute = selectedTabKey.route
     val activeBackStack: NavBackStack<NavKey> = when (selectedTabKey) {
+        TopLevelTab.Home -> homeBackStack
         TopLevelTab.Library -> libraryBackStack
         TopLevelTab.UpNext -> upNextBackStack
         TopLevelTab.Settings -> settingsBackStack
@@ -146,8 +159,8 @@ fun BrinkAppShell(
     fun navigateBack() {
         if (activeBackStack.size > 1) {
             activeBackStack.removeAt(activeBackStack.lastIndex)
-        } else if (selectedTabKey != TopLevelTab.Library) {
-            selectedTabKey = TopLevelTab.Library
+        } else if (selectedTabKey != TopLevelTab.Home) {
+            selectedTabKey = TopLevelTab.Home
         }
     }
 
@@ -190,10 +203,64 @@ fun BrinkAppShell(
             NavDisplay(
                 backStack = activeBackStack,
                 onBack = ::navigateBack,
+                transitionSpec = {
+                    (
+                        slideInHorizontally(
+                            animationSpec = tween(durationMillis = 260, easing = FastOutSlowInEasing),
+                            initialOffsetX = { it },
+                        ) + fadeIn(tween(durationMillis = 200))
+                        ) togetherWith (
+                        slideOutHorizontally(
+                            animationSpec = tween(durationMillis = 260, easing = FastOutSlowInEasing),
+                            targetOffsetX = { -it / 4 },
+                        ) + fadeOut(tween(durationMillis = 180))
+                        )
+                },
+                popTransitionSpec = {
+                    (
+                        slideInHorizontally(
+                            animationSpec = tween(durationMillis = 260, easing = FastOutSlowInEasing),
+                            initialOffsetX = { -it / 4 },
+                        ) + fadeIn(tween(durationMillis = 200))
+                        ) togetherWith (
+                        slideOutHorizontally(
+                            animationSpec = tween(durationMillis = 260, easing = FastOutSlowInEasing),
+                            targetOffsetX = { it },
+                        ) + fadeOut(tween(durationMillis = 180))
+                        )
+                },
+                predictivePopTransitionSpec = {
+                    (
+                        slideInHorizontally(
+                            animationSpec = tween(durationMillis = 260, easing = FastOutSlowInEasing),
+                            initialOffsetX = { -it / 4 },
+                        ) + fadeIn(tween(durationMillis = 200))
+                        ) togetherWith (
+                        slideOutHorizontally(
+                            animationSpec = tween(durationMillis = 260, easing = FastOutSlowInEasing),
+                            targetOffsetX = { it },
+                        ) + fadeOut(tween(durationMillis = 180))
+                        )
+                },
                 modifier = Modifier
                     .fillMaxSize()
                     .layerBackdrop(contentBackdrop),
                 entryProvider = entryProvider {
+                    entry<BrinkRoute.Home> {
+                        HomeScreen(
+                            onOpenPodcast = { podcastId ->
+                                navigateTo(BrinkRoute.PodcastDetail(podcastId))
+                            },
+                            onOpenEpisode = { episodeId ->
+                                navigateTo(BrinkRoute.EpisodeDetail(episodeId))
+                            },
+                            onOpenUpNext = { selectTab(BrinkRoute.UpNext) },
+                            onOpenLibrary = { selectTab(BrinkRoute.Library) },
+                            onOpenSearch = { selectTab(BrinkRoute.Search) },
+                            bottomContentPadding = bottomPadding,
+                        )
+                    }
+
                     entry<BrinkRoute.Library> {
                         LibraryScreen(
                             onOpenPodcast = { podcastId ->
@@ -300,8 +367,8 @@ fun BrinkAppShell(
 
             AnimatedVisibility(
                 visible = nowPlayingExpanded,
-                enter = slideInVertically(initialOffsetY = { it / 6 }) + fadeIn(),
-                exit = slideOutVertically(targetOffsetY = { it / 6 }) + fadeOut(),
+                enter = fadeIn(tween(durationMillis = 180)),
+                exit = fadeOut(tween(durationMillis = 150)),
                 modifier = Modifier.fillMaxSize(),
             ) {
                 NowPlayingSheet(

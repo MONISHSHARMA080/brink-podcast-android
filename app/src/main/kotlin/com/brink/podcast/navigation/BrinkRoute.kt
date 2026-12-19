@@ -7,6 +7,9 @@ import kotlinx.serialization.Serializable
 sealed interface BrinkRoute : NavKey {
 
     @Serializable
+    data object Home : BrinkRoute
+
+    @Serializable
     data object Library : BrinkRoute
 
     @Serializable
