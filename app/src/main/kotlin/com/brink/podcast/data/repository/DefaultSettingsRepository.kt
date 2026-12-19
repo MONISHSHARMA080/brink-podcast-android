@@ -18,6 +18,7 @@ import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
@@ -102,6 +103,21 @@ class DefaultSettingsRepository(
         Unit
     }
 
+    override suspend fun getLastPlayedEpisodeId(): String? = withContext(ioDispatcher) {
+        dataStore.data.firstOrNull()?.get(KEY_LAST_PLAYED_EPISODE_ID)
+    }
+
+    override suspend fun setLastPlayedEpisodeId(episodeId: String?) = withContext(ioDispatcher) {
+        dataStore.edit { prefs ->
+            if (episodeId.isNullOrBlank()) {
+                prefs.remove(KEY_LAST_PLAYED_EPISODE_ID)
+            } else {
+                prefs[KEY_LAST_PLAYED_EPISODE_ID] = episodeId
+            }
+        }
+        Unit
+    }
+
     companion object {
         private val KEY_LIQUID_GLASS_LEVEL = floatPreferencesKey("liquid_glass_level")
         private val KEY_THEME_MODE = stringPreferencesKey("theme_mode")
@@ -110,5 +126,6 @@ class DefaultSettingsRepository(
         private val KEY_SKIP_FORWARD_SECONDS = intPreferencesKey("skip_forward_seconds")
         private val KEY_TRIM_SILENCE = booleanPreferencesKey("trim_silence")
         private val KEY_VOICE_BOOST = booleanPreferencesKey("voice_boost")
+        private val KEY_LAST_PLAYED_EPISODE_ID = stringPreferencesKey("last_played_episode_id")
     }
 }

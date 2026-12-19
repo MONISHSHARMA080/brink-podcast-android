@@ -1,5 +1,7 @@
 package com.brink.podcast.playback
 
+import android.app.PendingIntent
+import android.content.Intent
 import androidx.annotation.OptIn
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
@@ -8,6 +10,7 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
+import com.brink.podcast.MainActivity
 
 /**
  * Internal bridge allowing [Media3PodcastPlaybackController] to share its active [ExoPlayer]
@@ -43,10 +46,32 @@ class PodcastPlaybackService : MediaSessionService() {
             .build()
             .also { ownedFallbackPlayer = it }
 
-        mediaSession = MediaSession.Builder(this, player).build()
+        val launchIntent = Intent(this, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        }
+        val sessionActivityPendingIntent = PendingIntent.getActivity(
+            this,
+            0,
+            launchIntent,
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+
+        mediaSession = MediaSession.Builder(this, player)
+            .setSessionActivity(sessionActivityPendingIntent)
+            .build()
     }
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = mediaSession
+
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        val player = mediaSession?.player
+        val isActivelyPlaying = player != null &&
+            player.playWhenReady &&
+            player.playbackState != Player.STATE_ENDED
+        if (!isActivelyPlaying) {
+            stopSelf()
+        }
+    }
 
     override fun onDestroy() {
         mediaSession?.release()

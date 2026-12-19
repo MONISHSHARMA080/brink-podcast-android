@@ -1,5 +1,6 @@
 package com.brink.podcast.playback
 
+import android.content.ComponentName
 import android.content.Context
 import android.media.audiofx.LoudnessEnhancer
 import android.net.Uri
@@ -14,6 +15,9 @@ import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.session.MediaController
+import androidx.media3.session.SessionToken
+import com.google.common.util.concurrent.ListenableFuture
 import com.brink.podcast.data.repository.EpisodeRepository
 import com.brink.podcast.data.repository.PodcastRepository
 import com.brink.podcast.data.repository.QueueRepository
@@ -26,6 +30,7 @@ import dev.zacsweers.metro.ContributesBinding
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
 import java.io.File
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -73,6 +78,7 @@ class Media3PodcastPlaybackController(
             player.addListener(PlayerEventListener())
         }
 
+    private var mediaControllerFuture: ListenableFuture<MediaController>? = null
     private var loudnessEnhancer: LoudnessEnhancer? = null
     private var loudnessEnhancerSessionId: Int = C.AUDIO_SESSION_ID_UNSET
     private var playEpisodeJob: Job? = null
@@ -92,6 +98,7 @@ class Media3PodcastPlaybackController(
                 applyTrimSilence(initialSettings.trimSilence)
                 applyVoiceBoost(initialSettings.voiceBoost)
             }
+            restoreLastPlayedEpisode()
         }
     }
 
@@ -136,10 +143,12 @@ class Media3PodcastPlaybackController(
                 )
             }
 
+            ensurePlaybackSessionConnected()
             exoPlayer.setMediaItem(mediaItem, resumePosition)
             exoPlayer.prepare()
             exoPlayer.playWhenReady = true
             ensureProgressTicker()
+            persistLastPlayedEpisodeId(episode.id)
         }
     }
 
@@ -154,6 +163,7 @@ class Media3PodcastPlaybackController(
             stopProgressTicker()
             persistProgressNow(isPlayed = false)
         } else {
+            ensurePlaybackSessionConnected()
             exoPlayer.play()
             ensureProgressTicker()
         }
@@ -223,6 +233,60 @@ class Media3PodcastPlaybackController(
         scope.launch {
             val _ = runCatching { settingsRepository.setVoiceBoost(enabled) }
         }
+    }
+
+    private fun ensurePlaybackSessionConnected() {
+        if (mediaControllerFuture != null) return
+        val appContext = context.applicationContext
+        val sessionToken = SessionToken(
+            appContext,
+            ComponentName(appContext, PodcastPlaybackService::class.java),
+        )
+        mediaControllerFuture = runCatching {
+            MediaController.Builder(appContext, sessionToken).buildAsync()
+        }.getOrNull()
+    }
+
+    private fun persistLastPlayedEpisodeId(episodeId: String?) {
+        scope.launch {
+            try {
+                settingsRepository.setLastPlayedEpisodeId(episodeId)
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (_: Throwable) {
+                // Best-effort persistence; do not crash playback on DataStore IO error.
+            }
+        }
+    }
+
+    private suspend fun restoreLastPlayedEpisode() {
+        if (_snapshot.value.currentEpisode != null) return
+        val restored = try {
+            val savedId = settingsRepository.getLastPlayedEpisodeId()
+            val byId = savedId?.let { episodeRepository.observeEpisode(it).firstOrNull() }
+            byId ?: episodeRepository.observeAllEpisodes().firstOrNull()
+                ?.firstOrNull { it.positionMs > 0L && !it.isPlayed }
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (_: Throwable) {
+            null
+        } ?: return
+
+        if (_snapshot.value.currentEpisode != null) return
+        val position = if (restored.isPlayed) 0L else restored.positionMs.coerceAtLeast(0L)
+        val duration = restored.durationMs.coerceAtLeast(0L)
+        lastPersistedPositionMs = position
+        _snapshot.update { current ->
+            current.copy(
+                currentEpisode = restored,
+                status = PlaybackStatus.Paused,
+                positionMs = position,
+                durationMs = duration,
+            )
+        }
+        exoPlayer.setMediaItem(buildMediaItem(restored), position)
+        exoPlayer.playWhenReady = false
+        exoPlayer.prepare()
     }
 
     private inline fun runOnMain(crossinline block: () -> Unit) {
