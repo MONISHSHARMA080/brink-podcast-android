@@ -69,6 +69,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -86,6 +87,9 @@ import com.kyant.backdrop.drawBackdrop
 import com.kyant.backdrop.effects.blur
 import com.kyant.backdrop.effects.lens
 import com.kyant.backdrop.effects.vibrancy
+import com.kyant.backdrop.highlight.Highlight
+import com.kyant.backdrop.highlight.HighlightStyle
+import com.kyant.backdrop.shadow.Shadow
 import kotlin.math.roundToInt
 
 data class LiquidTabItem<T>(
@@ -213,12 +217,92 @@ fun LiquidGlassSurface(
     }
     val fillColor = tintOverride ?: tokens.bodyFill
     val fallbackFillColor = tintOverride ?: tokens.fallbackBodyFill
-    val shadowModifier = if (tokens.shadowElevation > 0.dp) {
+
+    val glassModifier = if (tokens.useBackdropShader && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        modifier.buildBackdropShaderModifier(
+            backdrop = backdrop,
+            shape = shape,
+            tokens = tokens,
+            fillColor = fillColor,
+            isDark = isDark,
+        )
+    } else {
+        modifier.buildFallbackGlassModifier(
+            shape = shape,
+            tokens = tokens,
+            fallbackFillColor = fallbackFillColor,
+            isDark = isDark,
+        )
+    }
+
+    Box(modifier = glassModifier) {
+        CompositionLocalProvider(LocalContentColor provides contentColor) {
+            content()
+        }
+    }
+}
+
+private fun Modifier.buildBackdropShaderModifier(
+    backdrop: Backdrop,
+    shape: Shape,
+    tokens: LiquidGlassTokens,
+    fillColor: Color,
+    isDark: Boolean,
+): Modifier {
+    val hoistedHighlight = Highlight(
+        width = tokens.highlightWidth,
+        blurRadius = 0.35.dp,
+        alpha = tokens.highlightAlpha,
+        style = HighlightStyle.Default(
+            angle = 45f,
+            falloff = 1.6f,
+        ),
+    )
+    val hoistedShadow = Shadow(
+        radius = (18f * tokens.glassiness).dp,
+        offset = DpOffset(0.dp, 6.dp),
+        color = Color.Black.copy(alpha = if (isDark) 0.42f else 0.14f),
+        alpha = tokens.glassiness,
+    )
+    return drawBackdrop(
+        backdrop = backdrop,
+        shape = { shape },
+        effects = {
+            if (tokens.vibrancyEnabled) {
+                vibrancy()
+            }
+            if (tokens.blurRadius > 0.dp) {
+                blur(tokens.blurRadius.toPx())
+            }
+            if (tokens.refractionHeight > 0.dp && tokens.refractionAmount > 0.dp) {
+                lens(
+                    refractionHeight = tokens.refractionHeight.toPx(),
+                    refractionAmount = tokens.refractionAmount.toPx(),
+                    depthEffect = true,
+                    chromaticAberration = tokens.chromaticAberration,
+                )
+            }
+        },
+        highlight = { hoistedHighlight },
+        shadow = { hoistedShadow },
+        onDrawSurface = {
+            drawRect(fillColor)
+        },
+    )
+}
+
+private fun Modifier.buildFallbackGlassModifier(
+    shape: Shape,
+    tokens: LiquidGlassTokens,
+    fallbackFillColor: Color,
+    isDark: Boolean,
+): Modifier {
+    val fallbackShadow = if (tokens.shadowElevation > 0.dp) {
         Modifier.shadow(
             elevation = tokens.shadowElevation,
             shape = shape,
-            ambientColor = Color.Black.copy(alpha = 0.35f),
-            spotColor = Color.Black.copy(alpha = 0.45f),
+            ambientColor = Color.Black.copy(alpha = if (isDark) 0.35f else 0.14f),
+            spotColor = Color.Black.copy(alpha = if (isDark) 0.45f else 0.14f),
         )
     } else {
         Modifier
@@ -227,50 +311,13 @@ fun LiquidGlassSurface(
         Modifier.border(width = 0.5.dp, color = hairlineColor, shape = shape)
     } ?: Modifier
 
-    val glassModifier = if (tokens.useBackdropShader && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-        modifier
-            .then(shadowModifier)
-            .drawBackdrop(
-                backdrop = backdrop,
-                shape = { shape },
-                effects = {
-                    if (tokens.vibrancyEnabled) {
-                        vibrancy()
-                    }
-                    if (tokens.blurRadius > 0.dp) {
-                        blur(tokens.blurRadius.toPx())
-                    }
-                    if (tokens.refractionHeight > 0.dp && tokens.refractionAmount > 0.dp) {
-                        lens(
-                            refractionHeight = tokens.refractionHeight.toPx(),
-                            refractionAmount = tokens.refractionAmount.toPx(),
-                            chromaticAberration = tokens.chromaticAberration,
-                        )
-                    }
-                },
-                onDrawSurface = {
-                    drawRect(fillColor)
-                },
-            )
-            .clip(shape)
-            .background(tokens.innerGloss)
-            .border(width = tokens.borderWidth, brush = tokens.specularRim, shape = shape)
-            .then(outerHairlineModifier)
-    } else {
-        modifier
-            .then(shadowModifier)
-            .clip(shape)
-            .background(fallbackFillColor)
-            .background(tokens.innerGloss)
-            .border(width = tokens.borderWidth, brush = tokens.specularRim, shape = shape)
-            .then(outerHairlineModifier)
-    }
-
-    Box(modifier = glassModifier) {
-        CompositionLocalProvider(LocalContentColor provides contentColor) {
-            content()
-        }
-    }
+    return this
+        .then(fallbackShadow)
+        .clip(shape)
+        .background(fallbackFillColor)
+        .background(tokens.innerGloss)
+        .border(width = tokens.borderWidth, brush = tokens.specularRim, shape = shape)
+        .then(outerHairlineModifier)
 }
 
 @Composable
@@ -468,13 +515,13 @@ fun LiquidBottomChromeScrim(
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .height(172.dp)
+            .height(96.dp)
             .background(
                 Brush.verticalGradient(
                     colorStops = arrayOf(
                         0.0f to bgColor.copy(alpha = 0f),
-                        0.45f to bgColor.copy(alpha = 0.72f),
-                        1.0f to bgColor.copy(alpha = 0.96f),
+                        0.55f to bgColor.copy(alpha = 0.32f),
+                        1.0f to bgColor.copy(alpha = 0.62f),
                     ),
                 ),
             ),
@@ -546,6 +593,7 @@ fun <T> LiquidBottomDock(
                 zIndexInOverlay = 0.75f,
             )
 
+            val hasActiveEpisode = snapshot.currentEpisode != null
             if (isMinimized) {
                 Row(
                     modifier = Modifier
@@ -566,22 +614,24 @@ fun <T> LiquidBottomDock(
                         iconModifier = activeTabIconMorphModifier,
                     )
 
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .then(miniPlayerMorphModifier),
-                    ) {
-                        LiquidMiniPlayer(
-                            backdrop = backdrop,
-                            snapshot = snapshot,
-                            compact = true,
-                            onTogglePlayPause = onTogglePlayPause,
-                            onSkipForward = onSkipForward,
-                            onSkipBackward = onSkipBackward,
-                            onOpenNowPlaying = onOpenNowPlaying,
-                            sharedTransitionScope = sharedTransitionScope,
-                            playerVisibilityScope = playerVisibilityScope,
-                        )
+                    if (hasActiveEpisode) {
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .then(miniPlayerMorphModifier),
+                        ) {
+                            LiquidMiniPlayer(
+                                backdrop = backdrop,
+                                snapshot = snapshot,
+                                compact = true,
+                                onTogglePlayPause = onTogglePlayPause,
+                                onSkipForward = onSkipForward,
+                                onSkipBackward = onSkipBackward,
+                                onOpenNowPlaying = onOpenNowPlaying,
+                                sharedTransitionScope = sharedTransitionScope,
+                                playerVisibilityScope = playerVisibilityScope,
+                            )
+                        }
                     }
                 }
             } else {
@@ -589,22 +639,24 @@ fun <T> LiquidBottomDock(
                     modifier = Modifier.fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .then(miniPlayerMorphModifier),
-                    ) {
-                        LiquidMiniPlayer(
-                            backdrop = backdrop,
-                            snapshot = snapshot,
-                            compact = false,
-                            onTogglePlayPause = onTogglePlayPause,
-                            onSkipForward = onSkipForward,
-                            onSkipBackward = onSkipBackward,
-                            onOpenNowPlaying = onOpenNowPlaying,
-                            sharedTransitionScope = sharedTransitionScope,
-                            playerVisibilityScope = playerVisibilityScope,
-                        )
+                    if (hasActiveEpisode) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .then(miniPlayerMorphModifier),
+                        ) {
+                            LiquidMiniPlayer(
+                                backdrop = backdrop,
+                                snapshot = snapshot,
+                                compact = false,
+                                onTogglePlayPause = onTogglePlayPause,
+                                onSkipForward = onSkipForward,
+                                onSkipBackward = onSkipBackward,
+                                onOpenNowPlaying = onOpenNowPlaying,
+                                sharedTransitionScope = sharedTransitionScope,
+                                playerVisibilityScope = playerVisibilityScope,
+                            )
+                        }
                     }
 
                     LiquidBottomTabPill(
@@ -680,15 +732,15 @@ private fun <T> LiquidBottomTabPill(
                 val tint = if (selected) colors.textPrimary else colors.textSecondary
                 val pillBg = when {
                     !selected -> Color.Transparent
-                    isDark -> Color.White.copy(alpha = 0.14f)
-                    else -> Color.Black.copy(alpha = 0.07f)
+                    isDark -> Color.White.copy(alpha = 0.16f)
+                    else -> Color.Black.copy(alpha = 0.08f)
                 }
 
                 Column(
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxHeight()
-                        .clip(RoundedCornerShape(24.dp))
+                        .clip(RoundedCornerShape(26.dp))
                         .background(pillBg)
                         .clickable { onSelectRoute(tab.route) },
                     horizontalAlignment = Alignment.CenterHorizontally,

@@ -321,16 +321,16 @@ private fun DecoderEditorialCover(modifier: Modifier = Modifier) {
 
 private fun DrawScope.drawDecoderSilhouette(w: Float, h: Float) {
     val mapPath = Path().apply {
-        moveTo(-w * 0.02f, h * 0.58f)
-        cubicTo(-w * 0.03f, h * 0.44f, w * 0.04f, h * 0.34f, w * 0.17f, h * 0.32f)
-        cubicTo(w * 0.26f, h * 0.31f, w * 0.34f, h * 0.39f, w * 0.45f, h * 0.35f)
+        moveTo(w * 0.06f, h * 0.58f)
+        cubicTo(w * 0.05f, h * 0.44f, w * 0.09f, h * 0.34f, w * 0.21f, h * 0.32f)
+        cubicTo(w * 0.29f, h * 0.31f, w * 0.36f, h * 0.39f, w * 0.46f, h * 0.35f)
         cubicTo(w * 0.56f, h * 0.31f, w * 0.64f, h * 0.17f, w * 0.76f, h * 0.19f)
-        cubicTo(w * 0.86f, h * 0.21f, w * 0.94f, h * 0.29f, w * 0.91f, h * 0.40f)
-        cubicTo(w * 0.88f, h * 0.48f, w * 0.78f, h * 0.53f, w * 0.82f, h * 0.64f)
-        cubicTo(w * 0.84f, h * 0.73f, w * 0.75f, h * 0.84f, w * 0.62f, h * 0.88f)
-        cubicTo(w * 0.50f, h * 0.91f, w * 0.41f, h * 0.86f, w * 0.31f, h * 0.87f)
-        cubicTo(w * 0.22f, h * 0.88f, w * 0.20f, h * 0.77f, w * 0.11f, h * 0.74f)
-        cubicTo(w * 0.02f, h * 0.71f, -w * 0.01f, h * 0.65f, -w * 0.02f, h * 0.58f)
+        cubicTo(w * 0.85f, h * 0.21f, w * 0.92f, h * 0.29f, w * 0.89f, h * 0.40f)
+        cubicTo(w * 0.86f, h * 0.48f, w * 0.78f, h * 0.53f, w * 0.81f, h * 0.64f)
+        cubicTo(w * 0.83f, h * 0.73f, w * 0.74f, h * 0.84f, w * 0.62f, h * 0.88f)
+        cubicTo(w * 0.50f, h * 0.91f, w * 0.41f, h * 0.86f, w * 0.32f, h * 0.87f)
+        cubicTo(w * 0.23f, h * 0.88f, w * 0.21f, h * 0.77f, w * 0.14f, h * 0.74f)
+        cubicTo(w * 0.08f, h * 0.71f, w * 0.06f, h * 0.65f, w * 0.06f, h * 0.58f)
         close()
     }
     drawPath(path = mapPath, color = DecoderDeepInk)
@@ -709,8 +709,9 @@ private fun GenericEditorialCover(
 ) {
     val bg = artworkAccentColorFor(seedId, title)
     val label = title.trim().ifBlank { "PODCAST" }
-    val monogram = label.split(" ")
-        .filter { it.isNotBlank() }
+    val monogram = label.split(Regex("\\s+"))
+        .map { token -> token.filter { it.isLetterOrDigit() } }
+        .filter { it.isNotEmpty() }
         .take(2)
         .joinToString("") { it.first().uppercaseChar().toString() }
         .ifBlank { "P" }

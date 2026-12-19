@@ -8,6 +8,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -28,6 +29,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -38,7 +40,7 @@ import com.brink.podcast.ui.designsystem.theme.LocalIsDarkTheme
 import com.brink.podcast.ui.designsystem.theme.tabularTextStyle
 
 /**
- * Brink inline progress play capsule (`32.dp` height, `surfacePill`, `▶` + `64.dp × 3.dp` progress bar + duration).
+ * Brink inline progress play capsule (`32.dp` height, `minWidth = 132.dp`, `surfacePill`, `▶` + `64.dp × 3.dp` progress bar + duration).
  */
 @Composable
 fun BrinkInlinePlayCapsule(
@@ -52,6 +54,7 @@ fun BrinkInlinePlayCapsule(
 
     Row(
         modifier = modifier
+            .defaultMinSize(minWidth = 132.dp)
             .height(32.dp)
             .clip(CircleShape)
             .background(colors.surfacePill)
@@ -141,9 +144,16 @@ fun BrinkIosSwitch(
     }
 }
 
+private val DarkSegmentTopHighlight = Brush.verticalGradient(
+    colors = listOf(
+        Color.White.copy(alpha = 0.14f),
+        Color.Transparent,
+    ),
+)
+
 /**
- * Native iOS segmented control (`34.dp` unified track, `9.dp` radius, `2.dp` padding,
- * single elevated active segment with `7.dp` radius).
+ * Native iOS segmented control (`36.dp` unified track, `10.dp` radius, `3.dp` inner padding,
+ * single elevated active segment with `7.dp` radius and subtle `0.5.dp` top highlight in dark mode).
  */
 @Composable
 fun <T> BrinkIosSegmentedControl(
@@ -157,14 +167,15 @@ fun <T> BrinkIosSegmentedControl(
     val isDark = LocalIsDarkTheme.current
     val colors = LocalBrinkColors.current
     val trackColor = if (isDark) Color(0xFF141416) else Color(0xFFE5E5EA)
+    val thumbFill = if (isDark) Color(0xFF3A3A3C) else colors.surfaceActiveSegment
 
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .height(34.dp)
-            .clip(RoundedCornerShape(9.dp))
+            .height(36.dp)
+            .clip(RoundedCornerShape(10.dp))
             .background(trackColor)
-            .padding(2.dp),
+            .padding(3.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         options.forEach { option ->
@@ -188,10 +199,10 @@ fun <T> BrinkIosSegmentedControl(
                         },
                     )
                     .clip(segmentShape)
-                    .background(colors.surfaceActiveSegment)
+                    .background(thumbFill)
                     .then(
                         if (isDark) {
-                            Modifier.border(0.5.dp, Color.White.copy(alpha = 0.08f), segmentShape)
+                            Modifier.border(0.5.dp, DarkSegmentTopHighlight, segmentShape)
                         } else {
                             Modifier
                         },
