@@ -62,6 +62,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
@@ -112,12 +113,12 @@ private object DockTransitionKeys {
 
 @OptIn(ExperimentalSharedTransitionApi::class)
 val NowPlayingBoundsTransform = BoundsTransform { _, _ ->
-    spring(dampingRatio = 0.84f, stiffness = 340f)
+    spring(dampingRatio = 0.88f, stiffness = 440f)
 }
 
 @OptIn(ExperimentalSharedTransitionApi::class)
 private val DockMorphBoundsTransform = BoundsTransform { _, _ ->
-    spring(dampingRatio = 0.80f, stiffness = 380f)
+    spring(dampingRatio = 0.88f, stiffness = 480f)
 }
 
 @OptIn(ExperimentalSharedTransitionApi::class)
@@ -129,7 +130,7 @@ fun Modifier.optionalSharedBounds(
     boundsTransform: BoundsTransform = NowPlayingBoundsTransform,
     enter: EnterTransition = fadeIn(),
     exit: ExitTransition = fadeOut(),
-    resizeMode: SharedTransitionScope.ResizeMode = SharedTransitionScope.ResizeMode.RemeasureToBounds,
+    resizeMode: SharedTransitionScope.ResizeMode = SharedTransitionScope.ResizeMode.scaleToBounds(ContentScale.Crop, Alignment.Center),
     zIndexInOverlay: Float = 0f,
     clipShape: Shape? = null,
 ): Modifier {

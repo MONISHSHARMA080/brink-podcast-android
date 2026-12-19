@@ -175,8 +175,8 @@ internal fun PodcastDetailContent(
         fallbackTitle = podcast?.title.orEmpty(),
         seedId = podcast?.id ?: "podcast",
     )
-    val heroTop = lerp(palette.topColor, Color.Black, 0.08f)
-    val heroMid = lerp(palette.topColor, colors.bgCanvas, 0.44f)
+    val heroTop = lerp(palette.topColor, Color.Black, 0.14f)
+    val heroMid = lerp(heroTop, colors.bgCanvas, 0.48f)
 
     val filteredEpisodes = remember(uiState.episodes, selectedFilter, searchQuery, sortNewestFirst) {
         filterShowEpisodes(uiState.episodes, selectedFilter, searchQuery, sortNewestFirst)
@@ -185,8 +185,9 @@ internal fun PodcastDetailContent(
     val backgroundBrush = remember(heroTop, heroMid, colors.bgCanvas) {
         Brush.verticalGradient(
             0.0f to heroTop,
-            0.56f to heroMid,
-            0.86f to colors.bgCanvas,
+            0.44f to heroTop,
+            0.68f to heroMid,
+            0.90f to colors.bgCanvas,
             1.0f to colors.bgCanvas,
         )
     }
@@ -203,6 +204,7 @@ internal fun PodcastDetailContent(
             item(key = "hero") {
                 PodcastHeroHeader(
                     podcast = podcast,
+                    heroBlendColor = heroTop,
                     isSubscribed = uiState.isSubscribed,
                     isUpdatingSubscription = uiState.isUpdatingSubscription,
                     isRefreshing = uiState.isRefreshing,

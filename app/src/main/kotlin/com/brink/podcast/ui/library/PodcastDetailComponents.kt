@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -42,7 +43,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.TextStyle
@@ -68,6 +69,7 @@ import java.util.Locale
 @Composable
 internal fun PodcastHeroHeader(
     podcast: Podcast?,
+    heroBlendColor: Color,
     isSubscribed: Boolean,
     isUpdatingSubscription: Boolean,
     isRefreshing: Boolean,
@@ -82,7 +84,6 @@ internal fun PodcastHeroHeader(
     onOpenShowSettings: () -> Unit,
 ) {
     val colors = LocalBrinkColors.current
-    val artworkShape = RoundedCornerShape(20.dp)
     var showOverflowMenu by remember { mutableStateOf(false) }
 
     val microLabel = listOfNotNull(
@@ -90,225 +91,269 @@ internal fun PodcastHeroHeader(
         podcast?.category?.takeIf { it.isNotBlank() },
     ).joinToString(" · ").uppercase(Locale.getDefault())
 
+    val topScrimBrush = remember {
+        Brush.verticalGradient(
+            0.0f to Color.Black.copy(alpha = 0.44f),
+            0.6f to Color.Black.copy(alpha = 0.14f),
+            1.0f to Color.Transparent,
+        )
+    }
+    val bottomDissolveBrush = remember(heroBlendColor) {
+        Brush.verticalGradient(
+            0.0f to Color.Transparent,
+            0.38f to heroBlendColor.copy(alpha = 0.32f),
+            0.72f to heroBlendColor.copy(alpha = 0.86f),
+            1.0f to heroBlendColor,
+        )
+    }
+
     Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .statusBarsPadding()
-            .padding(horizontal = 16.dp, vertical = 10.dp),
+        modifier = Modifier.fillMaxWidth(),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        // Top bar: left ‹ Back, right ↑ Share + ⋯ Menu
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
+        // Full-bleed edge-to-edge podcast artwork hero dissolving seamlessly into the show's tinted canvas
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(360.dp),
         ) {
-            HeroGlassCircleButton(
-                icon = Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
-                contentDescription = "Back",
-                onClick = onBack,
-                size = 36.dp,
-                iconSize = 22.dp,
+            ArtworkImage(
+                url = podcast?.artworkUrl.orEmpty(),
+                seedId = podcast?.id ?: "podcast",
+                podcastTitle = podcast?.title.orEmpty(),
+                contentDescription = podcast?.title,
+                modifier = Modifier.fillMaxSize(),
             )
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+
+            // Top subtle protection scrim for status bar & floating glass buttons
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(104.dp)
+                    .align(Alignment.TopCenter)
+                    .background(topScrimBrush),
+            )
+
+            // Seamless bottom gradient dissolve into heroBlendColor
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(196.dp)
+                    .align(Alignment.BottomCenter)
+                    .background(bottomDissolveBrush),
+            )
+
+            // Top bar: left ‹ Back, right ↑ Share + ⋯ Menu
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .align(Alignment.TopCenter)
+                    .statusBarsPadding()
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
                 HeroGlassCircleButton(
-                    icon = Icons.Rounded.IosShare,
-                    contentDescription = "Share podcast",
-                    onClick = onSharePodcast,
-                    enabled = podcast != null,
+                    icon = Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
+                    contentDescription = "Back",
+                    onClick = onBack,
                     size = 36.dp,
-                    iconSize = 18.dp,
+                    iconSize = 22.dp,
                 )
-                Box {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     HeroGlassCircleButton(
-                        icon = Icons.Rounded.MoreHoriz,
-                        contentDescription = "Show actions",
-                        onClick = { showOverflowMenu = true },
+                        icon = Icons.Rounded.IosShare,
+                        contentDescription = "Share podcast",
+                        onClick = onSharePodcast,
                         enabled = podcast != null,
                         size = 36.dp,
                         iconSize = 18.dp,
                     )
-                    DropdownMenu(
-                        expanded = showOverflowMenu,
-                        onDismissRequest = { showOverflowMenu = false },
-                    ) {
-                        DropdownMenuItem(
-                            text = { Text(if (isRefreshing) "Refreshing..." else "Refresh Episodes") },
-                            leadingIcon = {
-                                Icon(Icons.Rounded.Refresh, contentDescription = null)
-                            },
-                            enabled = !isRefreshing,
-                            onClick = {
-                                showOverflowMenu = false
-                                onRefresh()
-                            },
+                    Box {
+                        HeroGlassCircleButton(
+                            icon = Icons.Rounded.MoreHoriz,
+                            contentDescription = "Show actions",
+                            onClick = { showOverflowMenu = true },
+                            enabled = podcast != null,
+                            size = 36.dp,
+                            iconSize = 18.dp,
                         )
-                        if (isSubscribed) {
+                        DropdownMenu(
+                            expanded = showOverflowMenu,
+                            onDismissRequest = { showOverflowMenu = false },
+                        ) {
                             DropdownMenuItem(
-                                text = {
-                                    Text(if (podcast?.isStarred == true) "Remove Star" else "Star Show")
-                                },
+                                text = { Text(if (isRefreshing) "Refreshing..." else "Refresh Episodes") },
                                 leadingIcon = {
-                                    Icon(
-                                        imageVector = if (podcast?.isStarred == true) {
-                                            Icons.Rounded.Star
-                                        } else {
-                                            Icons.Rounded.StarOutline
-                                        },
-                                        contentDescription = null,
-                                    )
+                                    Icon(Icons.Rounded.Refresh, contentDescription = null)
                                 },
+                                enabled = !isRefreshing,
                                 onClick = {
                                     showOverflowMenu = false
-                                    onToggleStarred()
+                                    onRefresh()
                                 },
                             )
-                            DropdownMenuItem(
-                                text = { Text("Unfollow Show") },
-                                onClick = {
-                                    showOverflowMenu = false
-                                    onUnsubscribe()
-                                },
-                            )
+                            if (isSubscribed) {
+                                DropdownMenuItem(
+                                    text = {
+                                        Text(if (podcast?.isStarred == true) "Remove Star" else "Star Show")
+                                    },
+                                    leadingIcon = {
+                                        Icon(
+                                            imageVector = if (podcast?.isStarred == true) {
+                                                Icons.Rounded.Star
+                                            } else {
+                                                Icons.Rounded.StarOutline
+                                            },
+                                            contentDescription = null,
+                                        )
+                                    },
+                                    onClick = {
+                                        showOverflowMenu = false
+                                        onToggleStarred()
+                                    },
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("Unfollow Show") },
+                                    onClick = {
+                                        showOverflowMenu = false
+                                        onUnsubscribe()
+                                    },
+                                )
+                            }
                         }
                     }
                 }
             }
-        }
 
-        Spacer(Modifier.height(14.dp))
-
-        ArtworkImage(
-            url = podcast?.artworkUrl.orEmpty(),
-            seedId = podcast?.id ?: "podcast",
-            podcastTitle = podcast?.title.orEmpty(),
-            contentDescription = podcast?.title,
-            modifier = Modifier
-                .size(180.dp)
-                .shadow(
-                    elevation = 20.dp,
-                    shape = artworkShape,
-                    ambientColor = Color.Black.copy(alpha = 0.45f),
-                    spotColor = Color.Black.copy(alpha = 0.55f),
-                )
-                .clip(artworkShape),
-        )
-
-        Spacer(Modifier.height(16.dp))
-
-        if (microLabel.isNotBlank()) {
-            Text(
-                text = microLabel,
-                style = TextStyle(
-                    fontSize = 11.sp,
-                    lineHeight = 14.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    letterSpacing = 0.8.sp,
-                ),
-                color = Color.White.copy(alpha = 0.62f),
-                textAlign = TextAlign.Center,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Spacer(Modifier.height(4.dp))
-        }
-
-        Text(
-            text = podcast?.title ?: "Loading show...",
-            style = TextStyle(
-                fontSize = 24.sp,
-                lineHeight = 29.sp,
-                fontWeight = FontWeight.Bold,
-                letterSpacing = (-0.3).sp,
-            ),
-            color = Color.White,
-            textAlign = TextAlign.Center,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-        )
-
-        Spacer(Modifier.height(16.dp))
-
-        // Action row: Follow / Following pill | Play Latest | Star (if subscribed) | Settings (if subscribed)
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            FollowPillButton(
-                isSubscribed = isSubscribed,
-                isUpdating = isUpdatingSubscription,
-                onClick = onToggleSubscription,
-            )
-
-            Row(
+            // Show micro-label + bold title anchored in the dissolved bottom zone
+            Column(
                 modifier = Modifier
-                    .height(42.dp)
-                    .clip(CircleShape)
-                    .background(Color.White.copy(alpha = 0.16f))
-                    .border(0.5.dp, Color.White.copy(alpha = 0.20f), CircleShape)
-                    .clickable(enabled = latestEpisode != null, onClick = onPlayLatest)
-                    .padding(horizontal = 16.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    .fillMaxWidth()
+                    .align(Alignment.BottomCenter)
+                    .padding(horizontal = 20.dp, vertical = 12.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Icon(
-                    imageVector = Icons.Rounded.PlayArrow,
-                    contentDescription = null,
-                    tint = Color.White.copy(alpha = if (latestEpisode != null) 1f else 0.4f),
-                    modifier = Modifier.size(19.dp),
-                )
+                if (microLabel.isNotBlank()) {
+                    Text(
+                        text = microLabel,
+                        style = TextStyle(
+                            fontSize = 11.sp,
+                            lineHeight = 14.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            letterSpacing = 0.8.sp,
+                        ),
+                        color = Color.White.copy(alpha = 0.72f),
+                        textAlign = TextAlign.Center,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Spacer(Modifier.height(4.dp))
+                }
+
                 Text(
-                    text = "Play Latest",
+                    text = podcast?.title ?: "Loading show...",
+                    style = TextStyle(
+                        fontSize = 26.sp,
+                        lineHeight = 31.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = (-0.35).sp,
+                    ),
+                    color = Color.White,
+                    textAlign = TextAlign.Center,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 6.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            // Action row: Follow / Following pill | Play Latest | Star (if subscribed) | Settings (if subscribed)
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                FollowPillButton(
+                    isSubscribed = isSubscribed,
+                    isUpdating = isUpdatingSubscription,
+                    onClick = onToggleSubscription,
+                )
+
+                Row(
+                    modifier = Modifier
+                        .height(42.dp)
+                        .clip(CircleShape)
+                        .background(Color.White.copy(alpha = 0.16f))
+                        .border(0.5.dp, Color.White.copy(alpha = 0.20f), CircleShape)
+                        .clickable(enabled = latestEpisode != null, onClick = onPlayLatest)
+                        .padding(horizontal = 16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.PlayArrow,
+                        contentDescription = null,
+                        tint = Color.White.copy(alpha = if (latestEpisode != null) 1f else 0.4f),
+                        modifier = Modifier.size(19.dp),
+                    )
+                    Text(
+                        text = "Play Latest",
+                        style = TextStyle(
+                            fontSize = 14.sp,
+                            lineHeight = 18.sp,
+                            fontWeight = FontWeight.SemiBold,
+                        ),
+                        color = Color.White.copy(alpha = if (latestEpisode != null) 1f else 0.4f),
+                        maxLines = 1,
+                    )
+                }
+
+                if (isSubscribed) {
+                    HeroGlassCircleButton(
+                        icon = if (podcast?.isStarred == true) Icons.Rounded.Star else Icons.Rounded.StarOutline,
+                        contentDescription = if (podcast?.isStarred == true) "Unstar show" else "Star show",
+                        onClick = onToggleStarred,
+                        enabled = podcast != null,
+                        size = 42.dp,
+                        iconSize = 19.dp,
+                        iconTint = if (podcast?.isStarred == true) colors.accentBrink else Color.White,
+                    )
+
+                    HeroGlassCircleButton(
+                        icon = Icons.Rounded.Settings,
+                        contentDescription = "Show settings",
+                        onClick = onOpenShowSettings,
+                        enabled = podcast != null,
+                        size = 42.dp,
+                        iconSize = 19.dp,
+                    )
+                }
+            }
+
+            val showDescription = remember(podcast?.description) {
+                stripHtmlToPlainText(podcast?.description.orEmpty())
+            }
+            if (showDescription.isNotBlank()) {
+                Spacer(Modifier.height(16.dp))
+                Text(
+                    text = showDescription,
                     style = TextStyle(
                         fontSize = 14.sp,
-                        lineHeight = 18.sp,
-                        fontWeight = FontWeight.SemiBold,
+                        lineHeight = 20.sp,
+                        fontWeight = FontWeight.Normal,
                     ),
-                    color = Color.White.copy(alpha = if (latestEpisode != null) 1f else 0.4f),
-                    maxLines = 1,
+                    color = Color.White.copy(alpha = 0.84f),
+                    textAlign = TextAlign.Start,
+                    maxLines = 3,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.fillMaxWidth(),
                 )
             }
-
-            if (isSubscribed) {
-                HeroGlassCircleButton(
-                    icon = if (podcast?.isStarred == true) Icons.Rounded.Star else Icons.Rounded.StarOutline,
-                    contentDescription = if (podcast?.isStarred == true) "Unstar show" else "Star show",
-                    onClick = onToggleStarred,
-                    enabled = podcast != null,
-                    size = 42.dp,
-                    iconSize = 19.dp,
-                    iconTint = if (podcast?.isStarred == true) colors.accentBrink else Color.White,
-                )
-
-                HeroGlassCircleButton(
-                    icon = Icons.Rounded.Settings,
-                    contentDescription = "Show settings",
-                    onClick = onOpenShowSettings,
-                    enabled = podcast != null,
-                    size = 42.dp,
-                    iconSize = 19.dp,
-                )
-            }
-        }
-
-        val showDescription = remember(podcast?.description) {
-            stripHtmlToPlainText(podcast?.description.orEmpty())
-        }
-        if (showDescription.isNotBlank()) {
-            Spacer(Modifier.height(16.dp))
-            Text(
-                text = showDescription,
-                style = TextStyle(
-                    fontSize = 14.sp,
-                    lineHeight = 20.sp,
-                    fontWeight = FontWeight.Normal,
-                ),
-                color = Color.White.copy(alpha = 0.84f),
-                textAlign = TextAlign.Start,
-                maxLines = 3,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.fillMaxWidth(),
-            )
         }
     }
 }
@@ -380,8 +425,8 @@ internal fun HeroGlassCircleButton(
         modifier = Modifier
             .size(size)
             .clip(CircleShape)
-            .background(Color.White.copy(alpha = 0.14f))
-            .border(0.5.dp, Color.White.copy(alpha = 0.12f), CircleShape)
+            .background(Color.Black.copy(alpha = 0.28f))
+            .border(0.75.dp, Color.White.copy(alpha = 0.22f), CircleShape)
             .clickable(enabled = enabled, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
