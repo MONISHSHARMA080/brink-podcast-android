@@ -124,7 +124,6 @@ internal fun UpNextScreenContent(
                         .padding(horizontal = 16.dp),
                     shape = RoundedCornerShape(16.dp),
                     color = colors.surfaceGrouped,
-                    border = BorderStroke(0.5.dp, colors.hairline),
                 ) {
                     Column(
                         modifier = Modifier.padding(24.dp),
@@ -166,7 +165,6 @@ internal fun UpNextScreenContent(
                         .padding(horizontal = 16.dp),
                     shape = RoundedCornerShape(16.dp),
                     color = colors.surfaceGrouped,
-                    border = BorderStroke(0.5.dp, colors.hairline),
                 ) {
                     Column(modifier = Modifier.fillMaxWidth()) {
                         uiState.entries.forEachIndexed { index, entry ->
@@ -282,7 +280,6 @@ private fun CurrentlyPlayingBanner(
             .clickable(onClick = onOpenNowPlaying),
         shape = shape,
         color = colors.surfaceGrouped,
-        border = BorderStroke(0.5.dp, colors.hairline),
     ) {
         Row(
             modifier = Modifier.padding(14.dp),
@@ -365,101 +362,94 @@ private fun QueueEntryRow(
     val colors = LocalBrinkColors.current
     val episode = entry.episode
 
-    Column(
+    Row(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onPlay)
-            .padding(horizontal = 14.dp, vertical = 12.dp),
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            ArtworkImage(
-                url = episode.effectiveArtworkUrl,
-                seedId = episode.podcastId,
-                podcastTitle = episode.podcastTitle,
-                contentDescription = episode.title,
-                modifier = Modifier
-                    .size(50.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .clickable(onClick = onOpenEpisode),
+        ArtworkImage(
+            url = episode.effectiveArtworkUrl,
+            seedId = episode.podcastId,
+            podcastTitle = episode.podcastTitle,
+            contentDescription = episode.title,
+            modifier = Modifier
+                .size(48.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .clickable(onClick = onOpenEpisode),
+        )
+        Spacer(Modifier.width(12.dp))
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            Text(
+                text = episode.podcastTitle,
+                style = TextStyle(
+                    fontSize = 11.5.sp,
+                    lineHeight = 14.sp,
+                    fontWeight = FontWeight.Medium,
+                ),
+                color = colors.textSecondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
-            Spacer(Modifier.width(12.dp))
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(2.dp),
-            ) {
-                Text(
-                    text = episode.podcastTitle,
-                    style = TextStyle(
+            Text(
+                text = episode.title,
+                style = TextStyle(
+                    fontSize = 14.5.sp,
+                    lineHeight = 18.sp,
+                    fontWeight = FontWeight.SemiBold,
+                ),
+                color = colors.textPrimary,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = formatRemaining(episode.remainingMs, speed),
+                style = tabularTextStyle(
+                    TextStyle(
                         fontSize = 12.sp,
                         lineHeight = 15.sp,
-                        fontWeight = FontWeight.Medium,
+                        fontWeight = FontWeight.Normal,
                     ),
-                    color = colors.textSecondary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    text = episode.title,
-                    style = TextStyle(
-                        fontSize = 15.sp,
-                        lineHeight = 19.sp,
-                        fontWeight = FontWeight.SemiBold,
-                    ),
-                    color = colors.textPrimary,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    text = formatRemaining(episode.remainingMs, speed),
-                    style = tabularTextStyle(
-                        TextStyle(
-                            fontSize = 12.sp,
-                            lineHeight = 15.sp,
-                            fontWeight = FontWeight.Normal,
-                        ),
-                    ),
-                    color = colors.textSecondary,
-                )
-            }
-            IconButton(onClick = onPlay, modifier = Modifier.size(36.dp)) {
-                Icon(
-                    imageVector = Icons.Rounded.PlayArrow,
-                    contentDescription = "Play episode",
-                    tint = colors.textPrimary,
-                    modifier = Modifier.size(22.dp),
-                )
-            }
+                ),
+                color = colors.textSecondary,
+            )
         }
-        Spacer(Modifier.height(4.dp))
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.End,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            IconButton(onClick = onMoveUp, enabled = canMoveUp, modifier = Modifier.size(32.dp)) {
-                Icon(
-                    imageVector = Icons.Rounded.ArrowUpward,
-                    contentDescription = "Move up",
-                    tint = if (canMoveUp) colors.textSecondary else colors.textTertiary.copy(alpha = 0.4f),
-                    modifier = Modifier.size(17.dp),
-                )
-            }
-            IconButton(onClick = onMoveDown, enabled = canMoveDown, modifier = Modifier.size(32.dp)) {
-                Icon(
-                    imageVector = Icons.Rounded.ArrowDownward,
-                    contentDescription = "Move down",
-                    tint = if (canMoveDown) colors.textSecondary else colors.textTertiary.copy(alpha = 0.4f),
-                    modifier = Modifier.size(17.dp),
-                )
-            }
-            IconButton(onClick = onRemove, modifier = Modifier.size(32.dp)) {
-                Icon(
-                    imageVector = Icons.Rounded.Close,
-                    contentDescription = "Remove from queue",
-                    tint = colors.textSecondary,
-                    modifier = Modifier.size(17.dp),
-                )
-            }
+        Spacer(Modifier.width(4.dp))
+        IconButton(onClick = onMoveUp, enabled = canMoveUp, modifier = Modifier.size(28.dp)) {
+            Icon(
+                imageVector = Icons.Rounded.ArrowUpward,
+                contentDescription = "Move up",
+                tint = if (canMoveUp) colors.textSecondary else colors.textTertiary.copy(alpha = 0.35f),
+                modifier = Modifier.size(16.dp),
+            )
+        }
+        IconButton(onClick = onMoveDown, enabled = canMoveDown, modifier = Modifier.size(28.dp)) {
+            Icon(
+                imageVector = Icons.Rounded.ArrowDownward,
+                contentDescription = "Move down",
+                tint = if (canMoveDown) colors.textSecondary else colors.textTertiary.copy(alpha = 0.35f),
+                modifier = Modifier.size(16.dp),
+            )
+        }
+        IconButton(onClick = onRemove, modifier = Modifier.size(28.dp)) {
+            Icon(
+                imageVector = Icons.Rounded.Close,
+                contentDescription = "Remove from queue",
+                tint = colors.textSecondary,
+                modifier = Modifier.size(16.dp),
+            )
+        }
+        IconButton(onClick = onPlay, modifier = Modifier.size(32.dp)) {
+            Icon(
+                imageVector = Icons.Rounded.PlayArrow,
+                contentDescription = "Play episode",
+                tint = colors.textPrimary,
+                modifier = Modifier.size(20.dp),
+            )
         }
     }
 }
