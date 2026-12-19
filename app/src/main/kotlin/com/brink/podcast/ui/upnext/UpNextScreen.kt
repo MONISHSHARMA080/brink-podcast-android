@@ -1,7 +1,7 @@
 package com.brink.podcast.ui.upnext
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -11,27 +11,32 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.DragHandle
 import androidx.compose.material.icons.rounded.GraphicEq
-import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.MoreHoriz
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -209,56 +214,63 @@ private fun UpNextHeader(
         "$queueCount queued · ${formatRemaining(totalRemainingMs, speed)} at $speedLabel"
     }
 
-    Column(
+    Row(
         modifier = Modifier
             .fillMaxWidth()
-            .statusBarsPadding(),
-        horizontalAlignment = Alignment.CenterHorizontally,
+            .statusBarsPadding()
+            .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 2.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(44.dp)
-                .padding(horizontal = 16.dp),
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
             Text(
                 text = "Up Next",
                 style = TextStyle(
-                    fontSize = 17.sp,
-                    lineHeight = 22.sp,
-                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 30.sp,
+                    lineHeight = 36.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = (-0.4).sp,
                 ),
                 color = colors.textPrimary,
-                modifier = Modifier.align(Alignment.Center),
             )
-            if (queueCount > 0) {
+            Text(
+                text = subtitle,
+                style = tabularTextStyle(
+                    TextStyle(
+                        fontSize = 13.sp,
+                        lineHeight = 16.sp,
+                        fontWeight = FontWeight.Normal,
+                    ),
+                ),
+                color = colors.textSecondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        if (queueCount > 0) {
+            Box(
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .background(colors.surfaceGrouped)
+                    .border(0.5.dp, colors.hairline, CircleShape)
+                    .clickable(onClick = onClearQueue)
+                    .padding(horizontal = 14.dp, vertical = 7.dp),
+                contentAlignment = Alignment.Center,
+            ) {
                 Text(
                     text = "Clear",
                     style = TextStyle(
-                        fontSize = 15.sp,
-                        lineHeight = 20.sp,
-                        fontWeight = FontWeight.Medium,
+                        fontSize = 13.sp,
+                        lineHeight = 16.sp,
+                        fontWeight = FontWeight.SemiBold,
                     ),
                     color = colors.accentBrink,
-                    modifier = Modifier
-                        .align(Alignment.CenterEnd)
-                        .clip(RoundedCornerShape(8.dp))
-                        .clickable(onClick = onClearQueue)
-                        .padding(horizontal = 6.dp, vertical = 4.dp),
                 )
             }
         }
-        Text(
-            text = subtitle,
-            style = tabularTextStyle(
-                TextStyle(
-                    fontSize = 13.sp,
-                    lineHeight = 16.sp,
-                    fontWeight = FontWeight.Normal,
-                ),
-            ),
-            color = colors.textSecondary,
-        )
     }
 }
 
@@ -361,12 +373,13 @@ private fun QueueEntryRow(
 ) {
     val colors = LocalBrinkColors.current
     val episode = entry.episode
+    var showRowMenu by remember { mutableStateOf(false) }
 
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onPlay)
-            .padding(horizontal = 14.dp, vertical = 10.dp),
+            .padding(horizontal = 14.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         ArtworkImage(
@@ -375,7 +388,7 @@ private fun QueueEntryRow(
             podcastTitle = episode.podcastTitle,
             contentDescription = episode.title,
             modifier = Modifier
-                .size(48.dp)
+                .size(50.dp)
                 .clip(RoundedCornerShape(10.dp))
                 .clickable(onClick = onOpenEpisode),
         )
@@ -418,38 +431,61 @@ private fun QueueEntryRow(
                 color = colors.textSecondary,
             )
         }
-        Spacer(Modifier.width(4.dp))
-        IconButton(onClick = onMoveUp, enabled = canMoveUp, modifier = Modifier.size(28.dp)) {
-            Icon(
-                imageVector = Icons.Rounded.ArrowUpward,
-                contentDescription = "Move up",
-                tint = if (canMoveUp) colors.textSecondary else colors.textTertiary.copy(alpha = 0.35f),
-                modifier = Modifier.size(16.dp),
-            )
+        Spacer(Modifier.width(8.dp))
+        Box {
+            Box(
+                modifier = Modifier
+                    .size(30.dp)
+                    .clip(CircleShape)
+                    .background(colors.surfacePill)
+                    .clickable { showRowMenu = true },
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.MoreHoriz,
+                    contentDescription = "Queue options",
+                    tint = colors.textSecondary,
+                    modifier = Modifier.size(17.dp),
+                )
+            }
+            DropdownMenu(
+                expanded = showRowMenu,
+                onDismissRequest = { showRowMenu = false },
+            ) {
+                DropdownMenuItem(
+                    text = { Text("Move Up") },
+                    leadingIcon = { Icon(Icons.Rounded.ArrowUpward, contentDescription = null) },
+                    enabled = canMoveUp,
+                    onClick = {
+                        showRowMenu = false
+                        onMoveUp()
+                    },
+                )
+                DropdownMenuItem(
+                    text = { Text("Move Down") },
+                    leadingIcon = { Icon(Icons.Rounded.ArrowDownward, contentDescription = null) },
+                    enabled = canMoveDown,
+                    onClick = {
+                        showRowMenu = false
+                        onMoveDown()
+                    },
+                )
+                DropdownMenuItem(
+                    text = { Text("Remove from Queue") },
+                    leadingIcon = { Icon(Icons.Rounded.Close, contentDescription = null) },
+                    onClick = {
+                        showRowMenu = false
+                        onRemove()
+                    },
+                )
+            }
         }
-        IconButton(onClick = onMoveDown, enabled = canMoveDown, modifier = Modifier.size(28.dp)) {
-            Icon(
-                imageVector = Icons.Rounded.ArrowDownward,
-                contentDescription = "Move down",
-                tint = if (canMoveDown) colors.textSecondary else colors.textTertiary.copy(alpha = 0.35f),
-                modifier = Modifier.size(16.dp),
-            )
-        }
-        IconButton(onClick = onRemove, modifier = Modifier.size(28.dp)) {
-            Icon(
-                imageVector = Icons.Rounded.Close,
-                contentDescription = "Remove from queue",
-                tint = colors.textSecondary,
-                modifier = Modifier.size(16.dp),
-            )
-        }
-        IconButton(onClick = onPlay, modifier = Modifier.size(32.dp)) {
-            Icon(
-                imageVector = Icons.Rounded.PlayArrow,
-                contentDescription = "Play episode",
-                tint = colors.textPrimary,
-                modifier = Modifier.size(20.dp),
-            )
-        }
+        Spacer(Modifier.width(6.dp))
+        Icon(
+            imageVector = Icons.Rounded.DragHandle,
+            contentDescription = null,
+            tint = colors.textTertiary,
+            modifier = Modifier.size(18.dp),
+        )
     }
 }

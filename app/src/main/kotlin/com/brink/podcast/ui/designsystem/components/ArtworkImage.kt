@@ -94,7 +94,7 @@ private fun resolveEditorialShowKind(seedId: String, title: String): EditorialSh
         "99pi" in combined || "99%" in combined -> EditorialShowKind.NinetyNinePi
         "hardfork" in combined || "hard fork" in combined -> EditorialShowKind.HardFork
         "acquired" in combined -> EditorialShowKind.Acquired
-        "brink" in combined -> EditorialShowKind.BrinkStudio
+        "brink" in combined || "cadence" in combined -> EditorialShowKind.BrinkStudio
         else -> EditorialShowKind.Generic
     }
 }
@@ -728,21 +728,21 @@ private fun GenericEditorialCover(
                 center = Offset(size.width * 0.85f, size.height * 0.18f),
             )
         }
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding((sizeDp * 0.10f).coerceAtLeast(4.dp)),
-            verticalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Text(
-                text = monogram,
-                color = Color.White.copy(alpha = 0.92f),
-                fontWeight = FontWeight.Black,
-                fontSize = (sizeDp.value * 0.26f).coerceIn(11f, 64f).sp,
-                lineHeight = (sizeDp.value * 0.28f).coerceIn(12f, 66f).sp,
-                maxLines = 1,
-            )
-            if (sizeDp >= 64.dp) {
+        if (sizeDp >= 64.dp) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding((sizeDp * 0.10f).coerceAtLeast(4.dp)),
+                verticalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text(
+                    text = monogram,
+                    color = Color.White.copy(alpha = 0.92f),
+                    fontWeight = FontWeight.Black,
+                    fontSize = (sizeDp.value * 0.26f).coerceIn(11f, 64f).sp,
+                    lineHeight = (sizeDp.value * 0.28f).coerceIn(12f, 66f).sp,
+                    maxLines = 1,
+                )
                 Text(
                     text = label,
                     color = Color.White.copy(alpha = 0.82f),
@@ -751,6 +751,20 @@ private fun GenericEditorialCover(
                     lineHeight = (sizeDp.value * 0.13f).coerceIn(9f, 26f).sp,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
+                )
+            }
+        } else {
+            Box(
+                modifier = Modifier.fillMaxSize(),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = monogram,
+                    color = Color.White.copy(alpha = 0.94f),
+                    fontWeight = FontWeight.Black,
+                    fontSize = (sizeDp.value * 0.34f).coerceIn(13f, 24f).sp,
+                    lineHeight = (sizeDp.value * 0.36f).coerceIn(14f, 26f).sp,
+                    maxLines = 1,
                 )
             }
         }

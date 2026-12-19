@@ -39,7 +39,7 @@ data class LibraryUiState(
     val continueListening: List<Episode> = emptyList(),
     val quickCounts: LibraryQuickCounts = LibraryQuickCounts(),
     val selectedFilter: LibraryFilter = LibraryFilter.All,
-    val layoutMode: LibraryLayoutMode = LibraryLayoutMode.Grid,
+    val layoutMode: LibraryLayoutMode = LibraryLayoutMode.List,
     val isRefreshing: Boolean = false,
     val errorMessage: String? = null,
 )
@@ -55,7 +55,7 @@ class LibraryViewModel(
 ) : ViewModel() {
 
     private val selectedFilter = MutableStateFlow(LibraryFilter.All)
-    private val layoutMode = MutableStateFlow(LibraryLayoutMode.Grid)
+    private val layoutMode = MutableStateFlow(LibraryLayoutMode.List)
     private val isRefreshing = MutableStateFlow(false)
     private val errorMessage = MutableStateFlow<String?>(null)
 
