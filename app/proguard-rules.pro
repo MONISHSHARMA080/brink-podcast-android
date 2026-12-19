@@ -1,8 +1,13 @@
-# Brink Podcast Player — R8 / ProGuard Rules
+# Cadence Podcast Player — R8 / ProGuard Rules
 
 # Preserve source file names and line numbers for readable crash stack traces
 -keepattributes SourceFile,LineNumberTable
 -renamesourcefileattribute SourceFile
+
+# Android App Components (Application, Activity, Media3 Foreground Service)
+-keep class com.brink.podcast.BrinkPodcastApplication { *; }
+-keep class com.brink.podcast.MainActivity { *; }
+-keep class com.brink.podcast.playback.PodcastPlaybackService { *; }
 
 # Kotlinx Serialization
 -keepattributes *Annotation*, InnerClasses

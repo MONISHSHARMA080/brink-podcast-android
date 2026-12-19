@@ -20,15 +20,39 @@ android {
     defaultConfig {
         applicationId = "com.brink.podcast"
         minSdk = 28
-        targetSdk = 37
-        versionCode = 1
-        versionName = "1.0.0"
+        targetSdk = 36
+        versionCode = 2
+        versionName = "1.0.1"
+    }
+
+    signingConfigs {
+        create("release") {
+            val keystorePath = providers.gradleProperty("RELEASE_STORE_FILE").orNull
+                ?: providers.environmentVariable("RELEASE_STORE_FILE").orNull
+            if (!keystorePath.isNullOrBlank()) {
+                storeFile = file(keystorePath)
+                storePassword = providers.gradleProperty("RELEASE_STORE_PASSWORD").orNull
+                    ?: providers.environmentVariable("RELEASE_STORE_PASSWORD").orNull
+                keyAlias = providers.gradleProperty("RELEASE_KEY_ALIAS").orNull
+                    ?: providers.environmentVariable("RELEASE_KEY_ALIAS").orNull
+                keyPassword = providers.gradleProperty("RELEASE_KEY_PASSWORD").orNull
+                    ?: providers.environmentVariable("RELEASE_KEY_PASSWORD").orNull
+            }
+            enableV1Signing = true
+            enableV2Signing = true
+            enableV3Signing = true
+        }
     }
 
     buildTypes {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
+            val hasReleaseKeystore = !providers.gradleProperty("RELEASE_STORE_FILE").orNull.isNullOrBlank() ||
+                !providers.environmentVariable("RELEASE_STORE_FILE").orNull.isNullOrBlank()
+            if (hasReleaseKeystore) {
+                signingConfig = signingConfigs.getByName("release")
+            }
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro",

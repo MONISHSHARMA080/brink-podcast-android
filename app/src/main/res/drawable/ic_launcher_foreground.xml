@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Open 270-degree acoustic "C" dial arc (outer r=27.5, bounds [26.5, 81.5]) -->
+    <path
+        android:pathData="M71.68,36.32 A25,25 0 1,0 71.68,71.68"
+        android:fillColor="#00000000"
+        android:strokeWidth="5.0"
+        android:strokeLineCap="round">
+        <aapt:attr name="android:strokeColor">
+            <gradient
+                android:type="linear"
+                android:startX="30"
+                android:startY="30"
+                android:endX="74"
+                android:endY="74"
+                android:startColor="#FF7A45"
+                android:centerColor="#FF6B3D"
+                android:endColor="#FF5722" />
+        </aapt:attr>
+    </path>
+
+    <!-- Resonant soundwave bars tapering into a right-pointing play silhouette -->
+    <path
+        android:pathData="M45.5,44.3 L45.5,63.7"
+        android:fillColor="#00000000"
+        android:strokeColor="#F5F5F7"
+        android:strokeWidth="4.6"
+        android:strokeLineCap="round" />
+
+    <path
+        android:pathData="M53.3,47.5 L53.3,60.5"
+        android:fillColor="#00000000"
+        android:strokeColor="#F5F5F7"
+        android:strokeWidth="4.6"
+        android:strokeLineCap="round" />
+
+    <path
+        android:pathData="M61.1,50.7 L61.1,57.3"
+        android:fillColor="#00000000"
+        android:strokeColor="#F5F5F7"
+        android:strokeWidth="4.6"
+        android:strokeLineCap="round" />
+
+    <!-- Tactile signal-orange playhead apex dot -->
+    <path
+        android:pathData="M66.6,54.0 A2.3,2.3 0 1,0 71.2,54.0 A2.3,2.3 0 1,0 66.6,54.0 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="linear"
+                android:startX="66.6"
+                android:startY="51.7"
+                android:endX="71.2"
+                android:endY="56.3"
+                android:startColor="#FF7A45"
+                android:endColor="#FF5722" />
+        </aapt:attr>
+    </path>
+
+</vector>
