@@ -1,10 +1,16 @@
 package com.brink.podcast.ui.search
 
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
@@ -28,23 +34,12 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.text.input.TextFieldLineLimits
-import androidx.compose.foundation.text.input.clearText
-import androidx.compose.foundation.text.input.rememberTextFieldState
-import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.FileUpload
 import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.RssFeed
-import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -59,35 +54,50 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.brink.podcast.model.DirectoryPodcast
 import com.brink.podcast.model.Episode
 import com.brink.podcast.model.Podcast
+import com.brink.podcast.model.normalizeFeedUrl
 import com.brink.podcast.ui.designsystem.components.ArtworkImage
 import com.brink.podcast.ui.designsystem.components.BrinkIosSegmentedControl
-import com.brink.podcast.ui.designsystem.liquid.LiquidGlassSurface
 import com.brink.podcast.ui.designsystem.theme.LocalBrinkColors
-import com.kyant.backdrop.Backdrop
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import dev.zacsweers.metrox.viewmodel.metroViewModel
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.distinctUntilChanged
+
+private val LayoutDpSpring = spring<Dp>(
+    dampingRatio = Spring.DampingRatioNoBouncy,
+    stiffness = Spring.StiffnessMediumLow,
+)
+
+private fun computeListTopPadding(
+    isSearchActive: Boolean,
+    barMode: SearchBarMode,
+): Dp = when {
+    isSearchActive && barMode == SearchBarMode.Rss -> 108.dp
+    isSearchActive -> 78.dp
+    barMode == SearchBarMode.Rss -> 158.dp
+    else -> 130.dp
+}
+
+private fun scopeLabel(scope: SearchScope): String = when (scope) {
+    SearchScope.InLibrary -> "In Library"
+    SearchScope.Directory -> "Directory"
+}
 
 @Composable
 fun SearchScreen(
@@ -184,8 +194,56 @@ internal fun SearchScreenContent(
 ) {
     val colors = LocalBrinkColors.current
     val searchBarBackdrop = rememberLayerBackdrop()
-    val bannerText = uiState.errorMessage ?: uiState.statusMessage
-    val isErrorBanner = uiState.errorMessage != null
+    val focusRequester = remember { FocusRequester() }
+    val focusManager = LocalFocusManager.current
+    val keyboardController = LocalSoftwareKeyboardController.current
+
+    var isSearchActive by remember { mutableStateOf(false) }
+    var barMode by remember { mutableStateOf(SearchBarMode.Search) }
+    var rssUrlInput by remember { mutableStateOf("") }
+
+    val dismissKeyboard: () -> Unit = {
+        focusManager.clearFocus()
+        keyboardController?.hide()
+    }
+    val exitSearchMode: () -> Unit = {
+        dismissKeyboard()
+        isSearchActive = false
+        if (barMode == SearchBarMode.Rss && rssUrlInput.isBlank()) {
+            barMode = SearchBarMode.Search
+        }
+    }
+
+    BackHandler(enabled = isSearchActive, onBack = exitSearchMode)
+
+    LaunchedEffect(isSearchActive, barMode) {
+        if (isSearchActive) {
+            delay(40L)
+            try {
+                focusRequester.requestFocus()
+            } catch (_: IllegalStateException) {
+                // FocusRequester may not yet be attached while the bar animates in.
+            }
+            keyboardController?.show()
+        }
+    }
+
+    LaunchedEffect(uiState.statusMessage) {
+        if (uiState.statusMessage?.startsWith("Subscribed to ") == true) {
+            rssUrlInput = ""
+        }
+    }
+
+    val listTopPadding by animateDpAsState(
+        targetValue = computeListTopPadding(isSearchActive, barMode),
+        animationSpec = LayoutDpSpring,
+        label = "searchListTopPadding",
+    )
+    val toastTopPadding by animateDpAsState(
+        targetValue = if (isSearchActive) 74.dp else 120.dp,
+        animationSpec = LayoutDpSpring,
+        label = "searchToastTopPadding",
+    )
 
     Box(
         modifier = modifier
@@ -197,46 +255,23 @@ internal fun SearchScreenContent(
                 .fillMaxSize()
                 .layerBackdrop(searchBarBackdrop),
             contentPadding = PaddingValues(
-                top = 128.dp,
+                top = listTopPadding,
                 bottom = bottomContentPadding.calculateBottomPadding(),
             ),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             item(key = "scope_selector") {
-                BrinkIosSegmentedControl(
-                    options = SearchScope.entries,
-                    selectedOption = uiState.scope,
-                    labelFor = { scopeItem ->
-                        when (scopeItem) {
-                            SearchScope.InLibrary -> "In Library"
-                            SearchScope.Directory -> "Directory"
-                        }
-                    },
-                    onSelect = onSelectScope,
-                    modifier = Modifier.padding(horizontal = 16.dp),
-                )
-            }
-
-            item(key = "direct_import_cards") {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                AnimatedVisibility(
+                    visible = barMode == SearchBarMode.Search,
+                    enter = expandVertically(BarGlideIntSizeSpring) + fadeIn(BarGlideFloatSpring),
+                    exit = shrinkVertically(BarGlideIntSizeSpring) + fadeOut(BarGlideFloatSpring),
                 ) {
-                    DirectActionCard(
-                        icon = Icons.Rounded.RssFeed,
-                        title = "Add RSS Feed",
-                        subtitle = "Direct feed URL",
-                        onClick = onShowRssDialog,
-                        modifier = Modifier.weight(1f),
-                    )
-                    DirectActionCard(
-                        icon = Icons.Rounded.FileUpload,
-                        title = "Import OPML",
-                        subtitle = "Local file or XML",
-                        onClick = onShowOpmlDialog,
-                        modifier = Modifier.weight(1f),
+                    BrinkIosSegmentedControl(
+                        options = SearchScope.entries,
+                        selectedOption = uiState.scope,
+                        labelFor = ::scopeLabel,
+                        onSelect = onSelectScope,
+                        modifier = Modifier.padding(horizontal = 16.dp),
                     )
                 }
             }
@@ -256,90 +291,75 @@ internal fun SearchScreenContent(
             }
         }
 
-        Column(
-            modifier = Modifier
-                .align(Alignment.TopCenter)
-                .fillMaxWidth()
-                .statusBarsPadding()
-                .padding(horizontal = 16.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            Text(
-                text = "Search",
-                style = TextStyle(
-                    fontSize = 30.sp,
-                    lineHeight = 36.sp,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = (-0.4).sp,
-                ),
-                color = colors.textPrimary,
-            )
-            FloatingSearchBar(
-                backdrop = searchBarBackdrop,
-                query = uiState.query,
-                onQueryChange = onQueryChange,
-                onSubmit = onSubmitDirectorySearch,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(50.dp),
-            )
-        }
+        UnifiedSearchHeaderBar(
+            backdrop = searchBarBackdrop,
+            isActive = isSearchActive,
+            mode = barMode,
+            query = uiState.query,
+            rssUrl = rssUrlInput,
+            isSubmittingFeed = uiState.isSubmittingFeed,
+            focusRequester = focusRequester,
+            onActivate = { isSearchActive = true },
+            onExitActive = exitSearchMode,
+            onModeChange = { barMode = it },
+            onQueryChange = onQueryChange,
+            onRssUrlChange = { rssUrlInput = it },
+            onSubmitSearch = {
+                onSubmitDirectorySearch()
+                dismissKeyboard()
+            },
+            onSubscribeRss = { url ->
+                if (url.isNotBlank()) {
+                    onSubscribe(url)
+                    dismissKeyboard()
+                } else {
+                    onShowRssDialog()
+                }
+            },
+            onShowOpmlDialog = onShowOpmlDialog,
+            modifier = Modifier.align(Alignment.TopCenter),
+        )
 
-        AnimatedVisibility(
-            visible = bannerText != null,
-            enter = slideInVertically(initialOffsetY = { -it / 2 }) + fadeIn(),
-            exit = slideOutVertically(targetOffsetY = { -it / 2 }) + fadeOut(),
-            modifier = Modifier
-                .align(Alignment.TopCenter)
-                .statusBarsPadding()
-                .padding(top = 114.dp, start = 20.dp, end = 20.dp),
-        ) {
-            if (bannerText != null) {
-                FloatingStatusToast(
-                    backdrop = searchBarBackdrop,
-                    message = bannerText,
-                    isError = isErrorBanner,
-                    onDismiss = onDismissBanner,
-                )
-            }
-        }
+        SearchStatusToastOverlay(
+            backdrop = searchBarBackdrop,
+            bannerText = uiState.errorMessage ?: uiState.statusMessage,
+            isErrorBanner = uiState.errorMessage != null,
+            topPadding = toastTopPadding,
+            onDismiss = onDismissBanner,
+            modifier = Modifier.align(Alignment.TopCenter),
+        )
     }
 }
 
 @Composable
-private fun FloatingStatusToast(
-    backdrop: Backdrop,
-    message: String,
-    isError: Boolean,
+private fun SearchStatusToastOverlay(
+    backdrop: com.kyant.backdrop.Backdrop,
+    bannerText: String?,
+    isErrorBanner: Boolean,
+    topPadding: Dp,
     onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
-    val colors = LocalBrinkColors.current
-    val accent = if (isError) MaterialTheme.colorScheme.error else colors.accentSwitchOn
-
-    LiquidGlassSurface(
-        backdrop = backdrop,
-        shape = CircleShape,
-        modifier = Modifier
-            .clip(CircleShape)
-            .clickable(onClick = onDismiss),
+    AnimatedVisibility(
+        visible = bannerText != null,
+        enter = slideInVertically(
+            animationSpec = BarGlideIntOffsetSpring,
+            initialOffsetY = { -it / 2 },
+        ) + fadeIn(BarGlideFloatSpring),
+        exit = slideOutVertically(
+            animationSpec = BarGlideIntOffsetSpring,
+            targetOffsetY = { -it / 2 },
+        ) + fadeOut(BarGlideFloatSpring),
+        modifier = modifier
+            .statusBarsPadding()
+            .padding(top = topPadding, start = 20.dp, end = 20.dp),
     ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Icon(
-                imageVector = if (isError) Icons.Rounded.ErrorOutline else Icons.Rounded.CheckCircle,
-                contentDescription = null,
-                tint = accent,
-                modifier = Modifier.size(18.dp),
-            )
-            Text(
-                text = message,
-                style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
-                color = colors.textPrimary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+        if (bannerText != null) {
+            FloatingStatusToast(
+                backdrop = backdrop,
+                message = bannerText,
+                isError = isErrorBanner,
+                onDismiss = onDismiss,
             )
         }
     }
@@ -355,6 +375,7 @@ private fun LazyListScope.directoryResultsSection(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .animateItem()
                     .padding(vertical = 24.dp),
                 contentAlignment = Alignment.Center,
             ) {
@@ -367,6 +388,7 @@ private fun LazyListScope.directoryResultsSection(
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .animateItem()
                     .padding(horizontal = 16.dp),
                 shape = RoundedCornerShape(18.dp),
                 color = colors.surfaceGrouped,
@@ -383,7 +405,7 @@ private fun LazyListScope.directoryResultsSection(
                     )
                     Spacer(Modifier.height(4.dp))
                     Text(
-                        text = "Find shows via iTunes Search API or paste any RSS feed URL directly without an account.",
+                        text = "Find shows via iTunes Search API or toggle RSS inside the bar to add any feed URL directly.",
                         style = MaterialTheme.typography.bodySmall,
                         color = colors.textSecondary,
                     )
@@ -396,13 +418,14 @@ private fun LazyListScope.directoryResultsSection(
             key = { it.feedUrl },
         ) { item ->
             val localPodcastId = uiState.subscribedPodcastIdsByFeedUrl[
-                com.brink.podcast.model.normalizeFeedUrl(item.feedUrl)
+                normalizeFeedUrl(item.feedUrl),
             ]
             DirectoryResultRow(
                 podcast = item,
                 isSubscribed = localPodcastId != null,
                 onClick = { onOpenPodcast(item, localPodcastId) },
                 onSubscribe = { onSubscribe(item.feedUrl) },
+                modifier = Modifier.animateItem(),
             )
         }
     }
@@ -419,7 +442,9 @@ private fun LazyListScope.localResultsSection(
             Text(
                 text = "Shows in Library",
                 style = MaterialTheme.typography.titleMedium,
-                modifier = Modifier.padding(horizontal = 16.dp),
+                modifier = Modifier
+                    .animateItem()
+                    .padding(horizontal = 16.dp),
             )
         }
         items(
@@ -429,6 +454,7 @@ private fun LazyListScope.localResultsSection(
             LocalPodcastResultRow(
                 podcast = podcast,
                 onClick = { onOpenPodcast(podcast.id) },
+                modifier = Modifier.animateItem(),
             )
         }
     }
@@ -438,7 +464,9 @@ private fun LazyListScope.localResultsSection(
             Text(
                 text = "Episodes in Library",
                 style = MaterialTheme.typography.titleMedium,
-                modifier = Modifier.padding(horizontal = 16.dp),
+                modifier = Modifier
+                    .animateItem()
+                    .padding(horizontal = 16.dp),
             )
         }
         items(
@@ -449,6 +477,7 @@ private fun LazyListScope.localResultsSection(
                 episode = episode,
                 onOpenEpisode = { onOpenEpisode(episode.id) },
                 onPlay = { onPlayEpisode(episode) },
+                modifier = Modifier.animateItem(),
             )
         }
     }
@@ -459,6 +488,7 @@ private fun LazyListScope.localResultsSection(
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .animateItem()
                     .padding(horizontal = 16.dp),
                 shape = RoundedCornerShape(18.dp),
                 color = colors.surfaceGrouped,
@@ -475,161 +505,23 @@ private fun LazyListScope.localResultsSection(
 }
 
 @Composable
-private fun FloatingSearchBar(
-    backdrop: Backdrop,
-    query: String,
-    onQueryChange: (String) -> Unit,
-    onSubmit: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val colors = LocalBrinkColors.current
-    val textFieldState = rememberTextFieldState(initialText = query)
-    val latestQuery by rememberUpdatedState(query)
-    val latestOnQueryChange by rememberUpdatedState(onQueryChange)
-
-    LaunchedEffect(query) {
-        if (textFieldState.text.toString() != query) {
-            textFieldState.setTextAndPlaceCursorAtEnd(query)
-        }
-    }
-    LaunchedEffect(textFieldState) {
-        snapshotFlow { textFieldState.text.toString() }
-            .distinctUntilChanged()
-            .collect { current ->
-                if (current != latestQuery) {
-                    latestOnQueryChange(current)
-                }
-            }
-    }
-
-    LiquidGlassSurface(
-        backdrop = backdrop,
-        shape = CircleShape,
-        modifier = modifier,
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = 16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(
-                imageVector = Icons.Rounded.Search,
-                contentDescription = null,
-                tint = colors.textSecondary,
-                modifier = Modifier.size(19.dp),
-            )
-            Spacer(Modifier.width(10.dp))
-            Box(modifier = Modifier.weight(1f)) {
-                if (textFieldState.text.isEmpty()) {
-                    Text(
-                        text = "Search podcasts, episodes, or topics",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = colors.textSecondary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                BasicTextField(
-                    state = textFieldState,
-                    lineLimits = TextFieldLineLimits.SingleLine,
-                    textStyle = MaterialTheme.typography.bodyLarge.copy(
-                        color = colors.textPrimary,
-                    ),
-                    cursorBrush = SolidColor(colors.accentBrink),
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                    onKeyboardAction = { onSubmit() },
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
-            if (textFieldState.text.isNotEmpty()) {
-                IconButton(
-                    onClick = {
-                        textFieldState.clearText()
-                        onQueryChange("")
-                    },
-                    modifier = Modifier.size(32.dp),
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Close,
-                        contentDescription = "Clear search",
-                        tint = colors.textSecondary,
-                        modifier = Modifier.size(18.dp),
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun DirectActionCard(
-    icon: ImageVector,
-    title: String,
-    subtitle: String,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val colors = LocalBrinkColors.current
-    Surface(
-        modifier = modifier
-            .clip(RoundedCornerShape(18.dp))
-            .clickable(onClick = onClick),
-        shape = RoundedCornerShape(18.dp),
-        color = colors.surfaceGrouped,
-    ) {
-        Row(
-            modifier = Modifier.padding(14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Surface(
-                shape = CircleShape,
-                color = colors.accentBrink.copy(alpha = 0.14f),
-                modifier = Modifier.size(36.dp),
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        imageVector = icon,
-                        contentDescription = null,
-                        tint = colors.accentBrink,
-                        modifier = Modifier.size(19.dp),
-                    )
-                }
-            }
-            Spacer(Modifier.width(10.dp))
-            Column {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleSmall,
-                    color = colors.textPrimary,
-                    maxLines = 1,
-                )
-                Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = colors.textSecondary,
-                    maxLines = 1,
-                )
-            }
-        }
-    }
-}
-
-@Composable
 private fun DirectoryResultRow(
     podcast: DirectoryPodcast,
     isSubscribed: Boolean,
     onClick: () -> Unit,
     onSubscribe: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val colors = LocalBrinkColors.current
-    val subtitle = listOfNotNull(
-        podcast.author.takeIf { it.isNotBlank() },
-        podcast.category.takeIf { it.isNotBlank() },
-    ).joinToString(" · ")
+    val subtitle = remember(podcast.author, podcast.category) {
+        listOfNotNull(
+            podcast.author.takeIf { it.isNotBlank() },
+            podcast.category.takeIf { it.isNotBlank() },
+        ).joinToString(" · ")
+    }
 
     Surface(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp)
             .clip(RoundedCornerShape(18.dp))
@@ -711,10 +603,11 @@ private fun DirectoryResultRow(
 private fun LocalPodcastResultRow(
     podcast: Podcast,
     onClick: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val colors = LocalBrinkColors.current
     Surface(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp)
             .clip(RoundedCornerShape(18.dp))
@@ -768,10 +661,11 @@ private fun LocalEpisodeResultRow(
     episode: Episode,
     onOpenEpisode: () -> Unit,
     onPlay: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val colors = LocalBrinkColors.current
     Surface(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp)
             .clip(RoundedCornerShape(18.dp))
@@ -878,7 +772,7 @@ private fun ImportOpmlDialog(
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
-                    text = "Choose a local .opml file or paste OPML XML directly to migrate your subscriptions with zero cloud lock-in.",
+                    text = "Choose a local .opml file or paste OPML XML directly to migrate your subscriptions.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

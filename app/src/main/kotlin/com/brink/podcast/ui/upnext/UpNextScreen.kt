@@ -25,8 +25,6 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DragHandle
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.MoreHoriz
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -50,6 +48,9 @@ import com.brink.podcast.model.Episode
 import com.brink.podcast.model.QueueEntry
 import com.brink.podcast.ui.designsystem.components.ArtworkImage
 import com.brink.podcast.ui.designsystem.components.formatRemaining
+import com.brink.podcast.ui.designsystem.liquid.LiquidGlassDropdownMenu
+import com.brink.podcast.ui.designsystem.liquid.LiquidGlassMenuDivider
+import com.brink.podcast.ui.designsystem.liquid.LiquidGlassMenuItem
 import com.brink.podcast.ui.designsystem.theme.LocalBrinkColors
 import com.brink.podcast.ui.designsystem.theme.tabularTextStyle
 import dev.zacsweers.metrox.viewmodel.metroViewModel
@@ -448,31 +449,33 @@ private fun QueueEntryRow(
                     modifier = Modifier.size(17.dp),
                 )
             }
-            DropdownMenu(
+            LiquidGlassDropdownMenu(
                 expanded = showRowMenu,
                 onDismissRequest = { showRowMenu = false },
             ) {
-                DropdownMenuItem(
-                    text = { Text("Move Up") },
-                    leadingIcon = { Icon(Icons.Rounded.ArrowUpward, contentDescription = null) },
+                LiquidGlassMenuItem(
+                    text = "Move Up",
+                    icon = Icons.Rounded.ArrowUpward,
                     enabled = canMoveUp,
                     onClick = {
                         showRowMenu = false
                         onMoveUp()
                     },
                 )
-                DropdownMenuItem(
-                    text = { Text("Move Down") },
-                    leadingIcon = { Icon(Icons.Rounded.ArrowDownward, contentDescription = null) },
+                LiquidGlassMenuItem(
+                    text = "Move Down",
+                    icon = Icons.Rounded.ArrowDownward,
                     enabled = canMoveDown,
                     onClick = {
                         showRowMenu = false
                         onMoveDown()
                     },
                 )
-                DropdownMenuItem(
-                    text = { Text("Remove from Queue") },
-                    leadingIcon = { Icon(Icons.Rounded.Close, contentDescription = null) },
+                LiquidGlassMenuDivider()
+                LiquidGlassMenuItem(
+                    text = "Remove from Queue",
+                    icon = Icons.Rounded.Close,
+                    destructive = true,
                     onClick = {
                         showRowMenu = false
                         onRemove()
