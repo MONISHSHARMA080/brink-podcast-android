@@ -45,7 +45,7 @@ data class LibraryUiState(
 )
 
 @ContributesIntoMap(AppScope::class)
-@ViewModelKey(LibraryViewModel::class)
+@ViewModelKey
 @Inject
 class LibraryViewModel(
     private val podcastRepository: PodcastRepository,

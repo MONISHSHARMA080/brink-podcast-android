@@ -5,6 +5,7 @@ import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
 import com.brink.podcast.model.AppScope
+import dev.zacsweers.metro.BindingContainer
 import dev.zacsweers.metro.ContributesTo
 import dev.zacsweers.metro.Provides
 import dev.zacsweers.metro.SingleIn
@@ -26,8 +27,9 @@ abstract class BrinkDatabase : RoomDatabase() {
     abstract fun bookmarkDao(): BookmarkDao
 }
 
+@BindingContainer
 @ContributesTo(AppScope::class)
-interface DatabaseProviders {
+object DatabaseProviders {
 
     @SingleIn(AppScope::class)
     @Provides

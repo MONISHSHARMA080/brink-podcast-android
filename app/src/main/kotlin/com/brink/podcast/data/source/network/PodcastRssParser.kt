@@ -33,10 +33,10 @@ class PodcastRssParser {
             isNamespaceAware = true
             isCoalescing = true
             isIgnoringComments = true
-            runCatching { setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true) }
-            runCatching { setFeature("http://apache.org/xml/features/disallow-doctype-decl", true) }
-            runCatching { setFeature("http://xml.org/sax/features/external-general-entities", false) }
-            runCatching { setFeature("http://xml.org/sax/features/external-parameter-entities", false) }
+            val _ = runCatching { setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true) }
+            val _ = runCatching { setFeature("http://apache.org/xml/features/disallow-doctype-decl", true) }
+            val _ = runCatching { setFeature("http://xml.org/sax/features/external-general-entities", false) }
+            val _ = runCatching { setFeature("http://xml.org/sax/features/external-parameter-entities", false) }
         }
 
         val document = factory.newDocumentBuilder()

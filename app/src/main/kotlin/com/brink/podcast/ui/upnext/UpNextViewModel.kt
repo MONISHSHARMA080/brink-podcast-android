@@ -26,7 +26,7 @@ data class UpNextUiState(
 )
 
 @ContributesIntoMap(AppScope::class)
-@ViewModelKey(UpNextViewModel::class)
+@ViewModelKey
 @Inject
 class UpNextViewModel(
     private val queueRepository: QueueRepository,

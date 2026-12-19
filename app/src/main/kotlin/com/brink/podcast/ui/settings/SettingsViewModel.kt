@@ -24,7 +24,7 @@ data class SettingsUiState(
 )
 
 @ContributesIntoMap(AppScope::class)
-@ViewModelKey(SettingsViewModel::class)
+@ViewModelKey
 @Inject
 class SettingsViewModel(
     private val settingsRepository: SettingsRepository,

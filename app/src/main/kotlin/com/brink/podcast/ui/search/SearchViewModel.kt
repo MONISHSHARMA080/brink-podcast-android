@@ -40,7 +40,7 @@ data class SearchUiState(
 )
 
 @ContributesIntoMap(AppScope::class)
-@ViewModelKey(SearchViewModel::class)
+@ViewModelKey
 @Inject
 class SearchViewModel(
     private val podcastRepository: PodcastRepository,

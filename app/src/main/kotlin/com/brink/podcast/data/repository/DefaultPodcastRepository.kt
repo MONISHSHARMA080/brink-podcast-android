@@ -91,7 +91,7 @@ class DefaultPodcastRepository(
             runCatching {
                 val podcast = podcastDao.getPodcast(podcastId)
                     ?: error("Podcast not found: $podcastId")
-                subscribeByFeedUrl(podcast.feedUrl).getOrThrow()
+                val _ = subscribeByFeedUrl(podcast.feedUrl).getOrThrow()
                 Unit
             }
         }
@@ -142,7 +142,7 @@ class DefaultPodcastRepository(
         val episodes = episodeDao.getEpisodesForPodcast(podcastId)
         episodes.forEach { episode ->
             episode.localFilePath?.let { path ->
-                runCatching { File(path).delete() }
+                val _ = runCatching { File(path).delete() }
             }
         }
         podcastDao.deletePodcast(podcastId)
@@ -172,8 +172,8 @@ class DefaultPodcastRepository(
     private fun extractOpmlFeedUrls(opmlXml: String): List<String> {
         val factory = DocumentBuilderFactory.newInstance().apply {
             isNamespaceAware = false
-            runCatching { setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true) }
-            runCatching { setFeature("http://apache.org/xml/features/disallow-doctype-decl", true) }
+            val _ = runCatching { setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true) }
+            val _ = runCatching { setFeature("http://apache.org/xml/features/disallow-doctype-decl", true) }
         }
         val document = factory.newDocumentBuilder()
             .parse(InputSource(StringReader(opmlXml.trimStart('\uFEFF', ' ', '\n', '\r', '\t'))))

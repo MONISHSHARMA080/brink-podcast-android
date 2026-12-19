@@ -98,7 +98,7 @@ class DefaultEpisodeRepository(
     override suspend fun deleteDownload(episodeId: String) = withContext(ioDispatcher) {
         val episode = episodeDao.getEpisode(episodeId)
         episode?.localFilePath?.let { path ->
-            runCatching { File(path).delete() }
+            val _ = runCatching { File(path).delete() }
         }
         episodeDao.updateLocalFilePath(episodeId = episodeId, localFilePath = null)
     }

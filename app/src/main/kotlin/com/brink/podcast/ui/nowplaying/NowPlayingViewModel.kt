@@ -44,7 +44,7 @@ data class NowPlayingUiState(
 
 @OptIn(ExperimentalCoroutinesApi::class)
 @ContributesIntoMap(AppScope::class)
-@ViewModelKey(NowPlayingViewModel::class)
+@ViewModelKey
 @Inject
 class NowPlayingViewModel(
     private val playbackController: PodcastPlaybackController,

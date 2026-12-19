@@ -43,7 +43,7 @@ class SampleSeedData(
     fun seedOnStartup() {
         if (completedInProcess) return
         startupScope.launch {
-            runCatching { seedIfEmpty() }
+            val _ = runCatching { seedIfEmpty() }
         }
     }
 

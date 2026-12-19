@@ -23,8 +23,11 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.clearText
+import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
@@ -413,8 +416,20 @@ private fun FloatingSearchBar(
                 modifier = Modifier.size(20.dp),
             )
             Spacer(Modifier.width(10.dp))
+            val textFieldState = rememberTextFieldState(initialText = query)
+            androidx.compose.runtime.LaunchedEffect(query) {
+                if (textFieldState.text.toString() != query) {
+                    textFieldState.setTextAndPlaceCursorAtEnd(query)
+                }
+            }
+            androidx.compose.runtime.LaunchedEffect(textFieldState) {
+                androidx.compose.runtime.snapshotFlow { textFieldState.text.toString() }
+                    .collect { current ->
+                        if (current != query) onQueryChange(current)
+                    }
+            }
             Box(modifier = Modifier.weight(1f)) {
-                if (query.isEmpty()) {
+                if (textFieldState.text.isEmpty()) {
                     Text(
                         text = "Search podcasts, episodes, or topics",
                         style = MaterialTheme.typography.bodyMedium,
@@ -424,21 +439,23 @@ private fun FloatingSearchBar(
                     )
                 }
                 BasicTextField(
-                    value = query,
-                    onValueChange = onQueryChange,
-                    singleLine = true,
+                    state = textFieldState,
+                    lineLimits = TextFieldLineLimits.SingleLine,
                     textStyle = MaterialTheme.typography.bodyLarge.copy(
                         color = MaterialTheme.colorScheme.onSurface,
                     ),
                     cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                    keyboardActions = KeyboardActions(onSearch = { onSubmit() }),
+                    onKeyboardAction = { onSubmit() },
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
-            if (query.isNotEmpty()) {
+            if (textFieldState.text.isNotEmpty()) {
                 IconButton(
-                    onClick = { onQueryChange("") },
+                    onClick = {
+                        textFieldState.clearText()
+                        onQueryChange("")
+                    },
                     modifier = Modifier.size(32.dp),
                 ) {
                     Icon(

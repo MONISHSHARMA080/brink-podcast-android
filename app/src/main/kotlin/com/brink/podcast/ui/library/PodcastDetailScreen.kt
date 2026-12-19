@@ -40,7 +40,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.SheetValue
+import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -103,7 +104,7 @@ fun PodcastDetailScreen(
         if (podcast != null) {
             ModalBottomSheet(
                 onDismissRequest = { showSettingsSheet = false },
-                sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+                sheetState = rememberBottomSheetState(initialValue = SheetValue.Hidden),
                 dragHandle = null,
                 containerColor = LocalBrinkColors.current.bgSheet,
             ) {
@@ -394,7 +395,7 @@ private fun PodcastHeroHeader(
         if (!podcast?.description.isNullOrBlank()) {
             Spacer(Modifier.height(16.dp))
             Text(
-                text = podcast?.description.orEmpty(),
+                text = podcast.description,
                 style = TextStyle(
                     fontSize = 14.sp,
                     lineHeight = 20.sp,

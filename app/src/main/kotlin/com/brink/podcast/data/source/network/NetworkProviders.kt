@@ -1,6 +1,7 @@
 package com.brink.podcast.data.source.network
 
 import com.brink.podcast.model.AppScope
+import dev.zacsweers.metro.BindingContainer
 import dev.zacsweers.metro.ContributesTo
 import dev.zacsweers.metro.Provides
 import dev.zacsweers.metro.SingleIn
@@ -20,8 +21,9 @@ internal val NetworkJson: Json = Json {
     coerceInputValues = true
 }
 
+@BindingContainer
 @ContributesTo(AppScope::class)
-interface NetworkProviders {
+object NetworkProviders {
 
     @SingleIn(AppScope::class)
     @Provides

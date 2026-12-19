@@ -181,7 +181,7 @@ class Media3PodcastPlaybackController(
         val clamped = speed.coerceIn(0.5f, 3.0f)
         applyPlaybackSpeed(clamped)
         scope.launch {
-            runCatching { settingsRepository.setDefaultPlaybackSpeed(clamped) }
+            val _ = runCatching { settingsRepository.setDefaultPlaybackSpeed(clamped) }
         }
     }
 
@@ -214,14 +214,14 @@ class Media3PodcastPlaybackController(
     override fun setTrimSilence(enabled: Boolean) = runOnMain {
         applyTrimSilence(enabled)
         scope.launch {
-            runCatching { settingsRepository.setTrimSilence(enabled) }
+            val _ = runCatching { settingsRepository.setTrimSilence(enabled) }
         }
     }
 
     override fun setVoiceBoost(enabled: Boolean) = runOnMain {
         applyVoiceBoost(enabled)
         scope.launch {
-            runCatching { settingsRepository.setVoiceBoost(enabled) }
+            val _ = runCatching { settingsRepository.setVoiceBoost(enabled) }
         }
     }
 
@@ -275,11 +275,11 @@ class Media3PodcastPlaybackController(
 
     private fun applyVoiceBoost(enabled: Boolean) {
         _snapshot.update { it.copy(voiceBoostEnabled = enabled) }
-        runCatching {
+        val _ = runCatching {
             val sessionId = exoPlayer.audioSessionId
             if (sessionId != C.AUDIO_SESSION_ID_UNSET && sessionId > 0) {
                 if (loudnessEnhancer != null && loudnessEnhancerSessionId != sessionId) {
-                    runCatching { loudnessEnhancer?.release() }
+                    val _ = runCatching { loudnessEnhancer?.release() }
                     loudnessEnhancer = null
                     loudnessEnhancerSessionId = C.AUDIO_SESSION_ID_UNSET
                 }
@@ -368,7 +368,7 @@ class Media3PodcastPlaybackController(
         val position = (explicitPositionMs ?: exoPlayer.currentPosition).coerceAtLeast(0L)
         lastPersistedPositionMs = position
         scope.launch {
-            runCatching {
+            val _ = runCatching {
                 episodeRepository.updatePlaybackProgress(
                     episodeId = episode.id,
                     positionMs = position,
@@ -388,7 +388,7 @@ class Media3PodcastPlaybackController(
 
         episodeEndedJob?.cancel()
         episodeEndedJob = scope.launch {
-            runCatching {
+            val _ = runCatching {
                 episodeRepository.updatePlaybackProgress(
                     episodeId = completed.id,
                     positionMs = duration,

@@ -1,6 +1,7 @@
 package com.brink.podcast.data.repository
 
 import com.brink.podcast.model.AppScope
+import dev.zacsweers.metro.BindingContainer
 import dev.zacsweers.metro.ContributesTo
 import dev.zacsweers.metro.Provides
 import dev.zacsweers.metro.Qualifier
@@ -11,8 +12,9 @@ import kotlinx.coroutines.Dispatchers
 @Retention(AnnotationRetention.RUNTIME)
 annotation class IoDispatcher
 
+@BindingContainer
 @ContributesTo(AppScope::class)
-interface DispatcherProviders {
+object DispatcherProviders {
 
     @IoDispatcher
     @Provides

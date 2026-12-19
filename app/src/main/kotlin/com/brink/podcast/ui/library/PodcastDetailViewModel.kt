@@ -32,7 +32,7 @@ data class PodcastDetailUiState(
 
 @OptIn(ExperimentalCoroutinesApi::class)
 @ContributesIntoMap(AppScope::class)
-@ViewModelKey(PodcastDetailViewModel::class)
+@ViewModelKey
 @Inject
 class PodcastDetailViewModel(
     private val podcastRepository: PodcastRepository,

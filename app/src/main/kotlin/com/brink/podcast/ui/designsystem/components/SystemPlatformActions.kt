@@ -39,7 +39,7 @@ object SystemPlatformActions {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
         }
-        runCatching { context.startActivity(chooser) }
+        val _ = runCatching { context.startActivity(chooser) }
     }
 
     fun sharePodcast(context: Context, podcast: Podcast) {
@@ -61,7 +61,7 @@ object SystemPlatformActions {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
         }
-        runCatching { context.startActivity(chooser) }
+        val _ = runCatching { context.startActivity(chooser) }
     }
 
     fun openAudioOutputSwitcher(context: Context) {
@@ -76,7 +76,7 @@ object SystemPlatformActions {
         }.isSuccess
 
         if (!launchedDialog) {
-            runCatching {
+            val _ = runCatching {
                 val fallbackIntent = Intent(Settings.ACTION_BLUETOOTH_SETTINGS).apply {
                     if (context !is Activity) {
                         addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)

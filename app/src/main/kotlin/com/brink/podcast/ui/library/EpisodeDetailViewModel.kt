@@ -29,7 +29,7 @@ data class EpisodeDetailUiState(
 
 @OptIn(ExperimentalCoroutinesApi::class)
 @ContributesIntoMap(AppScope::class)
-@ViewModelKey(EpisodeDetailViewModel::class)
+@ViewModelKey
 @Inject
 class EpisodeDetailViewModel(
     private val episodeRepository: EpisodeRepository,
