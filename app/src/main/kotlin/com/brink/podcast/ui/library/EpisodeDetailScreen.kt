@@ -6,7 +6,6 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -14,7 +13,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -26,15 +24,12 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
-import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
 import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.BookmarkAdd
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.DownloadDone
 import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.Star
-import androidx.compose.material.icons.rounded.StarOutline
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -66,21 +61,14 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.brink.podcast.model.Bookmark
 import com.brink.podcast.model.Chapter
-import com.brink.podcast.model.Episode
 import com.brink.podcast.ui.designsystem.components.EpisodeHeroArtwork
 import com.brink.podcast.ui.designsystem.components.SystemPlatformActions
-import com.brink.podcast.ui.designsystem.components.formatCapsuleMinutes
 import com.brink.podcast.ui.designsystem.components.formatDuration
 import com.brink.podcast.ui.designsystem.components.formatEditorialDate
 import com.brink.podcast.ui.designsystem.components.formatEditorialDuration
 import com.brink.podcast.ui.designsystem.components.parseHtmlShowNotes
 import com.brink.podcast.ui.designsystem.components.rememberArtworkCanvasPalette
-import com.brink.podcast.ui.designsystem.liquid.LiquidGlassSurface
-import com.brink.podcast.ui.designsystem.theme.LocalBrinkColors
 import com.brink.podcast.ui.designsystem.theme.tabularTextStyle
-import com.kyant.backdrop.Backdrop
-import com.kyant.backdrop.backdrops.layerBackdrop
-import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import dev.zacsweers.metrox.viewmodel.metroViewModel
 
 @Composable
@@ -132,7 +120,6 @@ internal fun EpisodeDetailContent(
     val episode = uiState.episode
     var showAddBookmarkDialog by remember { mutableStateOf(false) }
     var showMoreMenu by remember { mutableStateOf(false) }
-    val episodeBackdrop = rememberLayerBackdrop()
 
     val palette = rememberArtworkCanvasPalette(
         artworkUrl = episode?.effectiveArtworkUrl,
@@ -143,9 +130,25 @@ internal fun EpisodeDetailContent(
     val inkColor = if (palette.isLightCanvas) Color(0xFF111111) else Color.White
     val fullBleedBrush = remember(palette.topColor, palette.bottomColor) {
         Brush.verticalGradient(
-            0.0f to androidx.compose.ui.graphics.lerp(palette.topColor, Color.White, 0.08f),
+            0.0f to palette.topColor,
             0.45f to palette.topColor,
             1.0f to palette.bottomColor,
+        )
+    }
+    val isDarkHero = inkColor == Color.White
+    val heroTopScrimBrush = remember {
+        Brush.verticalGradient(
+            colors = listOf(
+                Color.Black.copy(alpha = 0.18f),
+                Color.Transparent,
+            ),
+        )
+    }
+    val heroBottomDissolveBrush = remember(palette.topColor) {
+        Brush.verticalGradient(
+            0.0f to Color.Transparent,
+            0.65f to palette.topColor.copy(alpha = 0.88f),
+            1.0f to palette.topColor,
         )
     }
 
@@ -159,33 +162,46 @@ internal fun EpisodeDetailContent(
         )
     }
 
-    BoxWithConstraints(
+    Box(
         modifier = Modifier
             .fillMaxSize()
             .background(fullBleedBrush),
     ) {
-        val heroHeight = (maxHeight * 0.45f).coerceAtLeast(300.dp)
-
         LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .layerBackdrop(episodeBackdrop),
+            modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(
-                bottom = bottomContentPadding.calculateBottomPadding().coerceAtLeast(24.dp) + 92.dp,
+                bottom = bottomContentPadding.calculateBottomPadding(),
             ),
         ) {
             if (episode != null) {
                 item(key = "hero_emblem") {
-                    EpisodeHeroArtwork(
-                        url = episode.effectiveArtworkUrl,
-                        seedId = episode.podcastId,
-                        podcastTitle = episode.podcastTitle,
-                        episodeTitle = episode.title,
+                    Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(heroHeight)
-                            .padding(top = 56.dp),
-                    )
+                            .height(410.dp),
+                    ) {
+                        EpisodeHeroArtwork(
+                            url = episode.effectiveArtworkUrl,
+                            seedId = episode.podcastId,
+                            podcastTitle = episode.podcastTitle,
+                            episodeTitle = episode.title,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(56.dp)
+                                .align(Alignment.TopCenter)
+                                .background(heroTopScrimBrush),
+                        )
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(112.dp)
+                                .align(Alignment.BottomCenter)
+                                .background(heroBottomDissolveBrush),
+                        )
+                    }
                 }
 
                 item(key = "editorial_header") {
@@ -194,28 +210,43 @@ internal fun EpisodeDetailContent(
                             .fillMaxWidth()
                             .padding(horizontal = 20.dp),
                     ) {
-                        Text(
-                            text = "${episode.podcastTitle} ›",
-                            style = TextStyle(
-                                fontSize = 13.sp,
-                                lineHeight = 17.sp,
-                                fontWeight = FontWeight.Medium,
-                            ),
-                            color = inkColor.copy(alpha = 0.65f),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
                             modifier = Modifier
                                 .clip(RoundedCornerShape(6.dp))
                                 .clickable { onOpenPodcast(episode.podcastId) },
-                        )
+                        ) {
+                            Text(
+                                text = episode.podcastTitle,
+                                style = TextStyle(
+                                    fontSize = 14.sp,
+                                    lineHeight = 18.sp,
+                                    fontWeight = FontWeight.Medium,
+                                ),
+                                color = inkColor.copy(alpha = 0.72f),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f, fill = false),
+                            )
+                            Text(
+                                text = "›",
+                                style = TextStyle(
+                                    fontSize = 14.sp,
+                                    lineHeight = 18.sp,
+                                    fontWeight = FontWeight.Medium,
+                                ),
+                                color = inkColor.copy(alpha = 0.72f),
+                            )
+                        }
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
                             text = episode.title,
                             style = TextStyle(
                                 fontSize = 24.sp,
                                 lineHeight = 29.sp,
-                                fontWeight = FontWeight.Bold,
-                                letterSpacing = (-0.25).sp,
+                                fontWeight = FontWeight.SemiBold,
+                                letterSpacing = (-0.2).sp,
                             ),
                             color = inkColor,
                             maxLines = 3,
@@ -239,8 +270,8 @@ internal fun EpisodeDetailContent(
                                 text = metaText,
                                 style = tabularTextStyle(
                                     TextStyle(
-                                        fontSize = 13.sp,
-                                        lineHeight = 17.sp,
+                                        fontSize = 13.5.sp,
+                                        lineHeight = 18.sp,
                                         fontWeight = FontWeight.Normal,
                                     ),
                                 ),
@@ -257,7 +288,7 @@ internal fun EpisodeDetailContent(
                                 )
                             }
                             if (formattedDescription.isNotEmpty()) {
-                                Spacer(modifier = Modifier.height(12.dp))
+                                Spacer(modifier = Modifier.height(16.dp))
                                 Text(
                                     text = formattedDescription,
                                     style = TextStyle(
@@ -359,140 +390,169 @@ internal fun EpisodeDetailContent(
             }
         }
 
-        // Bottom 72dp gradient fade scrim so scrolled text dissolves smoothly behind the floating action pill
-        val bottomScrimBrush = remember(palette.bottomColor) {
+        EpisodeTopFloatingBar(
+            isDarkHero = isDarkHero,
+            isDownloaded = episode?.isDownloaded == true,
+            isStarred = episode?.isStarred == true,
+            isPlayed = episode?.isPlayed == true,
+            showMoreMenu = showMoreMenu,
+            onShowMoreMenuChange = { showMoreMenu = it },
+            onBack = onBack,
+            onPlayEpisode = onPlayEpisode,
+            onToggleDownload = onToggleDownload,
+            onEnqueueNext = onEnqueueNext,
+            onToggleStarred = onToggleStarred,
+            onTogglePlayed = onTogglePlayed,
+            onShare = { episode?.let { SystemPlatformActions.shareEpisode(context, it) } },
+            onAddBookmark = { showAddBookmarkDialog = true },
+            modifier = Modifier.align(Alignment.TopCenter),
+        )
+    }
+}
+
+@Composable
+private fun EpisodeTopFloatingBar(
+    isDarkHero: Boolean,
+    isDownloaded: Boolean,
+    isStarred: Boolean,
+    isPlayed: Boolean,
+    showMoreMenu: Boolean,
+    onShowMoreMenuChange: (Boolean) -> Unit,
+    onBack: () -> Unit,
+    onPlayEpisode: () -> Unit,
+    onToggleDownload: () -> Unit,
+    onEnqueueNext: () -> Unit,
+    onToggleStarred: () -> Unit,
+    onTogglePlayed: () -> Unit,
+    onShare: () -> Unit,
+    onAddBookmark: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val controlFillColor = if (isDarkHero) {
+        Color.White.copy(alpha = 0.16f)
+    } else {
+        Color.Black.copy(alpha = 0.24f)
+    }
+    val controlBorderBrush = remember(isDarkHero) {
+        if (isDarkHero) {
             Brush.verticalGradient(
-                colors = listOf(
-                    palette.bottomColor.copy(alpha = 0f),
-                    palette.bottomColor.copy(alpha = 0.92f),
+                listOf(
+                    Color.White.copy(alpha = 0.34f),
+                    Color.White.copy(alpha = 0.14f),
+                ),
+            )
+        } else {
+            Brush.verticalGradient(
+                listOf(
+                    Color.White.copy(alpha = 0.30f),
+                    Color.White.copy(alpha = 0.30f),
                 ),
             )
         }
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(72.dp)
-                .align(Alignment.BottomCenter)
-                .background(bottomScrimBrush),
+    }
+
+    // Top floating adaptive frosted glass controls: standalone ‹, right standalone ▶ + joined [↓ •••] pill
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .statusBarsPadding()
+            .padding(top = 12.dp, start = 16.dp, end = 16.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        EpisodeTopCircleButton(
+            icon = Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
+            contentDescription = "Back",
+            fillColor = controlFillColor,
+            borderBrush = controlBorderBrush,
+            onClick = onBack,
         )
 
-        if (episode != null) {
-            EpisodeFloatingActionBar(
-                backdrop = episodeBackdrop,
-                episode = episode,
-                onPlay = onPlayEpisode,
-                onToggleStarred = onToggleStarred,
-                onAddBookmark = { showAddBookmarkDialog = true },
-                onEnqueueNext = onEnqueueNext,
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .navigationBarsPadding()
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
-            )
-        }
-
-        // Top floating translucent controls: standalone ‹, right standalone ▶ + shared [↓ •••] capsule
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .align(Alignment.TopCenter)
-                .statusBarsPadding()
-                .padding(top = 12.dp, start = 16.dp, end = 16.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             EpisodeTopCircleButton(
-                icon = Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
-                contentDescription = "Back",
-                inkColor = inkColor,
-                onClick = onBack,
+                icon = Icons.Rounded.PlayArrow,
+                contentDescription = "Play episode",
+                fillColor = controlFillColor,
+                borderBrush = controlBorderBrush,
+                onClick = onPlayEpisode,
             )
 
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                EpisodeTopCircleButton(
-                    icon = Icons.Rounded.PlayArrow,
-                    contentDescription = "Play episode",
-                    inkColor = inkColor,
-                    onClick = onPlayEpisode,
-                )
-
-                // Shared 36dp frosted capsule holding ↓ and •••
-                Box {
-                    Row(
+            // Joined 40dp frosted glass pill holding ↓ and •••
+            Box {
+                Row(
+                    modifier = Modifier
+                        .height(40.dp)
+                        .clip(CircleShape)
+                        .background(controlFillColor)
+                        .border(1.dp, controlBorderBrush, CircleShape)
+                        .padding(horizontal = 14.dp),
+                    horizontalArrangement = Arrangement.spacedBy(18.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(
+                        imageVector = if (isDownloaded) {
+                            Icons.Rounded.DownloadDone
+                        } else {
+                            Icons.Rounded.ArrowDownward
+                        },
+                        contentDescription = "Download episode",
+                        tint = Color.White,
                         modifier = Modifier
-                            .height(36.dp)
-                            .clip(RoundedCornerShape(18.dp))
-                            .background(inkColor.copy(alpha = 0.14f))
-                            .border(0.75.dp, inkColor.copy(alpha = 0.22f), RoundedCornerShape(18.dp))
-                            .padding(horizontal = 12.dp),
-                        horizontalArrangement = Arrangement.spacedBy(16.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Icon(
-                            imageVector = if (episode?.isDownloaded == true) {
-                                Icons.Rounded.DownloadDone
-                            } else {
-                                Icons.Rounded.ArrowDownward
-                            },
-                            contentDescription = "Download episode",
-                            tint = inkColor,
-                            modifier = Modifier
-                                .size(19.dp)
-                                .clickable(role = Role.Button, onClick = onToggleDownload),
-                        )
-                        Icon(
-                            imageVector = Icons.Rounded.MoreHoriz,
-                            contentDescription = "More episode options",
-                            tint = inkColor,
-                            modifier = Modifier
-                                .size(19.dp)
-                                .clickable(role = Role.Button, onClick = { showMoreMenu = true }),
-                        )
-                    }
+                            .size(20.dp)
+                            .clickable(role = Role.Button, onClick = onToggleDownload),
+                    )
+                    Icon(
+                        imageVector = Icons.Rounded.MoreHoriz,
+                        contentDescription = "More episode options",
+                        tint = Color.White,
+                        modifier = Modifier
+                            .size(20.dp)
+                            .clickable(role = Role.Button, onClick = { onShowMoreMenuChange(true) }),
+                    )
+                }
 
-                    DropdownMenu(
-                        expanded = showMoreMenu,
-                        onDismissRequest = { showMoreMenu = false },
-                    ) {
-                        DropdownMenuItem(
-                            text = { Text("Play Next") },
-                            onClick = {
-                                showMoreMenu = false
-                                onEnqueueNext()
-                            },
-                        )
-                        DropdownMenuItem(
-                            text = { Text(if (episode?.isStarred == true) "Unstar Episode" else "Star Episode") },
-                            onClick = {
-                                showMoreMenu = false
-                                onToggleStarred()
-                            },
-                        )
-                        DropdownMenuItem(
-                            text = { Text(if (episode?.isPlayed == true) "Mark Unplayed" else "Mark Played") },
-                            onClick = {
-                                showMoreMenu = false
-                                onTogglePlayed()
-                            },
-                        )
-                        DropdownMenuItem(
-                            text = { Text("Share Episode") },
-                            onClick = {
-                                showMoreMenu = false
-                                episode?.let { SystemPlatformActions.shareEpisode(context, it) }
-                            },
-                        )
-                        DropdownMenuItem(
-                            text = { Text("Add Bookmark") },
-                            onClick = {
-                                showMoreMenu = false
-                                showAddBookmarkDialog = true
-                            },
-                        )
-                    }
+                DropdownMenu(
+                    expanded = showMoreMenu,
+                    onDismissRequest = { onShowMoreMenuChange(false) },
+                ) {
+                    DropdownMenuItem(
+                        text = { Text("Play Next") },
+                        onClick = {
+                            onShowMoreMenuChange(false)
+                            onEnqueueNext()
+                        },
+                    )
+                    DropdownMenuItem(
+                        text = { Text(if (isStarred) "Unstar Episode" else "Star Episode") },
+                        onClick = {
+                            onShowMoreMenuChange(false)
+                            onToggleStarred()
+                        },
+                    )
+                    DropdownMenuItem(
+                        text = { Text(if (isPlayed) "Mark Unplayed" else "Mark Played") },
+                        onClick = {
+                            onShowMoreMenuChange(false)
+                            onTogglePlayed()
+                        },
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Share Episode") },
+                        onClick = {
+                            onShowMoreMenuChange(false)
+                            onShare()
+                        },
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Add Bookmark") },
+                        onClick = {
+                            onShowMoreMenuChange(false)
+                            onAddBookmark()
+                        },
+                    )
                 }
             }
         }
@@ -500,151 +560,44 @@ internal fun EpisodeDetailContent(
 }
 
 @Composable
-private fun EpisodeFloatingActionBar(
-    backdrop: Backdrop,
-    episode: Episode,
-    onPlay: () -> Unit,
-    onToggleStarred: () -> Unit,
-    onAddBookmark: () -> Unit,
-    onEnqueueNext: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val colors = LocalBrinkColors.current
-    val isResume = episode.positionMs > 0L && !episode.isPlayed
-    val durationLabel = formatCapsuleMinutes(
-        ms = if (isResume) episode.remainingMs else episode.durationMs,
-    )
-    val playLabel = if (isResume) "Resume · $durationLabel" else "Play · $durationLabel"
-
-    LiquidGlassSurface(
-        backdrop = backdrop,
-        shape = CircleShape,
-        modifier = modifier
-            .fillMaxWidth()
-            .height(58.dp),
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Row(
-                modifier = Modifier
-                    .weight(1f)
-                    .height(42.dp)
-                    .clip(CircleShape)
-                    .background(colors.textPrimary)
-                    .clickable(role = Role.Button, onClick = onPlay)
-                    .padding(horizontal = 16.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.Center,
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.PlayArrow,
-                    contentDescription = null,
-                    tint = colors.bgCanvas,
-                    modifier = Modifier.size(20.dp),
-                )
-                Spacer(Modifier.width(6.dp))
-                Text(
-                    text = playLabel,
-                    style = tabularTextStyle(
-                        TextStyle(
-                            fontSize = 14.sp,
-                            lineHeight = 18.sp,
-                            fontWeight = FontWeight.SemiBold,
-                        ),
-                    ),
-                    color = colors.bgCanvas,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            EpisodeActionBarIcon(
-                icon = if (episode.isStarred) Icons.Rounded.Star else Icons.Rounded.StarOutline,
-                contentDescription = if (episode.isStarred) "Unstar episode" else "Star episode",
-                tint = if (episode.isStarred) colors.accentBrink else colors.textPrimary,
-                onClick = onToggleStarred,
-            )
-            EpisodeActionBarIcon(
-                icon = Icons.Rounded.BookmarkAdd,
-                contentDescription = "Add bookmark",
-                tint = colors.textPrimary,
-                onClick = onAddBookmark,
-            )
-            EpisodeActionBarIcon(
-                icon = Icons.AutoMirrored.Rounded.PlaylistAdd,
-                contentDescription = "Play next",
-                tint = colors.textPrimary,
-                onClick = onEnqueueNext,
-            )
-        }
-    }
-}
-
-@Composable
-private fun EpisodeActionBarIcon(
+private fun EpisodeTopCircleButton(
     icon: ImageVector,
     contentDescription: String,
-    tint: Color,
+    fillColor: Color,
+    borderBrush: Brush,
     onClick: () -> Unit,
 ) {
     Box(
         modifier = Modifier
             .size(40.dp)
             .clip(CircleShape)
+            .background(fillColor)
+            .border(1.dp, borderBrush, CircleShape)
             .clickable(role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         Icon(
             imageVector = icon,
             contentDescription = contentDescription,
-            tint = tint,
-            modifier = Modifier.size(21.dp),
-        )
-    }
-}
-
-@Composable
-private fun EpisodeTopCircleButton(
-    icon: ImageVector,
-    contentDescription: String,
-    inkColor: Color,
-    onClick: () -> Unit,
-) {
-    Box(
-        modifier = Modifier
-            .size(36.dp)
-            .clip(CircleShape)
-            .background(inkColor.copy(alpha = 0.14f))
-            .border(0.75.dp, inkColor.copy(alpha = 0.22f), CircleShape)
-            .clickable(role = Role.Button, onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = contentDescription,
-            tint = inkColor,
-            modifier = Modifier.size(19.dp),
+            tint = Color.White,
+            modifier = Modifier.size(20.dp),
         )
     }
 }
 
 /**
- * Two overlapping 20dp circular illustrated host avatar badges matching Phone 2's metadata row.
+ * Two overlapping 22dp circular illustrated host avatar badges matching Phone 2's metadata row.
  */
 @Composable
 private fun OverlappingHostAvatars(borderColor: Color) {
-    Box(modifier = Modifier.width(34.dp).height(20.dp)) {
+    Box(modifier = Modifier.width(37.dp).height(22.dp)) {
         IllustratedHostBadge(
             skinTone = Color(0xFFF3C6A5),
             hairColor = Color(0xFF4A3122),
             shirtColor = Color(0xFF2B4C7E),
             bgColor = Color(0xFFF5F1E8),
             borderColor = borderColor,
-            modifier = Modifier.size(20.dp),
+            modifier = Modifier.size(22.dp),
         )
         IllustratedHostBadge(
             skinTone = Color(0xFFEBC09E),
@@ -653,8 +606,8 @@ private fun OverlappingHostAvatars(borderColor: Color) {
             bgColor = Color(0xFFEAECE8),
             borderColor = borderColor,
             modifier = Modifier
-                .offset(x = 14.dp)
-                .size(20.dp),
+                .offset(x = 15.dp)
+                .size(22.dp),
         )
     }
 }

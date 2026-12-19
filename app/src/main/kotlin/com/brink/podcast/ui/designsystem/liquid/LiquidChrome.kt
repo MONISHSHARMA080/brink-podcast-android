@@ -14,6 +14,7 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -43,7 +44,6 @@ import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalContentColor
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -105,20 +105,9 @@ object NowPlayingTransitionKeys {
     const val Artwork = "now_playing_artwork"
 }
 
-private object DockTransitionKeys {
-    const val MiniPlayer = "dock_mini_player"
-    const val TabPill = "dock_tab_pill"
-    const val ActiveTabIcon = "dock_active_tab_icon"
-}
-
 @OptIn(ExperimentalSharedTransitionApi::class)
 val NowPlayingBoundsTransform = BoundsTransform { _, _ ->
     spring(dampingRatio = 0.88f, stiffness = 440f)
-}
-
-@OptIn(ExperimentalSharedTransitionApi::class)
-private val DockMorphBoundsTransform = BoundsTransform { _, _ ->
-    spring(dampingRatio = 0.88f, stiffness = 480f)
 }
 
 @OptIn(ExperimentalSharedTransitionApi::class)
@@ -218,7 +207,11 @@ fun LiquidGlassSurface(
         LiquidGlassTokens.from(glassiness = effectiveGlassiness, isDark = isDark)
     }
     val fillColor = tintOverride ?: tokens.bodyFill
-    val fallbackFillColor = tintOverride ?: tokens.fallbackBodyFill
+    val fallbackFillColor = tintOverride ?: if (isDark) {
+        Color(0xFF1C1C1E).copy(alpha = 0.90f)
+    } else {
+        Color(0xFFF8F8FA).copy(alpha = 0.92f)
+    }
 
     val hoistedHighlight = remember(tokens.highlightWidth, tokens.highlightAlpha) {
         Highlight(
@@ -316,15 +309,24 @@ private fun Modifier.buildFallbackGlassModifier(
     fallbackFillColor: Color,
     isDark: Boolean,
 ): Modifier {
-    val fallbackShadow = if (tokens.shadowElevation > 0.dp) {
+    val fallbackShadow = if (tokens.glassiness > 0f) {
         Modifier.shadow(
-            elevation = tokens.shadowElevation,
+            elevation = 8.dp,
             shape = shape,
             ambientColor = Color.Black.copy(alpha = if (isDark) 0.35f else 0.14f),
             spotColor = Color.Black.copy(alpha = if (isDark) 0.45f else 0.14f),
         )
     } else {
         Modifier
+    }
+    val fallbackRim = if (isDark) {
+        Brush.verticalGradient(
+            colors = listOf(Color.White.copy(alpha = 0.22f), Color.White.copy(alpha = 0.06f)),
+        )
+    } else {
+        Brush.verticalGradient(
+            colors = listOf(Color.White.copy(alpha = 0.85f), Color.Black.copy(alpha = 0.08f)),
+        )
     }
     val outerHairlineModifier = tokens.outerHairline?.let { hairlineColor ->
         Modifier.border(width = 0.5.dp, color = hairlineColor, shape = shape)
@@ -335,7 +337,7 @@ private fun Modifier.buildFallbackGlassModifier(
         .clip(shape)
         .background(fallbackFillColor)
         .background(tokens.innerGloss)
-        .border(width = tokens.borderWidth, brush = tokens.specularRim, shape = shape)
+        .border(width = 1.dp, brush = fallbackRim, shape = shape)
         .then(outerHairlineModifier)
 }
 
@@ -523,8 +525,8 @@ fun LiquidGlassSlider(
 }
 
 /**
- * Subtle `48.dp` bottom fade scrim (`#000000` `0f -> 0.85f` dark, `#F2F2F7` `0f -> 0.85f` light)
- * anchored behind the floating [LiquidBottomDock].
+ * Protective `164.dp` bottom fade scrim (`Color.Transparent` -> `0.55f` -> `0.90f`)
+ * anchored behind the floating [LiquidMiniPlayer] and [LiquidBottomDock].
  */
 @Composable
 fun LiquidBottomChromeScrim(
@@ -534,24 +536,24 @@ fun LiquidBottomChromeScrim(
     val scrimBrush = remember(bgColor) {
         Brush.verticalGradient(
             colorStops = arrayOf(
-                0.0f to bgColor.copy(alpha = 0f),
-                0.55f to bgColor.copy(alpha = 0.32f),
-                1.0f to bgColor.copy(alpha = 0.62f),
+                0.0f to Color.Transparent,
+                0.45f to bgColor.copy(alpha = 0.55f),
+                1.0f to bgColor.copy(alpha = 0.90f),
             ),
         )
     }
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .height(96.dp)
+            .height(164.dp)
             .background(scrimBrush),
     )
 }
 
 /**
  * Floating iOS 26 Liquid Glass bottom dock:
- * - Main Tab Capsule (`weight(1f)`, `60.dp`, `RoundedCornerShape(30.dp)`) + `10.dp` gap + `60.dp` Search Orb
- * - Standard Apple Podcasts / Apple Music floating [LiquidMiniPlayer] (`58.dp`, `RoundedCornerShape(29.dp)`) `8.dp` above
+ * - Main Tab Capsule (`weight(1f)`, `60.dp`, `CircleShape`) + `10.dp` gap + `60.dp` Search Orb
+ * - Standard Apple Podcasts / Apple Music floating [LiquidMiniPlayer] (`58.dp`, `CircleShape`) `8.dp` above
  */
 @OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
@@ -580,39 +582,14 @@ fun <T> LiquidBottomDock(
         AnimatedContent(
             targetState = minimized,
             transitionSpec = {
-                (fadeIn(tween(durationMillis = 150, delayMillis = 45)) togetherWith fadeOut(tween(durationMillis = 55)))
-                    .using(SizeTransform(clip = false))
+                (
+                    fadeIn(tween(durationMillis = 180)) +
+                        scaleIn(initialScale = 0.96f, animationSpec = tween(durationMillis = 180))
+                    ) togetherWith fadeOut(tween(durationMillis = 120)) using SizeTransform(clip = false)
             },
             modifier = Modifier.fillMaxWidth(),
             label = "liquidBottomDock",
         ) { isMinimized ->
-            val dockMorphScope = this@AnimatedContent
-            val miniPlayerMorphModifier = Modifier.optionalSharedBounds(
-                key = DockTransitionKeys.MiniPlayer,
-                sharedTransitionScope = sharedTransitionScope,
-                animatedVisibilityScope = dockMorphScope,
-                boundsTransform = DockMorphBoundsTransform,
-                zIndexInOverlay = 0f,
-                clipShape = RoundedCornerShape(29.dp),
-            )
-            val tabPillMorphModifier = Modifier.optionalSharedBounds(
-                key = DockTransitionKeys.TabPill,
-                sharedTransitionScope = sharedTransitionScope,
-                animatedVisibilityScope = dockMorphScope,
-                enter = fadeIn(tween(durationMillis = 120, delayMillis = 40)),
-                exit = fadeOut(tween(durationMillis = 45)),
-                boundsTransform = DockMorphBoundsTransform,
-                zIndexInOverlay = 0.25f,
-                clipShape = RoundedCornerShape(30.dp),
-            )
-            val activeTabIconMorphModifier = Modifier.optionalSharedElement(
-                key = DockTransitionKeys.ActiveTabIcon,
-                sharedTransitionScope = sharedTransitionScope,
-                animatedVisibilityScope = dockMorphScope,
-                boundsTransform = DockMorphBoundsTransform,
-                zIndexInOverlay = 0.75f,
-            )
-
             val hasActiveEpisode = snapshot.currentEpisode != null
             if (isMinimized) {
                 Row(
@@ -630,16 +607,10 @@ fun <T> LiquidBottomDock(
                         onClick = onExpandDock,
                         size = 60.dp,
                         iconSize = 22.dp,
-                        modifier = tabPillMorphModifier,
-                        iconModifier = activeTabIconMorphModifier,
                     )
 
                     if (hasActiveEpisode) {
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .then(miniPlayerMorphModifier),
-                        ) {
+                        Box(modifier = Modifier.weight(1f)) {
                             LiquidMiniPlayer(
                                 backdrop = backdrop,
                                 snapshot = snapshot,
@@ -660,48 +631,33 @@ fun <T> LiquidBottomDock(
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     if (hasActiveEpisode) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .then(miniPlayerMorphModifier),
-                        ) {
-                            LiquidMiniPlayer(
-                                backdrop = backdrop,
-                                snapshot = snapshot,
-                                compact = false,
-                                onTogglePlayPause = onTogglePlayPause,
-                                onSkipForward = onSkipForward,
-                                onSkipBackward = onSkipBackward,
-                                onOpenNowPlaying = onOpenNowPlaying,
-                                sharedTransitionScope = sharedTransitionScope,
-                                playerVisibilityScope = playerVisibilityScope,
-                            )
-                        }
+                        LiquidMiniPlayer(
+                            backdrop = backdrop,
+                            snapshot = snapshot,
+                            compact = false,
+                            onTogglePlayPause = onTogglePlayPause,
+                            onSkipForward = onSkipForward,
+                            onSkipBackward = onSkipBackward,
+                            onOpenNowPlaying = onOpenNowPlaying,
+                            sharedTransitionScope = sharedTransitionScope,
+                            playerVisibilityScope = playerVisibilityScope,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
                     }
 
                     LiquidBottomTabPill(
                         backdrop = backdrop,
                         primaryTabs = primaryTabs,
                         selectedRoute = selectedRoute,
-                        activeTabRoute = activeTabItem.route,
                         onSelectRoute = onSelectRoute,
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(end = searchSlotEndPadding),
-                        tabPillModifier = tabPillMorphModifier,
-                        activeTabIconModifier = activeTabIconMorphModifier,
                     )
                 }
             }
         }
 
-        val searchOverlayModifier = if (sharedTransitionScope != null) {
-            with(sharedTransitionScope) {
-                Modifier.renderInSharedTransitionScopeOverlay(zIndexInOverlay = 0.5f)
-            }
-        } else {
-            Modifier
-        }
         LiquidGlassCircleButton(
             backdrop = backdrop,
             icon = Icons.Rounded.Search,
@@ -710,9 +666,7 @@ fun <T> LiquidBottomDock(
             onClick = { onSelectRoute(searchTab.route) },
             size = 60.dp,
             iconSize = 22.dp,
-            modifier = Modifier
-                .align(Alignment.BottomEnd)
-                .then(searchOverlayModifier),
+            modifier = Modifier.align(Alignment.BottomEnd),
         )
     }
 }
@@ -722,21 +676,16 @@ private fun <T> LiquidBottomTabPill(
     backdrop: Backdrop,
     primaryTabs: List<LiquidTabItem<T>>,
     selectedRoute: T,
-    activeTabRoute: T,
     onSelectRoute: (T) -> Unit,
     modifier: Modifier = Modifier,
-    tabPillModifier: Modifier = Modifier,
-    activeTabIconModifier: Modifier = Modifier,
 ) {
     val isDark = LocalIsDarkTheme.current
     val colors = LocalBrinkColors.current
 
     LiquidGlassSurface(
         backdrop = backdrop,
-        shape = RoundedCornerShape(30.dp),
-        modifier = modifier
-            .height(60.dp)
-            .then(tabPillModifier),
+        shape = CircleShape,
+        modifier = modifier.height(60.dp),
     ) {
         Row(
             modifier = Modifier
@@ -748,20 +697,29 @@ private fun <T> LiquidBottomTabPill(
         ) {
             primaryTabs.forEach { tab ->
                 val selected = selectedRoute == tab.route
-                val isMorphAnchor = tab.route == activeTabRoute
                 val tint = if (selected) colors.textPrimary else colors.textSecondary
                 val pillBg = when {
                     !selected -> Color.Transparent
                     isDark -> Color.White.copy(alpha = 0.16f)
                     else -> Color.Black.copy(alpha = 0.08f)
                 }
+                val pillBorder = if (selected && isDark) {
+                    Modifier.border(
+                        width = 0.5.dp,
+                        color = Color.White.copy(alpha = 0.12f),
+                        shape = CircleShape,
+                    )
+                } else {
+                    Modifier
+                }
 
                 Column(
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxHeight()
-                        .clip(RoundedCornerShape(26.dp))
+                        .clip(CircleShape)
                         .background(pillBg)
+                        .then(pillBorder)
                         .clickable { onSelectRoute(tab.route) },
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center,
@@ -770,17 +728,15 @@ private fun <T> LiquidBottomTabPill(
                         imageVector = tab.icon,
                         contentDescription = tab.label,
                         tint = tint,
-                        modifier = Modifier
-                            .then(if (isMorphAnchor) activeTabIconModifier else Modifier)
-                            .size(21.dp),
+                        modifier = Modifier.size(22.dp),
                     )
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(
                         text = tab.label,
                         style = TextStyle(
-                            fontSize = 10.sp,
-                            lineHeight = 12.sp,
-                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 11.sp,
+                            lineHeight = 13.sp,
+                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
                         ),
                         color = tint,
                         maxLines = 1,
@@ -792,8 +748,8 @@ private fun <T> LiquidBottomTabPill(
 }
 
 /**
- * Standard Apple Podcasts / Apple Music floating mini-player (`58.dp` height, `RoundedCornerShape(29.dp)`):
- * - `40.dp` artwork (`10.dp` radius), `10.dp` gap
+ * Standard Apple Podcasts / Apple Music floating mini-player (`58.dp` height, `CircleShape`):
+ * - `40.dp` artwork (`12.dp` radius), `10.dp` gap
  * - 2-line title (`14.sp SemiBold textPrimary`) + subtitle (`12.sp textSecondary`)
  * - Monochrome `36.dp` Play/Pause + `36.dp` Skip-30s
  */
@@ -819,8 +775,8 @@ fun LiquidMiniPlayer(
     val currentOnSkipBackward by rememberUpdatedState(onSkipBackward)
     var dragAccumulated by remember { mutableFloatStateOf(0f) }
 
-    val shape = RoundedCornerShape(29.dp)
-    val artworkShape = RoundedCornerShape(10.dp)
+    val shape = CircleShape
+    val artworkShape = RoundedCornerShape(12.dp)
     val subtitle = formatMiniPlayerSubtitle(episode = episode, snapshot = snapshot)
 
     LiquidGlassSurface(

@@ -174,12 +174,12 @@ fun BrinkAppShell(
                 val dy = available.y
                 if (dy < -2f) {
                     scrollAccumulator = (scrollAccumulator + dy).coerceAtLeast(-120f)
-                    if (scrollAccumulator <= -48f && !dockMinimized) {
+                    if (scrollAccumulator <= -110f && !dockMinimized) {
                         dockMinimized = true
                     }
                 } else if (dy > 2f) {
                     scrollAccumulator = (scrollAccumulator + dy).coerceAtMost(120f)
-                    if (scrollAccumulator >= 36f && dockMinimized) {
+                    if (scrollAccumulator >= 84f && dockMinimized) {
                         dockMinimized = false
                     }
                 }

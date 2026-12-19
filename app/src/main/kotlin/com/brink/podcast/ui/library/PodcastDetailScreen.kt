@@ -2,7 +2,6 @@ package com.brink.podcast.ui.library
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -51,9 +50,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -162,7 +159,6 @@ internal fun PodcastDetailContent(
     bottomContentPadding: PaddingValues = PaddingValues(bottom = 172.dp),
     modifier: Modifier = Modifier,
 ) {
-    val colors = LocalBrinkColors.current
     val podcast = uiState.podcast
     val latestEpisode = uiState.episodes.firstOrNull()
     var selectedFilter by remember { mutableStateOf(ShowEpisodeFilter.Episodes) }
@@ -175,20 +171,19 @@ internal fun PodcastDetailContent(
         fallbackTitle = podcast?.title.orEmpty(),
         seedId = podcast?.id ?: "podcast",
     )
-    val heroTop = lerp(palette.topColor, Color.Black, 0.14f)
-    val heroMid = lerp(heroTop, colors.bgCanvas, 0.48f)
+    val detailTheme = remember(palette) {
+        buildPodcastDetailTheme(palette)
+    }
 
     val filteredEpisodes = remember(uiState.episodes, selectedFilter, searchQuery, sortNewestFirst) {
         filterShowEpisodes(uiState.episodes, selectedFilter, searchQuery, sortNewestFirst)
     }
 
-    val backgroundBrush = remember(heroTop, heroMid, colors.bgCanvas) {
+    val backgroundBrush = remember(detailTheme.canvasTop, detailTheme.canvasBottom) {
         Brush.verticalGradient(
-            0.0f to heroTop,
-            0.44f to heroTop,
-            0.68f to heroMid,
-            0.90f to colors.bgCanvas,
-            1.0f to colors.bgCanvas,
+            0.0f to detailTheme.canvasTop,
+            0.55f to detailTheme.canvasTop,
+            1.0f to detailTheme.canvasBottom,
         )
     }
 
@@ -204,7 +199,7 @@ internal fun PodcastDetailContent(
             item(key = "hero") {
                 PodcastHeroHeader(
                     podcast = podcast,
-                    heroBlendColor = heroTop,
+                    theme = detailTheme,
                     isSubscribed = uiState.isSubscribed,
                     isUpdatingSubscription = uiState.isUpdatingSubscription,
                     isRefreshing = uiState.isRefreshing,
@@ -224,12 +219,13 @@ internal fun PodcastDetailContent(
                 PodcastMetadataStrip(
                     podcast = podcast,
                     episodes = uiState.episodes,
+                    theme = detailTheme,
                 )
             }
 
             uiState.statusMessage?.let { message ->
                 item(key = "status") {
-                    StatusMessageCard(message = message)
+                    StatusMessageCard(message = message, theme = detailTheme)
                 }
             }
 
@@ -238,6 +234,7 @@ internal fun PodcastDetailContent(
                     selectedFilter = selectedFilter,
                     sortNewestFirst = sortNewestFirst,
                     searchExpanded = searchExpanded,
+                    theme = detailTheme,
                     onSelectFilter = { selectedFilter = it },
                     onToggleSort = { sortNewestFirst = !sortNewestFirst },
                     onToggleSearch = {
@@ -251,6 +248,7 @@ internal fun PodcastDetailContent(
                 AnimatedVisibility(visible = searchExpanded) {
                     InlineEpisodeSearchField(
                         query = searchQuery,
+                        theme = detailTheme,
                         onQueryChange = { searchQuery = it },
                         onClear = { searchQuery = "" },
                     )
@@ -259,12 +257,13 @@ internal fun PodcastDetailContent(
 
             when {
                 uiState.isLoadingPreview && uiState.episodes.isEmpty() -> {
-                    item(key = "preview_loading") { PreviewLoadingIndicator() }
+                    item(key = "preview_loading") { PreviewLoadingIndicator(theme = detailTheme) }
                 }
                 uiState.previewError != null && uiState.episodes.isEmpty() -> {
                     item(key = "preview_error") {
                         PreviewErrorCard(
                             error = uiState.previewError,
+                            theme = detailTheme,
                             onRetry = onRetryPreview,
                         )
                     }
@@ -274,7 +273,7 @@ internal fun PodcastDetailContent(
                         Text(
                             text = "No episodes matching \"$searchQuery\"",
                             style = MaterialTheme.typography.bodyMedium,
-                            color = colors.textSecondary,
+                            color = detailTheme.inkSecondary,
                             textAlign = TextAlign.Center,
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -289,6 +288,9 @@ internal fun PodcastDetailContent(
                     ) { index, episode ->
                         BorderlessPodcastEpisodeRow(
                             episode = episode,
+                            podcastTitle = podcast?.title.orEmpty(),
+                            podcastArtworkUrl = podcast?.artworkUrl.orEmpty(),
+                            theme = detailTheme,
                             showDivider = index < filteredEpisodes.lastIndex,
                             onOpenEpisode = { onOpenEpisode(episode.id) },
                             onPlay = { onPlayEpisode(episode) },
@@ -332,27 +334,28 @@ private fun filterShowEpisodes(
 }
 
 @Composable
-private fun StatusMessageCard(message: String) {
-    val colors = LocalBrinkColors.current
+private fun StatusMessageCard(
+    message: String,
+    theme: PodcastDetailTheme,
+) {
     Surface(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 6.dp),
         shape = RoundedCornerShape(14.dp),
-        color = colors.surfaceGrouped,
+        color = theme.surfaceTonal,
     ) {
         Text(
             text = message,
             style = MaterialTheme.typography.bodySmall,
-            color = colors.textSecondary,
+            color = theme.inkSecondary,
             modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
         )
     }
 }
 
 @Composable
-private fun PreviewLoadingIndicator() {
-    val colors = LocalBrinkColors.current
+private fun PreviewLoadingIndicator(theme: PodcastDetailTheme) {
     Box(
         modifier = Modifier
             .fillMaxWidth()
@@ -360,7 +363,7 @@ private fun PreviewLoadingIndicator() {
         contentAlignment = Alignment.Center,
     ) {
         CircularProgressIndicator(
-            color = colors.textPrimary,
+            color = theme.inkPrimary,
             strokeWidth = 2.dp,
             modifier = Modifier.size(26.dp),
         )
@@ -370,15 +373,15 @@ private fun PreviewLoadingIndicator() {
 @Composable
 private fun PreviewErrorCard(
     error: String,
+    theme: PodcastDetailTheme,
     onRetry: () -> Unit,
 ) {
-    val colors = LocalBrinkColors.current
     Surface(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 12.dp),
         shape = RoundedCornerShape(16.dp),
-        color = colors.surfaceGrouped,
+        color = theme.surfaceTonal,
     ) {
         Column(
             modifier = Modifier.padding(20.dp),
@@ -388,16 +391,16 @@ private fun PreviewErrorCard(
             Text(
                 text = "Couldn't load episodes",
                 style = MaterialTheme.typography.titleSmall,
-                color = colors.textPrimary,
+                color = theme.inkPrimary,
             )
             Text(
                 text = error,
                 style = MaterialTheme.typography.bodySmall,
-                color = colors.textSecondary,
+                color = theme.inkSecondary,
                 textAlign = TextAlign.Center,
             )
             TextButton(onClick = onRetry) {
-                Text("Retry", color = colors.accentBrink)
+                Text("Retry", color = theme.inkPrimary)
             }
         }
     }
@@ -408,16 +411,19 @@ private fun PodcastFilterRow(
     selectedFilter: ShowEpisodeFilter,
     sortNewestFirst: Boolean,
     searchExpanded: Boolean,
+    theme: PodcastDetailTheme,
     onSelectFilter: (ShowEpisodeFilter) -> Unit,
     onToggleSort: () -> Unit,
     onToggleSearch: () -> Unit,
 ) {
-    val colors = LocalBrinkColors.current
+    val activeFill = theme.inkPrimary.copy(alpha = 0.92f)
+    val inactiveFill = theme.inkPrimary.copy(alpha = 0.14f)
+    val inactiveInk = theme.inkPrimary.copy(alpha = 0.85f)
 
     LazyRow(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(top = 8.dp, bottom = 6.dp),
+            .padding(top = 6.dp, bottom = 10.dp),
         contentPadding = PaddingValues(horizontal = 16.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -425,22 +431,17 @@ private fun PodcastFilterRow(
         item(key = "search_btn") {
             Box(
                 modifier = Modifier
-                    .size(34.dp)
+                    .size(38.dp)
                     .clip(CircleShape)
-                    .background(if (searchExpanded) colors.surfaceActiveSegment else colors.surfaceGrouped)
-                    .border(
-                        width = 0.5.dp,
-                        color = if (searchExpanded) Color.White.copy(alpha = 0.16f) else colors.hairline,
-                        shape = CircleShape,
-                    )
+                    .background(if (searchExpanded) activeFill else inactiveFill)
                     .clickable(onClick = onToggleSearch),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
                     imageVector = if (searchExpanded) Icons.Rounded.Close else Icons.Rounded.Search,
                     contentDescription = if (searchExpanded) "Close episode search" else "Search show episodes",
-                    tint = if (searchExpanded) colors.textPrimary else colors.textSecondary,
-                    modifier = Modifier.size(17.dp),
+                    tint = if (searchExpanded) theme.inkInverted else inactiveInk,
+                    modifier = Modifier.size(18.dp),
                 )
             }
         }
@@ -448,55 +449,49 @@ private fun PodcastFilterRow(
             val selected = filter == selectedFilter
             Box(
                 modifier = Modifier
-                    .height(34.dp)
-                    .clip(RoundedCornerShape(17.dp))
-                    .background(if (selected) colors.surfaceActiveSegment else colors.surfaceGrouped)
-                    .border(
-                        width = 0.5.dp,
-                        color = if (selected) Color.White.copy(alpha = 0.12f) else colors.hairline,
-                        shape = RoundedCornerShape(17.dp),
-                    )
+                    .height(38.dp)
+                    .clip(CircleShape)
+                    .background(if (selected) activeFill else inactiveFill)
                     .clickable { onSelectFilter(filter) }
-                    .padding(horizontal = 14.dp),
+                    .padding(horizontal = 16.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
                     text = filter.label,
                     style = TextStyle(
-                        fontSize = 13.sp,
+                        fontSize = 13.5.sp,
                         lineHeight = 16.sp,
                         fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
                     ),
-                    color = if (selected) colors.textPrimary else colors.textSecondary,
+                    color = if (selected) theme.inkInverted else inactiveInk,
                 )
             }
         }
         item(key = "sort_btn") {
             Row(
                 modifier = Modifier
-                    .height(34.dp)
-                    .clip(RoundedCornerShape(17.dp))
-                    .background(colors.surfaceGrouped)
-                    .border(0.5.dp, colors.hairline, RoundedCornerShape(17.dp))
+                    .height(38.dp)
+                    .clip(CircleShape)
+                    .background(inactiveFill)
                     .clickable(onClick = onToggleSort)
-                    .padding(horizontal = 12.dp),
+                    .padding(horizontal = 14.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 Icon(
                     imageVector = Icons.Rounded.SwapVert,
                     contentDescription = "Sort order",
-                    tint = colors.textSecondary,
-                    modifier = Modifier.size(15.dp),
+                    tint = inactiveInk,
+                    modifier = Modifier.size(16.dp),
                 )
                 Text(
                     text = if (sortNewestFirst) "Newest" else "Oldest",
                     style = TextStyle(
-                        fontSize = 13.sp,
+                        fontSize = 13.5.sp,
                         lineHeight = 16.sp,
                         fontWeight = FontWeight.Medium,
                     ),
-                    color = colors.textSecondary,
+                    color = inactiveInk,
                 )
             }
         }
@@ -506,10 +501,10 @@ private fun PodcastFilterRow(
 @Composable
 private fun InlineEpisodeSearchField(
     query: String,
+    theme: PodcastDetailTheme,
     onQueryChange: (String) -> Unit,
     onClear: () -> Unit,
 ) {
-    val colors = LocalBrinkColors.current
     val textFieldState = rememberTextFieldState(initialText = query)
     val latestOnQueryChange by rememberUpdatedState(onQueryChange)
     val latestQuery by rememberUpdatedState(query)
@@ -534,17 +529,16 @@ private fun InlineEpisodeSearchField(
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 6.dp)
             .height(40.dp)
-            .clip(RoundedCornerShape(12.dp))
-            .background(colors.surfaceGrouped)
-            .border(0.5.dp, colors.hairline, RoundedCornerShape(12.dp))
-            .padding(horizontal = 12.dp),
+            .clip(CircleShape)
+            .background(theme.inkPrimary.copy(alpha = 0.14f))
+            .padding(horizontal = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Icon(
             imageVector = Icons.Rounded.Search,
             contentDescription = null,
-            tint = colors.textSecondary,
+            tint = theme.inkSecondary,
             modifier = Modifier.size(16.dp),
         )
         Box(modifier = Modifier.weight(1f)) {
@@ -552,14 +546,14 @@ private fun InlineEpisodeSearchField(
                 Text(
                     text = "Filter episodes by title or description",
                     style = MaterialTheme.typography.bodySmall,
-                    color = colors.textSecondary,
+                    color = theme.inkSecondary,
                 )
             }
             BasicTextField(
                 state = textFieldState,
                 lineLimits = TextFieldLineLimits.SingleLine,
-                textStyle = MaterialTheme.typography.bodyMedium.copy(color = colors.textPrimary),
-                cursorBrush = SolidColor(colors.accentBrink),
+                textStyle = MaterialTheme.typography.bodyMedium.copy(color = theme.inkPrimary),
+                cursorBrush = SolidColor(theme.inkPrimary),
                 modifier = Modifier.fillMaxWidth(),
             )
         }
@@ -567,7 +561,7 @@ private fun InlineEpisodeSearchField(
             Icon(
                 imageVector = Icons.Rounded.Close,
                 contentDescription = "Clear filter",
-                tint = colors.textSecondary,
+                tint = theme.inkSecondary,
                 modifier = Modifier
                     .size(16.dp)
                     .clickable {
