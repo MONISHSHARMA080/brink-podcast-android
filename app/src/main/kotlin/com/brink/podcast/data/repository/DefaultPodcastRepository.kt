@@ -7,10 +7,13 @@ import com.brink.podcast.data.source.local.PodcastEntity
 import com.brink.podcast.model.AppScope
 import com.brink.podcast.model.DirectoryPodcast
 import com.brink.podcast.model.Podcast
+import com.brink.podcast.model.PodcastPreview
+import com.brink.podcast.model.normalizeFeedUrl
 import com.brink.podcast.data.source.network.PodcastNetworkDataSource
 import dev.zacsweers.metro.ContributesBinding
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOn
@@ -23,6 +26,16 @@ import java.io.File
 import java.io.StringReader
 import javax.xml.XMLConstants
 import javax.xml.parsers.DocumentBuilderFactory
+
+@Suppress("TooGenericExceptionCaught") // Intentional Result wrapper for I/O and parser failures while rethrowing cancellation
+internal inline fun <R> runCatchingCancellable(block: () -> R): Result<R> =
+    try {
+        Result.success(block())
+    } catch (ce: CancellationException) {
+        throw ce
+    } catch (e: Exception) {
+        Result.failure(e)
+    }
 
 @SingleIn(AppScope::class)
 @ContributesBinding(AppScope::class)
@@ -46,10 +59,21 @@ class DefaultPodcastRepository(
             .map { it?.toDomain() }
             .flowOn(ioDispatcher)
 
+    override suspend fun fetchPodcastPreview(feedUrl: String): Result<PodcastPreview> =
+        withContext(ioDispatcher) {
+            runCatchingCancellable {
+                val parsed = networkDataSource.fetchFeed(normalizeFeedUrl(feedUrl))
+                PodcastPreview(
+                    podcast = parsed.podcast.copy(isSubscribed = false),
+                    episodes = parsed.episodes,
+                )
+            }
+        }
+
     override suspend fun subscribeByFeedUrl(feedUrl: String): Result<Podcast> =
         withContext(ioDispatcher) {
-            runCatching {
-                val parsed = networkDataSource.fetchFeed(feedUrl.trim())
+            runCatchingCancellable {
+                val parsed = networkDataSource.fetchFeed(normalizeFeedUrl(feedUrl))
                 val existingPodcast = podcastDao.getPodcast(parsed.podcast.id)
                 val mergedPodcast = parsed.podcast.copy(
                     isSubscribed = true,
@@ -88,7 +112,7 @@ class DefaultPodcastRepository(
 
     override suspend fun refreshPodcast(podcastId: String): Result<Unit> =
         withContext(ioDispatcher) {
-            runCatching {
+            runCatchingCancellable {
                 val podcast = podcastDao.getPodcast(podcastId)
                     ?: error("Podcast not found: $podcastId")
                 val _ = subscribeByFeedUrl(podcast.feedUrl).getOrThrow()
@@ -98,7 +122,7 @@ class DefaultPodcastRepository(
 
     override suspend fun refreshAllPodcasts(): Result<Unit> =
         withContext(ioDispatcher) {
-            runCatching {
+            runCatchingCancellable {
                 val podcasts = podcastDao.getAllPodcasts()
                 var succeededCount = 0
                 var firstFailure: Throwable? = null
@@ -150,14 +174,14 @@ class DefaultPodcastRepository(
 
     override suspend fun searchDirectory(query: String): Result<List<DirectoryPodcast>> =
         withContext(ioDispatcher) {
-            runCatching {
+            runCatchingCancellable {
                 networkDataSource.searchDirectory(query)
             }
         }
 
     override suspend fun importOpml(opmlXml: String): Result<Int> =
         withContext(ioDispatcher) {
-            runCatching {
+            runCatchingCancellable {
                 val feedUrls = extractOpmlFeedUrls(opmlXml)
                 var importedCount = 0
                 for (feedUrl in feedUrls) {

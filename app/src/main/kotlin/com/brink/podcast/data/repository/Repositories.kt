@@ -4,6 +4,7 @@ import com.brink.podcast.model.Bookmark
 import com.brink.podcast.model.DirectoryPodcast
 import com.brink.podcast.model.Episode
 import com.brink.podcast.model.Podcast
+import com.brink.podcast.model.PodcastPreview
 import com.brink.podcast.model.QueueEntry
 import com.brink.podcast.model.ThemeMode
 import com.brink.podcast.model.UserSettings
@@ -12,6 +13,7 @@ import kotlinx.coroutines.flow.Flow
 interface PodcastRepository {
     fun observePodcasts(): Flow<List<Podcast>>
     fun observePodcast(podcastId: String): Flow<Podcast?>
+    suspend fun fetchPodcastPreview(feedUrl: String): Result<PodcastPreview>
     suspend fun subscribeByFeedUrl(feedUrl: String): Result<Podcast>
     suspend fun refreshPodcast(podcastId: String): Result<Unit>
     suspend fun refreshAllPodcasts(): Result<Unit>

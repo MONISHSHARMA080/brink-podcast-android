@@ -38,7 +38,9 @@ import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.ui.NavDisplay
+import com.brink.podcast.model.DirectoryPodcast
 import com.brink.podcast.model.UserSettings
+import com.brink.podcast.model.stablePodcastId
 import com.brink.podcast.navigation.BrinkRoute
 import com.brink.podcast.playback.PodcastPlaybackController
 import com.brink.podcast.ui.designsystem.liquid.LiquidBottomChromeScrim
@@ -174,7 +176,10 @@ fun BrinkAppShell(
     }
 
     val contentBackdrop = rememberLayerBackdrop()
-    val bottomPadding = PaddingValues(bottom = if (dockMinimized) 104.dp else 156.dp)
+    val bottomPadding = computeBottomPadding(
+        hasNowPlaying = playbackSnapshot.currentEpisode != null,
+        dockMinimized = dockMinimized,
+    )
 
     SharedTransitionLayout(modifier = Modifier.fillMaxSize()) {
         Box(
@@ -221,6 +226,9 @@ fun BrinkAppShell(
                             onOpenPodcast = { podcastId ->
                                 navigateTo(BrinkRoute.PodcastDetail(podcastId))
                             },
+                            onOpenDirectoryPodcast = { directoryPodcast, localId ->
+                                navigateTo(directoryPodcast.toDetailRoute(localId))
+                            },
                             onOpenEpisode = { episodeId ->
                                 navigateTo(BrinkRoute.EpisodeDetail(episodeId))
                             },
@@ -231,6 +239,10 @@ fun BrinkAppShell(
                     entry<BrinkRoute.PodcastDetail> { route ->
                         PodcastDetailScreen(
                             podcastId = route.podcastId,
+                            feedUrl = route.feedUrl,
+                            titleHint = route.titleHint,
+                            authorHint = route.authorHint,
+                            artworkUrlHint = route.artworkUrlHint,
                             onBack = ::navigateBack,
                             onOpenEpisode = { episodeId ->
                                 navigateTo(BrinkRoute.EpisodeDetail(episodeId))
@@ -305,3 +317,23 @@ fun BrinkAppShell(
         }
     }
 }
+
+private fun computeBottomPadding(
+    hasNowPlaying: Boolean,
+    dockMinimized: Boolean,
+): PaddingValues = PaddingValues(
+    bottom = when {
+        !hasNowPlaying -> 112.dp
+        dockMinimized -> 116.dp
+        else -> 172.dp
+    },
+)
+
+private fun DirectoryPodcast.toDetailRoute(localId: String?): BrinkRoute.PodcastDetail =
+    BrinkRoute.PodcastDetail(
+        podcastId = localId ?: stablePodcastId(feedUrl),
+        feedUrl = feedUrl,
+        titleHint = title,
+        authorHint = author,
+        artworkUrlHint = artworkUrl,
+    )

@@ -3,6 +3,7 @@ package com.brink.podcast.data.source.network
 import com.brink.podcast.model.Chapter
 import com.brink.podcast.model.Episode
 import com.brink.podcast.model.Podcast
+import com.brink.podcast.model.stablePodcastId
 import dev.zacsweers.metro.Inject
 import org.w3c.dom.Element
 import org.w3c.dom.Node
@@ -12,7 +13,6 @@ import java.time.Instant
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
-import java.util.UUID
 import javax.xml.XMLConstants
 import javax.xml.parsers.DocumentBuilderFactory
 
@@ -44,8 +44,8 @@ class PodcastRssParser {
         val channel = document.getElementsByTagName("channel").item(0) as? Element
             ?: error("RSS feed is missing <channel> element")
 
-        val normalizedFeedUrl = feedUrl.trim()
-        val podcastId = stableId(normalizedFeedUrl)
+        val normalizedFeedUrl = com.brink.podcast.model.normalizeFeedUrl(feedUrl)
+        val podcastId = stablePodcastId(normalizedFeedUrl)
         val podcastTitle = channel.directChildText("title").ifBlank { normalizedFeedUrl }
         val podcastAuthor = channel.directChildText("author", ITUNES_NS)
             .ifBlank { channel.directChildText("creator", DC_NS) }
@@ -105,7 +105,7 @@ class PodcastRssParser {
         val chapters = parsePodloveChapters(item)
 
         val uniqueKey = guid.ifBlank { audioUrl }
-        val episodeId = stableId("$podcastId|$uniqueKey")
+        val episodeId = stablePodcastId("$podcastId|$uniqueKey")
 
         return Episode(
             id = episodeId,
@@ -175,9 +175,6 @@ class PodcastRssParser {
         }
         return runCatching { Instant.parse(cleaned).toEpochMilli() }.getOrDefault(0L)
     }
-
-    private fun stableId(seed: String): String =
-        UUID.nameUUIDFromBytes(seed.toByteArray(Charsets.UTF_8)).toString()
 
     private fun Element.directChildren(localName: String, namespaceUri: String? = null): List<Element> {
         val result = mutableListOf<Element>()

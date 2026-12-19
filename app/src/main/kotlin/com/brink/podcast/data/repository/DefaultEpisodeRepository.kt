@@ -81,7 +81,7 @@ class DefaultEpisodeRepository(
 
     override suspend fun downloadEpisode(episodeId: String): Result<String> =
         withContext(ioDispatcher) {
-            runCatching {
+            runCatchingCancellable {
                 val episode = episodeDao.getEpisode(episodeId)
                     ?: error("Episode not found: $episodeId")
                 val episodesDir = File(application.filesDir, "episodes")
