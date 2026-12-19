@@ -89,6 +89,7 @@ import com.kyant.backdrop.effects.lens
 import com.kyant.backdrop.effects.vibrancy
 import com.kyant.backdrop.highlight.Highlight
 import com.kyant.backdrop.highlight.HighlightStyle
+import com.kyant.backdrop.shadow.InnerShadow
 import com.kyant.backdrop.shadow.Shadow
 import kotlin.math.roundToInt
 
@@ -218,13 +219,43 @@ fun LiquidGlassSurface(
     val fillColor = tintOverride ?: tokens.bodyFill
     val fallbackFillColor = tintOverride ?: tokens.fallbackBodyFill
 
+    val hoistedHighlight = remember(tokens.highlightWidth, tokens.highlightAlpha) {
+        Highlight(
+            width = tokens.highlightWidth,
+            blurRadius = 0.45.dp,
+            alpha = tokens.highlightAlpha,
+            style = HighlightStyle.Default(
+                angle = 45f,
+                falloff = 1.6f,
+            ),
+        )
+    }
+    val hoistedShadow = remember(tokens.glassiness, isDark) {
+        Shadow(
+            radius = (18f * tokens.glassiness).dp,
+            offset = DpOffset(0.dp, 6.dp),
+            color = Color.Black.copy(alpha = if (isDark) 0.42f else 0.14f),
+            alpha = tokens.glassiness,
+        )
+    }
+    val hoistedInnerShadow = remember(tokens.innerShadowRadius, tokens.innerShadowColor, tokens.innerShadowAlpha) {
+        InnerShadow(
+            radius = tokens.innerShadowRadius,
+            offset = DpOffset(0.dp, 1.dp),
+            color = tokens.innerShadowColor,
+            alpha = tokens.innerShadowAlpha,
+        )
+    }
+
     val glassModifier = if (tokens.useBackdropShader && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
         modifier.buildBackdropShaderModifier(
             backdrop = backdrop,
             shape = shape,
             tokens = tokens,
             fillColor = fillColor,
-            isDark = isDark,
+            highlight = hoistedHighlight,
+            shadow = hoistedShadow,
+            innerShadow = hoistedInnerShadow,
         )
     } else {
         modifier.buildFallbackGlassModifier(
@@ -247,49 +278,36 @@ private fun Modifier.buildBackdropShaderModifier(
     shape: Shape,
     tokens: LiquidGlassTokens,
     fillColor: Color,
-    isDark: Boolean,
-): Modifier {
-    val hoistedHighlight = Highlight(
-        width = tokens.highlightWidth,
-        blurRadius = 0.35.dp,
-        alpha = tokens.highlightAlpha,
-        style = HighlightStyle.Default(
-            angle = 45f,
-            falloff = 1.6f,
-        ),
-    )
-    val hoistedShadow = Shadow(
-        radius = (18f * tokens.glassiness).dp,
-        offset = DpOffset(0.dp, 6.dp),
-        color = Color.Black.copy(alpha = if (isDark) 0.42f else 0.14f),
-        alpha = tokens.glassiness,
-    )
-    return drawBackdrop(
-        backdrop = backdrop,
-        shape = { shape },
-        effects = {
-            if (tokens.vibrancyEnabled) {
-                vibrancy()
-            }
-            if (tokens.blurRadius > 0.dp) {
-                blur(tokens.blurRadius.toPx())
-            }
-            if (tokens.refractionHeight > 0.dp && tokens.refractionAmount > 0.dp) {
-                lens(
-                    refractionHeight = tokens.refractionHeight.toPx(),
-                    refractionAmount = tokens.refractionAmount.toPx(),
-                    depthEffect = true,
-                    chromaticAberration = tokens.chromaticAberration,
-                )
-            }
-        },
-        highlight = { hoistedHighlight },
-        shadow = { hoistedShadow },
-        onDrawSurface = {
-            drawRect(fillColor)
-        },
-    )
-}
+    highlight: Highlight,
+    shadow: Shadow,
+    innerShadow: InnerShadow,
+): Modifier = drawBackdrop(
+    backdrop = backdrop,
+    shape = { shape },
+    effects = {
+        if (tokens.vibrancyEnabled) {
+            vibrancy()
+        }
+        if (tokens.blurRadius > 0.dp) {
+            blur(tokens.blurRadius.toPx())
+        }
+        if (tokens.refractionHeight > 0.dp && tokens.refractionAmount > 0.dp) {
+            lens(
+                refractionHeight = tokens.refractionHeight.toPx(),
+                refractionAmount = tokens.refractionAmount.toPx(),
+                depthEffect = true,
+                chromaticAberration = tokens.chromaticAberration,
+            )
+        }
+    },
+    highlight = { highlight },
+    shadow = { shadow },
+    innerShadow = { innerShadow },
+    onDrawSurface = {
+        drawRect(fillColor)
+        drawRect(tokens.innerGloss)
+    },
+)
 
 private fun Modifier.buildFallbackGlassModifier(
     shape: Shape,
@@ -512,19 +530,20 @@ fun LiquidBottomChromeScrim(
     modifier: Modifier = Modifier,
 ) {
     val bgColor = LocalBrinkColors.current.bgCanvas
+    val scrimBrush = remember(bgColor) {
+        Brush.verticalGradient(
+            colorStops = arrayOf(
+                0.0f to bgColor.copy(alpha = 0f),
+                0.55f to bgColor.copy(alpha = 0.32f),
+                1.0f to bgColor.copy(alpha = 0.62f),
+            ),
+        )
+    }
     Box(
         modifier = modifier
             .fillMaxWidth()
             .height(96.dp)
-            .background(
-                Brush.verticalGradient(
-                    colorStops = arrayOf(
-                        0.0f to bgColor.copy(alpha = 0f),
-                        0.55f to bgColor.copy(alpha = 0.32f),
-                        1.0f to bgColor.copy(alpha = 0.62f),
-                    ),
-                ),
-            ),
+            .background(scrimBrush),
     )
 }
 
@@ -904,7 +923,7 @@ private fun formatMiniPlayerSubtitle(
     episode: Episode?,
     snapshot: PlaybackSnapshot,
 ): String {
-    if (episode == null) return "Brink Podcast"
+    if (episode == null) return "Cadence Podcast"
     val remainingMs = (snapshot.durationMs - snapshot.positionMs).coerceAtLeast(0L)
     return if (snapshot.durationMs > 0L) {
         "${episode.podcastTitle} · ${formatRemaining(remainingMs, snapshot.playbackSpeed)}"

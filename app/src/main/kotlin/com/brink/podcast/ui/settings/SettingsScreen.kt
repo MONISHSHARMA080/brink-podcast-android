@@ -108,16 +108,16 @@ internal fun SettingsScreenContent(
                 modifier = Modifier
                     .fillMaxWidth()
                     .statusBarsPadding()
-                    .height(44.dp)
-                    .padding(horizontal = 16.dp),
-                contentAlignment = Alignment.Center,
+                    .padding(start = 20.dp, end = 16.dp, top = 10.dp, bottom = 2.dp),
+                contentAlignment = Alignment.CenterStart,
             ) {
                 Text(
                     text = "Settings",
                     style = TextStyle(
-                        fontSize = 17.sp,
-                        lineHeight = 22.sp,
-                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 30.sp,
+                        lineHeight = 36.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = (-0.4).sp,
                     ),
                     color = colors.textPrimary,
                 )
@@ -394,9 +394,9 @@ private fun LiveLiquidGlassPreviewCard(
     val previewSnapshot = remember {
         PlaybackSnapshot(
             currentEpisode = Episode(
-                id = "preview-brink",
-                podcastId = "brink-studio",
-                podcastTitle = "Brink Studio",
+                id = "preview-cadence",
+                podcastId = "cadence-studio",
+                podcastTitle = "Cadence Studio",
                 title = "Designing Calm Audio",
                 audioUrl = "",
                 durationMs = 2_400_000L,

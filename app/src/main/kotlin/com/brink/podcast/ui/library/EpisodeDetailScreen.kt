@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -25,12 +26,15 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
 import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.BookmarkAdd
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.DownloadDone
 import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.rounded.StarOutline
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -62,13 +66,20 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.brink.podcast.model.Bookmark
 import com.brink.podcast.model.Chapter
+import com.brink.podcast.model.Episode
 import com.brink.podcast.ui.designsystem.components.EpisodeHeroArtwork
 import com.brink.podcast.ui.designsystem.components.SystemPlatformActions
-import com.brink.podcast.ui.designsystem.components.rememberArtworkCanvasPalette
+import com.brink.podcast.ui.designsystem.components.formatCapsuleMinutes
 import com.brink.podcast.ui.designsystem.components.formatDuration
 import com.brink.podcast.ui.designsystem.components.formatEditorialDate
 import com.brink.podcast.ui.designsystem.components.formatEditorialDuration
+import com.brink.podcast.ui.designsystem.components.rememberArtworkCanvasPalette
+import com.brink.podcast.ui.designsystem.liquid.LiquidGlassSurface
+import com.brink.podcast.ui.designsystem.theme.LocalBrinkColors
 import com.brink.podcast.ui.designsystem.theme.tabularTextStyle
+import com.kyant.backdrop.Backdrop
+import com.kyant.backdrop.backdrops.layerBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import dev.zacsweers.metrox.viewmodel.metroViewModel
 
 @Composable
@@ -120,6 +131,7 @@ internal fun EpisodeDetailContent(
     val episode = uiState.episode
     var showAddBookmarkDialog by remember { mutableStateOf(false) }
     var showMoreMenu by remember { mutableStateOf(false) }
+    val episodeBackdrop = rememberLayerBackdrop()
 
     val palette = rememberArtworkCanvasPalette(
         artworkUrl = episode?.effectiveArtworkUrl,
@@ -128,11 +140,13 @@ internal fun EpisodeDetailContent(
         episodeTitle = episode?.title.orEmpty(),
     )
     val inkColor = if (palette.isLightCanvas) Color(0xFF111111) else Color.White
-    val fullBleedBrush = Brush.verticalGradient(
-        0.0f to androidx.compose.ui.graphics.lerp(palette.topColor, Color.White, 0.08f),
-        0.45f to palette.topColor,
-        1.0f to palette.bottomColor,
-    )
+    val fullBleedBrush = remember(palette.topColor, palette.bottomColor) {
+        Brush.verticalGradient(
+            0.0f to androidx.compose.ui.graphics.lerp(palette.topColor, Color.White, 0.08f),
+            0.45f to palette.topColor,
+            1.0f to palette.bottomColor,
+        )
+    }
 
     if (showAddBookmarkDialog) {
         AddBookmarkDialog(
@@ -149,13 +163,14 @@ internal fun EpisodeDetailContent(
             .fillMaxSize()
             .background(fullBleedBrush),
     ) {
-        // Upper ~55% hero zone so editorial header begins cleanly around the 55% mark like Phone 2
-        val heroHeight = (maxHeight * 0.54f).coerceAtLeast(380.dp)
+        val heroHeight = (maxHeight * 0.45f).coerceAtLeast(300.dp)
 
         LazyColumn(
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier
+                .fillMaxSize()
+                .layerBackdrop(episodeBackdrop),
             contentPadding = PaddingValues(
-                bottom = bottomContentPadding.calculateBottomPadding().coerceAtLeast(24.dp) + 48.dp,
+                bottom = bottomContentPadding.calculateBottomPadding().coerceAtLeast(24.dp) + 92.dp,
             ),
         ) {
             if (episode != null) {
@@ -168,7 +183,7 @@ internal fun EpisodeDetailContent(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(heroHeight)
-                            .padding(top = 64.dp),
+                            .padding(top = 56.dp),
                     )
                 }
 
@@ -335,21 +350,37 @@ internal fun EpisodeDetailContent(
             }
         }
 
-        // Bottom 56dp gradient fade scrim so scrolled text dissolves smoothly
+        // Bottom 72dp gradient fade scrim so scrolled text dissolves smoothly behind the floating action pill
+        val bottomScrimBrush = remember(palette.bottomColor) {
+            Brush.verticalGradient(
+                colors = listOf(
+                    palette.bottomColor.copy(alpha = 0f),
+                    palette.bottomColor.copy(alpha = 0.92f),
+                ),
+            )
+        }
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(56.dp)
+                .height(72.dp)
                 .align(Alignment.BottomCenter)
-                .background(
-                    Brush.verticalGradient(
-                        colors = listOf(
-                            palette.bottomColor.copy(alpha = 0f),
-                            palette.bottomColor,
-                        ),
-                    ),
-                ),
+                .background(bottomScrimBrush),
         )
+
+        if (episode != null) {
+            EpisodeFloatingActionBar(
+                backdrop = episodeBackdrop,
+                episode = episode,
+                onPlay = onPlayEpisode,
+                onToggleStarred = onToggleStarred,
+                onAddBookmark = { showAddBookmarkDialog = true },
+                onEnqueueNext = onEnqueueNext,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .navigationBarsPadding()
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+            )
+        }
 
         // Top floating translucent controls: standalone ‹, right standalone ▶ + shared [↓ •••] capsule
         Row(
@@ -456,6 +487,114 @@ internal fun EpisodeDetailContent(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun EpisodeFloatingActionBar(
+    backdrop: Backdrop,
+    episode: Episode,
+    onPlay: () -> Unit,
+    onToggleStarred: () -> Unit,
+    onAddBookmark: () -> Unit,
+    onEnqueueNext: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = LocalBrinkColors.current
+    val isResume = episode.positionMs > 0L && !episode.isPlayed
+    val durationLabel = formatCapsuleMinutes(
+        ms = if (isResume) episode.remainingMs else episode.durationMs,
+    )
+    val playLabel = if (isResume) "Resume · $durationLabel" else "Play · $durationLabel"
+
+    LiquidGlassSurface(
+        backdrop = backdrop,
+        shape = CircleShape,
+        modifier = modifier
+            .fillMaxWidth()
+            .height(58.dp),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Row(
+                modifier = Modifier
+                    .weight(1f)
+                    .height(42.dp)
+                    .clip(CircleShape)
+                    .background(colors.textPrimary)
+                    .clickable(role = Role.Button, onClick = onPlay)
+                    .padding(horizontal = 16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center,
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.PlayArrow,
+                    contentDescription = null,
+                    tint = colors.bgCanvas,
+                    modifier = Modifier.size(20.dp),
+                )
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    text = playLabel,
+                    style = tabularTextStyle(
+                        TextStyle(
+                            fontSize = 14.sp,
+                            lineHeight = 18.sp,
+                            fontWeight = FontWeight.SemiBold,
+                        ),
+                    ),
+                    color = colors.bgCanvas,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            EpisodeActionBarIcon(
+                icon = if (episode.isStarred) Icons.Rounded.Star else Icons.Rounded.StarOutline,
+                contentDescription = if (episode.isStarred) "Unstar episode" else "Star episode",
+                tint = if (episode.isStarred) colors.accentBrink else colors.textPrimary,
+                onClick = onToggleStarred,
+            )
+            EpisodeActionBarIcon(
+                icon = Icons.Rounded.BookmarkAdd,
+                contentDescription = "Add bookmark",
+                tint = colors.textPrimary,
+                onClick = onAddBookmark,
+            )
+            EpisodeActionBarIcon(
+                icon = Icons.AutoMirrored.Rounded.PlaylistAdd,
+                contentDescription = "Play next",
+                tint = colors.textPrimary,
+                onClick = onEnqueueNext,
+            )
+        }
+    }
+}
+
+@Composable
+private fun EpisodeActionBarIcon(
+    icon: ImageVector,
+    contentDescription: String,
+    tint: Color,
+    onClick: () -> Unit,
+) {
+    Box(
+        modifier = Modifier
+            .size(40.dp)
+            .clip(CircleShape)
+            .clickable(role = Role.Button, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = contentDescription,
+            tint = tint,
+            modifier = Modifier.size(21.dp),
+        )
     }
 }
 

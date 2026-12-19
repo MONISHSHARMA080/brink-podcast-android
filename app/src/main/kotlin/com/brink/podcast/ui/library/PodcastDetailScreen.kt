@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -29,6 +28,7 @@ import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.SwapVert
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -166,6 +166,7 @@ internal fun PodcastDetailContent(
     val podcast = uiState.podcast
     val latestEpisode = uiState.episodes.firstOrNull()
     var selectedFilter by remember { mutableStateOf(ShowEpisodeFilter.Episodes) }
+    var sortNewestFirst by remember { mutableStateOf(true) }
     var searchExpanded by remember { mutableStateOf(false) }
     var searchQuery by remember { mutableStateOf("") }
 
@@ -174,24 +175,26 @@ internal fun PodcastDetailContent(
         fallbackTitle = podcast?.title.orEmpty(),
         seedId = podcast?.id ?: "podcast",
     )
-    val heroTop = lerp(palette.topColor, Color.Black, 0.14f)
-    val heroMid = lerp(palette.topColor, colors.bgCanvas, 0.56f)
+    val heroTop = lerp(palette.topColor, Color.Black, 0.08f)
+    val heroMid = lerp(palette.topColor, colors.bgCanvas, 0.44f)
 
-    val filteredEpisodes = remember(uiState.episodes, selectedFilter, searchQuery) {
-        filterShowEpisodes(uiState.episodes, selectedFilter, searchQuery)
+    val filteredEpisodes = remember(uiState.episodes, selectedFilter, searchQuery, sortNewestFirst) {
+        filterShowEpisodes(uiState.episodes, selectedFilter, searchQuery, sortNewestFirst)
+    }
+
+    val backgroundBrush = remember(heroTop, heroMid, colors.bgCanvas) {
+        Brush.verticalGradient(
+            0.0f to heroTop,
+            0.56f to heroMid,
+            0.86f to colors.bgCanvas,
+            1.0f to colors.bgCanvas,
+        )
     }
 
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(
-                Brush.verticalGradient(
-                    0.0f to heroTop,
-                    0.46f to heroMid,
-                    0.74f to colors.bgCanvas,
-                    1.0f to colors.bgCanvas,
-                ),
-            ),
+            .background(backgroundBrush),
     ) {
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
@@ -231,8 +234,10 @@ internal fun PodcastDetailContent(
             item(key = "filter_row") {
                 PodcastFilterRow(
                     selectedFilter = selectedFilter,
+                    sortNewestFirst = sortNewestFirst,
                     searchExpanded = searchExpanded,
                     onSelectFilter = { selectedFilter = it },
+                    onToggleSort = { sortNewestFirst = !sortNewestFirst },
                     onToggleSearch = {
                         searchExpanded = !searchExpanded
                         if (!searchExpanded) searchQuery = ""
@@ -300,6 +305,7 @@ private fun filterShowEpisodes(
     episodes: List<Episode>,
     filter: ShowEpisodeFilter,
     query: String,
+    sortNewestFirst: Boolean,
 ): List<Episode> {
     val base = when (filter) {
         ShowEpisodeFilter.Episodes -> episodes
@@ -308,10 +314,18 @@ private fun filterShowEpisodes(
         ShowEpisodeFilter.Completed -> episodes.filter { it.isPlayed }
     }
     val trimmed = query.trim()
-    if (trimmed.isEmpty()) return base
-    return base.filter {
-        it.title.contains(trimmed, ignoreCase = true) ||
-            it.description.contains(trimmed, ignoreCase = true)
+    val matched = if (trimmed.isEmpty()) {
+        base
+    } else {
+        base.filter {
+            it.title.contains(trimmed, ignoreCase = true) ||
+                it.description.contains(trimmed, ignoreCase = true)
+        }
+    }
+    return if (sortNewestFirst) {
+        matched.sortedByDescending { it.publishedEpochMs }
+    } else {
+        matched.sortedBy { it.publishedEpochMs }
     }
 }
 
@@ -390,87 +404,100 @@ private fun PreviewErrorCard(
 @Composable
 private fun PodcastFilterRow(
     selectedFilter: ShowEpisodeFilter,
+    sortNewestFirst: Boolean,
     searchExpanded: Boolean,
     onSelectFilter: (ShowEpisodeFilter) -> Unit,
+    onToggleSort: () -> Unit,
     onToggleSearch: () -> Unit,
 ) {
     val colors = LocalBrinkColors.current
 
-    Box(
+    LazyRow(
         modifier = Modifier
             .fillMaxWidth()
             .padding(top = 8.dp, bottom = 6.dp),
+        contentPadding = PaddingValues(horizontal = 16.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        LazyRow(
-            modifier = Modifier.fillMaxWidth(),
-            contentPadding = PaddingValues(start = 16.dp, end = 28.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            item(key = "search_btn") {
-                Box(
-                    modifier = Modifier
-                        .size(34.dp)
-                        .clip(CircleShape)
-                        .background(if (searchExpanded) colors.surfaceActiveSegment else colors.surfaceGrouped)
-                        .border(
-                            width = 0.5.dp,
-                            color = if (searchExpanded) Color.White.copy(alpha = 0.16f) else colors.hairline,
-                            shape = CircleShape,
-                        )
-                        .clickable(onClick = onToggleSearch),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        imageVector = if (searchExpanded) Icons.Rounded.Close else Icons.Rounded.Search,
-                        contentDescription = if (searchExpanded) "Close episode search" else "Search show episodes",
-                        tint = if (searchExpanded) colors.textPrimary else colors.textSecondary,
-                        modifier = Modifier.size(17.dp),
+        item(key = "search_btn") {
+            Box(
+                modifier = Modifier
+                    .size(34.dp)
+                    .clip(CircleShape)
+                    .background(if (searchExpanded) colors.surfaceActiveSegment else colors.surfaceGrouped)
+                    .border(
+                        width = 0.5.dp,
+                        color = if (searchExpanded) Color.White.copy(alpha = 0.16f) else colors.hairline,
+                        shape = CircleShape,
                     )
-                }
-            }
-            items(items = ShowEpisodeFilter.entries, key = { it.name }) { filter ->
-                val selected = filter == selectedFilter
-                Box(
-                    modifier = Modifier
-                        .height(34.dp)
-                        .clip(RoundedCornerShape(17.dp))
-                        .background(if (selected) colors.surfaceActiveSegment else colors.surfaceGrouped)
-                        .border(
-                            width = 0.5.dp,
-                            color = if (selected) Color.White.copy(alpha = 0.12f) else colors.hairline,
-                            shape = RoundedCornerShape(17.dp),
-                        )
-                        .clickable { onSelectFilter(filter) }
-                        .padding(horizontal = 14.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = filter.label,
-                        style = TextStyle(
-                            fontSize = 13.sp,
-                            lineHeight = 16.sp,
-                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                        ),
-                        color = if (selected) colors.textPrimary else colors.textSecondary,
-                    )
-                }
+                    .clickable(onClick = onToggleSearch),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = if (searchExpanded) Icons.Rounded.Close else Icons.Rounded.Search,
+                    contentDescription = if (searchExpanded) "Close episode search" else "Search show episodes",
+                    tint = if (searchExpanded) colors.textPrimary else colors.textSecondary,
+                    modifier = Modifier.size(17.dp),
+                )
             }
         }
-        Box(
-            modifier = Modifier
-                .align(Alignment.CenterEnd)
-                .width(20.dp)
-                .height(36.dp)
-                .background(
-                    Brush.horizontalGradient(
-                        colors = listOf(
-                            colors.bgCanvas.copy(alpha = 0f),
-                            colors.bgCanvas,
-                        ),
+        items(items = ShowEpisodeFilter.entries, key = { it.name }) { filter ->
+            val selected = filter == selectedFilter
+            Box(
+                modifier = Modifier
+                    .height(34.dp)
+                    .clip(RoundedCornerShape(17.dp))
+                    .background(if (selected) colors.surfaceActiveSegment else colors.surfaceGrouped)
+                    .border(
+                        width = 0.5.dp,
+                        color = if (selected) Color.White.copy(alpha = 0.12f) else colors.hairline,
+                        shape = RoundedCornerShape(17.dp),
+                    )
+                    .clickable { onSelectFilter(filter) }
+                    .padding(horizontal = 14.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = filter.label,
+                    style = TextStyle(
+                        fontSize = 13.sp,
+                        lineHeight = 16.sp,
+                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
                     ),
-                ),
-        )
+                    color = if (selected) colors.textPrimary else colors.textSecondary,
+                )
+            }
+        }
+        item(key = "sort_btn") {
+            Row(
+                modifier = Modifier
+                    .height(34.dp)
+                    .clip(RoundedCornerShape(17.dp))
+                    .background(colors.surfaceGrouped)
+                    .border(0.5.dp, colors.hairline, RoundedCornerShape(17.dp))
+                    .clickable(onClick = onToggleSort)
+                    .padding(horizontal = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.SwapVert,
+                    contentDescription = "Sort order",
+                    tint = colors.textSecondary,
+                    modifier = Modifier.size(15.dp),
+                )
+                Text(
+                    text = if (sortNewestFirst) "Newest" else "Oldest",
+                    style = TextStyle(
+                        fontSize = 13.sp,
+                        lineHeight = 16.sp,
+                        fontWeight = FontWeight.Medium,
+                    ),
+                    color = colors.textSecondary,
+                )
+            }
+        }
     }
 }
 

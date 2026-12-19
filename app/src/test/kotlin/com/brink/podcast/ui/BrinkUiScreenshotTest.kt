@@ -96,6 +96,19 @@ class BrinkUiScreenshotTest {
         )
     }
 
+    @Test
+    fun captureLibraryShowsGridDark() {
+        composeRule.setContent {
+            BrinkTheme(themeMode = ThemeMode.Dark, glassiness = 0.65f) {
+                LibraryWithFloatingDockPreview(layoutMode = LibraryLayoutMode.Grid)
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.activity.window.decorView.captureRoboImage(
+            filePath = "$SNAPSHOT_DIR/brink_library_shows_dark.png",
+        )
+    }
+
     @OptIn(ExperimentalSharedTransitionApi::class)
     @Test
     fun captureNowPlayingDark() {
@@ -299,8 +312,10 @@ class BrinkUiScreenshotTest {
 
 @OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
-private fun LibraryWithFloatingDockPreview() {
-    val libraryState = sampleLibraryState()
+private fun LibraryWithFloatingDockPreview(
+    layoutMode: LibraryLayoutMode = LibraryLayoutMode.List,
+) {
+    val libraryState = sampleLibraryState(layoutMode = layoutMode)
     val snapshot = samplePlaybackSnapshot(playbackSpeed = 1.0f)
     val backdrop = rememberLayerBackdrop()
     val primaryTabs = listOf(
@@ -506,7 +521,9 @@ private fun sampleEpisodes(): List<Episode> = listOf(
     ),
 )
 
-private fun sampleLibraryState(): LibraryUiState {
+private fun sampleLibraryState(
+    layoutMode: LibraryLayoutMode = LibraryLayoutMode.List,
+): LibraryUiState {
     val episodes = sampleEpisodes()
     return LibraryUiState(
         podcasts = samplePodcasts(),
@@ -519,7 +536,7 @@ private fun sampleLibraryState(): LibraryUiState {
             inProgress = 2,
         ),
         selectedFilter = LibraryFilter.All,
-        layoutMode = LibraryLayoutMode.Grid,
+        layoutMode = layoutMode,
     )
 }
 

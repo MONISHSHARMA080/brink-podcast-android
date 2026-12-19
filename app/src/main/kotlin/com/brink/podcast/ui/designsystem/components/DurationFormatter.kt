@@ -1,9 +1,9 @@
 package com.brink.podcast.ui.designsystem.components
 
-import java.text.SimpleDateFormat
-import java.util.Date
+import java.time.Instant
+import java.time.ZoneOffset
+import java.time.format.DateTimeFormatter
 import java.util.Locale
-import java.util.TimeZone
 import kotlin.math.roundToLong
 
 /**
@@ -111,10 +111,10 @@ fun formatEditorialDuration(ms: Long): String {
 /**
  * Formats an epoch timestamp as a short editorial date such as `"3 May"`.
  */
+private val EditorialDateFormatter: DateTimeFormatter =
+    DateTimeFormatter.ofPattern("d MMM", Locale.US).withZone(ZoneOffset.UTC)
+
 fun formatEditorialDate(epochMs: Long): String {
     if (epochMs <= 0L) return ""
-    val formatter = SimpleDateFormat("d MMM", Locale.US).apply {
-        timeZone = TimeZone.getTimeZone("UTC")
-    }
-    return formatter.format(Date(epochMs))
+    return EditorialDateFormatter.format(Instant.ofEpochMilli(epochMs))
 }

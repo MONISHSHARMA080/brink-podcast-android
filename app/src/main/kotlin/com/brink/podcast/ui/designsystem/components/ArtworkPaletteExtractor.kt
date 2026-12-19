@@ -18,6 +18,7 @@ import coil3.request.ImageRequest
 import coil3.request.SuccessResult
 import coil3.request.allowHardware
 import coil3.toBitmap
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -180,7 +181,7 @@ fun rememberArtworkCanvasPalette(
                 withContext(Dispatchers.Default) {
                     extractArtworkCanvasPalette(bitmap)
                 }
-            }.getOrNull()
+            }.onFailure { if (it is CancellationException) throw it }.getOrNull()
         }
         if (extracted != null) {
             ArtworkPaletteCache.put(url, extracted)

@@ -317,7 +317,7 @@ private fun ActiveChapterCapsule(
         Icon(
             imageVector = Icons.Rounded.GraphicEq,
             contentDescription = "Current chapter",
-            tint = Color(0xFF8E8E93),
+            tint = colors.textSecondary,
             modifier = Modifier.size(20.dp),
         )
     }
