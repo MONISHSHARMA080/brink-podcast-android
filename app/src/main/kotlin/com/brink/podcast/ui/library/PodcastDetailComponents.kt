@@ -57,6 +57,7 @@ import com.brink.podcast.model.Podcast
 import com.brink.podcast.ui.designsystem.components.ArtworkImage
 import com.brink.podcast.ui.designsystem.components.BrinkInlinePlayCapsule
 import com.brink.podcast.ui.designsystem.components.formatCapsuleMinutes
+import com.brink.podcast.ui.designsystem.components.formatEditorialDate
 import com.brink.podcast.ui.designsystem.theme.LocalBrinkColors
 import java.time.Instant
 import java.time.ZoneId
@@ -245,7 +246,7 @@ internal fun PodcastHeroHeader(
                     .background(Color.White.copy(alpha = 0.16f))
                     .border(0.5.dp, Color.White.copy(alpha = 0.20f), CircleShape)
                     .clickable(enabled = latestEpisode != null, onClick = onPlayLatest)
-                    .padding(horizontal = 18.dp),
+                    .padding(horizontal = 16.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(5.dp),
             ) {
@@ -256,13 +257,14 @@ internal fun PodcastHeroHeader(
                     modifier = Modifier.size(19.dp),
                 )
                 Text(
-                    text = "Play",
+                    text = "Play Latest",
                     style = TextStyle(
                         fontSize = 14.sp,
                         lineHeight = 18.sp,
                         fontWeight = FontWeight.SemiBold,
                     ),
                     color = Color.White.copy(alpha = if (latestEpisode != null) 1f else 0.4f),
+                    maxLines = 1,
                 )
             }
 
@@ -329,7 +331,7 @@ internal fun FollowPillButton(
             .background(backgroundColor)
             .border(0.5.dp, borderColor, CircleShape)
             .clickable(enabled = !isUpdating, onClick = onClick)
-            .padding(horizontal = 18.dp),
+            .padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
@@ -506,6 +508,9 @@ internal fun BorderlessPodcastEpisodeRow(
     val durationLabel = formatCapsuleMinutes(
         ms = if (episode.positionMs > 0L && !episode.isPlayed) episode.remainingMs else episode.durationMs,
     )
+    val publishedDate = remember(episode.publishedEpochMs) {
+        formatEditorialDate(episode.publishedEpochMs)
+    }
 
     Column(
         modifier = Modifier
@@ -519,6 +524,20 @@ internal fun BorderlessPodcastEpisodeRow(
         ) {
             Row(verticalAlignment = Alignment.Top) {
                 Column(modifier = Modifier.weight(1f)) {
+                    if (publishedDate.isNotBlank()) {
+                        Text(
+                            text = publishedDate.uppercase(Locale.US),
+                            style = TextStyle(
+                                fontSize = 11.sp,
+                                lineHeight = 14.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                letterSpacing = 0.4.sp,
+                            ),
+                            color = colors.textSecondary,
+                            maxLines = 1,
+                        )
+                        Spacer(Modifier.height(3.dp))
+                    }
                     Text(
                         text = episode.title,
                         style = TextStyle(
