@@ -255,31 +255,8 @@ private fun ActiveChapterCapsule(
     val isDark = LocalIsDarkTheme.current
     val colors = LocalBrinkColors.current
     val shape = RoundedCornerShape(16.dp)
-    val rimBrush = if (isDark) {
-        Brush.linearGradient(
-            colors = listOf(
-                Color.White.copy(alpha = 0.38f),
-                Color.White.copy(alpha = 0.08f),
-                Color.White.copy(alpha = 0.22f),
-            ),
-            start = Offset.Zero,
-            end = Offset(Float.POSITIVE_INFINITY, Float.POSITIVE_INFINITY),
-        )
-    } else {
-        Brush.linearGradient(
-            colors = listOf(
-                Color.White,
-                Color.Black.copy(alpha = 0.10f),
-                Color.White,
-            ),
-        )
-    }
-    val glossBrush = Brush.verticalGradient(
-        colors = listOf(
-            Color.White.copy(alpha = if (isDark) 0.08f else 0.35f),
-            Color.Transparent,
-        ),
-    )
+    val cardFill = if (isDark) Color(0xFF28282A) else colors.surfaceElevated
+    val borderColor = if (isDark) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.06f)
     val clamped = progressFraction.coerceIn(0.04f, 1f)
 
     Row(
@@ -287,9 +264,8 @@ private fun ActiveChapterCapsule(
             .fillMaxWidth()
             .padding(vertical = 6.dp)
             .clip(shape)
-            .background(colors.surfaceElevated)
-            .background(glossBrush)
-            .border(width = 0.85.dp, brush = rimBrush, shape = shape)
+            .background(cardFill)
+            .border(width = 0.5.dp, color = borderColor, shape = shape)
             .clickable(onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -325,40 +301,23 @@ private fun ActiveChapterCapsule(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(7.dp),
-                contentAlignment = Alignment.CenterStart,
+                    .height(3.dp)
+                    .clip(CircleShape)
+                    .background(colors.textPrimary.copy(alpha = 0.20f)),
             ) {
                 Box(
                     modifier = Modifier
-                        .fillMaxWidth()
+                        .fillMaxWidth(clamped)
                         .height(3.dp)
                         .clip(CircleShape)
-                        .background(colors.textPrimary.copy(alpha = 0.20f)),
+                        .background(colors.textPrimary),
                 )
-                Row(
-                    modifier = Modifier.fillMaxWidth(clamped),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(3.dp)
-                            .clip(CircleShape)
-                            .background(colors.textPrimary),
-                    )
-                    Box(
-                        modifier = Modifier
-                            .size(7.dp)
-                            .clip(CircleShape)
-                            .background(colors.textPrimary),
-                    )
-                }
             }
         }
         Icon(
             imageVector = Icons.Rounded.GraphicEq,
             contentDescription = "Current chapter",
-            tint = colors.textPrimary,
+            tint = Color(0xFF8E8E93),
             modifier = Modifier.size(20.dp),
         )
     }
@@ -430,6 +389,7 @@ private fun BookmarkRow(
     onClick: () -> Unit,
 ) {
     val colors = LocalBrinkColors.current
+    val isDark = LocalIsDarkTheme.current
     val shape = RoundedCornerShape(14.dp)
 
     Row(
@@ -437,8 +397,7 @@ private fun BookmarkRow(
             .fillMaxWidth()
             .padding(vertical = 4.dp)
             .clip(shape)
-            .background(colors.surfaceGrouped)
-            .border(width = 0.5.dp, color = colors.hairline, shape = shape)
+            .background(if (isDark) Color(0xFF1C1C1E) else colors.surfaceGrouped)
             .clickable(onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 12.dp),
         horizontalArrangement = Arrangement.SpaceBetween,

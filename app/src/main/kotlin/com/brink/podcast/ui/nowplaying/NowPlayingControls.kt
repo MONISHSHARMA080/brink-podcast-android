@@ -233,14 +233,14 @@ internal fun BrinkFlatScrubber(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(4.5.dp)
+                .height(3.dp)
                 .clip(RoundedCornerShape(50))
                 .background(inkColor.copy(alpha = 0.15f)),
         ) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth(clamped)
-                    .height(4.5.dp)
+                    .height(3.dp)
                     .clip(RoundedCornerShape(50))
                     .background(inkColor),
             )
@@ -260,13 +260,13 @@ internal fun NowPlayingBottomActionRow(
     onToggleSleep: () -> Unit,
     onOpenChapters: () -> Unit,
 ) {
-    val pillFill = if (isLightCanvas) Color.Black.copy(alpha = 0.08f) else Color.White.copy(alpha = 0.12f)
+    val pillFill = if (isLightCanvas) Color.White.copy(alpha = 0.44f) else Color.White.copy(alpha = 0.12f)
     val accentBrink = LocalBrinkColors.current.accentBrink
 
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(start = 20.dp, end = 20.dp, bottom = 20.dp),
+            .padding(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 20.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {

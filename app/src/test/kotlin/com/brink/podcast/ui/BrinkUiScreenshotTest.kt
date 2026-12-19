@@ -16,10 +16,11 @@ import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.unit.dp
 import com.brink.podcast.model.Bookmark
 import com.brink.podcast.model.Chapter
+import com.brink.podcast.model.DirectoryPodcast
 import com.brink.podcast.model.Episode
 import com.brink.podcast.model.LibraryFilter
 import com.brink.podcast.model.PlaybackSnapshot
@@ -45,6 +46,9 @@ import com.brink.podcast.ui.library.ShowSettingsSheetContent
 import com.brink.podcast.ui.nowplaying.NowPlayingSheetContent
 import com.brink.podcast.ui.nowplaying.NowPlayingStageMode
 import com.brink.podcast.ui.nowplaying.NowPlayingUiState
+import com.brink.podcast.ui.search.SearchScope
+import com.brink.podcast.ui.search.SearchScreenContent
+import com.brink.podcast.ui.search.SearchUiState
 import com.brink.podcast.ui.settings.SettingsScreenContent
 import com.brink.podcast.ui.upnext.UpNextScreenContent
 import com.brink.podcast.ui.upnext.UpNextUiState
@@ -252,6 +256,45 @@ class BrinkUiScreenshotTest {
             filePath = "$SNAPSHOT_DIR/brink_upnext_dark.png",
         )
     }
+
+    @Test
+    fun captureSearchDirectoryDark() {
+        composeRule.setContent {
+            BrinkTheme(themeMode = ThemeMode.Dark, glassiness = 0.65f) {
+                SearchDirectoryWithFloatingDockPreview()
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.activity.window.decorView.captureRoboImage(
+            filePath = "$SNAPSHOT_DIR/brink_search_directory_dark.png",
+        )
+    }
+
+    @Test
+    fun capturePodcastDetailUnsubscribedDark() {
+        val sampleState = sampleUnsubscribedPodcastDetailState()
+        composeRule.setContent {
+            BrinkTheme(themeMode = ThemeMode.Dark, glassiness = 0.65f) {
+                PodcastDetailContent(
+                    uiState = sampleState,
+                    onBack = {},
+                    onOpenEpisode = {},
+                    onToggleSubscription = {},
+                    onToggleStarred = {},
+                    onRefresh = {},
+                    onUnsubscribe = {},
+                    onPlayEpisode = {},
+                    onEnqueueNext = {},
+                    onToggleDownload = {},
+                    bottomContentPadding = PaddingValues(bottom = 64.dp),
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.activity.window.decorView.captureRoboImage(
+            filePath = "$SNAPSHOT_DIR/brink_podcast_detail_unsubscribed_dark.png",
+        )
+    }
 }
 
 @OptIn(ExperimentalSharedTransitionApi::class)
@@ -434,7 +477,7 @@ private fun sampleRolexEpisodeDetailState(): EpisodeDetailUiState {
 }
 
 private fun sampleEpisodes(): List<Episode> = listOf(
-    sampleHeroEpisode(),
+    sampleHeroEpisode().copy(publishedEpochMs = 1_765_843_200_000L),
     Episode(
         id = "ep-hardfork-140",
         podcastId = "podcast-hardfork",
@@ -443,6 +486,7 @@ private fun sampleEpisodes(): List<Episode> = listOf(
         description = "Local-first software, spatial shaders, and why fast offline apps are thriving.",
         audioUrl = "https://example.com/hardfork-140.mp3",
         localFilePath = "/local/hardfork-140.mp3",
+        publishedEpochMs = 1_765_238_400_000L,
         durationMs = 3_420_000L,
         positionMs = 0L,
         isPlayed = false,
@@ -454,6 +498,7 @@ private fun sampleEpisodes(): List<Episode> = listOf(
         title = "The Complete History of Portable Audio",
         description = "Tracing four decades of hardware, codecs, and open RSS podcasting.",
         audioUrl = "https://example.com/acquired-1504.mp3",
+        publishedEpochMs = 1_764_633_600_000L,
         durationMs = 7_200_000L,
         positionMs = 1_500_000L,
         isPlayed = false,
@@ -512,8 +557,136 @@ private fun samplePodcastDetailState(): PodcastDetailUiState = PodcastDetailUiSt
         description = "Design is everywhere in our lives, perhaps most importantly in the places where we've just stopped noticing.",
     ),
     episodes = sampleEpisodes(),
+    isSubscribed = true,
     isRefreshing = false,
 )
+
+private fun sampleUnsubscribedPodcastDetailState(): PodcastDetailUiState = PodcastDetailUiState(
+    podcast = Podcast(
+        id = "preview-decoder",
+        feedUrl = "https://feeds.megaphone.fm/recodedecode",
+        title = "Decoder with Nilay Patel",
+        author = "The Verge",
+        category = "Technology",
+        description = "The Verge's Nilay Patel talks to CEOs, policymakers, and builders about how tech shapes the world.",
+        isSubscribed = false,
+    ),
+    episodes = listOf(
+        Episode(
+            id = "ep-dec-1",
+            podcastId = "preview-decoder",
+            podcastTitle = "Decoder with Nilay Patel",
+            title = "How Open RSS Podcasts Built an Unkillable Ecosystem",
+            description = "Why open standards still matter for independent creators and local-first apps.",
+            audioUrl = "https://example.com/decoder-1.mp3",
+            publishedEpochMs = 1_765_843_200_000L,
+            durationMs = 3_600_000L,
+        ),
+        Episode(
+            id = "ep-dec-2",
+            podcastId = "preview-decoder",
+            podcastTitle = "Decoder with Nilay Patel",
+            title = "Inside Modern Mobile Hardware & Acoustic Design",
+            description = "A deep dive into speakers, spatial audio, and battery life trade-offs.",
+            audioUrl = "https://example.com/decoder-2.mp3",
+            publishedEpochMs = 1_765_238_400_000L,
+            durationMs = 2_940_000L,
+        ),
+    ),
+    isSubscribed = false,
+    isRefreshing = false,
+)
+
+@OptIn(ExperimentalSharedTransitionApi::class)
+@Composable
+private fun SearchDirectoryWithFloatingDockPreview() {
+    val searchState = SearchUiState(
+        query = "design",
+        scope = SearchScope.Directory,
+        subscribedPodcastIdsByFeedUrl = mapOf("https://feeds.simplecast.com/BqbsxVfO" to "podcast-99pi"),
+        directoryResults = listOf(
+            DirectoryPodcast(
+                feedUrl = "https://feeds.simplecast.com/BqbsxVfO",
+                title = "99% Invisible",
+                author = "Roman Mars",
+                artworkUrl = "",
+                category = "Design",
+            ),
+            DirectoryPodcast(
+                feedUrl = "https://feeds.megaphone.fm/recodedecode",
+                title = "Decoder with Nilay Patel",
+                author = "The Verge",
+                artworkUrl = "",
+                category = "Technology",
+            ),
+            DirectoryPodcast(
+                feedUrl = "https://feeds.transistor.fm/syntax",
+                title = "Syntax - Tasty Web Development",
+                author = "Wes Bos & Scott Tolinski",
+                artworkUrl = "",
+                category = "Technology",
+            ),
+        ),
+    )
+    val backdrop = rememberLayerBackdrop()
+    val primaryTabs = listOf(
+        LiquidTabItem<BrinkRoute>(BrinkRoute.Library, "Library", Icons.Rounded.LibraryMusic),
+        LiquidTabItem<BrinkRoute>(BrinkRoute.UpNext, "Up Next", Icons.AutoMirrored.Rounded.QueueMusic),
+        LiquidTabItem<BrinkRoute>(BrinkRoute.Settings, "Settings", Icons.Rounded.Settings),
+    )
+    val searchTab = LiquidTabItem<BrinkRoute>(BrinkRoute.Search, "Search", Icons.Rounded.Search)
+
+    SharedTransitionLayout(modifier = Modifier.fillMaxSize()) {
+        Box(modifier = Modifier.fillMaxSize()) {
+            SearchScreenContent(
+                uiState = searchState,
+                onQueryChange = {},
+                onSubmitDirectorySearch = {},
+                onSelectScope = {},
+                onOpenPodcast = {},
+                onOpenDirectoryPodcast = { _, _ -> },
+                onOpenEpisode = {},
+                onPlayEpisode = {},
+                onSubscribe = {},
+                onShowRssDialog = {},
+                onShowOpmlDialog = {},
+                onDismissBanner = {},
+                bottomContentPadding = PaddingValues(bottom = 112.dp),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .layerBackdrop(backdrop),
+            )
+
+            LiquidBottomChromeScrim(
+                modifier = Modifier.align(Alignment.BottomCenter),
+            )
+
+            AnimatedVisibility(
+                visible = true,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
+            ) {
+                LiquidBottomDock(
+                    backdrop = backdrop,
+                    minimized = false,
+                    primaryTabs = primaryTabs,
+                    searchTab = searchTab,
+                    selectedRoute = BrinkRoute.Search,
+                    snapshot = PlaybackSnapshot(),
+                    onSelectRoute = {},
+                    onExpandDock = {},
+                    onTogglePlayPause = {},
+                    onSkipForward = {},
+                    onSkipBackward = {},
+                    onOpenNowPlaying = {},
+                    sharedTransitionScope = this@SharedTransitionLayout,
+                    playerVisibilityScope = this@AnimatedVisibility,
+                )
+            }
+        }
+    }
+}
 
 private fun sampleUpNextState(): UpNextUiState {
     val episodes = sampleEpisodes()
