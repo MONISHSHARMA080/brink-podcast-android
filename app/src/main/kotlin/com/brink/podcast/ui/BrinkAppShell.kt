@@ -1,9 +1,11 @@
 package com.brink.podcast.ui
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionLayout
+import androidx.compose.animation.SharedTransitionScope
+import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -43,6 +45,7 @@ import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.ui.NavDisplay
 import com.brink.podcast.model.DirectoryPodcast
+import com.brink.podcast.model.PlaybackSnapshot
 import com.brink.podcast.model.UserSettings
 import com.brink.podcast.model.stablePodcastId
 import com.brink.podcast.navigation.BrinkRoute
@@ -58,6 +61,7 @@ import com.brink.podcast.ui.nowplaying.NowPlayingSheet
 import com.brink.podcast.ui.search.SearchScreen
 import com.brink.podcast.ui.settings.SettingsScreen
 import com.brink.podcast.ui.upnext.UpNextScreen
+import com.kyant.backdrop.backdrops.LayerBackdrop
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 
@@ -168,25 +172,13 @@ fun BrinkAppShell(
         nowPlayingExpanded = false
     }
 
-    val dockNestedScrollConnection = remember {
-        object : NestedScrollConnection {
-            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
-                val dy = available.y
-                if (dy < -2f) {
-                    scrollAccumulator = (scrollAccumulator + dy).coerceAtLeast(-120f)
-                    if (scrollAccumulator <= -110f && !dockMinimized) {
-                        dockMinimized = true
-                    }
-                } else if (dy > 2f) {
-                    scrollAccumulator = (scrollAccumulator + dy).coerceAtMost(120f)
-                    if (scrollAccumulator >= 84f && dockMinimized) {
-                        dockMinimized = false
-                    }
-                }
-                return Offset.Zero
-            }
-        }
-    }
+    val dockNestedScrollConnection = rememberDockNestedScrollConnection(
+        getScrollAccumulator = { scrollAccumulator },
+        setScrollAccumulator = { scrollAccumulator = it },
+        isMinimized = { dockMinimized },
+        onMinimize = { dockMinimized = true },
+        onExpand = { dockMinimized = false },
+    )
 
     val contentBackdrop = rememberLayerBackdrop()
     val bottomPadding = computeBottomPadding(
@@ -331,56 +323,122 @@ fun BrinkAppShell(
                 },
             )
 
-            AnimatedVisibility(
-                visible = !nowPlayingExpanded,
-                enter = fadeIn(),
-                exit = fadeOut(),
-                modifier = Modifier.align(Alignment.BottomCenter),
-            ) {
-                Box(contentAlignment = Alignment.BottomCenter) {
-                    LiquidBottomChromeScrim()
-                    LiquidBottomDock(
-                        backdrop = contentBackdrop,
-                        minimized = dockMinimized,
-                        primaryTabs = PrimaryDockTabs,
-                        searchTab = SearchDockTab,
-                        selectedRoute = selectedTab,
-                        snapshot = playbackSnapshot,
-                        onSelectRoute = ::selectTab,
-                        onExpandDock = ::expandDock,
-                        onTogglePlayPause = playbackController::togglePlayPause,
-                        onSkipForward = {
-                            playbackController.skipForward(userSettings.skipForwardSeconds)
-                        },
-                        onSkipBackward = {
-                            playbackController.skipBackward(userSettings.skipBackwardSeconds)
-                        },
-                        onOpenNowPlaying = { nowPlayingExpanded = true },
-                        sharedTransitionScope = this@SharedTransitionLayout,
-                        playerVisibilityScope = this@AnimatedVisibility,
-                        modifier = Modifier
-                            .navigationBarsPadding()
-                            .padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
-                    )
-                }
-            }
+            BrinkBottomChromeAndPlayerOverlay(
+                sharedTransitionScope = this@SharedTransitionLayout,
+                contentBackdrop = contentBackdrop,
+                nowPlayingExpanded = nowPlayingExpanded,
+                dockMinimized = dockMinimized,
+                selectedTab = selectedTab,
+                playbackSnapshot = playbackSnapshot,
+                onSelectTab = ::selectTab,
+                onExpandDock = ::expandDock,
+                onTogglePlayPause = playbackController::togglePlayPause,
+                onSkipForward = {
+                    playbackController.skipForward(userSettings.skipForwardSeconds)
+                },
+                onSkipBackward = {
+                    playbackController.skipBackward(userSettings.skipBackwardSeconds)
+                },
+                onExpandNowPlaying = { nowPlayingExpanded = true },
+                onDismissNowPlaying = { nowPlayingExpanded = false },
+                onOpenPodcast = { podcastId ->
+                    nowPlayingExpanded = false
+                    navigateTo(BrinkRoute.PodcastDetail(podcastId))
+                },
+            )
+        }
+    }
+}
 
-            AnimatedVisibility(
-                visible = nowPlayingExpanded,
-                enter = fadeIn(tween(durationMillis = 180)),
-                exit = fadeOut(tween(durationMillis = 150)),
+@OptIn(ExperimentalSharedTransitionApi::class)
+@Composable
+private fun BrinkBottomChromeAndPlayerOverlay(
+    sharedTransitionScope: SharedTransitionScope,
+    contentBackdrop: LayerBackdrop,
+    nowPlayingExpanded: Boolean,
+    dockMinimized: Boolean,
+    selectedTab: BrinkRoute,
+    playbackSnapshot: PlaybackSnapshot,
+    onSelectTab: (BrinkRoute) -> Unit,
+    onExpandDock: () -> Unit,
+    onTogglePlayPause: () -> Unit,
+    onSkipForward: () -> Unit,
+    onSkipBackward: () -> Unit,
+    onExpandNowPlaying: () -> Unit,
+    onDismissNowPlaying: () -> Unit,
+    onOpenPodcast: (String) -> Unit,
+) {
+    AnimatedContent(
+        targetState = nowPlayingExpanded,
+        transitionSpec = {
+            fadeIn(tween(durationMillis = 220)) togetherWith
+                fadeOut(tween(durationMillis = 180)) using SizeTransform(clip = false)
+        },
+        modifier = Modifier.fillMaxSize(),
+        label = "nowPlayingSharedTransition",
+    ) { expanded ->
+        if (!expanded) {
+            Box(
                 modifier = Modifier.fillMaxSize(),
+                contentAlignment = Alignment.BottomCenter,
             ) {
-                NowPlayingSheet(
-                    onDismiss = { nowPlayingExpanded = false },
-                    onOpenPodcast = { podcastId ->
-                        nowPlayingExpanded = false
-                        navigateTo(BrinkRoute.PodcastDetail(podcastId))
-                    },
-                    sharedTransitionScope = this@SharedTransitionLayout,
-                    animatedVisibilityScope = this@AnimatedVisibility,
+                LiquidBottomChromeScrim()
+                LiquidBottomDock(
+                    backdrop = contentBackdrop,
+                    minimized = dockMinimized,
+                    primaryTabs = PrimaryDockTabs,
+                    searchTab = SearchDockTab,
+                    selectedRoute = selectedTab,
+                    snapshot = playbackSnapshot,
+                    onSelectRoute = onSelectTab,
+                    onExpandDock = onExpandDock,
+                    onTogglePlayPause = onTogglePlayPause,
+                    onSkipForward = onSkipForward,
+                    onSkipBackward = onSkipBackward,
+                    onOpenNowPlaying = onExpandNowPlaying,
+                    sharedTransitionScope = sharedTransitionScope,
+                    playerVisibilityScope = this@AnimatedContent,
+                    modifier = Modifier
+                        .navigationBarsPadding()
+                        .padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
                 )
             }
+        } else {
+            NowPlayingSheet(
+                onDismiss = onDismissNowPlaying,
+                onOpenPodcast = onOpenPodcast,
+                sharedTransitionScope = sharedTransitionScope,
+                animatedVisibilityScope = this@AnimatedContent,
+            )
+        }
+    }
+}
+
+@Composable
+private fun rememberDockNestedScrollConnection(
+    getScrollAccumulator: () -> Float,
+    setScrollAccumulator: (Float) -> Unit,
+    isMinimized: () -> Boolean,
+    onMinimize: () -> Unit,
+    onExpand: () -> Unit,
+): NestedScrollConnection = remember {
+    object : NestedScrollConnection {
+        override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+            val dy = available.y
+            if (dy < -2f) {
+                val updated = (getScrollAccumulator() + dy).coerceAtLeast(-120f)
+                setScrollAccumulator(updated)
+                if (updated <= -110f && !isMinimized()) {
+                    onMinimize()
+                }
+            } else if (dy > 2f) {
+                val updated = (getScrollAccumulator() + dy).coerceAtMost(120f)
+                setScrollAccumulator(updated)
+                if (updated >= 84f && isMinimized()) {
+                    onExpand()
+                }
+            }
+            return Offset.Zero
         }
     }
 }

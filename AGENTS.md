@@ -1,10 +1,11 @@
 # AGENTS.md — Brink Podcast for Android
 
 ## 1. Mandatory Post-Feature Gates
-Every change must pass all three gates before finalizing:
+Every change must pass all four gates before finalizing:
 1. **Build & Static Analysis**: `./gradlew assembleDebug detekt --no-daemon` — 0 compile errors, 0 Detekt findings (`config/detekt/detekt.yml`).
-2. **Code Quality Review**: Run `thermo-nuclear-code-quality-review` (simplify structurally, ~1,000-line file ceiling, zero ad-hoc branching).
-3. **`pstack` Verification**: Run `interrogate` and `blast-radius` before shipping; keep commits/PRs small and single-slice.
+2. **Visual Review (`visual-design-review`)**: Record fresh Roborazzi snapshots (`:app:recordRoborazziDebug`), visually inspect every changed screen PNG against Brink design references (dark & light), and fix all P0/P1 layout, typography, spacing, contrast, or Liquid Glass issues until PASS.
+3. **Code Quality Review**: Run `thermo-nuclear-code-quality-review` (simplify structurally, ~1,000-line file ceiling, zero ad-hoc branching).
+4. **`pstack` Verification**: Run `interrogate` and `blast-radius` before shipping; keep commits/PRs small and single-slice.
 
 ## 2. Single-`:app` Layered Architecture (`com.brink.podcast`)
 Exact `android/architecture-samples` (`todoapp`) layering inside `:app`:
@@ -27,6 +28,7 @@ Exact `android/architecture-samples` (`todoapp`) layering inside `:app`:
 
 ## 4. Project Skills (`.agents/skills/`)
 Load and follow as applicable (see `.agents/pstack-models.md` for model budgets):
+- `visual-design-review`
 - `android-layered-arch`
 - `liquid-glass-hig`
 - `thermo-nuclear-code-quality-review`
@@ -40,3 +42,8 @@ Load and follow as applicable (see `.agents/pstack-models.md` for model budgets)
 - `principle-boundary-discipline`
 - `principle-type-system-discipline`
 - `principle-prove-it-works`
+
+## 5. Visual Review Rule
+- Every UI change must run the `visual-design-review` skill: record `:app:recordRoborazziDebug`, inspect the updated PNGs in `app/src/test/snapshots/` against references, and iterate on all P0/P1 visual gaps until PASS.
+- Never approve UI changes from code alone; verify dark and light legibility, spacing, typography, and Liquid Glass surfaces on rendered snapshots.
+- Preserve the existing `NowPlayingSheet` / `NowPlayingControls` player layout (never redesign it into Brink's custom player).
