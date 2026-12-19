@@ -69,6 +69,7 @@ import com.brink.podcast.ui.designsystem.components.BrinkIosSegmentedControl
 import com.brink.podcast.ui.designsystem.components.SystemPlatformActions
 import com.brink.podcast.ui.designsystem.components.formatCapsuleMinutes
 import com.brink.podcast.ui.designsystem.components.formatEditorialDate
+import com.brink.podcast.ui.designsystem.components.stripHtmlToPlainText
 import com.brink.podcast.ui.designsystem.theme.LocalBrinkColors
 import com.brink.podcast.ui.designsystem.theme.LocalIsDarkTheme
 import com.brink.podcast.ui.designsystem.theme.tabularTextStyle
@@ -777,10 +778,13 @@ private fun BorderlessEpisodeRow(
                 }
             }
 
-            if (episode.description.isNotBlank()) {
+            val plainDescription = remember(episode.description) {
+                stripHtmlToPlainText(episode.description)
+            }
+            if (plainDescription.isNotBlank()) {
                 Spacer(Modifier.height(8.dp))
                 Text(
-                    text = episode.description,
+                    text = plainDescription,
                     style = TextStyle(
                         fontSize = 13.sp,
                         lineHeight = 18.sp,

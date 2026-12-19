@@ -58,6 +58,7 @@ import com.brink.podcast.ui.designsystem.components.ArtworkImage
 import com.brink.podcast.ui.designsystem.components.BrinkInlinePlayCapsule
 import com.brink.podcast.ui.designsystem.components.formatCapsuleMinutes
 import com.brink.podcast.ui.designsystem.components.formatEditorialDate
+import com.brink.podcast.ui.designsystem.components.stripHtmlToPlainText
 import com.brink.podcast.ui.designsystem.theme.LocalBrinkColors
 import java.time.Instant
 import java.time.ZoneId
@@ -290,10 +291,13 @@ internal fun PodcastHeroHeader(
             }
         }
 
-        if (!podcast?.description.isNullOrBlank()) {
+        val showDescription = remember(podcast?.description) {
+            stripHtmlToPlainText(podcast?.description.orEmpty())
+        }
+        if (showDescription.isNotBlank()) {
             Spacer(Modifier.height(16.dp))
             Text(
-                text = podcast.description,
+                text = showDescription,
                 style = TextStyle(
                     fontSize = 14.sp,
                     lineHeight = 20.sp,
@@ -549,10 +553,13 @@ internal fun BorderlessPodcastEpisodeRow(
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    if (episode.description.isNotBlank()) {
+                    val plainDescription = remember(episode.description) {
+                        stripHtmlToPlainText(episode.description)
+                    }
+                    if (plainDescription.isNotBlank()) {
                         Spacer(Modifier.height(4.dp))
                         Text(
-                            text = episode.description,
+                            text = plainDescription,
                             style = TextStyle(
                                 fontSize = 13.sp,
                                 lineHeight = 18.sp,

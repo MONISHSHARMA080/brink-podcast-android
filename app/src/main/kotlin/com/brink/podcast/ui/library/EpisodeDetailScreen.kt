@@ -73,6 +73,7 @@ import com.brink.podcast.ui.designsystem.components.formatCapsuleMinutes
 import com.brink.podcast.ui.designsystem.components.formatDuration
 import com.brink.podcast.ui.designsystem.components.formatEditorialDate
 import com.brink.podcast.ui.designsystem.components.formatEditorialDuration
+import com.brink.podcast.ui.designsystem.components.parseHtmlShowNotes
 import com.brink.podcast.ui.designsystem.components.rememberArtworkCanvasPalette
 import com.brink.podcast.ui.designsystem.liquid.LiquidGlassSurface
 import com.brink.podcast.ui.designsystem.theme.LocalBrinkColors
@@ -249,16 +250,24 @@ internal fun EpisodeDetailContent(
                         }
 
                         if (episode.description.isNotBlank()) {
-                            Spacer(modifier = Modifier.height(12.dp))
-                            Text(
-                                text = episode.description,
-                                style = TextStyle(
-                                    fontSize = 15.sp,
-                                    lineHeight = 22.sp,
-                                    fontWeight = FontWeight.Normal,
-                                ),
-                                color = inkColor.copy(alpha = 0.90f),
-                            )
+                            val formattedDescription = remember(episode.description, inkColor) {
+                                parseHtmlShowNotes(
+                                    raw = episode.description,
+                                    linkColor = inkColor,
+                                )
+                            }
+                            if (formattedDescription.isNotEmpty()) {
+                                Spacer(modifier = Modifier.height(12.dp))
+                                Text(
+                                    text = formattedDescription,
+                                    style = TextStyle(
+                                        fontSize = 15.sp,
+                                        lineHeight = 22.sp,
+                                        fontWeight = FontWeight.Normal,
+                                    ),
+                                    color = inkColor.copy(alpha = 0.90f),
+                                )
+                            }
                         }
                     }
                 }
