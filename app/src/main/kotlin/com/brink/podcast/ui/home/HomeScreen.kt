@@ -30,12 +30,11 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -63,12 +62,14 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.brink.podcast.model.Episode
 import com.brink.podcast.ui.designsystem.components.ArtworkImage
+import com.brink.podcast.ui.designsystem.components.BrinkEpisodeCard
 import com.brink.podcast.ui.designsystem.components.BrinkInlinePlayCapsule
+import com.brink.podcast.ui.designsystem.liquid.LiquidGlassDropdownMenu
+import com.brink.podcast.ui.designsystem.liquid.LiquidGlassMenuItem
 import com.brink.podcast.ui.designsystem.components.SystemPlatformActions
 import com.brink.podcast.ui.designsystem.components.formatCapsuleMinutes
 import com.brink.podcast.ui.designsystem.components.formatEditorialDate
 import com.brink.podcast.ui.designsystem.components.rememberArtworkCanvasPalette
-import com.brink.podcast.ui.designsystem.components.stripHtmlToPlainText
 import com.brink.podcast.ui.designsystem.theme.LocalBrinkColors
 import com.brink.podcast.ui.designsystem.theme.LocalIsDarkTheme
 import com.brink.podcast.ui.designsystem.theme.tabularTextStyle
@@ -307,9 +308,9 @@ internal fun HomeScreenContent(
                     items = uiState.recentReleases,
                     key = { _, ep -> "home_recent_${ep.id}" },
                 ) { index, episode ->
-                    HomeEpisodeRow(
+                    BrinkEpisodeCard(
                         episode = episode,
-                        showDivider = index < uiState.recentReleases.lastIndex,
+                        showBottomDivider = index < uiState.recentReleases.lastIndex,
                         onOpenPodcast = { onOpenPodcast(episode.podcastId) },
                         onOpenEpisode = { onOpenEpisode(episode.id) },
                         onPlay = { onPlayEpisode(episode) },
@@ -577,26 +578,29 @@ private fun HomeHeroEpisodeCard(
                                 modifier = Modifier.size(20.dp),
                             )
                         }
-                        DropdownMenu(
+                        LiquidGlassDropdownMenu(
                             expanded = showMenu,
                             onDismissRequest = { showMenu = false },
                         ) {
-                            DropdownMenuItem(
-                                text = { Text("Episode Details") },
+                            LiquidGlassMenuItem(
+                                text = "Episode Details",
+                                icon = Icons.Rounded.Info,
                                 onClick = {
                                     showMenu = false
                                     onOpenEpisode()
                                 },
                             )
-                            DropdownMenuItem(
-                                text = { Text("Play Next") },
+                            LiquidGlassMenuItem(
+                                text = "Play Next",
+                                icon = Icons.AutoMirrored.Rounded.PlaylistAdd,
                                 onClick = {
                                     showMenu = false
                                     onEnqueueNext()
                                 },
                             )
-                            DropdownMenuItem(
-                                text = { Text("Share Episode") },
+                            LiquidGlassMenuItem(
+                                text = "Share Episode",
+                                icon = Icons.Rounded.Share,
                                 onClick = {
                                     showMenu = false
                                     SystemPlatformActions.shareEpisode(context, episode)
@@ -778,130 +782,6 @@ private fun ContinueListeningCard(
                 durationLabel = "$remainingLabel left",
                 progressFraction = episode.progressFraction,
                 onClick = onPlay,
-            )
-        }
-    }
-}
-
-@Composable
-private fun HomeEpisodeRow(
-    episode: Episode,
-    showDivider: Boolean,
-    onOpenPodcast: () -> Unit,
-    onOpenEpisode: () -> Unit,
-    onPlay: () -> Unit,
-    onEnqueueNext: () -> Unit,
-) {
-    val colors = LocalBrinkColors.current
-    val publishedLabel = remember(episode.publishedEpochMs) { formatEditorialDate(episode.publishedEpochMs) }
-    val subtitle = if (publishedLabel.isNotBlank()) {
-        "${episode.podcastTitle} · $publishedLabel"
-    } else {
-        episode.podcastTitle
-    }
-    val remainingLabel = formatCapsuleMinutes(
-        ms = if (episode.positionMs > 0L && !episode.isPlayed) episode.remainingMs else episode.durationMs,
-    )
-    val plainDescription = remember(episode.description) {
-        stripHtmlToPlainText(episode.description)
-    }
-
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onOpenEpisode),
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 14.dp),
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                ArtworkImage(
-                    url = episode.effectiveArtworkUrl,
-                    seedId = episode.podcastId,
-                    podcastTitle = episode.podcastTitle,
-                    contentDescription = episode.title,
-                    modifier = Modifier
-                        .size(52.dp)
-                        .clip(RoundedCornerShape(10.dp))
-                        .clickable(onClick = onOpenPodcast),
-                )
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(3.dp),
-                ) {
-                    Text(
-                        text = episode.title,
-                        style = TextStyle(
-                            fontSize = 15.sp,
-                            lineHeight = 20.sp,
-                            fontWeight = FontWeight.SemiBold,
-                        ),
-                        color = colors.textPrimary,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                        text = subtitle,
-                        style = TextStyle(fontSize = 12.sp, lineHeight = 15.sp),
-                        color = colors.textSecondary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
-
-            if (plainDescription.isNotBlank()) {
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    text = plainDescription,
-                    style = TextStyle(fontSize = 13.sp, lineHeight = 18.sp),
-                    color = colors.textSecondary,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-
-            Spacer(Modifier.height(10.dp))
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                BrinkInlinePlayCapsule(
-                    durationLabel = remainingLabel,
-                    progressFraction = episode.progressFraction,
-                    onClick = onPlay,
-                )
-                Spacer(Modifier.weight(1f))
-                Box(
-                    modifier = Modifier
-                        .size(32.dp)
-                        .clip(CircleShape)
-                        .background(colors.surfaceGrouped)
-                        .border(0.5.dp, colors.hairline, CircleShape)
-                        .clickable(onClick = onEnqueueNext),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Rounded.PlaylistAdd,
-                        contentDescription = "Play next",
-                        tint = colors.textSecondary,
-                        modifier = Modifier.size(17.dp),
-                    )
-                }
-            }
-        }
-
-        if (showDivider) {
-            HorizontalDivider(
-                modifier = Modifier.padding(horizontal = 16.dp),
-                thickness = 0.5.dp,
-                color = colors.hairlineCanvas,
             )
         }
     }

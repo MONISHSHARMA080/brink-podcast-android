@@ -21,19 +21,22 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.DownloadForOffline
 import androidx.compose.material.icons.rounded.IosShare
 import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.RemoveCircleOutline
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.StarOutline
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -63,6 +66,9 @@ import com.brink.podcast.ui.designsystem.components.ArtworkCanvasPalette
 import com.brink.podcast.ui.designsystem.components.ArtworkImage
 import com.brink.podcast.ui.designsystem.components.formatCapsuleMinutes
 import com.brink.podcast.ui.designsystem.components.formatEditorialDate
+import com.brink.podcast.ui.designsystem.liquid.LiquidGlassDropdownMenu
+import com.brink.podcast.ui.designsystem.liquid.LiquidGlassMenuDivider
+import com.brink.podcast.ui.designsystem.liquid.LiquidGlassMenuItem
 import com.brink.podcast.ui.designsystem.components.stripHtmlToPlainText
 import java.time.Instant
 import java.time.ZoneId
@@ -208,15 +214,13 @@ internal fun PodcastHeroHeader(
                             size = 36.dp,
                             iconSize = 18.dp,
                         )
-                        DropdownMenu(
+                        LiquidGlassDropdownMenu(
                             expanded = showOverflowMenu,
                             onDismissRequest = { showOverflowMenu = false },
                         ) {
-                            DropdownMenuItem(
-                                text = { Text(if (isRefreshing) "Refreshing..." else "Refresh Episodes") },
-                                leadingIcon = {
-                                    Icon(Icons.Rounded.Refresh, contentDescription = null)
-                                },
+                            LiquidGlassMenuItem(
+                                text = if (isRefreshing) "Refreshing..." else "Refresh Episodes",
+                                icon = Icons.Rounded.Refresh,
                                 enabled = !isRefreshing,
                                 onClick = {
                                     showOverflowMenu = false
@@ -224,27 +228,23 @@ internal fun PodcastHeroHeader(
                                 },
                             )
                             if (isSubscribed) {
-                                DropdownMenuItem(
-                                    text = {
-                                        Text(if (podcast?.isStarred == true) "Remove Star" else "Star Show")
-                                    },
-                                    leadingIcon = {
-                                        Icon(
-                                            imageVector = if (podcast?.isStarred == true) {
-                                                Icons.Rounded.Star
-                                            } else {
-                                                Icons.Rounded.StarOutline
-                                            },
-                                            contentDescription = null,
-                                        )
+                                LiquidGlassMenuItem(
+                                    text = if (podcast?.isStarred == true) "Remove Star" else "Star Show",
+                                    icon = if (podcast?.isStarred == true) {
+                                        Icons.Rounded.Star
+                                    } else {
+                                        Icons.Rounded.StarOutline
                                     },
                                     onClick = {
                                         showOverflowMenu = false
                                         onToggleStarred()
                                     },
                                 )
-                                DropdownMenuItem(
-                                    text = { Text("Unfollow Show") },
+                                LiquidGlassMenuDivider()
+                                LiquidGlassMenuItem(
+                                    text = "Unfollow Show",
+                                    icon = Icons.Rounded.RemoveCircleOutline,
+                                    destructive = true,
                                     onClick = {
                                         showOverflowMenu = false
                                         onUnsubscribe()
@@ -805,31 +805,48 @@ internal fun BorderlessPodcastEpisodeRow(
                             modifier = Modifier.size(18.dp),
                         )
                     }
-                    DropdownMenu(
+                    LiquidGlassDropdownMenu(
                         expanded = showMenu,
                         onDismissRequest = { showMenu = false },
                     ) {
-                        DropdownMenuItem(
-                            text = { Text("Play Next") },
+                        LiquidGlassMenuItem(
+                            text = "Play Next",
+                            icon = Icons.AutoMirrored.Rounded.PlaylistAdd,
                             onClick = {
                                 showMenu = false
                                 onEnqueueNext()
                             },
                         )
-                        DropdownMenuItem(
-                            text = { Text(if (episode.isDownloaded) "Remove Download" else "Download") },
-                            onClick = {
-                                showMenu = false
-                                onToggleDownload()
-                            },
-                        )
-                        DropdownMenuItem(
-                            text = { Text("Share Episode") },
+                        if (!episode.isDownloaded) {
+                            LiquidGlassMenuItem(
+                                text = "Download",
+                                icon = Icons.Rounded.DownloadForOffline,
+                                onClick = {
+                                    showMenu = false
+                                    onToggleDownload()
+                                },
+                            )
+                        }
+                        LiquidGlassMenuItem(
+                            text = "Share Episode",
+                            icon = Icons.Rounded.Share,
                             onClick = {
                                 showMenu = false
                                 onShareEpisode()
                             },
                         )
+                        if (episode.isDownloaded) {
+                            LiquidGlassMenuDivider()
+                            LiquidGlassMenuItem(
+                                text = "Remove Download",
+                                icon = Icons.Rounded.DeleteOutline,
+                                destructive = true,
+                                onClick = {
+                                    showMenu = false
+                                    onToggleDownload()
+                                },
+                            )
+                        }
                     }
                 }
             }
