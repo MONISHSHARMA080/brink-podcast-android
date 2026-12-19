@@ -27,8 +27,8 @@ import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.Podcasts
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -55,6 +55,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.brink.podcast.ui.designsystem.liquid.LiquidGlassDropdownMenu
+import com.brink.podcast.ui.designsystem.liquid.LiquidGlassMenuItem
 import com.brink.podcast.ui.designsystem.theme.LocalBrinkColors
 import com.brink.podcast.ui.designsystem.theme.tabularTextStyle
 import kotlin.math.abs
@@ -152,19 +154,21 @@ internal fun NowPlayingTopBar(
                     iconSize = 18.dp,
                     onClick = { showMoreMenu = true },
                 )
-                DropdownMenu(
+                LiquidGlassDropdownMenu(
                     expanded = showMoreMenu,
                     onDismissRequest = { showMoreMenu = false },
                 ) {
-                    DropdownMenuItem(
-                        text = { Text("Playback Speed & Effects") },
+                    LiquidGlassMenuItem(
+                        text = "Playback Speed & Effects",
+                        icon = Icons.Rounded.Tune,
                         onClick = {
                             showMoreMenu = false
                             onOpenOptions()
                         },
                     )
-                    DropdownMenuItem(
-                        text = { Text("Share Episode") },
+                    LiquidGlassMenuItem(
+                        text = "Share Episode",
+                        icon = Icons.Rounded.Share,
                         onClick = {
                             showMoreMenu = false
                             onShareEpisode()

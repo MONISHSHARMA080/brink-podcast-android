@@ -166,6 +166,7 @@ internal fun NowPlayingSheetContent(
                 key = NowPlayingTransitionKeys.PlayerContainer,
                 sharedTransitionScope = sharedTransitionScope,
                 animatedVisibilityScope = animatedVisibilityScope,
+                resizeMode = SharedTransitionScope.ResizeMode.RemeasureToBounds,
                 zIndexInOverlay = 1f,
                 clipShape = sheetClipShape,
             )
@@ -438,7 +439,7 @@ private fun UpNextModalView(
                 upNext = upNext,
                 currentEpisodeId = currentEpisodeId,
                 onPlayEpisode = onPlayEpisode,
-                onRemoveEpisode = onRemoveEpisode,
+                onRemoveEpisode = onRemoveQueueEpisode,
             )
         }
     }

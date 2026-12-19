@@ -107,7 +107,7 @@ object NowPlayingTransitionKeys {
 
 @OptIn(ExperimentalSharedTransitionApi::class)
 val NowPlayingBoundsTransform = BoundsTransform { _, _ ->
-    spring(dampingRatio = 0.88f, stiffness = 440f)
+    spring(dampingRatio = 0.86f, stiffness = 360f)
 }
 
 @OptIn(ExperimentalSharedTransitionApi::class)
@@ -208,9 +208,9 @@ fun LiquidGlassSurface(
     }
     val fillColor = tintOverride ?: tokens.bodyFill
     val fallbackFillColor = tintOverride ?: if (isDark) {
-        Color(0xFF1C1C1E).copy(alpha = 0.90f)
+        Color(0xFF1C1C1E).copy(alpha = 0.98f)
     } else {
-        Color(0xFFF8F8FA).copy(alpha = 0.92f)
+        Color(0xFFF8F8FA).copy(alpha = 0.98f)
     }
 
     val hoistedHighlight = remember(tokens.highlightWidth, tokens.highlightAlpha) {
@@ -241,6 +241,18 @@ fun LiquidGlassSurface(
         )
     }
 
+    val hoistedFallbackRim = remember(isDark) {
+        if (isDark) {
+            Brush.verticalGradient(
+                colors = listOf(Color.White.copy(alpha = 0.24f), Color.White.copy(alpha = 0.06f)),
+            )
+        } else {
+            Brush.verticalGradient(
+                colors = listOf(Color.White.copy(alpha = 0.88f), Color.Black.copy(alpha = 0.08f)),
+            )
+        }
+    }
+
     val glassModifier = if (tokens.useBackdropShader && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
         modifier.buildBackdropShaderModifier(
             backdrop = backdrop,
@@ -256,6 +268,7 @@ fun LiquidGlassSurface(
             shape = shape,
             tokens = tokens,
             fallbackFillColor = fallbackFillColor,
+            fallbackRim = hoistedFallbackRim,
             isDark = isDark,
         )
     }
@@ -307,6 +320,7 @@ private fun Modifier.buildFallbackGlassModifier(
     shape: Shape,
     tokens: LiquidGlassTokens,
     fallbackFillColor: Color,
+    fallbackRim: Brush,
     isDark: Boolean,
 ): Modifier {
     val fallbackShadow = if (tokens.glassiness > 0f) {
@@ -318,15 +332,6 @@ private fun Modifier.buildFallbackGlassModifier(
         )
     } else {
         Modifier
-    }
-    val fallbackRim = if (isDark) {
-        Brush.verticalGradient(
-            colors = listOf(Color.White.copy(alpha = 0.22f), Color.White.copy(alpha = 0.06f)),
-        )
-    } else {
-        Brush.verticalGradient(
-            colors = listOf(Color.White.copy(alpha = 0.85f), Color.Black.copy(alpha = 0.08f)),
-        )
     }
     val outerHairlineModifier = tokens.outerHairline?.let { hairlineColor ->
         Modifier.border(width = 0.5.dp, color = hairlineColor, shape = shape)
@@ -537,8 +542,9 @@ fun LiquidBottomChromeScrim(
         Brush.verticalGradient(
             colorStops = arrayOf(
                 0.0f to Color.Transparent,
-                0.45f to bgColor.copy(alpha = 0.55f),
-                1.0f to bgColor.copy(alpha = 0.90f),
+                0.35f to bgColor.copy(alpha = 0.55f),
+                0.65f to bgColor.copy(alpha = 0.92f),
+                1.0f to bgColor,
             ),
         )
     }
@@ -791,6 +797,7 @@ fun LiquidMiniPlayer(
                 key = NowPlayingTransitionKeys.PlayerContainer,
                 sharedTransitionScope = sharedTransitionScope,
                 animatedVisibilityScope = playerVisibilityScope,
+                resizeMode = SharedTransitionScope.ResizeMode.RemeasureToBounds,
                 zIndexInOverlay = 1f,
                 clipShape = shape,
             )
@@ -825,6 +832,7 @@ fun LiquidMiniPlayer(
                 podcastTitle = episode?.podcastTitle.orEmpty(),
                 contentDescription = episode?.title,
                 modifier = Modifier
+                    .size(40.dp)
                     .optionalSharedElement(
                         key = NowPlayingTransitionKeys.Artwork,
                         sharedTransitionScope = sharedTransitionScope,
@@ -832,7 +840,6 @@ fun LiquidMiniPlayer(
                         zIndexInOverlay = 2f,
                         clipShape = artworkShape,
                     )
-                    .size(40.dp)
                     .clip(artworkShape),
             )
 
