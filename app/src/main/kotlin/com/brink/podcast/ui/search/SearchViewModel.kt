@@ -29,7 +29,7 @@ enum class SearchScope {
 data class SearchUiState(
     val query: String = "",
     val scope: SearchScope = SearchScope.Directory,
-    val subscribedFeedUrls: Set<String> = emptySet(),
+    val subscribedPodcastIdsByFeedUrl: Map<String, String> = emptyMap(),
     val localPodcasts: List<Podcast> = emptyList(),
     val localEpisodes: List<Episode> = emptyList(),
     val directoryResults: List<DirectoryPodcast> = emptyList(),
@@ -104,7 +104,9 @@ class SearchViewModel(
         SearchUiState(
             query = currentQuery,
             scope = currentScope,
-            subscribedFeedUrls = podcasts.mapTo(mutableSetOf()) { it.feedUrl },
+            subscribedPodcastIdsByFeedUrl = podcasts.associate {
+                com.brink.podcast.model.normalizeFeedUrl(it.feedUrl) to it.id
+            },
             localPodcasts = matchingPodcasts,
             localEpisodes = matchingEpisodes,
             directoryResults = directory,

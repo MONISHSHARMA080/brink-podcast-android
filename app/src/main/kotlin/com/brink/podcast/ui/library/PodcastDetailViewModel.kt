@@ -8,6 +8,8 @@ import com.brink.podcast.data.repository.QueueRepository
 import com.brink.podcast.model.AppScope
 import com.brink.podcast.model.Episode
 import com.brink.podcast.model.Podcast
+import com.brink.podcast.model.PodcastPreview
+import com.brink.podcast.model.normalizeFeedUrl
 import com.brink.podcast.playback.PodcastPlaybackController
 import dev.zacsweers.metro.ContributesIntoMap
 import dev.zacsweers.metro.Inject
@@ -19,6 +21,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -26,8 +29,27 @@ import kotlinx.coroutines.launch
 data class PodcastDetailUiState(
     val podcast: Podcast? = null,
     val episodes: List<Episode> = emptyList(),
+    val isSubscribed: Boolean = false,
     val isRefreshing: Boolean = false,
+    val isLoadingPreview: Boolean = false,
+    val isUpdatingSubscription: Boolean = false,
+    val previewError: String? = null,
+    val feedUrl: String? = null,
     val statusMessage: String? = null,
+)
+
+private data class PreviewState(
+    val preview: PodcastPreview? = null,
+    val isLoading: Boolean = false,
+    val error: String? = null,
+    val requestedFeedUrl: String? = null,
+)
+
+private data class PodcastHints(
+    val feedUrl: String? = null,
+    val titleHint: String? = null,
+    val authorHint: String? = null,
+    val artworkUrlHint: String? = null,
 )
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -42,24 +64,40 @@ class PodcastDetailViewModel(
 ) : ViewModel() {
 
     private val activePodcastId = MutableStateFlow<String?>(null)
+    private val hints = MutableStateFlow(PodcastHints())
+    private val previewState = MutableStateFlow(PreviewState())
     private val isRefreshing = MutableStateFlow(false)
+    private val isUpdatingSubscription = MutableStateFlow(false)
     private val statusMessage = MutableStateFlow<String?>(null)
+
     private var refreshJob: Job? = null
+    private var previewJob: Job? = null
+    private var previewTriggerJob: Job? = null
 
     val uiState: StateFlow<PodcastDetailUiState> = activePodcastId
         .filterNotNull()
         .flatMapLatest { podcastId ->
-            combine(
+            val localFlow = combine(
                 podcastRepository.observePodcast(podcastId),
                 episodeRepository.observeEpisodesForPodcast(podcastId),
+            ) { localPodcast, localEpisodes ->
+                localPodcast to localEpisodes
+            }
+            val metaFlow = combine(
+                hints,
+                previewState,
                 isRefreshing,
+                isUpdatingSubscription,
                 statusMessage,
-            ) { podcast, episodes, refreshing, message ->
-                PodcastDetailUiState(
-                    podcast = podcast,
-                    episodes = episodes,
-                    isRefreshing = refreshing,
-                    statusMessage = message,
+            ) { currentHints, preview, refreshing, updatingSub, message ->
+                MetaState(currentHints, preview, refreshing, updatingSub, message)
+            }
+            combine(localFlow, metaFlow) { (localPodcast, localEpisodes), meta ->
+                buildUiState(
+                    podcastId = podcastId,
+                    localPodcast = localPodcast,
+                    localEpisodes = localEpisodes,
+                    meta = meta,
                 )
             }
         }
@@ -69,23 +107,242 @@ class PodcastDetailViewModel(
             initialValue = PodcastDetailUiState(),
         )
 
-    fun loadPodcast(podcastId: String) {
-        if (activePodcastId.value != podcastId) {
+    private data class MetaState(
+        val hints: PodcastHints,
+        val preview: PreviewState,
+        val isRefreshing: Boolean,
+        val isUpdatingSubscription: Boolean,
+        val statusMessage: String?,
+    )
+
+    private fun buildUiState(
+        podcastId: String,
+        localPodcast: Podcast?,
+        localEpisodes: List<Episode>,
+        meta: MetaState,
+    ): PodcastDetailUiState {
+        val effectiveFeedUrl = localPodcast?.feedUrl?.let(::normalizeFeedUrl) ?: meta.hints.feedUrl
+        if (localPodcast != null) {
+            return PodcastDetailUiState(
+                podcast = localPodcast,
+                episodes = localEpisodes,
+                isSubscribed = true,
+                isRefreshing = meta.isRefreshing,
+                isLoadingPreview = false,
+                isUpdatingSubscription = meta.isUpdatingSubscription,
+                previewError = null,
+                feedUrl = effectiveFeedUrl,
+                statusMessage = meta.statusMessage,
+            )
+        }
+
+        val preview = meta.preview
+        val fallbackPodcast = preview.preview?.podcast ?: meta.hints.toPlaceholderPodcast(podcastId)
+        val fallbackEpisodes = preview.preview?.episodes.orEmpty()
+
+        return PodcastDetailUiState(
+            podcast = fallbackPodcast,
+            episodes = fallbackEpisodes,
+            isSubscribed = false,
+            isRefreshing = meta.isRefreshing,
+            isLoadingPreview = preview.isLoading,
+            isUpdatingSubscription = meta.isUpdatingSubscription,
+            previewError = preview.error,
+            feedUrl = effectiveFeedUrl,
+            statusMessage = meta.statusMessage,
+        )
+    }
+
+    private fun PodcastHints.toPlaceholderPodcast(podcastId: String): Podcast? {
+        val safeTitle = titleHint?.takeIf { it.isNotBlank() } ?: return null
+        return Podcast(
+            id = podcastId,
+            feedUrl = feedUrl.orEmpty(),
+            title = safeTitle,
+            author = authorHint.orEmpty(),
+            artworkUrl = artworkUrlHint.orEmpty(),
+            isSubscribed = false,
+        )
+    }
+
+    fun loadPodcast(
+        podcastId: String,
+        feedUrl: String? = null,
+        titleHint: String? = null,
+        authorHint: String? = null,
+        artworkUrlHint: String? = null,
+    ) {
+        val normalizedFeedUrl = feedUrl?.let(::normalizeFeedUrl)?.takeIf { it.isNotBlank() }
+        val isNewPodcast = activePodcastId.value != podcastId
+        if (isNewPodcast) {
             refreshJob?.cancel()
             refreshJob = null
+            previewJob?.cancel()
+            previewJob = null
+            previewTriggerJob?.cancel()
+            previewTriggerJob = null
             isRefreshing.value = false
-            activePodcastId.value = podcastId
+            isUpdatingSubscription.value = false
             statusMessage.value = null
+            previewState.value = PreviewState()
+            hints.value = PodcastHints(
+                feedUrl = normalizedFeedUrl,
+                titleHint = titleHint,
+                authorHint = authorHint,
+                artworkUrlHint = artworkUrlHint,
+            )
+        } else {
+            hints.value = PodcastHints(
+                feedUrl = normalizedFeedUrl ?: hints.value.feedUrl,
+                titleHint = titleHint ?: hints.value.titleHint,
+                authorHint = authorHint ?: hints.value.authorHint,
+                artworkUrlHint = artworkUrlHint ?: hints.value.artworkUrlHint,
+            )
+        }
+        activePodcastId.value = podcastId
+        triggerPreviewIfUnsubscribed(podcastId, hints.value.feedUrl)
+    }
+
+    private fun triggerPreviewIfUnsubscribed(podcastId: String, feedUrl: String?) {
+        if (feedUrl.isNullOrBlank()) return
+        previewTriggerJob?.cancel()
+        previewTriggerJob = viewModelScope.launch {
+            val localPodcast = podcastRepository.observePodcast(podcastId).firstOrNull()
+            if (localPodcast == null && activePodcastId.value == podcastId) {
+                ensurePreviewLoaded(feedUrl)
+            }
         }
     }
 
+    private fun ensurePreviewLoaded(feedUrl: String, force: Boolean = false) {
+        val normalized = normalizeFeedUrl(feedUrl)
+        if (!force && previewState.value.requestedFeedUrl == normalized) return
+        previewJob?.cancel()
+        previewState.value = PreviewState(
+            preview = if (force) null else previewState.value.preview,
+            isLoading = true,
+            error = null,
+            requestedFeedUrl = normalized,
+        )
+        previewJob = viewModelScope.launch {
+            podcastRepository.fetchPodcastPreview(normalized)
+                .onSuccess { fetched ->
+                    if (previewState.value.requestedFeedUrl == normalized) {
+                        previewState.value = PreviewState(
+                            preview = fetched,
+                            isLoading = false,
+                            error = null,
+                            requestedFeedUrl = normalized,
+                        )
+                    }
+                }
+                .onFailure { error ->
+                    if (previewState.value.requestedFeedUrl == normalized) {
+                        previewState.value = PreviewState(
+                            preview = null,
+                            isLoading = false,
+                            error = error.message ?: "Could not load episodes for this feed",
+                            requestedFeedUrl = normalized,
+                        )
+                    }
+                }
+        }
+    }
+
+    fun retryPreview() {
+        val targetFeedUrl = uiState.value.feedUrl ?: hints.value.feedUrl ?: return
+        ensurePreviewLoaded(targetFeedUrl, force = true)
+    }
+
+    private suspend fun ensureSubscribedForEpisodeAction(): Boolean {
+        val current = uiState.value
+        if (current.isSubscribed) return true
+        val podcastId = activePodcastId.value
+        if (podcastId != null && podcastRepository.observePodcast(podcastId).firstOrNull() != null) {
+            return true
+        }
+        val targetFeedUrl = current.feedUrl ?: hints.value.feedUrl ?: current.podcast?.feedUrl
+        if (targetFeedUrl.isNullOrBlank()) {
+            statusMessage.value = "Missing RSS feed URL"
+            return false
+        }
+        previewJob?.cancel()
+        previewJob = null
+        val result = podcastRepository.subscribeByFeedUrl(normalizeFeedUrl(targetFeedUrl))
+        return result.fold(
+            onSuccess = { true },
+            onFailure = { error ->
+                statusMessage.value = error.message ?: "Could not follow show"
+                false
+            },
+        )
+    }
+
+    fun toggleSubscription() {
+        val current = uiState.value
+        val podcastId = activePodcastId.value ?: return
+        if (isUpdatingSubscription.value) return
+
+        viewModelScope.launch {
+            isUpdatingSubscription.value = true
+            try {
+                if (current.isSubscribed) {
+                    performUnsubscribe(podcastId, current.podcast, current.episodes)
+                } else {
+                    previewJob?.cancel()
+                    previewJob = null
+                    val targetFeedUrl = current.feedUrl ?: hints.value.feedUrl ?: current.podcast?.feedUrl
+                    if (targetFeedUrl.isNullOrBlank()) {
+                        statusMessage.value = "Missing RSS feed URL"
+                        return@launch
+                    }
+                    podcastRepository.subscribeByFeedUrl(normalizeFeedUrl(targetFeedUrl))
+                        .onSuccess { subscribed ->
+                            statusMessage.value = "Following ${subscribed.title}"
+                        }
+                        .onFailure { error ->
+                            statusMessage.value = error.message ?: "Could not follow show"
+                        }
+                }
+            } finally {
+                isUpdatingSubscription.value = false
+            }
+        }
+    }
+
+    private suspend fun performUnsubscribe(
+        podcastId: String,
+        savedPodcast: Podcast?,
+        savedEpisodes: List<Episode>,
+    ) {
+        if (savedPodcast != null) {
+            previewState.value = PreviewState(
+                preview = PodcastPreview(
+                    podcast = savedPodcast.copy(isSubscribed = false),
+                    episodes = savedEpisodes,
+                ),
+                isLoading = false,
+                error = null,
+                requestedFeedUrl = normalizeFeedUrl(savedPodcast.feedUrl),
+            )
+        }
+        podcastRepository.unsubscribe(podcastId)
+        statusMessage.value = "Unfollowed ${savedPodcast?.title ?: "show"}"
+    }
+
     fun refresh() {
+        val current = uiState.value
+        if (!current.isSubscribed) {
+            retryPreview()
+            return
+        }
         val podcastId = activePodcastId.value ?: return
         if (isRefreshing.value) return
         refreshJob = viewModelScope.launch {
             isRefreshing.value = true
             try {
                 podcastRepository.refreshPodcast(podcastId)
+                    .onSuccess { statusMessage.value = "Episodes refreshed" }
                     .onFailure { statusMessage.value = it.message ?: "Feed refresh failed" }
             } finally {
                 isRefreshing.value = false
@@ -95,6 +352,7 @@ class PodcastDetailViewModel(
 
     fun toggleStarred() {
         val podcastId = activePodcastId.value ?: return
+        if (!uiState.value.isSubscribed) return
         viewModelScope.launch {
             podcastRepository.toggleStarred(podcastId)
         }
@@ -122,8 +380,17 @@ class PodcastDetailViewModel(
 
     fun unsubscribe() {
         val podcastId = activePodcastId.value ?: return
+        val current = uiState.value
         viewModelScope.launch {
-            podcastRepository.unsubscribe(podcastId)
+            performUnsubscribe(podcastId, current.podcast, current.episodes)
+        }
+    }
+
+    fun openEpisode(episodeId: String, onReady: (String) -> Unit) {
+        viewModelScope.launch {
+            if (ensureSubscribedForEpisodeAction()) {
+                onReady(episodeId)
+            }
         }
     }
 
@@ -133,6 +400,7 @@ class PodcastDetailViewModel(
 
     fun enqueueNext(episodeId: String) {
         viewModelScope.launch {
+            if (!ensureSubscribedForEpisodeAction()) return@launch
             queueRepository.enqueueNext(episodeId)
             statusMessage.value = "Added to Up Next"
         }
@@ -140,18 +408,23 @@ class PodcastDetailViewModel(
 
     fun toggleDownload(episode: Episode) {
         viewModelScope.launch {
+            if (!ensureSubscribedForEpisodeAction()) return@launch
             if (episode.isDownloaded) {
                 episodeRepository.deleteDownload(episode.id)
                 statusMessage.value = "Removed download"
             } else {
                 episodeRepository.downloadEpisode(episode.id)
-                statusMessage.value = "Downloading episode"
+                    .onSuccess { statusMessage.value = "Downloaded episode" }
+                    .onFailure { error ->
+                        statusMessage.value = error.message ?: "Download failed"
+                    }
             }
         }
     }
 
     fun toggleEpisodeStarred(episodeId: String) {
         viewModelScope.launch {
+            if (!ensureSubscribedForEpisodeAction()) return@launch
             episodeRepository.toggleStarred(episodeId)
         }
     }
