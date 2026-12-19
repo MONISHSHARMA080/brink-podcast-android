@@ -25,18 +25,23 @@ android {
         versionName = "1.0.1"
     }
 
+    val releaseStoreFilePath = providers.gradleProperty("RELEASE_STORE_FILE").orNull
+        ?: providers.environmentVariable("RELEASE_STORE_FILE").orNull
+        ?: providers.gradleProperty("android.injected.signing.store.file").orNull
+
     signingConfigs {
         create("release") {
-            val keystorePath = providers.gradleProperty("RELEASE_STORE_FILE").orNull
-                ?: providers.environmentVariable("RELEASE_STORE_FILE").orNull
-            if (!keystorePath.isNullOrBlank()) {
-                storeFile = file(keystorePath)
+            if (!releaseStoreFilePath.isNullOrBlank()) {
+                storeFile = file(releaseStoreFilePath)
                 storePassword = providers.gradleProperty("RELEASE_STORE_PASSWORD").orNull
                     ?: providers.environmentVariable("RELEASE_STORE_PASSWORD").orNull
+                    ?: providers.gradleProperty("android.injected.signing.store.password").orNull
                 keyAlias = providers.gradleProperty("RELEASE_KEY_ALIAS").orNull
                     ?: providers.environmentVariable("RELEASE_KEY_ALIAS").orNull
+                    ?: providers.gradleProperty("android.injected.signing.key.alias").orNull
                 keyPassword = providers.gradleProperty("RELEASE_KEY_PASSWORD").orNull
                     ?: providers.environmentVariable("RELEASE_KEY_PASSWORD").orNull
+                    ?: providers.gradleProperty("android.injected.signing.key.password").orNull
             }
             enableV1Signing = true
             enableV2Signing = true
@@ -48,9 +53,7 @@ android {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
-            val hasReleaseKeystore = !providers.gradleProperty("RELEASE_STORE_FILE").orNull.isNullOrBlank() ||
-                !providers.environmentVariable("RELEASE_STORE_FILE").orNull.isNullOrBlank()
-            if (hasReleaseKeystore) {
+            if (!releaseStoreFilePath.isNullOrBlank()) {
                 signingConfig = signingConfigs.getByName("release")
             }
             proguardFiles(
