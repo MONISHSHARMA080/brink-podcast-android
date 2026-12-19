@@ -9,12 +9,12 @@ on:
   workflow_dispatch:
     inputs:
       release_tag:
-        description: "Release tag (e.g. v1.0.1)"
-        required: true
-        default: "v1.0.1"
+        description: "Optional custom tag (leave blank to auto-generate v<versionName>-build.<run_number>)"
+        required: false
+        default: ""
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: release-${{ github.ref }}
@@ -24,6 +24,8 @@ jobs:
   verify:
     name: Build & Detekt Gate
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -53,21 +55,38 @@ jobs:
     name: Build R8 Signed Release (AAB + APK)
     needs: verify
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Resolve Release Tag
+      - name: Resolve & Validate Release Tag
         id: meta
         shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          INPUT_RELEASE_TAG: ${{ inputs.release_tag }}
         run: |
-          if [ -n "${{ inputs.release_tag }}" ]; then
-            TAG="${{ inputs.release_tag }}"
-          elif [[ "${{ github.ref }}" == refs/tags/* ]]; then
-            TAG="${{ github.ref_name }}"
+          set -euo pipefail
+          if [ -n "$INPUT_RELEASE_TAG" ]; then
+            TAG="$INPUT_RELEASE_TAG"
+            if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+              echo "::error::Release '$TAG' already exists. Choose a new tag instead of overwriting an existing release."
+              exit 1
+            fi
+          elif [[ "$GITHUB_REF" == refs/tags/* ]]; then
+            TAG="$GITHUB_REF_NAME"
+            if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+              echo "::error::Release '$TAG' already exists."
+              exit 1
+            fi
           else
             VERSION_NAME=$(grep -m1 'versionName' app/build.gradle.kts | sed -E 's/.*"([^"]+)".*/\1/')
-            TAG="v${VERSION_NAME:-1.0.1}-build.${{ github.run_number }}"
+            TAG="v${VERSION_NAME:-1.0.0}-build.${GITHUB_RUN_NUMBER}"
+            if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+              TAG="${TAG}-r${GITHUB_RUN_ATTEMPT}"
+            fi
           fi
           echo "release_tag=$TAG" >> "$GITHUB_OUTPUT"
           echo "Resolved release tag: $TAG"
@@ -77,6 +96,26 @@ jobs:
         with:
           distribution: temurin
           java-version: "21"
+
+      - name: Validate & Decode Release Keystore
+        shell: bash
+        env:
+          RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+          RELEASE_KEYSTORE_PASSWORD: ${{ secrets.RELEASE_KEYSTORE_PASSWORD }}
+          RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
+          RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          for secret_name in RELEASE_KEYSTORE_BASE64 RELEASE_KEYSTORE_PASSWORD RELEASE_KEY_ALIAS RELEASE_KEY_PASSWORD; do
+            if [ -z "${!secret_name}" ]; then
+              echo "::error::Missing required repository secret: $secret_name"
+              exit 1
+            fi
+          done
+          KEYSTORE_PATH="${{ runner.temp }}/release.keystore"
+          printf '%s' "$RELEASE_KEYSTORE_BASE64" | tr -d '[:space:]' | base64 --decode > "$KEYSTORE_PATH"
+          keytool -list -keystore "$KEYSTORE_PATH" -storepass "$RELEASE_KEYSTORE_PASSWORD" -alias "$RELEASE_KEY_ALIAS" > /dev/null
+          echo "Keystore decoded and verified."
 
       - name: Accept Android SDK Licenses
         shell: bash
@@ -90,47 +129,72 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
 
-      - name: Validate & Decode Release Keystore
-        env:
-          RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
-          RELEASE_KEYSTORE_PASSWORD: ${{ secrets.RELEASE_KEYSTORE_PASSWORD }}
-          RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
-          RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
-        run: |
-          for secret_name in RELEASE_KEYSTORE_BASE64 RELEASE_KEYSTORE_PASSWORD RELEASE_KEY_ALIAS RELEASE_KEY_PASSWORD; do
-            if [ -z "${!secret_name}" ]; then
-              echo "::error::Missing required repository secret: $secret_name"
-              exit 1
-            fi
-          done
-          printf '%s' "$RELEASE_KEYSTORE_BASE64" \vert{} tr -d '\r\n' \vert{} base64 --decode > "${{ runner.temp }}/release.keystore"
-
       - name: Build Signed Release AAB & APK (R8)
         env:
           RELEASE_STORE_FILE: ${{ runner.temp }}/release.keystore
           RELEASE_STORE_PASSWORD: ${{ secrets.RELEASE_KEYSTORE_PASSWORD }}
           RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
           RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
-        run: |
-          ./gradlew :app:bundleRelease :app:assembleRelease --no-daemon
-
-      - name: Verify Signed APK & Generate SHA-256 Checksum
-        shell: bash
-        run: |
-          APK_PATH="$PWD/app/build/outputs/apk/release/app-release.apk"
-          BUILD_TOOLS=$(ls -d "${ANDROID_HOME:-/usr/local/lib/android/sdk}/build-tools"/* | sort -V | tail -n 1)
-          "$BUILD_TOOLS/apksigner" verify --verbose --print-certs "$APK_PATH"
-          "$BUILD_TOOLS/zipalign" -c -v 4 "$APK_PATH" > /dev/null
-          sha256sum "$APK_PATH" > "app/build/outputs/apk/release/app-release.apk.sha256"
-          cat "app/build/outputs/apk/release/app-release.apk.sha256"
+        run: ./gradlew :app:bundleRelease :app:assembleRelease --no-daemon
 
       - name: Clean up Keystore
         if: always()
         run: rm -f "${{ runner.temp }}/release.keystore"
+
+      - name: Verify Signed APK & Stage Release Assets
+        shell: bash
+        env:
+          RELEASE_TAG: ${{ steps.meta.outputs.release_tag }}
+        run: |
+          set -euo pipefail
+          APK_SRC="$PWD/app/build/outputs/apk/release/app-release.apk"
+          AAB_SRC="$PWD/app/build/outputs/bundle/release/app-release.aab"
+          MAPPING_SRC="$PWD/app/build/outputs/mapping/release/mapping.txt"
+
+          for f in "$APK_SRC" "$AAB_SRC" "$MAPPING_SRC"; do
+            if [ ! -f "$f" ]; then
+              echo "::error::Expected build output missing: $f"
+              exit 1
+            fi
+          done
+
+          BUILD_TOOLS=$(ls -d "${ANDROID_HOME:-/usr/local/lib/android/sdk}/build-tools"/* | sort -V | tail -n 1)
+          "$BUILD_TOOLS/apksigner" verify --verbose --print-certs "$APK_SRC"
+          "$BUILD_TOOLS/zipalign" -c -v 4 "$APK_SRC" > /dev/null
+
+          DIST_DIR="$PWD/dist"
+          mkdir -p "$DIST_DIR"
+          cp "$APK_SRC" "$DIST_DIR/Cadence-${RELEASE_TAG}.apk"
+          cp "$AAB_SRC" "$DIST_DIR/Cadence-${RELEASE_TAG}.aab"
+          cp "$MAPPING_SRC" "$DIST_DIR/Cadence-${RELEASE_TAG}-mapping.txt"
+
+          (
+            cd "$DIST_DIR"
+            sha256sum "Cadence-${RELEASE_TAG}.apk" > "Cadence-${RELEASE_TAG}.apk.sha256"
+            cat "Cadence-${RELEASE_TAG}.apk.sha256"
+          )
 
       - name: Upload Build Artifacts
         uses: actions/upload-artifact@v4
         with:
           name: cadence-release-${{ steps.meta.outputs.release_tag }}
           retention-days: 30
-          if-no-files-found:
+          if-no-files-found: error
+          path: dist/*
+
+      - name: Publish GitHub Release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ steps.meta.outputs.release_tag }}
+        run: |
+          set -euo pipefail
+          set -- "$RELEASE_TAG" dist/* \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "Cadence ${RELEASE_TAG}" \
+            --generate-notes \
+            --latest
+          if [[ "$GITHUB_REF" != refs/tags/* ]]; then
+            set -- "$@" --target "$GITHUB_SHA"
+          fi
+          gh release create "$@"
