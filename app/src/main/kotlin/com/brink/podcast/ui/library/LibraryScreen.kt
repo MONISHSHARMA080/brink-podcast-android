@@ -25,12 +25,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
 import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.BookmarkBorder
-import androidx.compose.material.icons.rounded.DownloadDone
+import androidx.compose.material.icons.rounded.Bookmark
+import androidx.compose.material.icons.rounded.DownloadForOffline
 import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material.icons.rounded.StarOutline
+import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -286,14 +286,14 @@ private fun LibrarySearchBar(
     onClick: () -> Unit,
 ) {
     val colors = LocalBrinkColors.current
+    val isDark = LocalIsDarkTheme.current
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp)
             .height(40.dp)
             .clip(RoundedCornerShape(20.dp))
-            .background(colors.surfaceGrouped)
-            .border(width = 0.5.dp, color = colors.hairline, shape = RoundedCornerShape(20.dp))
+            .background(if (isDark) Color(0xFF1C1C1E) else Color.White)
             .clickable(onClick = onClick)
             .padding(horizontal = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -338,7 +338,7 @@ private fun SmartCollectionGrid(
             SmartCollectionTile(
                 title = "Downloads",
                 subtitle = "${counts.downloads} episodes",
-                icon = Icons.Rounded.DownloadDone,
+                icon = Icons.Rounded.DownloadForOffline,
                 selected = selectedFilter == LibraryFilter.Downloaded,
                 onClick = { onToggleFilter(LibraryFilter.Downloaded) },
                 modifier = Modifier.weight(1f),
@@ -359,7 +359,7 @@ private fun SmartCollectionGrid(
             SmartCollectionTile(
                 title = "Bookmarks",
                 subtitle = "${counts.bookmarks} notes",
-                icon = Icons.Rounded.BookmarkBorder,
+                icon = Icons.Rounded.Bookmark,
                 selected = selectedFilter == LibraryFilter.Bookmarks,
                 onClick = { onToggleFilter(LibraryFilter.Bookmarks) },
                 modifier = Modifier.weight(1f),
@@ -367,7 +367,7 @@ private fun SmartCollectionGrid(
             SmartCollectionTile(
                 title = "Starred",
                 subtitle = "${counts.starred} items",
-                icon = Icons.Rounded.StarOutline,
+                icon = Icons.Rounded.Star,
                 selected = selectedFilter == LibraryFilter.Starred,
                 onClick = { onToggleFilter(LibraryFilter.Starred) },
                 modifier = Modifier.weight(1f),
@@ -386,11 +386,14 @@ private fun SmartCollectionTile(
     modifier: Modifier = Modifier,
 ) {
     val colors = LocalBrinkColors.current
-    val shape = RoundedCornerShape(16.dp)
+    val isDark = LocalIsDarkTheme.current
+    val shape = RoundedCornerShape(20.dp)
     val border = if (selected) {
         BorderStroke(1.dp, colors.accentBrink)
+    } else if (isDark) {
+        BorderStroke(0.5.dp, Color.White.copy(alpha = 0.04f))
     } else {
-        BorderStroke(0.5.dp, colors.hairline)
+        null
     }
 
     Surface(
@@ -399,7 +402,7 @@ private fun SmartCollectionTile(
             .clip(shape)
             .clickable(onClick = onClick),
         shape = shape,
-        color = colors.surfaceGrouped,
+        color = if (isDark) Color(0xFF1C1C1E) else Color.White,
         border = border,
     ) {
         Column(
@@ -452,47 +455,63 @@ private fun FilterCapsuleRow(
     val isDark = LocalIsDarkTheme.current
     val colors = LocalBrinkColors.current
 
-    LazyRow(
-        contentPadding = PaddingValues(horizontal = 16.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        items(LibraryFilterCapsules.size) { index ->
-            val item = LibraryFilterCapsules[index]
-            val selected = selectedFilter == item.filter
-            val containerColor = when {
-                selected && isDark -> Color(0xFF3A3A3C)
-                selected -> Color.Black
-                else -> colors.surfaceGrouped
-            }
-            val labelColor = if (selected) Color.White else colors.textSecondary
-            val border = if (selected) null else BorderStroke(0.5.dp, colors.hairline)
+    Box(modifier = Modifier.fillMaxWidth()) {
+        LazyRow(
+            contentPadding = PaddingValues(start = 16.dp, end = 28.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            items(LibraryFilterCapsules.size) { index ->
+                val item = LibraryFilterCapsules[index]
+                val selected = selectedFilter == item.filter
+                val containerColor = when {
+                    selected && isDark -> Color(0xFF3A3A3C)
+                    selected -> Color(0xFF1C1C1E)
+                    else -> colors.surfaceGrouped
+                }
+                val labelColor = if (selected) Color.White else colors.textSecondary
+                val border = if (selected) null else BorderStroke(0.5.dp, colors.hairline)
 
-            Surface(
-                shape = RoundedCornerShape(17.dp),
-                color = containerColor,
-                border = border,
-                modifier = Modifier
-                    .height(34.dp)
-                    .clip(RoundedCornerShape(17.dp))
-                    .clickable { onSelectFilter(item.filter) },
-            ) {
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier.padding(horizontal = 14.dp),
+                Surface(
+                    shape = RoundedCornerShape(17.dp),
+                    color = containerColor,
+                    border = border,
+                    modifier = Modifier
+                        .height(34.dp)
+                        .clip(RoundedCornerShape(17.dp))
+                        .clickable { onSelectFilter(item.filter) },
                 ) {
-                    Text(
-                        text = item.label,
-                        style = TextStyle(
-                            fontSize = 13.sp,
-                            lineHeight = 16.sp,
-                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                        ),
-                        color = labelColor,
-                        maxLines = 1,
-                    )
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier.padding(horizontal = 14.dp),
+                    ) {
+                        Text(
+                            text = item.label,
+                            style = TextStyle(
+                                fontSize = 13.sp,
+                                lineHeight = 16.sp,
+                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                            ),
+                            color = labelColor,
+                            maxLines = 1,
+                        )
+                    }
                 }
             }
         }
+        Box(
+            modifier = Modifier
+                .align(Alignment.CenterEnd)
+                .width(20.dp)
+                .height(36.dp)
+                .background(
+                    Brush.horizontalGradient(
+                        colors = listOf(
+                            colors.bgCanvas.copy(alpha = 0f),
+                            colors.bgCanvas,
+                        ),
+                    ),
+                ),
+        )
     }
 }
 

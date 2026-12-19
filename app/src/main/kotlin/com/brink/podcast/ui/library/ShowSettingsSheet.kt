@@ -106,7 +106,7 @@ internal fun ShowSettingsSheetContent(
                     .clip(RoundedCornerShape(16.dp))
                     .background(colors.surfacePill)
                     .clickable(onClick = onDone)
-                    .padding(horizontal = 14.dp),
+                    .padding(horizontal = 16.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
@@ -127,6 +127,7 @@ internal fun ShowSettingsSheetContent(
         ShowSettingsSectionTitle(title = "Playback Overrides")
         Spacer(Modifier.height(8.dp))
 
+        val rowDividerColor = colors.hairline
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -148,9 +149,9 @@ internal fun ShowSettingsSheetContent(
                 },
             )
             HorizontalDivider(
-                modifier = Modifier.padding(start = 16.dp),
+                modifier = Modifier.padding(horizontal = 16.dp),
                 thickness = 0.5.dp,
-                color = colors.hairline,
+                color = rowDividerColor,
             )
             ShowOverridePickerRow(
                 label = "Trim Silence",
@@ -167,9 +168,9 @@ internal fun ShowSettingsSheetContent(
                 },
             )
             HorizontalDivider(
-                modifier = Modifier.padding(start = 16.dp),
+                modifier = Modifier.padding(horizontal = 16.dp),
                 thickness = 0.5.dp,
-                color = colors.hairline,
+                color = rowDividerColor,
             )
             ShowOverridePickerRow(
                 label = "Voice Boost",

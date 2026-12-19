@@ -129,7 +129,9 @@ internal fun EpisodeDetailContent(
     )
     val inkColor = if (palette.isLightCanvas) Color(0xFF111111) else Color.White
     val fullBleedBrush = Brush.verticalGradient(
-        colors = listOf(palette.topColor, palette.bottomColor),
+        0.0f to androidx.compose.ui.graphics.lerp(palette.topColor, Color.White, 0.08f),
+        0.45f to palette.topColor,
+        1.0f to palette.bottomColor,
     )
 
     if (showAddBookmarkDialog) {
@@ -153,7 +155,7 @@ internal fun EpisodeDetailContent(
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(
-                bottom = bottomContentPadding.calculateBottomPadding().coerceAtLeast(24.dp),
+                bottom = bottomContentPadding.calculateBottomPadding().coerceAtLeast(24.dp) + 48.dp,
             ),
         ) {
             if (episode != null) {
@@ -333,6 +335,22 @@ internal fun EpisodeDetailContent(
             }
         }
 
+        // Bottom 56dp gradient fade scrim so scrolled text dissolves smoothly
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(56.dp)
+                .align(Alignment.BottomCenter)
+                .background(
+                    Brush.verticalGradient(
+                        colors = listOf(
+                            palette.bottomColor.copy(alpha = 0f),
+                            palette.bottomColor,
+                        ),
+                    ),
+                ),
+        )
+
         // Top floating translucent controls: standalone ‹, right standalone ▶ + shared [↓ •••] capsule
         Row(
             modifier = Modifier
@@ -471,7 +489,7 @@ private fun EpisodeTopCircleButton(
  */
 @Composable
 private fun OverlappingHostAvatars(borderColor: Color) {
-    Box(modifier = Modifier.width(35.dp).height(20.dp)) {
+    Box(modifier = Modifier.width(34.dp).height(20.dp)) {
         IllustratedHostBadge(
             skinTone = Color(0xFFF3C6A5),
             hairColor = Color(0xFF4A3122),
@@ -487,7 +505,7 @@ private fun OverlappingHostAvatars(borderColor: Color) {
             bgColor = Color(0xFFEAECE8),
             borderColor = borderColor,
             modifier = Modifier
-                .offset(x = 15.dp)
+                .offset(x = 14.dp)
                 .size(20.dp),
         )
     }

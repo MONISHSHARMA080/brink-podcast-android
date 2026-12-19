@@ -99,7 +99,7 @@ internal fun SettingsScreenContent(
             .fillMaxSize()
             .background(colors.bgCanvas),
         contentPadding = PaddingValues(
-            bottom = bottomContentPadding.calculateBottomPadding(),
+            bottom = bottomContentPadding.calculateBottomPadding() + 32.dp,
         ),
         verticalArrangement = Arrangement.spacedBy(20.dp),
     ) {
