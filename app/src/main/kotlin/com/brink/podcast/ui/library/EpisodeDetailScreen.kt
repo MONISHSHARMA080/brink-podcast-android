@@ -24,15 +24,18 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
 import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.BookmarkAdd
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.DownloadDone
 import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.rounded.StarOutline
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
@@ -63,6 +66,8 @@ import com.brink.podcast.model.Bookmark
 import com.brink.podcast.model.Chapter
 import com.brink.podcast.ui.designsystem.components.EpisodeHeroArtwork
 import com.brink.podcast.ui.designsystem.components.SystemPlatformActions
+import com.brink.podcast.ui.designsystem.liquid.LiquidGlassDropdownMenu
+import com.brink.podcast.ui.designsystem.liquid.LiquidGlassMenuItem
 import com.brink.podcast.ui.designsystem.components.formatDuration
 import com.brink.podcast.ui.designsystem.components.formatEditorialDate
 import com.brink.podcast.ui.designsystem.components.formatEditorialDuration
@@ -514,40 +519,45 @@ private fun EpisodeTopFloatingBar(
                     )
                 }
 
-                DropdownMenu(
+                LiquidGlassDropdownMenu(
                     expanded = showMoreMenu,
                     onDismissRequest = { onShowMoreMenuChange(false) },
                 ) {
-                    DropdownMenuItem(
-                        text = { Text("Play Next") },
+                    LiquidGlassMenuItem(
+                        text = "Play Next",
+                        icon = Icons.AutoMirrored.Rounded.PlaylistAdd,
                         onClick = {
                             onShowMoreMenuChange(false)
                             onEnqueueNext()
                         },
                     )
-                    DropdownMenuItem(
-                        text = { Text(if (isStarred) "Unstar Episode" else "Star Episode") },
+                    LiquidGlassMenuItem(
+                        text = if (isStarred) "Unstar Episode" else "Star Episode",
+                        icon = if (isStarred) Icons.Rounded.Star else Icons.Rounded.StarOutline,
                         onClick = {
                             onShowMoreMenuChange(false)
                             onToggleStarred()
                         },
                     )
-                    DropdownMenuItem(
-                        text = { Text(if (isPlayed) "Mark Unplayed" else "Mark Played") },
+                    LiquidGlassMenuItem(
+                        text = if (isPlayed) "Mark Unplayed" else "Mark Played",
+                        icon = Icons.Rounded.CheckCircle,
                         onClick = {
                             onShowMoreMenuChange(false)
                             onTogglePlayed()
                         },
                     )
-                    DropdownMenuItem(
-                        text = { Text("Share Episode") },
+                    LiquidGlassMenuItem(
+                        text = "Share Episode",
+                        icon = Icons.Rounded.Share,
                         onClick = {
                             onShowMoreMenuChange(false)
                             onShare()
                         },
                     )
-                    DropdownMenuItem(
-                        text = { Text("Add Bookmark") },
+                    LiquidGlassMenuItem(
+                        text = "Add Bookmark",
+                        icon = Icons.Rounded.BookmarkAdd,
                         onClick = {
                             onShowMoreMenuChange(false)
                             onAddBookmark()

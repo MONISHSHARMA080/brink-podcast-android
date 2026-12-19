@@ -24,18 +24,13 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.DownloadForOffline
-import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Star
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -44,16 +39,13 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -64,12 +56,9 @@ import com.brink.podcast.model.Episode
 import com.brink.podcast.model.LibraryFilter
 import com.brink.podcast.model.Podcast
 import com.brink.podcast.ui.designsystem.components.ArtworkImage
-import com.brink.podcast.ui.designsystem.components.BrinkInlinePlayCapsule
+import com.brink.podcast.ui.designsystem.components.BrinkEpisodeCard
 import com.brink.podcast.ui.designsystem.components.BrinkIosSegmentedControl
-import com.brink.podcast.ui.designsystem.components.SystemPlatformActions
-import com.brink.podcast.ui.designsystem.components.formatCapsuleMinutes
 import com.brink.podcast.ui.designsystem.components.formatEditorialDate
-import com.brink.podcast.ui.designsystem.components.stripHtmlToPlainText
 import com.brink.podcast.ui.designsystem.theme.LocalBrinkColors
 import com.brink.podcast.ui.designsystem.theme.LocalIsDarkTheme
 import com.brink.podcast.ui.designsystem.theme.tabularTextStyle
@@ -291,7 +280,7 @@ internal fun LibraryScreenContent(
                         items = uiState.filteredEpisodes,
                         key = { _, ep -> "ep_${ep.id}" },
                     ) { index, episode ->
-                        BorderlessEpisodeRow(
+                        BrinkEpisodeCard(
                             episode = episode,
                             publishedLabel = formatEpisodePublishedLabel(episode.publishedEpochMs),
                             showBottomDivider = index < uiState.filteredEpisodes.lastIndex,
@@ -701,181 +690,6 @@ private fun FilterCapsuleRow(
                 .width(20.dp)
                 .height(36.dp)
                 .background(edgeFadeBrush),
-        )
-    }
-}
-
-@Composable
-private fun BorderlessEpisodeRow(
-    episode: Episode,
-    publishedLabel: String,
-    showBottomDivider: Boolean,
-    onOpenPodcast: () -> Unit,
-    onOpenEpisode: () -> Unit,
-    onPlay: () -> Unit,
-    onEnqueueNext: () -> Unit,
-) {
-    val colors = LocalBrinkColors.current
-    val remainingLabel = formatCapsuleMinutes(
-        ms = if (episode.positionMs > 0L && !episode.isPlayed) episode.remainingMs else episode.durationMs,
-    )
-    val subtitle = if (publishedLabel.isNotBlank()) {
-        "${episode.podcastTitle} · $publishedLabel"
-    } else {
-        episode.podcastTitle
-    }
-
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onOpenEpisode),
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 14.dp),
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                ArtworkImage(
-                    url = episode.effectiveArtworkUrl,
-                    seedId = episode.podcastId,
-                    podcastTitle = episode.podcastTitle,
-                    contentDescription = episode.title,
-                    modifier = Modifier
-                        .size(52.dp)
-                        .clip(RoundedCornerShape(10.dp))
-                        .clickable(onClick = onOpenPodcast),
-                )
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(3.dp),
-                ) {
-                    Text(
-                        text = episode.title,
-                        style = TextStyle(
-                            fontSize = 15.sp,
-                            lineHeight = 20.sp,
-                            fontWeight = FontWeight.SemiBold,
-                        ),
-                        color = colors.textPrimary,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                        text = subtitle,
-                        style = TextStyle(
-                            fontSize = 12.sp,
-                            lineHeight = 15.sp,
-                            fontWeight = FontWeight.Normal,
-                        ),
-                        color = colors.textSecondary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
-
-            val plainDescription = remember(episode.description) {
-                stripHtmlToPlainText(episode.description)
-            }
-            if (plainDescription.isNotBlank()) {
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    text = plainDescription,
-                    style = TextStyle(
-                        fontSize = 13.sp,
-                        lineHeight = 18.sp,
-                        fontWeight = FontWeight.Normal,
-                    ),
-                    color = colors.textSecondary,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-
-            Spacer(Modifier.height(10.dp))
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                BrinkInlinePlayCapsule(
-                    durationLabel = remainingLabel,
-                    progressFraction = episode.progressFraction,
-                    onClick = onPlay,
-                )
-                Spacer(Modifier.weight(1f))
-                CircularRowActionButton(
-                    icon = Icons.AutoMirrored.Rounded.PlaylistAdd,
-                    contentDescription = "Play next",
-                    onClick = onEnqueueNext,
-                )
-                Spacer(Modifier.width(8.dp))
-                val context = LocalContext.current
-                var showRowMenu by remember { mutableStateOf(false) }
-                Box {
-                    CircularRowActionButton(
-                        icon = Icons.Rounded.MoreHoriz,
-                        contentDescription = "Episode options",
-                        onClick = { showRowMenu = true },
-                    )
-                    DropdownMenu(
-                        expanded = showRowMenu,
-                        onDismissRequest = { showRowMenu = false },
-                    ) {
-                        DropdownMenuItem(
-                            text = { Text("Episode Details") },
-                            onClick = {
-                                showRowMenu = false
-                                onOpenEpisode()
-                            },
-                        )
-                        DropdownMenuItem(
-                            text = { Text("Share Episode") },
-                            onClick = {
-                                showRowMenu = false
-                                SystemPlatformActions.shareEpisode(context, episode)
-                            },
-                        )
-                    }
-                }
-            }
-        }
-
-        if (showBottomDivider) {
-            HorizontalDivider(
-                modifier = Modifier.padding(horizontal = 16.dp),
-                thickness = 0.5.dp,
-                color = colors.hairlineCanvas,
-            )
-        }
-    }
-}
-
-@Composable
-private fun CircularRowActionButton(
-    icon: ImageVector,
-    contentDescription: String,
-    onClick: () -> Unit,
-) {
-    val colors = LocalBrinkColors.current
-    Box(
-        modifier = Modifier
-            .size(32.dp)
-            .clip(CircleShape)
-            .background(colors.surfaceGrouped)
-            .border(width = 0.5.dp, color = colors.hairline, shape = CircleShape)
-            .clickable(onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = contentDescription,
-            tint = colors.textSecondary,
-            modifier = Modifier.size(17.dp),
         )
     }
 }
