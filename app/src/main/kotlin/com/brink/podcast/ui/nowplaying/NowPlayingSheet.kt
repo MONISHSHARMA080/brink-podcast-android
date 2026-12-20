@@ -3,12 +3,10 @@ package com.brink.podcast.ui.nowplaying
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.AnimatedVisibilityScope
-import androidx.compose.animation.EnterExitState
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateDp
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -99,6 +97,7 @@ import com.brink.podcast.ui.designsystem.liquid.NowPlayingTransitionKeys
 import com.brink.podcast.ui.designsystem.liquid.optionalSharedBounds
 import com.brink.podcast.ui.designsystem.liquid.optionalSharedElement
 import com.brink.podcast.ui.designsystem.liquid.optionalSkipToLookaheadSize
+import com.brink.podcast.ui.designsystem.liquid.rememberTransitionCornerRadius
 import com.brink.podcast.ui.designsystem.theme.LocalBrinkColors
 import com.brink.podcast.ui.designsystem.theme.tabularTextStyle
 import com.kyant.backdrop.Backdrop
@@ -182,20 +181,12 @@ internal fun NowPlayingSheetContent(
     )
 
     val backdrop = rememberLayerBackdrop()
-    val containerCorner = if (animatedVisibilityScope != null) {
-        val animatedCorner by animatedVisibilityScope.transition.animateDp(
-            transitionSpec = { spring(dampingRatio = 0.88f, stiffness = 380f) },
-            label = "nowPlayingContainerCorner",
-        ) { state ->
-            when (state) {
-                EnterExitState.Visible -> 0.dp
-                EnterExitState.PreEnter, EnterExitState.PostExit -> 29.dp
-            }
-        }
-        animatedCorner
-    } else {
-        0.dp
-    }
+    val containerCorner = rememberTransitionCornerRadius(
+        animatedVisibilityScope = animatedVisibilityScope,
+        visibleRadius = 0.dp,
+        hiddenRadius = 29.dp,
+        label = "nowPlayingContainerCorner",
+    )
 
     Box(
         modifier = Modifier
@@ -527,20 +518,12 @@ private fun NowPlayingArtworkStage(
     val progress = (snapshot.positionMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f)
     val remainingMs = (snapshot.durationMs - snapshot.positionMs).coerceAtLeast(0L)
 
-    val artworkCorner = if (animatedVisibilityScope != null) {
-        val animatedCorner by animatedVisibilityScope.transition.animateDp(
-            transitionSpec = { spring(dampingRatio = 0.88f, stiffness = 380f) },
-            label = "nowPlayingArtworkCorner",
-        ) { state ->
-            when (state) {
-                EnterExitState.Visible -> 0.dp
-                EnterExitState.PreEnter, EnterExitState.PostExit -> 12.dp
-            }
-        }
-        animatedCorner
-    } else {
-        0.dp
-    }
+    val artworkCorner = rememberTransitionCornerRadius(
+        animatedVisibilityScope = animatedVisibilityScope,
+        visibleRadius = 0.dp,
+        hiddenRadius = 12.dp,
+        label = "nowPlayingArtworkCorner",
+    )
 
     Box(
         modifier = Modifier

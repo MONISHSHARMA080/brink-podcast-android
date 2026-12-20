@@ -2,20 +2,26 @@ package com.brink.podcast.ui.designsystem.liquid
 
 import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.BoundsTransform
+import androidx.compose.animation.EnterExitState
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.VisibilityThreshold
+import androidx.compose.animation.core.animateDp
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 
 object NowPlayingTransitionKeys {
     const val PlayerContainer = "now_playing_container"
@@ -29,7 +35,7 @@ object NowPlayingTransitionKeys {
 @OptIn(ExperimentalSharedTransitionApi::class)
 val NowPlayingBoundsTransform: BoundsTransform = BoundsTransform { _, _ ->
     spring(
-        dampingRatio = 0.88f,
+        dampingRatio = Spring.DampingRatioNoBouncy,
         stiffness = 380f,
         visibilityThreshold = Rect.VisibilityThreshold,
     )
@@ -148,4 +154,29 @@ fun Modifier.optionalSharedElement(
             )
         }
     }
+}
+
+@Composable
+fun rememberTransitionCornerRadius(
+    animatedVisibilityScope: AnimatedVisibilityScope?,
+    visibleRadius: Dp,
+    hiddenRadius: Dp,
+    label: String,
+): Dp {
+    if (animatedVisibilityScope == null) return visibleRadius.coerceAtLeast(0.dp)
+    val animatedCorner by animatedVisibilityScope.transition.animateDp(
+        transitionSpec = {
+            spring(
+                dampingRatio = Spring.DampingRatioNoBouncy,
+                stiffness = 380f,
+            )
+        },
+        label = label,
+    ) { state ->
+        when (state) {
+            EnterExitState.Visible -> visibleRadius
+            EnterExitState.PreEnter, EnterExitState.PostExit -> hiddenRadius
+        }
+    }
+    return animatedCorner.coerceAtLeast(0.dp)
 }

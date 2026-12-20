@@ -5,14 +5,12 @@ package com.brink.podcast.ui.designsystem.liquid
 import android.os.Build
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibilityScope
-import androidx.compose.animation.EnterExitState
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateDp
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -717,34 +715,18 @@ fun LiquidMiniPlayer(
     val currentOnSkipBackward by rememberUpdatedState(onSkipBackward)
     var dragAccumulated by remember { mutableFloatStateOf(0f) }
 
-    val containerCorner = if (playerVisibilityScope != null) {
-        val animatedCorner by playerVisibilityScope.transition.animateDp(
-            transitionSpec = { spring(dampingRatio = 0.88f, stiffness = 380f) },
-            label = "miniPlayerContainerCorner",
-        ) { state ->
-            when (state) {
-                EnterExitState.Visible -> 29.dp
-                EnterExitState.PreEnter, EnterExitState.PostExit -> 0.dp
-            }
-        }
-        animatedCorner
-    } else {
-        29.dp
-    }
-    val artworkCorner = if (playerVisibilityScope != null) {
-        val animatedCorner by playerVisibilityScope.transition.animateDp(
-            transitionSpec = { spring(dampingRatio = 0.88f, stiffness = 380f) },
-            label = "miniPlayerArtworkCorner",
-        ) { state ->
-            when (state) {
-                EnterExitState.Visible -> 12.dp
-                EnterExitState.PreEnter, EnterExitState.PostExit -> 0.dp
-            }
-        }
-        animatedCorner
-    } else {
-        12.dp
-    }
+    val containerCorner = rememberTransitionCornerRadius(
+        animatedVisibilityScope = playerVisibilityScope,
+        visibleRadius = 29.dp,
+        hiddenRadius = 0.dp,
+        label = "miniPlayerContainerCorner",
+    )
+    val artworkCorner = rememberTransitionCornerRadius(
+        animatedVisibilityScope = playerVisibilityScope,
+        visibleRadius = 12.dp,
+        hiddenRadius = 0.dp,
+        label = "miniPlayerArtworkCorner",
+    )
     val shape = RoundedCornerShape(containerCorner)
     val artworkShape = RoundedCornerShape(artworkCorner)
     val subtitle = formatMiniPlayerSubtitle(episode = episode, snapshot = snapshot)
