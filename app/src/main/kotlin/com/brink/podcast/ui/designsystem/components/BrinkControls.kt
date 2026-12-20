@@ -1,12 +1,16 @@
 package com.brink.podcast.ui.designsystem.components
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -25,6 +29,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -153,7 +158,7 @@ private val DarkSegmentTopHighlight = Brush.verticalGradient(
 
 /**
  * Native iOS segmented control (`36.dp` unified track, `10.dp` radius, `3.dp` inner padding,
- * single elevated active segment with `7.dp` radius and subtle `0.5.dp` top highlight in dark mode).
+ * single elevated spring-sliding active segment with `7.dp` radius and subtle `0.5.dp` top highlight in dark mode).
  */
 @Composable
 fun <T> BrinkIosSegmentedControl(
@@ -164,69 +169,98 @@ fun <T> BrinkIosSegmentedControl(
     modifier: Modifier = Modifier,
     tabular: Boolean = false,
 ) {
+    if (options.isEmpty()) return
+
     val isDark = LocalIsDarkTheme.current
     val colors = LocalBrinkColors.current
     val trackColor = if (isDark) Color(0xFF141416) else Color(0xFFE5E5EA)
     val thumbFill = if (isDark) Color(0xFF3A3A3C) else colors.surfaceActiveSegment
+    val segmentShape = RoundedCornerShape(7.dp)
+    val selectedIndex = options.indexOf(selectedOption).coerceAtLeast(0)
 
-    Row(
+    BoxWithConstraints(
         modifier = modifier
             .fillMaxWidth()
             .height(36.dp)
             .clip(RoundedCornerShape(10.dp))
             .background(trackColor)
             .padding(3.dp),
-        verticalAlignment = Alignment.CenterVertically,
     ) {
-        options.forEach { option ->
-            val selected = option == selectedOption
-            val segmentShape = RoundedCornerShape(7.dp)
-            val baseStyle = androidx.compose.ui.text.TextStyle(
-                fontSize = 13.sp,
-                lineHeight = 16.sp,
-                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-            )
-            val textStyle = if (tabular) tabularTextStyle(baseStyle) else baseStyle
-            val segmentModifier = if (selected) {
-                Modifier
-                    .weight(1f)
-                    .fillMaxHeight()
-                    .then(
-                        if (!isDark) {
-                            Modifier.shadow(elevation = 1.5.dp, shape = segmentShape)
-                        } else {
-                            Modifier
-                        },
-                    )
-                    .clip(segmentShape)
-                    .background(thumbFill)
-                    .then(
-                        if (isDark) {
-                            Modifier.border(0.5.dp, DarkSegmentTopHighlight, segmentShape)
-                        } else {
-                            Modifier
-                        },
-                    )
-                    .clickable { onSelect(option) }
-            } else {
-                Modifier
-                    .weight(1f)
-                    .fillMaxHeight()
-                    .clip(segmentShape)
-                    .clickable { onSelect(option) }
-            }
+        val segmentWidth = maxWidth / options.size
+        val thumbOffset by animateDpAsState(
+            targetValue = segmentWidth * selectedIndex,
+            animationSpec = spring(
+                dampingRatio = Spring.DampingRatioNoBouncy,
+                stiffness = Spring.StiffnessMedium,
+            ),
+            label = "segmentedControlThumbOffset",
+        )
 
-            Box(
-                modifier = segmentModifier,
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    text = labelFor(option),
-                    style = textStyle,
-                    color = if (selected) colors.textPrimary else colors.textSecondary,
-                    textAlign = TextAlign.Center,
-                    maxLines = 1,
+        Box(
+            modifier = Modifier
+                .offset(x = thumbOffset)
+                .width(segmentWidth)
+                .fillMaxHeight()
+                .then(
+                    if (!isDark) {
+                        Modifier.shadow(elevation = 1.5.dp, shape = segmentShape)
+                    } else {
+                        Modifier
+                    },
                 )
+                .clip(segmentShape)
+                .background(thumbFill)
+                .then(
+                    if (isDark) {
+                        Modifier.border(0.5.dp, DarkSegmentTopHighlight, segmentShape)
+                    } else {
+                        Modifier
+                    },
+                ),
+        )
+
+        Row(
+            modifier = Modifier.fillMaxSize(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            options.forEach { option ->
+                val selected = option == selectedOption
+                val textColor by animateColorAsState(
+                    targetValue = if (selected) colors.textPrimary else colors.textSecondary,
+                    animationSpec = spring(
+                        dampingRatio = Spring.DampingRatioNoBouncy,
+                        stiffness = Spring.StiffnessMedium,
+                    ),
+                    label = "segmentedControlLabelColor",
+                )
+                val baseStyle = androidx.compose.ui.text.TextStyle(
+                    fontSize = 13.sp,
+                    lineHeight = 16.sp,
+                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                )
+                val textStyle = if (tabular) tabularTextStyle(baseStyle) else baseStyle
+                val interactionSource = remember { MutableInteractionSource() }
+
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .clip(segmentShape)
+                        .clickable(
+                            interactionSource = interactionSource,
+                            indication = null,
+                            onClick = { onSelect(option) },
+                        ),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = labelFor(option),
+                        style = textStyle,
+                        color = textColor,
+                        textAlign = TextAlign.Center,
+                        maxLines = 1,
+                    )
+                }
             }
         }
     }

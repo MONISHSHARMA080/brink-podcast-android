@@ -146,12 +146,20 @@ internal fun UnifiedSearchHeaderBar(
     modifier: Modifier = Modifier,
 ) {
     val colors = LocalBrinkColors.current
+    val headerScrim = remember(colors.bgCanvas) {
+        Brush.verticalGradient(
+            0f to colors.bgCanvas,
+            0.78f to colors.bgCanvas.copy(alpha = 0.92f),
+            1f to Color.Transparent,
+        )
+    }
 
     Column(
         modifier = modifier
             .fillMaxWidth()
+            .background(headerScrim)
             .statusBarsPadding()
-            .padding(horizontal = 16.dp, vertical = 10.dp),
+            .padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 12.dp),
     ) {
         AnimatedVisibility(
             visible = !isActive,
@@ -314,8 +322,8 @@ private fun UnifiedSearchRssBar(
     val rimColor by animateColorAsState(
         targetValue = when {
             isRssMode -> colors.accentBrink.copy(alpha = 0.55f)
-            isActive -> colors.textPrimary.copy(alpha = 0.22f)
-            else -> Color.Transparent
+            isActive -> colors.textPrimary.copy(alpha = 0.26f)
+            else -> colors.hairline.copy(alpha = 0.5f)
         },
         animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMedium),
         label = "barRimColor",
@@ -540,14 +548,13 @@ private fun BarTrailingActionCluster(
                     )
                 }
                 textPresent -> {
-                    Box(
+                    ScaleBounceIconButton(
+                        contentDescription = "Clear text",
+                        onClick = onClear,
                         modifier = Modifier
                             .size(28.dp)
                             .clip(CircleShape)
-                            .background(colors.surfacePill.copy(alpha = 0.85f))
-                            .clickable(onClick = onClear)
-                            .semantics { contentDescription = "Clear text" },
-                        contentAlignment = Alignment.Center,
+                            .background(colors.surfacePill.copy(alpha = 0.85f)),
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.Close,
@@ -568,13 +575,12 @@ private fun BarTrailingActionCluster(
             enter = expandHorizontally(BarGlideIntSizeSpring) + fadeIn(BarGlideFloatSpring),
             exit = shrinkHorizontally(BarGlideIntSizeSpring) + fadeOut(BarGlideFloatSpring),
         ) {
-            Box(
+            ScaleBounceIconButton(
+                contentDescription = "Import OPML",
+                onClick = onShowOpmlDialog,
                 modifier = Modifier
                     .size(32.dp)
-                    .clip(CircleShape)
-                    .clickable(onClick = onShowOpmlDialog)
-                    .semantics { contentDescription = "Import OPML" },
-                contentAlignment = Alignment.Center,
+                    .clip(CircleShape),
             ) {
                 Icon(
                     imageVector = Icons.Rounded.FileUpload,
@@ -589,6 +595,40 @@ private fun BarTrailingActionCluster(
             mode = mode,
             onSelectMode = onModeChange,
         )
+    }
+}
+
+@Composable
+private fun ScaleBounceIconButton(
+    contentDescription: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit,
+) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (isPressed) 0.88f else 1f,
+        animationSpec = MicroBounceFloatSpring,
+        label = "iconBounceScale",
+    )
+
+    Box(
+        modifier = modifier
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                role = Role.Button,
+                onClick = onClick,
+            )
+            .semantics { this.contentDescription = contentDescription },
+        contentAlignment = Alignment.Center,
+    ) {
+        content()
     }
 }
 

@@ -3,31 +3,47 @@ package com.brink.podcast.ui.search
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
@@ -38,10 +54,12 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Explore
 import androidx.compose.material.icons.rounded.FileUpload
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.RssFeed
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -52,6 +70,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -59,7 +78,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.font.FontWeight
@@ -79,19 +102,25 @@ import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import dev.zacsweers.metrox.viewmodel.metroViewModel
 import kotlinx.coroutines.delay
 
-private val LayoutDpSpring = spring<Dp>(
-    dampingRatio = Spring.DampingRatioNoBouncy,
-    stiffness = Spring.StiffnessMediumLow,
+private val DiscoverTopics = listOf(
+    "Technology",
+    "True Crime",
+    "History",
+    "Science",
+    "Design",
+    "Business",
+    "Comedy",
+    "News",
 )
 
-private fun computeListTopPadding(
+private fun fallbackHeaderHeight(
     isSearchActive: Boolean,
     barMode: SearchBarMode,
 ): Dp = when {
     isSearchActive && barMode == SearchBarMode.Rss -> 108.dp
-    isSearchActive -> 78.dp
-    barMode == SearchBarMode.Rss -> 158.dp
-    else -> 130.dp
+    isSearchActive -> 74.dp
+    barMode == SearchBarMode.Rss -> 154.dp
+    else -> 120.dp
 }
 
 private fun scopeLabel(scope: SearchScope): String = when (scope) {
@@ -193,6 +222,7 @@ internal fun SearchScreenContent(
     modifier: Modifier = Modifier,
 ) {
     val colors = LocalBrinkColors.current
+    val density = LocalDensity.current
     val searchBarBackdrop = rememberLayerBackdrop()
     val focusRequester = remember { FocusRequester() }
     val focusManager = LocalFocusManager.current
@@ -201,6 +231,14 @@ internal fun SearchScreenContent(
     var isSearchActive by remember { mutableStateOf(false) }
     var barMode by remember { mutableStateOf(SearchBarMode.Search) }
     var rssUrlInput by remember { mutableStateOf("") }
+    var headerHeightPx by remember { mutableIntStateOf(0) }
+
+    val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val resolvedHeaderHeight = if (headerHeightPx > 0) {
+        with(density) { headerHeightPx.toDp() }
+    } else {
+        statusBarTop + fallbackHeaderHeight(isSearchActive, barMode)
+    }
 
     val dismissKeyboard: () -> Unit = {
         focusManager.clearFocus()
@@ -234,17 +272,6 @@ internal fun SearchScreenContent(
         }
     }
 
-    val listTopPadding by animateDpAsState(
-        targetValue = computeListTopPadding(isSearchActive, barMode),
-        animationSpec = LayoutDpSpring,
-        label = "searchListTopPadding",
-    )
-    val toastTopPadding by animateDpAsState(
-        targetValue = if (isSearchActive) 74.dp else 120.dp,
-        animationSpec = LayoutDpSpring,
-        label = "searchToastTopPadding",
-    )
-
     Box(
         modifier = modifier
             .fillMaxSize()
@@ -255,10 +282,10 @@ internal fun SearchScreenContent(
                 .fillMaxSize()
                 .layerBackdrop(searchBarBackdrop),
             contentPadding = PaddingValues(
-                top = listTopPadding,
+                top = resolvedHeaderHeight + 4.dp,
                 bottom = bottomContentPadding.calculateBottomPadding(),
             ),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             item(key = "scope_selector") {
                 AnimatedVisibility(
@@ -271,7 +298,7 @@ internal fun SearchScreenContent(
                         selectedOption = uiState.scope,
                         labelFor = ::scopeLabel,
                         onSelect = onSelectScope,
-                        modifier = Modifier.padding(horizontal = 16.dp),
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp),
                     )
                 }
             }
@@ -279,6 +306,16 @@ internal fun SearchScreenContent(
             when (uiState.scope) {
                 SearchScope.Directory -> directoryResultsSection(
                     uiState = uiState,
+                    onSelectTopic = { topic ->
+                        barMode = SearchBarMode.Search
+                        onQueryChange(topic)
+                        onSubmitDirectorySearch()
+                    },
+                    onActivateRssMode = {
+                        barMode = SearchBarMode.Rss
+                        isSearchActive = true
+                    },
+                    onShowOpmlDialog = onShowOpmlDialog,
                     onOpenPodcast = onOpenDirectoryPodcast,
                     onSubscribe = onSubscribe,
                 )
@@ -317,14 +354,16 @@ internal fun SearchScreenContent(
                 }
             },
             onShowOpmlDialog = onShowOpmlDialog,
-            modifier = Modifier.align(Alignment.TopCenter),
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .onSizeChanged { headerHeightPx = it.height },
         )
 
         SearchStatusToastOverlay(
             backdrop = searchBarBackdrop,
             bannerText = uiState.errorMessage ?: uiState.statusMessage,
             isErrorBanner = uiState.errorMessage != null,
-            topPadding = toastTopPadding,
+            topPadding = resolvedHeaderHeight + 6.dp,
             onDismiss = onDismissBanner,
             modifier = Modifier.align(Alignment.TopCenter),
         )
@@ -350,9 +389,7 @@ private fun SearchStatusToastOverlay(
             animationSpec = BarGlideIntOffsetSpring,
             targetOffsetY = { -it / 2 },
         ) + fadeOut(BarGlideFloatSpring),
-        modifier = modifier
-            .statusBarsPadding()
-            .padding(top = topPadding, start = 20.dp, end = 20.dp),
+        modifier = modifier.padding(top = topPadding, start = 20.dp, end = 20.dp),
     ) {
         if (bannerText != null) {
             FloatingStatusToast(
@@ -367,49 +404,41 @@ private fun SearchStatusToastOverlay(
 
 private fun LazyListScope.directoryResultsSection(
     uiState: SearchUiState,
+    onSelectTopic: (String) -> Unit,
+    onActivateRssMode: () -> Unit,
+    onShowOpmlDialog: () -> Unit,
     onOpenPodcast: (DirectoryPodcast, String?) -> Unit,
     onSubscribe: (String) -> Unit,
 ) {
     if (uiState.isSearchingDirectory) {
-        item(key = "loading") {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .animateItem()
-                    .padding(vertical = 24.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                CircularProgressIndicator(modifier = Modifier.size(28.dp))
-            }
+        items(count = 4, key = { "directory_skeleton_$it" }) {
+            DirectoryResultSkeletonRow(
+                modifier = Modifier.animateItem(),
+            )
         }
     } else if (uiState.directoryResults.isEmpty()) {
-        item(key = "directory_hint") {
-            val colors = LocalBrinkColors.current
-            Surface(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .animateItem()
-                    .padding(horizontal = 16.dp),
-                shape = RoundedCornerShape(18.dp),
-                color = colors.surfaceGrouped,
-            ) {
-                Column(modifier = Modifier.padding(20.dp)) {
-                    Text(
-                        text = if (uiState.query.trim().length < 2) {
-                            "Search the open podcast directory"
-                        } else {
-                            "No directory matches"
-                        },
-                        style = MaterialTheme.typography.titleMedium,
-                        color = colors.textPrimary,
-                    )
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        text = "Find shows via iTunes Search API or toggle RSS inside the bar to add any feed URL directly.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = colors.textSecondary,
-                    )
-                }
+        val trimmedQuery = uiState.query.trim()
+        if (trimmedQuery.length < 2) {
+            item(key = "directory_discover_hero") {
+                DiscoverEmptyHeroCard(
+                    onSelectTopic = onSelectTopic,
+                    modifier = Modifier.animateItem(),
+                )
+            }
+            item(key = "directory_quick_actions") {
+                SearchQuickActionsRow(
+                    onAddRss = onActivateRssMode,
+                    onImportOpml = onShowOpmlDialog,
+                    modifier = Modifier.animateItem(),
+                )
+            }
+        } else {
+            item(key = "directory_no_matches") {
+                DirectoryNoMatchesCard(
+                    query = trimmedQuery,
+                    onAddRss = onActivateRssMode,
+                    modifier = Modifier.animateItem(),
+                )
             }
         }
     } else {
@@ -426,6 +455,340 @@ private fun LazyListScope.directoryResultsSection(
                 onClick = { onOpenPodcast(item, localPodcastId) },
                 onSubscribe = { onSubscribe(item.feedUrl) },
                 modifier = Modifier.animateItem(),
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun DiscoverEmptyHeroCard(
+    onSelectTopic: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = LocalBrinkColors.current
+    Surface(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp),
+        shape = RoundedCornerShape(20.dp),
+        color = colors.surfaceGrouped,
+    ) {
+        Column(
+            modifier = Modifier
+                .border(0.5.dp, colors.hairline.copy(alpha = 0.55f), RoundedCornerShape(20.dp))
+                .padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clip(CircleShape)
+                        .background(colors.accentBrink.copy(alpha = 0.14f)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Explore,
+                        contentDescription = null,
+                        tint = colors.accentBrink,
+                        modifier = Modifier.size(21.dp),
+                    )
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Discover podcasts",
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                        color = colors.textPrimary,
+                    )
+                    Text(
+                        text = "Search by show, host, or pick a topic below.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.textSecondary,
+                    )
+                }
+            }
+
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                DiscoverTopics.forEach { topic ->
+                    DiscoverTopicChip(
+                        label = topic,
+                        onClick = { onSelectTopic(topic) },
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DiscoverTopicChip(
+    label: String,
+    onClick: () -> Unit,
+) {
+    val colors = LocalBrinkColors.current
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (isPressed) 0.93f else 1f,
+        animationSpec = MicroBounceFloatSpring,
+        label = "topicChipScale",
+    )
+
+    Box(
+        modifier = Modifier
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
+            .clip(CircleShape)
+            .background(colors.surfacePill)
+            .border(0.5.dp, colors.hairline.copy(alpha = 0.7f), CircleShape)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                onClick = onClick,
+            )
+            .padding(horizontal = 13.dp, vertical = 7.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
+            color = colors.textPrimary,
+            maxLines = 1,
+        )
+    }
+}
+
+@Composable
+private fun SearchQuickActionsRow(
+    onAddRss: () -> Unit,
+    onImportOpml: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        QuickActionCard(
+            icon = Icons.Rounded.RssFeed,
+            title = "Add RSS Feed",
+            subtitle = "Paste any feed URL",
+            onClick = onAddRss,
+            modifier = Modifier.weight(1f),
+        )
+        QuickActionCard(
+            icon = Icons.Rounded.FileUpload,
+            title = "Import OPML",
+            subtitle = "Bring your shows",
+            onClick = onImportOpml,
+            modifier = Modifier.weight(1f),
+        )
+    }
+}
+
+@Composable
+private fun QuickActionCard(
+    icon: ImageVector,
+    title: String,
+    subtitle: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = LocalBrinkColors.current
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (isPressed) 0.96f else 1f,
+        animationSpec = MicroBounceFloatSpring,
+        label = "quickActionScale",
+    )
+
+    Surface(
+        modifier = modifier
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
+            .clip(RoundedCornerShape(18.dp))
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                onClick = onClick,
+            ),
+        shape = RoundedCornerShape(18.dp),
+        color = colors.surfaceGrouped,
+    ) {
+        Column(
+            modifier = Modifier
+                .border(0.5.dp, colors.hairline.copy(alpha = 0.55f), RoundedCornerShape(18.dp))
+                .padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(34.dp)
+                    .clip(CircleShape)
+                    .background(colors.surfacePill),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = colors.accentBrink,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                    color = colors.textPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.textSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun DirectoryNoMatchesCard(
+    query: String,
+    onAddRss: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = LocalBrinkColors.current
+    Surface(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp),
+        shape = RoundedCornerShape(20.dp),
+        color = colors.surfaceGrouped,
+    ) {
+        Column(
+            modifier = Modifier
+                .border(0.5.dp, colors.hairline.copy(alpha = 0.55f), RoundedCornerShape(20.dp))
+                .padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Search,
+                    contentDescription = null,
+                    tint = colors.textSecondary,
+                    modifier = Modifier.size(20.dp),
+                )
+                Text(
+                    text = "No results for \"$query\"",
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                    color = colors.textPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Text(
+                text = "Try a different title or host, or switch to RSS mode to subscribe directly by feed URL.",
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.textSecondary,
+            )
+            Spacer(Modifier.height(2.dp))
+            Box(
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .background(colors.surfacePill)
+                    .clickable(onClick = onAddRss)
+                    .padding(horizontal = 12.dp, vertical = 7.dp),
+            ) {
+                Text(
+                    text = "Switch to RSS URL",
+                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                    color = colors.accentBrink,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun DirectoryResultSkeletonRow(
+    modifier: Modifier = Modifier,
+) {
+    val colors = LocalBrinkColors.current
+    val transition = rememberInfiniteTransition(label = "searchSkeletonPulse")
+    val pulseAlpha by transition.animateFloat(
+        initialValue = 0.32f,
+        targetValue = 0.70f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 850),
+            repeatMode = RepeatMode.Reverse,
+        ),
+        label = "searchSkeletonAlpha",
+    )
+    val shimmerColor = colors.surfacePill.copy(alpha = pulseAlpha)
+
+    Surface(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp),
+        shape = RoundedCornerShape(18.dp),
+        color = colors.surfaceGrouped,
+    ) {
+        Row(
+            modifier = Modifier.padding(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(56.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(shimmerColor),
+            )
+            Spacer(Modifier.width(12.dp))
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(0.68f)
+                        .height(14.dp)
+                        .clip(CircleShape)
+                        .background(shimmerColor),
+                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(0.45f)
+                        .height(11.dp)
+                        .clip(CircleShape)
+                        .background(shimmerColor),
+                )
+            }
+            Spacer(Modifier.width(12.dp))
+            Box(
+                modifier = Modifier
+                    .size(32.dp)
+                    .clip(CircleShape)
+                    .background(shimmerColor),
             )
         }
     }
@@ -513,19 +876,44 @@ private fun DirectoryResultRow(
     modifier: Modifier = Modifier,
 ) {
     val colors = LocalBrinkColors.current
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val rowScale by animateFloatAsState(
+        targetValue = if (isPressed) 0.98f else 1f,
+        animationSpec = MicroBounceFloatSpring,
+        label = "directoryRowScale",
+    )
     val subtitle = remember(podcast.author, podcast.category) {
         listOfNotNull(
             podcast.author.takeIf { it.isNotBlank() },
             podcast.category.takeIf { it.isNotBlank() },
         ).joinToString(" · ")
     }
+    val subBg by animateColorAsState(
+        targetValue = if (isSubscribed) colors.accentSwitchOn.copy(alpha = 0.16f) else colors.surfacePill,
+        animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMedium),
+        label = "subscribeBgColor",
+    )
+    val subBorder by animateColorAsState(
+        targetValue = if (isSubscribed) colors.accentSwitchOn.copy(alpha = 0.35f) else colors.hairline,
+        animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMedium),
+        label = "subscribeBorderColor",
+    )
 
     Surface(
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp)
+            .graphicsLayer {
+                scaleX = rowScale
+                scaleY = rowScale
+            }
             .clip(RoundedCornerShape(18.dp))
-            .clickable(onClick = onClick),
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                onClick = onClick,
+            ),
         shape = RoundedCornerShape(18.dp),
         color = colors.surfaceGrouped,
     ) {
@@ -570,23 +958,30 @@ private fun DirectoryResultRow(
                 modifier = Modifier
                     .size(32.dp)
                     .clip(CircleShape)
-                    .background(
-                        if (isSubscribed) colors.accentSwitchOn.copy(alpha = 0.16f) else colors.surfacePill,
-                    )
+                    .background(subBg)
                     .border(
                         width = 0.5.dp,
-                        color = if (isSubscribed) colors.accentSwitchOn.copy(alpha = 0.35f) else colors.hairline,
+                        color = subBorder,
                         shape = CircleShape,
                     )
                     .clickable(enabled = !isSubscribed, onClick = onSubscribe),
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(
-                    imageVector = if (isSubscribed) Icons.Rounded.Check else Icons.Rounded.Add,
-                    contentDescription = if (isSubscribed) "Subscribed" else "Subscribe",
-                    tint = if (isSubscribed) colors.accentSwitchOn else colors.textPrimary,
-                    modifier = Modifier.size(18.dp),
-                )
+                AnimatedContent(
+                    targetState = isSubscribed,
+                    transitionSpec = {
+                        (fadeIn(BarGlideFloatSpring) + scaleIn(MicroBounceFloatSpring, initialScale = 0.7f)) togetherWith
+                            (fadeOut(BarGlideFloatSpring) + scaleOut(BarGlideFloatSpring, targetScale = 0.7f))
+                    },
+                    label = "subscribeIconTransition",
+                ) { subscribed ->
+                    Icon(
+                        imageVector = if (subscribed) Icons.Rounded.Check else Icons.Rounded.Add,
+                        contentDescription = if (subscribed) "Subscribed" else "Subscribe",
+                        tint = if (subscribed) colors.accentSwitchOn else colors.textPrimary,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
             }
             Spacer(Modifier.width(4.dp))
             Icon(
@@ -606,12 +1001,28 @@ private fun LocalPodcastResultRow(
     modifier: Modifier = Modifier,
 ) {
     val colors = LocalBrinkColors.current
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val rowScale by animateFloatAsState(
+        targetValue = if (isPressed) 0.98f else 1f,
+        animationSpec = MicroBounceFloatSpring,
+        label = "localPodcastRowScale",
+    )
+
     Surface(
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp)
+            .graphicsLayer {
+                scaleX = rowScale
+                scaleY = rowScale
+            }
             .clip(RoundedCornerShape(18.dp))
-            .clickable(onClick = onClick),
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                onClick = onClick,
+            ),
         shape = RoundedCornerShape(18.dp),
         color = colors.surfaceGrouped,
     ) {
@@ -664,12 +1075,28 @@ private fun LocalEpisodeResultRow(
     modifier: Modifier = Modifier,
 ) {
     val colors = LocalBrinkColors.current
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val rowScale by animateFloatAsState(
+        targetValue = if (isPressed) 0.98f else 1f,
+        animationSpec = MicroBounceFloatSpring,
+        label = "localEpisodeRowScale",
+    )
+
     Surface(
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp)
+            .graphicsLayer {
+                scaleX = rowScale
+                scaleY = rowScale
+            }
             .clip(RoundedCornerShape(18.dp))
-            .clickable(onClick = onOpenEpisode),
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                onClick = onOpenEpisode,
+            ),
         shape = RoundedCornerShape(18.dp),
         color = colors.surfaceGrouped,
     ) {
