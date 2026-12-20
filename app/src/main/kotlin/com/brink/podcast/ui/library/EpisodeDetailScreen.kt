@@ -266,31 +266,23 @@ internal fun EpisodeDetailContent(
                         )
                         Spacer(modifier = Modifier.height(6.dp))
 
-                        val dateLabel = formatEditorialDate(episode.publishedEpochMs)
-                        val durationLabel = formatEditorialDuration(episode.durationMs)
-                        val metaText = if (dateLabel.isNotBlank()) {
-                            "$dateLabel · $durationLabel ·"
-                        } else {
-                            "$durationLabel ·"
+                        val metaText = remember(episode.publishedEpochMs, episode.durationMs) {
+                            val dateLabel = formatEditorialDate(episode.publishedEpochMs)
+                            val durationLabel = formatEditorialDuration(episode.durationMs)
+                            if (dateLabel.isNotBlank()) "$dateLabel · $durationLabel" else durationLabel
                         }
 
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            Text(
-                                text = metaText,
-                                style = tabularTextStyle(
-                                    TextStyle(
-                                        fontSize = 13.5.sp,
-                                        lineHeight = 18.sp,
-                                        fontWeight = FontWeight.Normal,
-                                    ),
+                        Text(
+                            text = metaText,
+                            style = tabularTextStyle(
+                                TextStyle(
+                                    fontSize = 13.5.sp,
+                                    lineHeight = 18.sp,
+                                    fontWeight = FontWeight.Normal,
                                 ),
-                                color = inkColor.copy(alpha = 0.72f),
-                            )
-                            OverlappingHostAvatars(borderColor = canvasTop)
-                        }
+                            ),
+                            color = inkColor.copy(alpha = 0.72f),
+                        )
 
                         if (episode.description.isNotBlank()) {
                             val formattedDescription = remember(episode.description, inkColor) {
@@ -598,68 +590,6 @@ private fun EpisodeTopCircleButton(
             contentDescription = contentDescription,
             tint = Color.White,
             modifier = Modifier.size(20.dp),
-        )
-    }
-}
-
-/**
- * Two overlapping 22dp circular illustrated host avatar badges matching Phone 2's metadata row.
- */
-@Composable
-private fun OverlappingHostAvatars(borderColor: Color) {
-    Box(modifier = Modifier.width(37.dp).height(22.dp)) {
-        IllustratedHostBadge(
-            skinTone = Color(0xFFF3C6A5),
-            hairColor = Color(0xFF4A3122),
-            shirtColor = Color(0xFF2B4C7E),
-            bgColor = Color(0xFFF5F1E8),
-            borderColor = borderColor,
-            modifier = Modifier.size(22.dp),
-        )
-        IllustratedHostBadge(
-            skinTone = Color(0xFFEBC09E),
-            hairColor = Color(0xFF2D221C),
-            shirtColor = Color(0xFF8B3A3A),
-            bgColor = Color(0xFFEAECE8),
-            borderColor = borderColor,
-            modifier = Modifier
-                .offset(x = 15.dp)
-                .size(22.dp),
-        )
-    }
-}
-
-@Composable
-private fun IllustratedHostBadge(
-    skinTone: Color,
-    hairColor: Color,
-    shirtColor: Color,
-    bgColor: Color,
-    borderColor: Color,
-    modifier: Modifier = Modifier,
-) {
-    Canvas(
-        modifier = modifier
-            .clip(CircleShape)
-            .border(1.dp, borderColor, CircleShape),
-    ) {
-        val w = size.width
-        val h = size.height
-        drawCircle(color = bgColor)
-        drawCircle(
-            color = shirtColor,
-            radius = w * 0.42f,
-            center = Offset(w * 0.5f, h * 0.96f),
-        )
-        drawCircle(
-            color = hairColor,
-            radius = w * 0.25f,
-            center = Offset(w * 0.5f, h * 0.36f),
-        )
-        drawCircle(
-            color = skinTone,
-            radius = w * 0.21f,
-            center = Offset(w * 0.5f, h * 0.44f),
         )
     }
 }

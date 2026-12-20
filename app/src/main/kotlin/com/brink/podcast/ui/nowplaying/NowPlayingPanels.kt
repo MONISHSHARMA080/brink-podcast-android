@@ -255,7 +255,7 @@ private fun ActiveChapterCapsule(
     val isDark = LocalIsDarkTheme.current
     val colors = LocalBrinkColors.current
     val shape = RoundedCornerShape(16.dp)
-    val cardFill = if (isDark) Color(0xFF28282A) else colors.surfaceElevated
+    val cardFill = colors.surfaceElevated
     val borderColor = if (isDark) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.06f)
     val clamped = progressFraction.coerceIn(0.04f, 1f)
 
@@ -389,7 +389,6 @@ private fun BookmarkRow(
     onClick: () -> Unit,
 ) {
     val colors = LocalBrinkColors.current
-    val isDark = LocalIsDarkTheme.current
     val shape = RoundedCornerShape(14.dp)
 
     Row(
@@ -397,7 +396,7 @@ private fun BookmarkRow(
             .fillMaxWidth()
             .padding(vertical = 4.dp)
             .clip(shape)
-            .background(if (isDark) Color(0xFF1C1C1E) else colors.surfaceGrouped)
+            .background(colors.surfaceGrouped)
             .clickable(onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 12.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
