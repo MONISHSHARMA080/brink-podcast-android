@@ -21,7 +21,11 @@ android {
         applicationId = "com.brink.podcast"
         minSdk = 28
         targetSdk = 36
-        versionCode = 2
+        val resolvedVersionCode = (
+            providers.gradleProperty("VERSION_CODE").orNull
+                ?: providers.environmentVariable("VERSION_CODE").orNull
+            )?.toIntOrNull()?.coerceAtLeast(3) ?: 48
+        versionCode = resolvedVersionCode
         versionName = "1.0.1"
     }
 
@@ -38,7 +42,7 @@ android {
                 keyPassword = providers.gradleProperty("RELEASE_KEY_PASSWORD").orNull
                     ?: providers.environmentVariable("RELEASE_KEY_PASSWORD").orNull
             }
-            enableV1Signing = true
+            enableV1Signing = false
             enableV2Signing = true
             enableV3Signing = true
         }
@@ -56,6 +60,16 @@ android {
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro",
+            )
+        }
+    }
+
+    packaging {
+        resources {
+            excludes += setOf(
+                "META-INF/LICENSE*",
+                "META-INF/**/LICENSE.txt",
+                "META-INF/*.version",
             )
         }
     }
