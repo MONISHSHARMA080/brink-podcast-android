@@ -33,6 +33,7 @@ private const val NEUTRAL_BUCKET_COUNT = 4
 private const val CHROMATIC_SATURATION_THRESHOLD = 0.20f
 private const val CHROMATIC_VALUE_THRESHOLD = 0.14f
 private const val MIN_CHROMATIC_BORDER_RATIO = 0.14
+private const val EDGE_BAND_ROWS = 3
 
 private object ArtworkPaletteCache {
     private val cache = LruCache<String, ArtworkCanvasPalette>(PALETTE_CACHE_MAX_ENTRIES)
@@ -46,8 +47,8 @@ private object ArtworkPaletteCache {
 
 /**
  * Downsamples [bitmap] to a 32×32 grid and extracts a dominant full-bleed background color
- * from border pixels using hue/neutral bucketing so center subjects (portraits, logos, text)
- * never muddy the extracted canvas color.
+ * plus dedicated top-edge and bottom-edge colors using hue/neutral bucketing so center subjects
+ * (portraits, logos, text) never muddy the extracted canvas colors.
  */
 private data class SampledBitmapGrid(
     val pixels: IntArray,
@@ -80,6 +81,45 @@ private class ColorBucket {
     )
 }
 
+private class BucketHistogram {
+    val hueBuckets = Array(HUE_BUCKET_COUNT) { ColorBucket() }
+    val neutralBuckets = Array(NEUTRAL_BUCKET_COUNT) { ColorBucket() }
+    var totalWeight: Double = 0.0
+
+    fun add(r: Int, g: Int, b: Int, weight: Double, hsv: FloatArray) {
+        totalWeight += weight
+        android.graphics.Color.RGBToHSV(r, g, b, hsv)
+        val hue = hsv[0]
+        val sat = hsv[1]
+        val value = hsv[2]
+        if (sat >= CHROMATIC_SATURATION_THRESHOLD && value >= CHROMATIC_VALUE_THRESHOLD) {
+            val hueIndex = ((hue / (360f / HUE_BUCKET_COUNT)).toInt()).coerceIn(0, HUE_BUCKET_COUNT - 1)
+            hueBuckets[hueIndex].add(r, g, b, sat, weight)
+        } else {
+            val neutralIndex = (value * NEUTRAL_BUCKET_COUNT).toInt().coerceIn(0, NEUTRAL_BUCKET_COUNT - 1)
+            neutralBuckets[neutralIndex].add(r, g, b, sat, weight)
+        }
+    }
+
+    fun selectDominant(fallback: Color = Color(0xFF1C1C1E)): Color {
+        val bestChromatic = hueBuckets
+            .filter { it.weight > 0.0 }
+            .maxByOrNull { it.weight * (0.70 + 0.60 * it.averageSat) }
+        val bestNeutral = neutralBuckets
+            .filter { it.weight > 0.0 }
+            .maxByOrNull { it.weight }
+        return when {
+            totalWeight <= 0.0 -> fallback
+            bestChromatic != null && (bestChromatic.weight / totalWeight) >= MIN_CHROMATIC_BORDER_RATIO -> {
+                bestChromatic.toColor()
+            }
+            bestNeutral != null -> bestNeutral.toColor()
+            bestChromatic != null -> bestChromatic.toColor()
+            else -> fallback
+        }
+    }
+}
+
 private fun downsampleBitmapGrid(bitmap: Bitmap): SampledBitmapGrid {
     val scaled = if (bitmap.width == SAMPLE_SIZE_PX && bitmap.height == SAMPLE_SIZE_PX) {
         bitmap
@@ -109,6 +149,12 @@ private fun borderWeight(x: Int, y: Int, width: Int, height: Int): Double {
     }
 }
 
+private fun edgeBandWeight(distanceFromEdge: Int): Double = when (distanceFromEdge) {
+    0 -> 1.5
+    1 -> 1.2
+    else -> 0.9
+}
+
 private fun scoreAccentCandidate(r: Int, g: Int, b: Int, hsv: FloatArray): Float {
     android.graphics.Color.RGBToHSV(r, g, b, hsv)
     val sat = hsv[1]
@@ -117,55 +163,11 @@ private fun scoreAccentCandidate(r: Int, g: Int, b: Int, hsv: FloatArray): Float
     return sat * 0.72f + (1f - abs(value - 0.52f)) * 0.28f
 }
 
-private fun accumulateBorderSample(
-    r: Int,
-    g: Int,
-    b: Int,
-    weight: Double,
-    hsv: FloatArray,
-    hueBuckets: Array<ColorBucket>,
-    neutralBuckets: Array<ColorBucket>,
-) {
-    android.graphics.Color.RGBToHSV(r, g, b, hsv)
-    val hue = hsv[0]
-    val sat = hsv[1]
-    val value = hsv[2]
-    if (sat >= CHROMATIC_SATURATION_THRESHOLD && value >= CHROMATIC_VALUE_THRESHOLD) {
-        val hueIndex = ((hue / (360f / HUE_BUCKET_COUNT)).toInt()).coerceIn(0, HUE_BUCKET_COUNT - 1)
-        hueBuckets[hueIndex].add(r, g, b, sat, weight)
-    } else {
-        val neutralIndex = (value * NEUTRAL_BUCKET_COUNT).toInt().coerceIn(0, NEUTRAL_BUCKET_COUNT - 1)
-        neutralBuckets[neutralIndex].add(r, g, b, sat, weight)
-    }
-}
-
-private fun selectDominantBorderColor(
-    hueBuckets: Array<ColorBucket>,
-    neutralBuckets: Array<ColorBucket>,
-    totalBorderWeight: Double,
-): Color {
-    val bestChromatic = hueBuckets
-        .filter { it.weight > 0.0 }
-        .maxByOrNull { it.weight * (0.70 + 0.60 * it.averageSat) }
-    val bestNeutral = neutralBuckets
-        .filter { it.weight > 0.0 }
-        .maxByOrNull { it.weight }
-    return when {
-        totalBorderWeight <= 0.0 -> Color(0xFF1C1C1E)
-        bestChromatic != null && (bestChromatic.weight / totalBorderWeight) >= MIN_CHROMATIC_BORDER_RATIO -> {
-            bestChromatic.toColor()
-        }
-        bestNeutral != null -> bestNeutral.toColor()
-        bestChromatic != null -> bestChromatic.toColor()
-        else -> Color(0xFF1C1C1E)
-    }
-}
-
 fun extractArtworkCanvasPalette(bitmap: Bitmap): ArtworkCanvasPalette {
     val grid = downsampleBitmapGrid(bitmap)
-    val hueBuckets = Array(HUE_BUCKET_COUNT) { ColorBucket() }
-    val neutralBuckets = Array(NEUTRAL_BUCKET_COUNT) { ColorBucket() }
-    var totalBorderWeight = 0.0
+    val borderHistogram = BucketHistogram()
+    val topEdgeHistogram = BucketHistogram()
+    val bottomEdgeHistogram = BucketHistogram()
     var bestAccentColor: Color? = null
     var bestAccentScore = -1f
     val hsv = FloatArray(3)
@@ -184,14 +186,22 @@ fun extractArtworkCanvasPalette(bitmap: Bitmap): ArtworkCanvasPalette {
                 }
                 val w = borderWeight(x, y, grid.width, grid.height)
                 if (w > 0.0) {
-                    totalBorderWeight += w
-                    accumulateBorderSample(r, g, b, w, hsv, hueBuckets, neutralBuckets)
+                    borderHistogram.add(r, g, b, w, hsv)
+                }
+                if (y < EDGE_BAND_ROWS) {
+                    topEdgeHistogram.add(r, g, b, edgeBandWeight(y), hsv)
+                }
+                val distFromBottom = (grid.height - 1) - y
+                if (distFromBottom < EDGE_BAND_ROWS) {
+                    bottomEdgeHistogram.add(r, g, b, edgeBandWeight(distFromBottom), hsv)
                 }
             }
         }
     }
 
-    val dominant = selectDominantBorderColor(hueBuckets, neutralBuckets, totalBorderWeight)
+    val dominant = borderHistogram.selectDominant()
+    val heroTopEdge = topEdgeHistogram.selectDominant(fallback = dominant)
+    val heroBottomEdge = bottomEdgeHistogram.selectDominant(fallback = dominant)
     val isLightCanvas = dominant.luminance() > LUMINANCE_LIGHT_THRESHOLD
     val bottomColor = lerp(dominant, Color.Black, if (isLightCanvas) 0.05f else 0.14f)
     val playAccent = bestAccentColor ?: if (isLightCanvas) lerp(dominant, Color.Black, 0.45f) else dominant
@@ -201,6 +211,8 @@ fun extractArtworkCanvasPalette(bitmap: Bitmap): ArtworkCanvasPalette {
         bottomColor = bottomColor,
         playAccentColor = playAccent,
         isLightCanvas = isLightCanvas,
+        heroTopEdgeColor = heroTopEdge,
+        heroBottomEdgeColor = heroBottomEdge,
     )
 }
 
@@ -275,11 +287,23 @@ fun rememberArtworkCanvasPalette(
         animationSpec = tween(durationMillis = COLOR_ANIMATION_MS),
         label = "artworkPlayAccent",
     )
+    val animatedHeroTop by animateColorAsState(
+        targetValue = targetPalette.heroTopEdgeColor,
+        animationSpec = tween(durationMillis = COLOR_ANIMATION_MS),
+        label = "artworkHeroTopEdge",
+    )
+    val animatedHeroBottom by animateColorAsState(
+        targetValue = targetPalette.heroBottomEdgeColor,
+        animationSpec = tween(durationMillis = COLOR_ANIMATION_MS),
+        label = "artworkHeroBottomEdge",
+    )
 
     return ArtworkCanvasPalette(
         topColor = animatedTop,
         bottomColor = animatedBottom,
         playAccentColor = animatedAccent,
         isLightCanvas = targetPalette.isLightCanvas,
+        heroTopEdgeColor = animatedHeroTop,
+        heroBottomEdgeColor = animatedHeroBottom,
     )
 }

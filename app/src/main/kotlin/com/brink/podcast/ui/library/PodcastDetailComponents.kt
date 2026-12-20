@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -52,7 +53,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
@@ -83,6 +83,8 @@ private const val LIGHT_CANVAS_LUMINANCE_THRESHOLD = 0.50f
 private val LightCanvasInk = Color(0xFF111111)
 
 internal data class PodcastDetailTheme(
+    val heroTopColor: Color,
+    val isLightHeroTop: Boolean,
     val canvasTop: Color,
     val canvasBottom: Color,
     val isLightCanvas: Boolean,
@@ -95,13 +97,17 @@ internal data class PodcastDetailTheme(
 )
 
 internal fun buildPodcastDetailTheme(palette: ArtworkCanvasPalette): PodcastDetailTheme {
-    val canvasTop = palette.topColor
-    val canvasBottom = lerp(palette.topColor, palette.bottomColor, 0.65f)
+    val heroTop = palette.heroTopEdgeColor
+    val isLightHeroTop = heroTop.luminance() > LIGHT_CANVAS_LUMINANCE_THRESHOLD
+    val canvasTop = palette.heroBottomEdgeColor
     val isLight = canvasTop.luminance() > LIGHT_CANVAS_LUMINANCE_THRESHOLD
+    val canvasBottom = lerp(canvasTop, Color.Black, if (isLight) 0.04f else 0.14f)
     val primary = if (isLight) LightCanvasInk else Color.White
     val secondary = if (isLight) LightCanvasInk.copy(alpha = 0.68f) else Color.White.copy(alpha = 0.72f)
     val muted = primary.copy(alpha = 0.58f)
     return PodcastDetailTheme(
+        heroTopColor = heroTop,
+        isLightHeroTop = isLightHeroTop,
         canvasTop = canvasTop,
         canvasBottom = canvasBottom,
         isLightCanvas = isLight,
@@ -137,10 +143,11 @@ internal fun PodcastHeroHeader(
         modifier = Modifier.fillMaxWidth(),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        // Top bar sits cleanly inside safe top insets above the artwork on the full-bleed tinted canvas
+        // Top bar sits on the seamless top-edge color above the full-bleed artwork (zero overlap/blur)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .background(theme.heroTopColor)
                 .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top))
                 .padding(horizontal = 16.dp, vertical = 10.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -152,7 +159,7 @@ internal fun PodcastHeroHeader(
                 onClick = onBack,
                 size = 36.dp,
                 iconSize = 22.dp,
-                isLightCanvas = theme.isLightCanvas,
+                isLightCanvas = theme.isLightHeroTop,
             )
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 HeroGlassCircleButton(
@@ -162,7 +169,7 @@ internal fun PodcastHeroHeader(
                     enabled = podcast != null,
                     size = 36.dp,
                     iconSize = 18.dp,
-                    isLightCanvas = theme.isLightCanvas,
+                    isLightCanvas = theme.isLightHeroTop,
                 )
                 Box {
                     HeroGlassCircleButton(
@@ -172,7 +179,7 @@ internal fun PodcastHeroHeader(
                         enabled = podcast != null,
                         size = 36.dp,
                         iconSize = 18.dp,
-                        isLightCanvas = theme.isLightCanvas,
+                        isLightCanvas = theme.isLightHeroTop,
                     )
                     LiquidGlassDropdownMenu(
                         expanded = showOverflowMenu,
@@ -216,31 +223,18 @@ internal fun PodcastHeroHeader(
             }
         }
 
-        Spacer(Modifier.height(10.dp))
-
-        // Crisp, unobscured centered square artwork card matching iOS Brink reference
-        val artworkShape = RoundedCornerShape(20.dp)
-        Box(
+        // Full-width edge-to-edge square artwork directly below the top bar with zero blur or fade
+        ArtworkImage(
+            url = podcast?.artworkUrl.orEmpty(),
+            seedId = podcast?.id ?: "podcast",
+            podcastTitle = podcast?.title.orEmpty(),
+            contentDescription = podcast?.title,
             modifier = Modifier
-                .size(216.dp)
-                .shadow(
-                    elevation = 14.dp,
-                    shape = artworkShape,
-                    ambientColor = Color.Black.copy(alpha = 0.28f),
-                    spotColor = Color.Black.copy(alpha = 0.28f),
-                )
-                .clip(artworkShape),
-        ) {
-            ArtworkImage(
-                url = podcast?.artworkUrl.orEmpty(),
-                seedId = podcast?.id ?: "podcast",
-                podcastTitle = podcast?.title.orEmpty(),
-                contentDescription = podcast?.title,
-                modifier = Modifier.fillMaxSize(),
-            )
-        }
+                .fillMaxWidth()
+                .aspectRatio(1f),
+        )
 
-        Spacer(Modifier.height(20.dp))
+        Spacer(Modifier.height(16.dp))
 
         // Title and subtitle sit on 100% opaque show-tinted canvas for guaranteed contrast
         Column(
@@ -538,16 +532,17 @@ internal fun HeroGlassCircleButton(
     size: Dp,
     iconSize: Dp,
     enabled: Boolean = true,
-    iconTint: Color = Color.White,
+    iconTint: Color? = null,
     isLightCanvas: Boolean = false,
 ) {
+    val resolvedTint = iconTint ?: if (isLightCanvas) LightCanvasInk else Color.White
     val containerColor = if (isLightCanvas) {
-        Color.Black.copy(alpha = 0.22f)
+        Color.Black.copy(alpha = 0.08f)
     } else {
         Color.Black.copy(alpha = 0.28f)
     }
     val borderColor = if (isLightCanvas) {
-        Color.White.copy(alpha = 0.28f)
+        Color.Black.copy(alpha = 0.10f)
     } else {
         Color.White.copy(alpha = 0.16f)
     }
@@ -563,7 +558,7 @@ internal fun HeroGlassCircleButton(
         Icon(
             imageVector = icon,
             contentDescription = contentDescription,
-            tint = iconTint,
+            tint = resolvedTint,
             modifier = Modifier.size(iconSize),
         )
     }

@@ -84,6 +84,8 @@ data class ArtworkCanvasPalette(
     val bottomColor: Color,
     val playAccentColor: Color,
     val isLightCanvas: Boolean,
+    val heroTopEdgeColor: Color = topColor,
+    val heroBottomEdgeColor: Color = topColor,
 )
 
 private enum class EditorialShowKind {
