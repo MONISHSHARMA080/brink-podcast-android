@@ -16,8 +16,10 @@ import dev.zacsweers.metro.SingleIn
         EpisodeEntity::class,
         QueueItemEntity::class,
         BookmarkEntity::class,
+        PlaylistEntity::class,
+        PlaylistEpisodeEntity::class,
     ],
-    version = 2,
+    version = 3,
     exportSchema = false,
 )
 abstract class BrinkDatabase : RoomDatabase() {
@@ -25,6 +27,7 @@ abstract class BrinkDatabase : RoomDatabase() {
     abstract fun episodeDao(): EpisodeDao
     abstract fun queueDao(): QueueDao
     abstract fun bookmarkDao(): BookmarkDao
+    abstract fun playlistDao(): PlaylistDao
 }
 
 @BindingContainer
@@ -53,4 +56,7 @@ object DatabaseProviders {
 
     @Provides
     fun provideBookmarkDao(database: BrinkDatabase): BookmarkDao = database.bookmarkDao()
+
+    @Provides
+    fun providePlaylistDao(database: BrinkDatabase): PlaylistDao = database.playlistDao()
 }

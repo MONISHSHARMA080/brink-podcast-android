@@ -100,6 +100,15 @@ data class QueueEntry(
 )
 
 @Serializable
+data class Playlist(
+    val id: String,
+    val name: String,
+    val createdEpochMs: Long = 0L,
+    val episodeCount: Int = 0,
+    val coverArtworkUrls: List<String> = emptyList(),
+)
+
+@Serializable
 data class DirectoryPodcast(
     val feedUrl: String,
     val title: String,
@@ -144,6 +153,7 @@ enum class LibraryFilter {
     InProgress,
     Downloaded,
     Bookmarks,
+    Playlists,
     Unplayed,
     Starred,
 }

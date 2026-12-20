@@ -229,3 +229,39 @@ data class BookmarkEntity(
         )
     }
 }
+
+@Entity(tableName = "playlists")
+data class PlaylistEntity(
+    @PrimaryKey val id: String,
+    val name: String,
+    val createdEpochMs: Long = 0L,
+)
+
+@Entity(
+    tableName = "playlist_episodes",
+    primaryKeys = ["playlistId", "episodeId"],
+    foreignKeys = [
+        ForeignKey(
+            entity = PlaylistEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["playlistId"],
+            onDelete = ForeignKey.CASCADE,
+        ),
+        ForeignKey(
+            entity = EpisodeEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["episodeId"],
+            onDelete = ForeignKey.CASCADE,
+        ),
+    ],
+    indices = [
+        Index(value = ["playlistId"]),
+        Index(value = ["episodeId"]),
+    ],
+)
+data class PlaylistEpisodeEntity(
+    val playlistId: String,
+    val episodeId: String,
+    val addedEpochMs: Long = 0L,
+    val position: Int = 0,
+)

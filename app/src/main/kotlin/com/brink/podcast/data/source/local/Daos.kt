@@ -1,6 +1,8 @@
 package com.brink.podcast.data.source.local
 
 import androidx.room.Dao
+import androidx.room.Insert
+import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Transaction
 import androidx.room.Upsert
@@ -156,4 +158,56 @@ interface BookmarkDao {
 
     @Query("DELETE FROM bookmarks WHERE id = :bookmarkId")
     suspend fun deleteBookmark(bookmarkId: String)
+}
+
+@Dao
+interface PlaylistDao {
+
+    @Query("SELECT * FROM playlists ORDER BY createdEpochMs DESC")
+    fun observePlaylists(): Flow<List<PlaylistEntity>>
+
+    @Query("SELECT * FROM playlist_episodes ORDER BY position ASC, addedEpochMs ASC")
+    fun observeAllPlaylistEpisodes(): Flow<List<PlaylistEpisodeEntity>>
+
+    @Query(
+        """
+        SELECT e.*
+        FROM playlist_episodes pe
+        INNER JOIN episodes e ON e.id = pe.episodeId
+        WHERE pe.playlistId = :playlistId
+        ORDER BY pe.position ASC, pe.addedEpochMs ASC
+        """
+    )
+    fun observeEpisodesForPlaylist(playlistId: String): Flow<List<EpisodeEntity>>
+
+    @Query("SELECT COALESCE(MAX(position) + 1, 0) FROM playlist_episodes WHERE playlistId = :playlistId")
+    suspend fun getNextPosition(playlistId: String): Int
+
+    @Upsert
+    suspend fun upsertPlaylist(playlist: PlaylistEntity)
+
+    @Query("UPDATE playlists SET name = :name WHERE id = :playlistId")
+    suspend fun renamePlaylist(playlistId: String, name: String)
+
+    @Query("DELETE FROM playlists WHERE id = :playlistId")
+    suspend fun deletePlaylist(playlistId: String)
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertPlaylistEpisodeIfAbsent(entry: PlaylistEpisodeEntity)
+
+    @Transaction
+    suspend fun addEpisodeToPlaylistAtomic(playlistId: String, episodeId: String, addedEpochMs: Long) {
+        val nextPos = getNextPosition(playlistId)
+        insertPlaylistEpisodeIfAbsent(
+            PlaylistEpisodeEntity(
+                playlistId = playlistId,
+                episodeId = episodeId,
+                addedEpochMs = addedEpochMs,
+                position = nextPos,
+            ),
+        )
+    }
+
+    @Query("DELETE FROM playlist_episodes WHERE playlistId = :playlistId AND episodeId = :episodeId")
+    suspend fun removeEpisodeFromPlaylist(playlistId: String, episodeId: String)
 }

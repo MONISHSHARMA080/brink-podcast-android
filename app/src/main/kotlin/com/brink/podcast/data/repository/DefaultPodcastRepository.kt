@@ -20,12 +20,8 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.withContext
-import org.w3c.dom.Element
-import org.xml.sax.InputSource
 import java.io.File
-import java.io.StringReader
 import javax.xml.XMLConstants
-import javax.xml.parsers.DocumentBuilderFactory
 
 @Suppress("TooGenericExceptionCaught") // Intentional Result wrapper for I/O and parser failures while rethrowing cancellation
 internal inline fun <R> runCatchingCancellable(block: () -> R): Result<R> =
@@ -185,39 +181,4 @@ class DefaultPodcastRepository(
                 networkDataSource.searchDirectory(query)
             }
         }
-
-    override suspend fun importOpml(opmlXml: String): Result<Int> =
-        withContext(ioDispatcher) {
-            runCatchingCancellable {
-                val feedUrls = extractOpmlFeedUrls(opmlXml)
-                var importedCount = 0
-                for (feedUrl in feedUrls) {
-                    if (subscribeByFeedUrl(feedUrl).isSuccess) {
-                        importedCount++
-                    }
-                }
-                importedCount
-            }
-        }
-
-    private fun extractOpmlFeedUrls(opmlXml: String): List<String> {
-        val factory = DocumentBuilderFactory.newInstance().apply {
-            isNamespaceAware = false
-            val _ = runCatching { setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true) }
-            val _ = runCatching { setFeature("http://apache.org/xml/features/disallow-doctype-decl", true) }
-        }
-        val document = factory.newDocumentBuilder()
-            .parse(InputSource(StringReader(opmlXml.trimStart('\uFEFF', ' ', '\n', '\r', '\t'))))
-        val outlines = document.getElementsByTagName("outline")
-        val urls = LinkedHashSet<String>()
-        for (index in 0 until outlines.length) {
-            val element = outlines.item(index) as? Element ?: continue
-            val xmlUrl = element.getAttribute("xmlUrl").trim()
-                .ifBlank { element.getAttribute("xmlurl").trim() }
-            if (xmlUrl.isNotBlank()) {
-                urls.add(xmlUrl)
-            }
-        }
-        return urls.toList()
-    }
 }

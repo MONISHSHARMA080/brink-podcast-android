@@ -3,6 +3,7 @@ package com.brink.podcast.data.repository
 import com.brink.podcast.model.Bookmark
 import com.brink.podcast.model.DirectoryPodcast
 import com.brink.podcast.model.Episode
+import com.brink.podcast.model.Playlist
 import com.brink.podcast.model.Podcast
 import com.brink.podcast.model.PodcastPreview
 import com.brink.podcast.model.QueueEntry
@@ -28,7 +29,6 @@ interface PodcastRepository {
     )
     suspend fun unsubscribe(podcastId: String)
     suspend fun searchDirectory(query: String): Result<List<DirectoryPodcast>>
-    suspend fun importOpml(opmlXml: String): Result<Int>
 }
 
 interface EpisodeRepository {
@@ -65,4 +65,14 @@ interface SettingsRepository {
     suspend fun setVoiceBoost(enabled: Boolean)
     suspend fun getLastPlayedEpisodeId(): String? = null
     suspend fun setLastPlayedEpisodeId(episodeId: String?) {}
+}
+
+interface PlaylistRepository {
+    fun observePlaylists(): Flow<List<Playlist>>
+    fun observeEpisodesForPlaylist(playlistId: String): Flow<List<Episode>>
+    suspend fun createPlaylist(name: String): Playlist
+    suspend fun renamePlaylist(playlistId: String, newName: String)
+    suspend fun deletePlaylist(playlistId: String)
+    suspend fun addEpisodeToPlaylist(playlistId: String, episodeId: String)
+    suspend fun removeEpisodeFromPlaylist(playlistId: String, episodeId: String)
 }
