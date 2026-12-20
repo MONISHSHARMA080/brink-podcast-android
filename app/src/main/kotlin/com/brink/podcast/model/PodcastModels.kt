@@ -118,6 +118,41 @@ data class DirectoryPodcast(
     val episodeCount: Int = 0,
 )
 
+enum class ChartCountry(
+    val code: String,
+    val displayName: String,
+    val flagEmoji: String,
+) {
+    INDIA("in", "India", "🇮🇳"),
+    UNITED_STATES("us", "United States", "🇺🇸"),
+    UNITED_KINGDOM("gb", "United Kingdom", "🇬🇧"),
+    CANADA("ca", "Canada", "🇨🇦"),
+    AUSTRALIA("au", "Australia", "🇦🇺"),
+    GERMANY("de", "Germany", "🇩🇪"),
+    JAPAN("jp", "Japan", "🇯🇵"),
+    BRAZIL("br", "Brazil", "🇧🇷"),
+    MEXICO("mx", "Mexico", "🇲🇽"),
+    ;
+
+    companion object {
+        fun fromCountryCode(countryCode: String?): ChartCountry {
+            val normalized = countryCode?.trim()?.lowercase().orEmpty()
+            return entries.firstOrNull { it.code == normalized } ?: INDIA
+        }
+    }
+}
+
+@Serializable
+data class ChartPodcast(
+    val rank: Int,
+    val appleId: String,
+    val title: String,
+    val author: String,
+    val artworkUrl: String,
+    val category: String = "",
+    val isExplicit: Boolean = false,
+)
+
 data class PodcastPreview(
     val podcast: Podcast,
     val episodes: List<Episode>,

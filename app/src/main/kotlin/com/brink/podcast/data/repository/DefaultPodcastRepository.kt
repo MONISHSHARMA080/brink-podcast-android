@@ -5,6 +5,7 @@ import com.brink.podcast.data.source.local.EpisodeEntity
 import com.brink.podcast.data.source.local.PodcastDao
 import com.brink.podcast.data.source.local.PodcastEntity
 import com.brink.podcast.model.AppScope
+import com.brink.podcast.model.ChartPodcast
 import com.brink.podcast.model.DirectoryPodcast
 import com.brink.podcast.model.Podcast
 import com.brink.podcast.model.PodcastPreview
@@ -21,6 +22,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.util.concurrent.ConcurrentHashMap
 import javax.xml.XMLConstants
 
 @Suppress("TooGenericExceptionCaught") // Intentional Result wrapper for I/O and parser failures while rethrowing cancellation
@@ -43,6 +45,9 @@ class DefaultPodcastRepository(
     private val sampleSeedData: SampleSeedData,
     @IoDispatcher private val ioDispatcher: CoroutineDispatcher,
 ) : PodcastRepository {
+
+    private val topChartsCache = ConcurrentHashMap<String, List<ChartPodcast>>()
+    private val lookupCache = ConcurrentHashMap<String, DirectoryPodcast>()
 
     override fun observePodcasts(): Flow<List<Podcast>> =
         podcastDao.observePodcasts()
@@ -179,6 +184,30 @@ class DefaultPodcastRepository(
         withContext(ioDispatcher) {
             runCatchingCancellable {
                 networkDataSource.searchDirectory(query)
+            }
+        }
+
+    override suspend fun fetchTopPodcasts(countryCode: String, limit: Int): Result<List<ChartPodcast>> =
+        withContext(ioDispatcher) {
+            runCatchingCancellable {
+                val key = "${countryCode.trim().lowercase()}_$limit"
+                topChartsCache[key]?.let { return@runCatchingCancellable it }
+                val fetched = networkDataSource.fetchTopPodcasts(countryCode = countryCode, limit = limit)
+                if (fetched.isNotEmpty()) {
+                    topChartsCache[key] = fetched
+                }
+                fetched
+            }
+        }
+
+    override suspend fun lookupPodcastById(appleId: String): Result<DirectoryPodcast> =
+        withContext(ioDispatcher) {
+            runCatchingCancellable {
+                lookupCache[appleId]?.let { return@runCatchingCancellable it }
+                val resolved = networkDataSource.lookupPodcastById(appleId)
+                    ?: error("Could not resolve podcast feed")
+                lookupCache[appleId] = resolved
+                resolved
             }
         }
 }
