@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
+import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
@@ -34,6 +35,8 @@ import com.brink.podcast.ui.designsystem.liquid.LiquidBottomChromeScrim
 import com.brink.podcast.ui.designsystem.liquid.LiquidBottomDock
 import com.brink.podcast.ui.designsystem.liquid.LiquidTabItem
 import com.brink.podcast.ui.designsystem.theme.BrinkTheme
+import com.brink.podcast.ui.home.HomeScreenContent
+import com.brink.podcast.ui.home.HomeUiState
 import com.brink.podcast.ui.library.EpisodeDetailContent
 import com.brink.podcast.ui.library.EpisodeDetailUiState
 import com.brink.podcast.ui.library.LibraryLayoutMode
@@ -280,6 +283,75 @@ class BrinkUiScreenshotTest {
         composeRule.waitForIdle()
         composeRule.activity.window.decorView.captureRoboImage(
             filePath = "$SNAPSHOT_DIR/brink_search_directory_dark.png",
+        )
+    }
+
+    @Test
+    fun captureSearchEmptyDark() {
+        composeRule.setContent {
+            BrinkTheme(themeMode = ThemeMode.Dark, glassiness = 0.65f) {
+                SearchDirectoryWithFloatingDockPreview(
+                    searchState = SearchUiState(scope = SearchScope.Directory),
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.activity.window.decorView.captureRoboImage(
+            filePath = "$SNAPSHOT_DIR/brink_search_empty_dark.png",
+        )
+    }
+
+    @Test
+    fun captureSearchEmptyLight() {
+        composeRule.setContent {
+            BrinkTheme(themeMode = ThemeMode.Light, glassiness = 0.65f) {
+                SearchDirectoryWithFloatingDockPreview(
+                    searchState = SearchUiState(scope = SearchScope.Directory),
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.activity.window.decorView.captureRoboImage(
+            filePath = "$SNAPSHOT_DIR/brink_search_empty_light.png",
+        )
+    }
+
+    @Test
+    fun captureHomeDarkWithFloatingDock() {
+        composeRule.setContent {
+            BrinkTheme(themeMode = ThemeMode.Dark, glassiness = 0.65f) {
+                HomeWithFloatingDockPreview()
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.activity.window.decorView.captureRoboImage(
+            filePath = "$SNAPSHOT_DIR/brink_home_dark.png",
+        )
+    }
+
+    @Test
+    fun captureHomeLightWithFloatingDock() {
+        composeRule.setContent {
+            BrinkTheme(themeMode = ThemeMode.Light, glassiness = 0.65f) {
+                HomeWithFloatingDockPreview()
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.activity.window.decorView.captureRoboImage(
+            filePath = "$SNAPSHOT_DIR/brink_home_light.png",
+        )
+    }
+
+    @Test
+    fun capturePodcastDetailWithFloatingDock() {
+        composeRule.setContent {
+            BrinkTheme(themeMode = ThemeMode.Dark, glassiness = 0.65f) {
+                PodcastDetailWithFloatingDockPreview()
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.activity.window.decorView.captureRoboImage(
+            filePath = "$SNAPSHOT_DIR/brink_podcast_detail_docked_dark.png",
         )
     }
 
@@ -616,8 +688,8 @@ private fun sampleUnsubscribedPodcastDetailState(): PodcastDetailUiState = Podca
 
 @OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
-private fun SearchDirectoryWithFloatingDockPreview() {
-    val searchState = SearchUiState(
+private fun SearchDirectoryWithFloatingDockPreview(
+    searchState: SearchUiState = SearchUiState(
         query = "design",
         scope = SearchScope.Directory,
         subscribedPodcastIdsByFeedUrl = mapOf("https://feeds.simplecast.com/BqbsxVfO" to "podcast-99pi"),
@@ -644,7 +716,8 @@ private fun SearchDirectoryWithFloatingDockPreview() {
                 category = "Technology",
             ),
         ),
-    )
+    ),
+) {
     val backdrop = rememberLayerBackdrop()
     val primaryTabs = listOf(
         LiquidTabItem<BrinkRoute>(BrinkRoute.Library, "Library", Icons.Rounded.LibraryMusic),
@@ -717,4 +790,128 @@ private fun sampleUpNextState(): UpNextUiState {
         effectiveSpeed = 1.2f,
         totalRemainingMs = entries.sumOf { it.episode.remainingMs },
     )
+}
+
+
+@OptIn(ExperimentalSharedTransitionApi::class)
+@Composable
+private fun HomeWithFloatingDockPreview() {
+    val episodes = sampleEpisodes()
+    val homeState = HomeUiState(
+        upNextCards = episodes,
+        recentReleases = episodes,
+        continueListening = listOf(episodes[0], episodes[2]),
+    )
+    val snapshot = samplePlaybackSnapshot(playbackSpeed = 1.0f)
+    val backdrop = rememberLayerBackdrop()
+    val primaryTabs = listOf(
+        LiquidTabItem<BrinkRoute>(BrinkRoute.Home, "Home", Icons.Rounded.Home),
+        LiquidTabItem<BrinkRoute>(BrinkRoute.Library, "Library", Icons.Rounded.LibraryMusic),
+        LiquidTabItem<BrinkRoute>(BrinkRoute.UpNext, "Up Next", Icons.AutoMirrored.Rounded.QueueMusic),
+        LiquidTabItem<BrinkRoute>(BrinkRoute.Settings, "Settings", Icons.Rounded.Settings),
+    )
+    val searchTab = LiquidTabItem<BrinkRoute>(BrinkRoute.Search, "Search", Icons.Rounded.Search)
+
+    SharedTransitionLayout(modifier = Modifier.fillMaxSize()) {
+        Box(modifier = Modifier.fillMaxSize()) {
+            HomeScreenContent(
+                uiState = homeState,
+                onOpenPodcast = {},
+                onOpenEpisode = {},
+                onOpenUpNext = {},
+                onOpenLibrary = {},
+                onOpenSearch = {},
+                onRefresh = {},
+                onPlayEpisode = {},
+                onEnqueueNext = {},
+                onDismissError = {},
+                bottomContentPadding = PaddingValues(bottom = 172.dp),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .layerBackdrop(backdrop),
+            )
+            LiquidBottomChromeScrim(modifier = Modifier.align(Alignment.BottomCenter))
+            AnimatedVisibility(
+                visible = true,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
+            ) {
+                LiquidBottomDock(
+                    backdrop = backdrop,
+                    minimized = false,
+                    primaryTabs = primaryTabs,
+                    searchTab = searchTab,
+                    selectedRoute = BrinkRoute.Home,
+                    snapshot = snapshot,
+                    onSelectRoute = {},
+                    onExpandDock = {},
+                    onTogglePlayPause = {},
+                    onSkipForward = {},
+                    onSkipBackward = {},
+                    onOpenNowPlaying = {},
+                    sharedTransitionScope = this@SharedTransitionLayout,
+                    playerVisibilityScope = this@AnimatedVisibility,
+                )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalSharedTransitionApi::class)
+@Composable
+private fun PodcastDetailWithFloatingDockPreview() {
+    val detailState = samplePodcastDetailState()
+    val snapshot = samplePlaybackSnapshot(playbackSpeed = 1.0f)
+    val backdrop = rememberLayerBackdrop()
+    val primaryTabs = listOf(
+        LiquidTabItem<BrinkRoute>(BrinkRoute.Home, "Home", Icons.Rounded.Home),
+        LiquidTabItem<BrinkRoute>(BrinkRoute.Library, "Library", Icons.Rounded.LibraryMusic),
+        LiquidTabItem<BrinkRoute>(BrinkRoute.UpNext, "Up Next", Icons.AutoMirrored.Rounded.QueueMusic),
+        LiquidTabItem<BrinkRoute>(BrinkRoute.Settings, "Settings", Icons.Rounded.Settings),
+    )
+    val searchTab = LiquidTabItem<BrinkRoute>(BrinkRoute.Search, "Search", Icons.Rounded.Search)
+
+    SharedTransitionLayout(modifier = Modifier.fillMaxSize()) {
+        Box(modifier = Modifier.fillMaxSize()) {
+            PodcastDetailContent(
+                uiState = detailState,
+                onBack = {},
+                onOpenEpisode = {},
+                onToggleStarred = {},
+                onRefresh = {},
+                onUnsubscribe = {},
+                onPlayEpisode = {},
+                onEnqueueNext = {},
+                onToggleDownload = {},
+                bottomContentPadding = PaddingValues(bottom = 172.dp),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .layerBackdrop(backdrop),
+            )
+            AnimatedVisibility(
+                visible = true,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
+            ) {
+                LiquidBottomDock(
+                    backdrop = backdrop,
+                    minimized = false,
+                    primaryTabs = primaryTabs,
+                    searchTab = searchTab,
+                    selectedRoute = BrinkRoute.Home,
+                    snapshot = snapshot,
+                    onSelectRoute = {},
+                    onExpandDock = {},
+                    onTogglePlayPause = {},
+                    onSkipForward = {},
+                    onSkipBackward = {},
+                    onOpenNowPlaying = {},
+                    sharedTransitionScope = this@SharedTransitionLayout,
+                    playerVisibilityScope = this@AnimatedVisibility,
+                )
+            }
+        }
+    }
 }

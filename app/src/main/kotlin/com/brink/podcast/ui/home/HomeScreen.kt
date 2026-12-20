@@ -6,6 +6,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -50,9 +51,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
@@ -60,6 +64,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -160,10 +165,17 @@ internal fun HomeScreenContent(
             .fillMaxSize()
             .background(ambientWash),
     ) {
-        LazyColumn(
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(bottom = bottomContentPadding.calculateBottomPadding()),
-        ) {
+        BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+            val heroCardWidth = (maxWidth * 0.78f).coerceIn(260.dp, 380.dp)
+            val heroHorizontalPadding = ((maxWidth - heroCardWidth) / 2).coerceAtLeast(24.dp)
+            val heroPageSpacing = (maxWidth * 0.032f).coerceIn(12.dp, 16.dp)
+            val heroArtworkHeight = minOf(heroCardWidth, maxHeight * 0.39f).coerceIn(220.dp, 360.dp)
+            val continueCardWidth = (maxWidth * 0.68f).coerceIn(220.dp, 300.dp)
+
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(bottom = bottomContentPadding.calculateBottomPadding()),
+            ) {
             item(key = "home_header") {
                 HomeTopBar(onAddFeed = onOpenSearch)
             }
@@ -184,13 +196,14 @@ internal fun HomeScreenContent(
                 item(key = "up_next_carousel") {
                     HorizontalPager(
                         state = pagerState,
-                        contentPadding = PaddingValues(horizontal = 30.dp),
-                        pageSpacing = 14.dp,
+                        contentPadding = PaddingValues(horizontal = heroHorizontalPadding),
+                        pageSpacing = heroPageSpacing,
                         modifier = Modifier.fillMaxWidth(),
                     ) { page ->
                         val episode = uiState.upNextCards[page]
                         HomeHeroEpisodeCard(
                             episode = episode,
+                            artworkHeight = heroArtworkHeight,
                             pageOffsetProvider = {
                                 ((pagerState.currentPage - page) + pagerState.currentPageOffsetFraction)
                                     .coerceIn(-1f, 1f)
@@ -203,25 +216,12 @@ internal fun HomeScreenContent(
                     }
                     if (uiState.upNextCards.size > 1) {
                         Spacer(Modifier.height(10.dp))
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.Center,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(
-                                text = "${pagerState.currentPage + 1} / ${uiState.upNextCards.size}",
-                                style = tabularTextStyle(
-                                    TextStyle(
-                                        fontSize = 12.sp,
-                                        lineHeight = 15.sp,
-                                        fontWeight = FontWeight.Medium,
-                                    ),
-                                ),
-                                color = colors.textSecondary,
-                            )
-                        }
+                        HomeCarouselPageIndicator(
+                            currentIndex = pagerState.currentPage,
+                            totalCount = uiState.upNextCards.size,
+                        )
                     }
-                    Spacer(Modifier.height(20.dp))
+                    Spacer(Modifier.height(16.dp))
                 }
             } else {
                 item(key = "home_empty") {
@@ -231,11 +231,15 @@ internal fun HomeScreenContent(
             }
 
             item(key = "quick_stacks") {
+                val recentArtwork = uiState.recentReleases.firstOrNull()
+                val inProgressArtwork = uiState.continueListening.firstOrNull {
+                    it.podcastId != recentArtwork?.podcastId
+                } ?: uiState.continueListening.firstOrNull()
                 HomeQuickStackRow(
                     recentCount = uiState.recentReleases.size,
                     inProgressCount = uiState.continueListening.size,
-                    recentArtwork = uiState.recentReleases.firstOrNull(),
-                    inProgressArtwork = uiState.continueListening.firstOrNull(),
+                    recentArtwork = recentArtwork,
+                    inProgressArtwork = inProgressArtwork,
                     onOpenLibrary = onOpenLibrary,
                 )
                 Spacer(Modifier.height(22.dp))
@@ -268,6 +272,7 @@ internal fun HomeScreenContent(
                         ) { episode ->
                             ContinueListeningCard(
                                 episode = episode,
+                                cardWidth = continueCardWidth,
                                 onOpenEpisode = { onOpenEpisode(episode.id) },
                                 onPlay = { onPlayEpisode(episode) },
                             )
@@ -326,7 +331,49 @@ internal fun HomeScreenContent(
                     )
                 }
             }
+            }
         }
+    }
+}
+
+@Composable
+private fun HomeCarouselPageIndicator(
+    currentIndex: Int,
+    totalCount: Int,
+) {
+    val colors = LocalBrinkColors.current
+    val progress = ((currentIndex + 1).toFloat() / totalCount.coerceAtLeast(1).toFloat()).coerceIn(0f, 1f)
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            modifier = Modifier
+                .width(36.dp)
+                .height(4.dp)
+                .clip(CircleShape)
+                .background(colors.textSecondary.copy(alpha = 0.24f)),
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth(progress)
+                    .height(4.dp)
+                    .clip(CircleShape)
+                    .background(colors.textPrimary.copy(alpha = 0.85f)),
+            )
+        }
+        Text(
+            text = "${currentIndex + 1} / $totalCount",
+            style = tabularTextStyle(
+                TextStyle(
+                    fontSize = 12.sp,
+                    lineHeight = 15.sp,
+                    fontWeight = FontWeight.Medium,
+                ),
+            ),
+            color = colors.textSecondary,
+        )
     }
 }
 
@@ -421,6 +468,7 @@ private fun HomeUpNextHeader(onClick: () -> Unit) {
 @Composable
 private fun HomeHeroEpisodeCard(
     episode: Episode,
+    artworkHeight: Dp,
     pageOffsetProvider: () -> Float,
     onOpenEpisode: () -> Unit,
     onOpenPodcast: () -> Unit,
@@ -436,7 +484,16 @@ private fun HomeHeroEpisodeCard(
         episodeTitle = episode.title,
     )
     val cardBackground = palette.heroBottomEdgeColor
-    val isLightCard = cardBackground.luminance() > 0.50f
+    val isLightCard = cardBackground.luminance() > 0.42f
+    val bottomFeatherMask = remember {
+        Brush.verticalGradient(
+            0.0f to Color.Black,
+            0.74f to Color.Black,
+            0.88f to Color.Black.copy(alpha = 0.55f),
+            0.96f to Color.Black.copy(alpha = 0.16f),
+            1.0f to Color.Transparent,
+        )
+    }
     val cardInk = if (isLightCard) Color(0xFF111111) else Color.White
     val cardShape = RoundedCornerShape(26.dp)
     val isResume = episode.positionMs > 0L && !episode.isPlayed
@@ -471,11 +528,11 @@ private fun HomeHeroEpisodeCard(
             .clickable(onClick = onOpenEpisode),
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
-            // Crisp, unobscured square artwork with horizontal parallax depth while swiping (zero fade/blur)
+            // Crisp edge-to-edge artwork with horizontal parallax depth and seamless bottom dissolve into card color
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .aspectRatio(1f)
+                    .height(artworkHeight)
                     .clipToBounds(),
             ) {
                 ArtworkImage(
@@ -486,12 +543,17 @@ private fun HomeHeroEpisodeCard(
                     modifier = Modifier
                         .fillMaxSize()
                         .graphicsLayer {
+                            compositingStrategy = CompositingStrategy.Offscreen
                             val offset = pageOffsetProvider()
                             val absOffset = abs(offset)
                             val overscan = 1f + (0.16f * absOffset)
                             scaleX = overscan
                             scaleY = overscan
                             translationX = -offset * size.width * 0.075f
+                        }
+                        .drawWithContent {
+                            drawContent()
+                            drawRect(brush = bottomFeatherMask, blendMode = BlendMode.DstIn)
                         },
                 )
             }
@@ -504,7 +566,7 @@ private fun HomeHeroEpisodeCard(
                         val offset = pageOffsetProvider()
                         translationX = offset * size.width * 0.04f
                     }
-                    .padding(start = 18.dp, end = 18.dp, top = 14.dp, bottom = 16.dp),
+                    .padding(start = 18.dp, end = 18.dp, top = 10.dp, bottom = 16.dp),
             ) {
                 Text(
                     text = episode.podcastTitle.uppercase(Locale.getDefault()),
@@ -742,6 +804,7 @@ private fun HomeStackCard(
 @Composable
 private fun ContinueListeningCard(
     episode: Episode,
+    cardWidth: Dp,
     onOpenEpisode: () -> Unit,
     onPlay: () -> Unit,
 ) {
@@ -752,7 +815,7 @@ private fun ContinueListeningCard(
 
     Surface(
         modifier = Modifier
-            .width(248.dp)
+            .width(cardWidth)
             .clip(shape)
             .clickable(onClick = onOpenEpisode),
         shape = shape,

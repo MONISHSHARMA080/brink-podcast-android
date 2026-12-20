@@ -25,15 +25,15 @@ import kotlinx.coroutines.withContext
 import kotlin.math.abs
 
 private const val PALETTE_CACHE_MAX_ENTRIES = 64
-private const val SAMPLE_SIZE_PX = 32
-private const val LUMINANCE_LIGHT_THRESHOLD = 0.50f
+private const val SAMPLE_SIZE_PX = 64
+private const val LUMINANCE_LIGHT_THRESHOLD = 0.42f
 private const val COLOR_ANIMATION_MS = 380
 private const val HUE_BUCKET_COUNT = 18
 private const val NEUTRAL_BUCKET_COUNT = 4
 private const val CHROMATIC_SATURATION_THRESHOLD = 0.20f
 private const val CHROMATIC_VALUE_THRESHOLD = 0.14f
 private const val MIN_CHROMATIC_BORDER_RATIO = 0.14
-private const val EDGE_BAND_ROWS = 3
+private const val EDGE_BAND_ROWS = 2
 
 private object ArtworkPaletteCache {
     private val cache = LruCache<String, ArtworkCanvasPalette>(PALETTE_CACHE_MAX_ENTRIES)
@@ -101,6 +101,19 @@ private class BucketHistogram {
         }
     }
 
+    fun selectMode(fallback: Color = Color(0xFF1C1C1E)): Color {
+        if (totalWeight <= 0.0) return fallback
+        val bestHue = hueBuckets.filter { it.weight > 0.0 }.maxByOrNull { it.weight }
+        val bestNeutral = neutralBuckets.filter { it.weight > 0.0 }.maxByOrNull { it.weight }
+        val winner = when {
+            bestHue != null && bestNeutral != null -> if (bestHue.weight >= bestNeutral.weight) bestHue else bestNeutral
+            bestHue != null -> bestHue
+            bestNeutral != null -> bestNeutral
+            else -> null
+        }
+        return winner?.toColor() ?: fallback
+    }
+
     fun selectDominant(fallback: Color = Color(0xFF1C1C1E)): Color {
         val bestChromatic = hueBuckets
             .filter { it.weight > 0.0 }
@@ -150,9 +163,9 @@ private fun borderWeight(x: Int, y: Int, width: Int, height: Int): Double {
 }
 
 private fun edgeBandWeight(distanceFromEdge: Int): Double = when (distanceFromEdge) {
-    0 -> 1.5
-    1 -> 1.2
-    else -> 0.9
+    0 -> 2.0
+    1 -> 0.8
+    else -> 0.4
 }
 
 private fun scoreAccentCandidate(r: Int, g: Int, b: Int, hsv: FloatArray): Float {
@@ -200,10 +213,10 @@ fun extractArtworkCanvasPalette(bitmap: Bitmap): ArtworkCanvasPalette {
     }
 
     val dominant = borderHistogram.selectDominant()
-    val heroTopEdge = topEdgeHistogram.selectDominant(fallback = dominant)
-    val heroBottomEdge = bottomEdgeHistogram.selectDominant(fallback = dominant)
+    val heroTopEdge = topEdgeHistogram.selectMode(fallback = dominant)
+    val heroBottomEdge = bottomEdgeHistogram.selectMode(fallback = dominant)
     val isLightCanvas = dominant.luminance() > LUMINANCE_LIGHT_THRESHOLD
-    val bottomColor = lerp(dominant, Color.Black, if (isLightCanvas) 0.05f else 0.14f)
+    val bottomColor = lerp(dominant, Color.Black, if (isLightCanvas) 0.02f else 0.04f)
     val playAccent = bestAccentColor ?: if (isLightCanvas) lerp(dominant, Color.Black, 0.45f) else dominant
 
     return ArtworkCanvasPalette(
@@ -256,7 +269,7 @@ fun rememberArtworkCanvasPalette(
                 val loader = SingletonImageLoader.get(context)
                 val request = ImageRequest.Builder(context)
                     .data(url)
-                    .size(48)
+                    .size(SAMPLE_SIZE_PX)
                     .allowHardware(false)
                     .build()
                 val result = loader.execute(request) as? SuccessResult ?: return@runCatching null

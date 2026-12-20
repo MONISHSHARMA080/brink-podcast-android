@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -192,11 +193,12 @@ internal fun PodcastDetailContent(
         )
     }
 
-    Box(
+    BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
             .background(backgroundBrush),
     ) {
+        val adaptiveHeroHeight = minOf(maxWidth * 0.92f, maxHeight * 0.44f).coerceIn(260.dp, 460.dp)
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(bottom = bottomContentPadding.calculateBottomPadding()),
@@ -217,6 +219,7 @@ internal fun PodcastDetailContent(
                     onUnsubscribe = onUnsubscribe,
                     onPlayLatest = { latestEpisode?.let(onPlayEpisode) },
                     onOpenShowSettings = onOpenShowSettings,
+                    heroHeight = adaptiveHeroHeight,
                 )
             }
 

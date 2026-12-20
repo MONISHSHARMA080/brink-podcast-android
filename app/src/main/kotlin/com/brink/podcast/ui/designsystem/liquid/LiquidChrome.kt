@@ -141,7 +141,7 @@ fun LiquidGlassSurface(
         Shadow(
             radius = (18f * tokens.glassiness).dp,
             offset = DpOffset(0.dp, 6.dp),
-            color = Color.Black.copy(alpha = if (isDark) 0.42f else 0.14f),
+            color = Color.Black.copy(alpha = if (isDark) 0.24f else 0.12f),
             alpha = tokens.glassiness,
         )
     }
@@ -246,8 +246,8 @@ private fun Modifier.buildFallbackGlassModifier(
         Modifier.shadow(
             elevation = 8.dp,
             shape = shape,
-            ambientColor = Color.Black.copy(alpha = if (isDark) 0.35f else 0.14f),
-            spotColor = Color.Black.copy(alpha = if (isDark) 0.45f else 0.14f),
+            ambientColor = Color.Black.copy(alpha = if (isDark) 0.20f else 0.12f),
+            spotColor = Color.Black.copy(alpha = if (isDark) 0.26f else 0.12f),
         )
     } else {
         Modifier
@@ -467,16 +467,16 @@ fun LiquidBottomChromeScrim(
         Brush.verticalGradient(
             colorStops = arrayOf(
                 0.0f to Color.Transparent,
-                0.35f to color.copy(alpha = 0.55f),
-                0.65f to color.copy(alpha = 0.92f),
-                1.0f to color,
+                0.42f to color.copy(alpha = 0.42f),
+                0.76f to color.copy(alpha = 0.82f),
+                1.0f to color.copy(alpha = 0.96f),
             ),
         )
     }
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .height(164.dp)
+            .height(116.dp)
             .background(scrimBrush),
     )
 }

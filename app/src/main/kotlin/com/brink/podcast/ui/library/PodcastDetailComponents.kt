@@ -53,7 +53,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -79,7 +84,7 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
-private const val LIGHT_CANVAS_LUMINANCE_THRESHOLD = 0.50f
+private const val LIGHT_CANVAS_LUMINANCE_THRESHOLD = 0.42f
 private val LightCanvasInk = Color(0xFF111111)
 
 internal data class PodcastDetailTheme(
@@ -101,7 +106,7 @@ internal fun buildPodcastDetailTheme(palette: ArtworkCanvasPalette): PodcastDeta
     val isLightHeroTop = heroTop.luminance() > LIGHT_CANVAS_LUMINANCE_THRESHOLD
     val canvasTop = palette.heroBottomEdgeColor
     val isLight = canvasTop.luminance() > LIGHT_CANVAS_LUMINANCE_THRESHOLD
-    val canvasBottom = lerp(canvasTop, Color.Black, if (isLight) 0.04f else 0.14f)
+    val canvasBottom = lerp(canvasTop, Color.Black, if (isLight) 0.02f else 0.03f)
     val primary = if (isLight) LightCanvasInk else Color.White
     val secondary = if (isLight) LightCanvasInk.copy(alpha = 0.68f) else Color.White.copy(alpha = 0.72f)
     val muted = primary.copy(alpha = 0.58f)
@@ -136,105 +141,126 @@ internal fun PodcastHeroHeader(
     onUnsubscribe: () -> Unit,
     onPlayLatest: () -> Unit,
     onOpenShowSettings: () -> Unit,
+    heroHeight: Dp? = null,
 ) {
     var showOverflowMenu by remember { mutableStateOf(false) }
+    val bottomFeatherMask = remember {
+        Brush.verticalGradient(
+            0.0f to Color.Black,
+            0.70f to Color.Black,
+            0.85f to Color.Black.copy(alpha = 0.58f),
+            0.95f to Color.Black.copy(alpha = 0.16f),
+            1.0f to Color.Transparent,
+        )
+    }
 
     Column(
         modifier = Modifier.fillMaxWidth(),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        // Top bar sits on the seamless top-edge color above the full-bleed artwork (zero overlap/blur)
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(theme.heroTopColor)
-                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top))
-                .padding(horizontal = 16.dp, vertical = 10.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            HeroGlassCircleButton(
-                icon = Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
-                contentDescription = "Back",
-                onClick = onBack,
-                size = 36.dp,
-                iconSize = 22.dp,
-                isLightCanvas = theme.isLightHeroTop,
+        // Full-bleed edge-to-edge artwork starting at y = 0 behind status bar and floating glass controls,
+        // seamlessly dissolving along the lower edge into the show canvas without blurring the artwork.
+        val heroBoxModifier = if (heroHeight != null) {
+            Modifier.fillMaxWidth().height(heroHeight)
+        } else {
+            Modifier.fillMaxWidth().aspectRatio(1f)
+        }
+        Box(modifier = heroBoxModifier) {
+            ArtworkImage(
+                url = podcast?.artworkUrl.orEmpty(),
+                seedId = podcast?.id ?: "podcast",
+                podcastTitle = podcast?.title.orEmpty(),
+                contentDescription = podcast?.title,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
+                    .drawWithContent {
+                        drawContent()
+                        drawRect(brush = bottomFeatherMask, blendMode = BlendMode.DstIn)
+                    },
             )
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .align(Alignment.TopCenter)
+                    .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top))
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
                 HeroGlassCircleButton(
-                    icon = Icons.Rounded.IosShare,
-                    contentDescription = "Share podcast",
-                    onClick = onSharePodcast,
-                    enabled = podcast != null,
+                    icon = Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
+                    contentDescription = "Back",
+                    onClick = onBack,
                     size = 36.dp,
-                    iconSize = 18.dp,
+                    iconSize = 22.dp,
                     isLightCanvas = theme.isLightHeroTop,
                 )
-                Box {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     HeroGlassCircleButton(
-                        icon = Icons.Rounded.MoreHoriz,
-                        contentDescription = "Show actions",
-                        onClick = { showOverflowMenu = true },
+                        icon = Icons.Rounded.IosShare,
+                        contentDescription = "Share podcast",
+                        onClick = onSharePodcast,
                         enabled = podcast != null,
                         size = 36.dp,
                         iconSize = 18.dp,
                         isLightCanvas = theme.isLightHeroTop,
                     )
-                    LiquidGlassDropdownMenu(
-                        expanded = showOverflowMenu,
-                        onDismissRequest = { showOverflowMenu = false },
-                    ) {
-                        LiquidGlassMenuItem(
-                            text = if (isRefreshing) "Refreshing..." else "Refresh Episodes",
-                            icon = Icons.Rounded.Refresh,
-                            enabled = !isRefreshing,
-                            onClick = {
-                                showOverflowMenu = false
-                                onRefresh()
-                            },
+                    Box {
+                        HeroGlassCircleButton(
+                            icon = Icons.Rounded.MoreHoriz,
+                            contentDescription = "Show actions",
+                            onClick = { showOverflowMenu = true },
+                            enabled = podcast != null,
+                            size = 36.dp,
+                            iconSize = 18.dp,
+                            isLightCanvas = theme.isLightHeroTop,
                         )
-                        if (isSubscribed) {
+                        LiquidGlassDropdownMenu(
+                            expanded = showOverflowMenu,
+                            onDismissRequest = { showOverflowMenu = false },
+                        ) {
                             LiquidGlassMenuItem(
-                                text = if (podcast?.isStarred == true) "Remove Star" else "Star Show",
-                                icon = if (podcast?.isStarred == true) {
-                                    Icons.Rounded.Star
-                                } else {
-                                    Icons.Rounded.StarOutline
-                                },
+                                text = if (isRefreshing) "Refreshing..." else "Refresh Episodes",
+                                icon = Icons.Rounded.Refresh,
+                                enabled = !isRefreshing,
                                 onClick = {
                                     showOverflowMenu = false
-                                    onToggleStarred()
+                                    onRefresh()
                                 },
                             )
-                            LiquidGlassMenuDivider()
-                            LiquidGlassMenuItem(
-                                text = "Unfollow Show",
-                                icon = Icons.Rounded.RemoveCircleOutline,
-                                destructive = true,
-                                onClick = {
-                                    showOverflowMenu = false
-                                    onUnsubscribe()
-                                },
-                            )
+                            if (isSubscribed) {
+                                LiquidGlassMenuItem(
+                                    text = if (podcast?.isStarred == true) "Remove Star" else "Star Show",
+                                    icon = if (podcast?.isStarred == true) {
+                                        Icons.Rounded.Star
+                                    } else {
+                                        Icons.Rounded.StarOutline
+                                    },
+                                    onClick = {
+                                        showOverflowMenu = false
+                                        onToggleStarred()
+                                    },
+                                )
+                                LiquidGlassMenuDivider()
+                                LiquidGlassMenuItem(
+                                    text = "Unfollow Show",
+                                    icon = Icons.Rounded.RemoveCircleOutline,
+                                    destructive = true,
+                                    onClick = {
+                                        showOverflowMenu = false
+                                        onUnsubscribe()
+                                    },
+                                )
+                            }
                         }
                     }
                 }
             }
         }
 
-        // Full-width edge-to-edge square artwork directly below the top bar with zero blur or fade
-        ArtworkImage(
-            url = podcast?.artworkUrl.orEmpty(),
-            seedId = podcast?.id ?: "podcast",
-            podcastTitle = podcast?.title.orEmpty(),
-            contentDescription = podcast?.title,
-            modifier = Modifier
-                .fillMaxWidth()
-                .aspectRatio(1f),
-        )
-
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(10.dp))
 
         // Title and subtitle sit on 100% opaque show-tinted canvas for guaranteed contrast
         Column(
@@ -259,7 +285,7 @@ internal fun PodcastHeroHeader(
 
             val subtitle = podcast?.author?.takeIf { it.isNotBlank() }
             if (subtitle != null) {
-                Spacer(Modifier.height(4.dp))
+                Spacer(Modifier.height(3.dp))
                 Text(
                     text = subtitle,
                     style = TextStyle(
@@ -274,7 +300,7 @@ internal fun PodcastHeroHeader(
                 )
             }
 
-            Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(12.dp))
 
             PodcastActionRow(
                 theme = theme,
@@ -293,7 +319,7 @@ internal fun PodcastHeroHeader(
                 stripHtmlToPlainText(podcast?.description.orEmpty())
             }
             if (showDescription.isNotBlank()) {
-                Spacer(Modifier.height(16.dp))
+                Spacer(Modifier.height(12.dp))
                 ExpandableShowDescription(
                     description = showDescription,
                     theme = theme,
@@ -579,8 +605,8 @@ internal fun PodcastMetadataStrip(
         modifier = Modifier
             .fillMaxWidth()
             .horizontalScroll(rememberScrollState())
-            .padding(horizontal = 20.dp, vertical = 14.dp),
-        horizontalArrangement = Arrangement.spacedBy(22.dp),
+            .padding(horizontal = 20.dp, vertical = 10.dp),
+        horizontalArrangement = Arrangement.spacedBy(20.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         MetadataStripCell(label = "Host", value = hostValue, theme = theme)

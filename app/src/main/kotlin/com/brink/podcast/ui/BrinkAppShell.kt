@@ -213,13 +213,13 @@ fun BrinkAppShell(
         hasNowPlaying = playbackSnapshot.currentEpisode != null,
         dockMinimized = dockMinimized,
     )
-    val (resolvedBottomScrimColor, setAdaptiveScrimColor) = rememberAdaptiveBottomScrimState(
+    val bottomScrimState = rememberAdaptiveBottomScrimState(
         currentRoute = activeBackStack.lastOrNull(),
         defaultCanvasColor = colors.bgCanvas,
     )
 
     CompositionLocalProvider(
-        LocalAdaptiveBottomScrimSetter provides setAdaptiveScrimColor,
+        LocalAdaptiveBottomScrimSetter provides bottomScrimState.setAdaptiveColor,
     ) {
     SharedTransitionLayout(
         modifier = Modifier
@@ -331,7 +331,8 @@ fun BrinkAppShell(
             BrinkBottomChromeAndPlayerOverlay(
                 sharedTransitionScope = this@SharedTransitionLayout,
                 contentBackdrop = contentBackdrop,
-                bottomScrimColor = resolvedBottomScrimColor,
+                bottomScrimColor = bottomScrimState.color,
+                showBottomScrim = bottomScrimState.visible,
                 nowPlayingExpanded = nowPlayingExpanded,
                 dockMinimized = dockMinimized,
                 selectedTab = selectedTab,
@@ -363,6 +364,7 @@ private fun BrinkBottomChromeAndPlayerOverlay(
     sharedTransitionScope: SharedTransitionScope,
     contentBackdrop: LayerBackdrop,
     bottomScrimColor: Color,
+    showBottomScrim: Boolean,
     nowPlayingExpanded: Boolean,
     dockMinimized: Boolean,
     selectedTab: BrinkRoute,
@@ -403,7 +405,9 @@ private fun BrinkBottomChromeAndPlayerOverlay(
                 modifier = Modifier.fillMaxSize(),
                 contentAlignment = Alignment.BottomCenter,
             ) {
-                LiquidBottomChromeScrim(color = bottomScrimColor)
+                if (showBottomScrim) {
+                    LiquidBottomChromeScrim(color = bottomScrimColor)
+                }
                 LiquidBottomDock(
                     backdrop = contentBackdrop,
                     minimized = dockMinimized,
@@ -519,11 +523,17 @@ private fun navPopTransition(isTabSwitch: Boolean): ContentTransform =
     }
 
 
+private data class BottomScrimState(
+    val color: Color,
+    val visible: Boolean,
+    val setAdaptiveColor: (Color?) -> Unit,
+)
+
 @Composable
 private fun rememberAdaptiveBottomScrimState(
     currentRoute: Any?,
     defaultCanvasColor: Color,
-): Pair<Color, (Color?) -> Unit> {
+): BottomScrimState {
     val isAdaptiveDetailRoute = currentRoute is BrinkRoute.PodcastDetail ||
         currentRoute is BrinkRoute.EpisodeDetail
     var adaptiveScrimColor by remember { mutableStateOf<Color?>(null) }
@@ -541,5 +551,9 @@ private fun rememberAdaptiveBottomScrimState(
         animationSpec = tween(durationMillis = 220),
         label = "adaptiveBottomScrimColor",
     )
-    return resolvedColor to { color -> adaptiveScrimColor = color }
+    return BottomScrimState(
+        color = resolvedColor,
+        visible = !isAdaptiveDetailRoute,
+        setAdaptiveColor = { color -> adaptiveScrimColor = color },
+    )
 }

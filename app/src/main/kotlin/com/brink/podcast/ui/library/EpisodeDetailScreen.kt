@@ -6,6 +6,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -55,9 +56,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
@@ -137,31 +144,29 @@ internal fun EpisodeDetailContent(
         seedId = episode?.podcastId ?: "default",
         episodeTitle = episode?.title.orEmpty(),
     )
+    val canvasTop = palette.heroBottomEdgeColor
+    val isLightCanvas = canvasTop.luminance() > 0.42f
+    val canvasBottom = lerp(canvasTop, Color.Black, if (isLightCanvas) 0.02f else 0.04f)
     val setBottomScrimColor = LocalAdaptiveBottomScrimSetter.current
-    LaunchedEffect(palette.bottomColor) {
-        setBottomScrimColor(palette.bottomColor)
+    LaunchedEffect(canvasBottom) {
+        setBottomScrimColor(canvasBottom)
     }
-    val inkColor = if (palette.isLightCanvas) Color(0xFF111111) else Color.White
-    val fullBleedBrush = remember(palette.topColor, palette.bottomColor) {
+    val inkColor = if (isLightCanvas) Color(0xFF111111) else Color.White
+    val fullBleedBrush = remember(canvasTop, canvasBottom) {
         Brush.verticalGradient(
-            0.0f to palette.topColor,
-            0.45f to palette.topColor,
-            1.0f to palette.bottomColor,
+            0.0f to canvasTop,
+            0.55f to canvasTop,
+            1.0f to canvasBottom,
         )
     }
-    val isDarkHero = inkColor == Color.White
-    val heroTopFeatherBrush = remember(palette.topColor) {
+    val isDarkHero = palette.heroTopEdgeColor.luminance() <= 0.42f
+    val bottomFeatherMask = remember {
         Brush.verticalGradient(
-            0.0f to palette.topColor,
-            0.42f to palette.topColor.copy(alpha = 0.62f),
+            0.0f to Color.Black,
+            0.68f to Color.Black,
+            0.84f to Color.Black.copy(alpha = 0.58f),
+            0.94f to Color.Black.copy(alpha = 0.16f),
             1.0f to Color.Transparent,
-        )
-    }
-    val heroBottomDissolveBrush = remember(palette.topColor) {
-        Brush.verticalGradient(
-            0.0f to Color.Transparent,
-            0.65f to palette.topColor.copy(alpha = 0.88f),
-            1.0f to palette.topColor,
         )
     }
 
@@ -175,11 +180,12 @@ internal fun EpisodeDetailContent(
         )
     }
 
-    Box(
+    BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
             .background(fullBleedBrush),
     ) {
+        val adaptiveHeroHeight = minOf(maxWidth * 0.94f, maxHeight * 0.45f).coerceIn(260.dp, 460.dp)
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(
@@ -191,29 +197,20 @@ internal fun EpisodeDetailContent(
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top))
-                            .height(390.dp),
+                            .height(adaptiveHeroHeight),
                     ) {
                         EpisodeHeroArtwork(
                             url = episode.effectiveArtworkUrl,
                             seedId = episode.podcastId,
                             podcastTitle = episode.podcastTitle,
                             episodeTitle = episode.title,
-                            modifier = Modifier.fillMaxSize(),
-                        )
-                        Box(
                             modifier = Modifier
-                                .fillMaxWidth()
-                                .height(48.dp)
-                                .align(Alignment.TopCenter)
-                                .background(heroTopFeatherBrush),
-                        )
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(112.dp)
-                                .align(Alignment.BottomCenter)
-                                .background(heroBottomDissolveBrush),
+                                .fillMaxSize()
+                                .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
+                                .drawWithContent {
+                                    drawContent()
+                                    drawRect(brush = bottomFeatherMask, blendMode = BlendMode.DstIn)
+                                },
                         )
                     }
                 }
@@ -291,7 +288,7 @@ internal fun EpisodeDetailContent(
                                 ),
                                 color = inkColor.copy(alpha = 0.72f),
                             )
-                            OverlappingHostAvatars(borderColor = palette.topColor)
+                            OverlappingHostAvatars(borderColor = canvasTop)
                         }
 
                         if (episode.description.isNotBlank()) {

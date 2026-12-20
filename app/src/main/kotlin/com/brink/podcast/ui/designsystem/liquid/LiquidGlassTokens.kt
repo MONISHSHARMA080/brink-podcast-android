@@ -40,12 +40,12 @@ data class LiquidGlassTokens(
         private const val CHROMATIC_ABERRATION_THRESHOLD = 0.45f
 
         private val DarkSolidSurface = Color(0xFF1C1C1E)
-        private val DarkGlassSurface = Color(0xFF161618).copy(alpha = 0.28f)
-        private val DarkFallbackGlassSurface = Color(0xFF18181B).copy(alpha = 0.78f)
+        private val DarkGlassSurface = Color(0xFF161618).copy(alpha = 0.62f)
+        private val DarkFallbackGlassSurface = Color(0xFF18181B).copy(alpha = 0.86f)
         private val DarkHairline = Color(0xFF2C2C2E)
         private val LightSolidSurface = Color(0xFFFFFFFF)
-        private val LightGlassSurface = Color(0xFFFAFAFC).copy(alpha = 0.42f)
-        private val LightFallbackGlassSurface = Color(0xFFF2F2F7).copy(alpha = 0.90f)
+        private val LightGlassSurface = Color(0xFFFAFAFC).copy(alpha = 0.78f)
+        private val LightFallbackGlassSurface = Color(0xFFF2F2F7).copy(alpha = 0.93f)
         private val LightHairline = Color(0xFFD1D1D6)
 
         fun from(glassiness: Float, isDark: Boolean): LiquidGlassTokens {
@@ -60,7 +60,7 @@ data class LiquidGlassTokens(
             return LiquidGlassTokens(
                 glassiness = g,
                 useBackdropShader = useBackdropShader,
-                blurRadius = (12f * g).dp,
+                blurRadius = (18f * g).dp,
                 refractionHeight = (20f * g).dp,
                 refractionAmount = (30f * g).dp,
                 chromaticAberration = g >= CHROMATIC_ABERRATION_THRESHOLD,
@@ -81,9 +81,9 @@ data class LiquidGlassTokens(
         }
 
         private fun computeBodyFill(g: Float, isDark: Boolean, useBackdropShader: Boolean): Color {
-            val midAlpha = if (isDark) 0.36f else 0.48f
-            val fullAlpha = if (isDark) 0.28f else 0.42f
-            val minAlpha = if (isDark) 0.24f else 0.36f
+            val midAlpha = if (isDark) 0.72f else 0.84f
+            val fullAlpha = if (isDark) 0.62f else 0.78f
+            val minAlpha = if (isDark) 0.56f else 0.72f
             val alpha = if (g <= 0.25f) {
                 1f + (midAlpha - 1f) * (g / 0.25f)
             } else {
