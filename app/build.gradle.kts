@@ -192,4 +192,7 @@ dependencies {
     testImplementation(libs.roborazzi)
     testImplementation(libs.roborazzi.compose)
     testImplementation(libs.roborazzi.junit.rule)
+
+    // Compose Static Analysis (Modifier ordering, parameter position, state hygiene)
+    detektPlugins(libs.compose.rules.detekt)
 }
