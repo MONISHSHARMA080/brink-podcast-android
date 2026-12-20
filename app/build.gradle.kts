@@ -24,6 +24,7 @@ android {
         val resolvedVersionCode = (
             providers.gradleProperty("VERSION_CODE").orNull
                 ?: providers.environmentVariable("VERSION_CODE").orNull
+                ?: providers.environmentVariable("GITHUB_RUN_NUMBER").orNull
             )?.toIntOrNull()?.coerceAtLeast(3) ?: 48
         versionCode = resolvedVersionCode
         versionName = "1.0.1"
