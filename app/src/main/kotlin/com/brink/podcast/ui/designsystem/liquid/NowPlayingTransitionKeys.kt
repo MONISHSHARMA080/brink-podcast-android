@@ -13,11 +13,9 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.layout.ContentScale
 
 object NowPlayingTransitionKeys {
     const val PlayerContainer = "now_playing_container"
@@ -44,14 +42,14 @@ val NowPlayingBoundsTransform: BoundsTransform = BoundsTransform { _, _ ->
 @OptIn(ExperimentalSharedTransitionApi::class)
 val NowPlayingArtworkBoundsTransform: BoundsTransform = BoundsTransform { _, _ ->
     spring(
-        dampingRatio = 0.90f,
+        dampingRatio = 0.92f,
         stiffness = 340f,
         visibilityThreshold = Rect.VisibilityThreshold,
     )
 }
 
 val NowPlayingEnterTransition: EnterTransition = fadeIn(
-    animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing),
+    animationSpec = tween(durationMillis = 160, easing = FastOutSlowInEasing),
 )
 
 val NowPlayingExitTransition: ExitTransition = fadeOut(
@@ -59,11 +57,11 @@ val NowPlayingExitTransition: ExitTransition = fadeOut(
 )
 
 val MiniPlayerEnterTransition: EnterTransition = fadeIn(
-    animationSpec = tween(durationMillis = 200, easing = FastOutSlowInEasing),
+    animationSpec = tween(durationMillis = 140, easing = FastOutSlowInEasing),
 )
 
 val MiniPlayerExitTransition: ExitTransition = fadeOut(
-    animationSpec = tween(durationMillis = 140, easing = FastOutSlowInEasing),
+    animationSpec = tween(durationMillis = 160, easing = FastOutSlowInEasing),
 )
 
 @OptIn(ExperimentalSharedTransitionApi::class)
@@ -75,10 +73,7 @@ fun Modifier.optionalSharedBounds(
     boundsTransform: BoundsTransform = NowPlayingBoundsTransform,
     enter: EnterTransition = NowPlayingEnterTransition,
     exit: ExitTransition = NowPlayingExitTransition,
-    resizeMode: SharedTransitionScope.ResizeMode = SharedTransitionScope.ResizeMode.scaleToBounds(
-        contentScale = ContentScale.Crop,
-        alignment = Alignment.Center,
-    ),
+    resizeMode: SharedTransitionScope.ResizeMode = SharedTransitionScope.ResizeMode.RemeasureToBounds,
     placeholderSize: SharedTransitionScope.PlaceholderSize = SharedTransitionScope.PlaceholderSize.ContentSize,
     renderInOverlayDuringTransition: Boolean = true,
     zIndexInOverlay: Float = 0f,

@@ -12,7 +12,12 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Text
+import android.util.Log
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
@@ -26,6 +31,7 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -34,6 +40,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
+import coil3.request.ImageRequest
+import coil3.request.crossfade
 import kotlin.math.PI
 import kotlin.math.absoluteValue
 import kotlin.math.cos
@@ -218,10 +226,9 @@ fun ArtworkImage(
             modifier = Modifier.fillMaxSize(),
         )
         if (url.isNotBlank()) {
-            AsyncImage(
-                model = url,
+            RemoteArtworkOverlay(
+                url = url,
                 contentDescription = contentDescription,
-                contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize(),
             )
         }
@@ -262,14 +269,57 @@ fun EpisodeHeroArtwork(
             }
         }
         if (url.isNotBlank()) {
-            AsyncImage(
-                model = url,
+            RemoteArtworkOverlay(
+                url = url,
                 contentDescription = episodeTitle,
-                contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize(),
             )
         }
     }
+}
+
+@Composable
+private fun RemoteArtworkOverlay(
+    url: String,
+    contentDescription: String?,
+    modifier: Modifier = Modifier,
+) {
+    val cleanedUrl = remember(url) {
+        url.replace("\r", "").replace("\n", "").replace("\t", "").trim()
+    }
+    var attemptedHttpsUpgrade by remember(cleanedUrl) { mutableStateOf(false) }
+    val activeUrl = remember(cleanedUrl, attemptedHttpsUpgrade) {
+        if (attemptedHttpsUpgrade && cleanedUrl.startsWith("http://", ignoreCase = true)) {
+            "https://" + cleanedUrl.substring(7)
+        } else {
+            cleanedUrl
+        }
+    }
+    if (activeUrl.isBlank()) return
+
+    val context = LocalContext.current
+    val request = remember(context, activeUrl) {
+        ImageRequest.Builder(context)
+            .data(activeUrl)
+            .crossfade(true)
+            .build()
+    }
+
+    AsyncImage(
+        model = request,
+        contentDescription = contentDescription,
+        contentScale = ContentScale.Crop,
+        onError = { state ->
+            Log.w(
+                "ArtworkImage",
+                "Failed to load artwork url=$activeUrl error=${state.result.throwable.message}",
+            )
+            if (!attemptedHttpsUpgrade && cleanedUrl.startsWith("http://", ignoreCase = true)) {
+                attemptedHttpsUpgrade = true
+            }
+        },
+        modifier = modifier,
+    )
 }
 
 @Composable

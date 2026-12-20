@@ -364,12 +364,21 @@ private fun BrinkBottomChromeAndPlayerOverlay(
     AnimatedContent(
         targetState = nowPlayingExpanded,
         transitionSpec = {
-            val contentTransform = if (targetState) {
-                NowPlayingEnterTransition togetherWith MiniPlayerExitTransition
+            if (targetState) {
+                ContentTransform(
+                    targetContentEnter = NowPlayingEnterTransition,
+                    initialContentExit = MiniPlayerExitTransition,
+                    targetContentZIndex = 1f,
+                    sizeTransform = SizeTransform(clip = false),
+                )
             } else {
-                MiniPlayerEnterTransition togetherWith NowPlayingExitTransition
+                ContentTransform(
+                    targetContentEnter = MiniPlayerEnterTransition,
+                    initialContentExit = NowPlayingExitTransition,
+                    targetContentZIndex = 0f,
+                    sizeTransform = SizeTransform(clip = false),
+                )
             }
-            contentTransform using SizeTransform(clip = false)
         },
         modifier = Modifier.fillMaxSize(),
         label = "nowPlayingSharedTransition",

@@ -12,6 +12,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import coil3.SingletonImageLoader
 import coil3.request.ImageRequest
@@ -21,11 +22,17 @@ import coil3.toBitmap
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlin.math.abs
 
 private const val PALETTE_CACHE_MAX_ENTRIES = 64
-private const val SAMPLE_SIZE_PX = 24
-private const val LUMINANCE_LIGHT_THRESHOLD = 0.56f
+private const val SAMPLE_SIZE_PX = 32
+private const val LUMINANCE_LIGHT_THRESHOLD = 0.50f
 private const val COLOR_ANIMATION_MS = 380
+private const val HUE_BUCKET_COUNT = 18
+private const val NEUTRAL_BUCKET_COUNT = 4
+private const val CHROMATIC_SATURATION_THRESHOLD = 0.20f
+private const val CHROMATIC_VALUE_THRESHOLD = 0.14f
+private const val MIN_CHROMATIC_BORDER_RATIO = 0.14
 
 private object ArtworkPaletteCache {
     private val cache = LruCache<String, ArtworkCanvasPalette>(PALETTE_CACHE_MAX_ENTRIES)
@@ -38,14 +45,40 @@ private object ArtworkPaletteCache {
 }
 
 /**
- * Downsamples [bitmap] to a 24×24 grid and extracts a dominant full-bleed background color,
- * a subtle bottom shift, an accent highlight for primary controls, and luminance polarity.
+ * Downsamples [bitmap] to a 32×32 grid and extracts a dominant full-bleed background color
+ * from border pixels using hue/neutral bucketing so center subjects (portraits, logos, text)
+ * never muddy the extracted canvas color.
  */
 private data class SampledBitmapGrid(
     val pixels: IntArray,
     val width: Int,
     val height: Int,
 )
+
+private class ColorBucket {
+    var weight: Double = 0.0
+    var sumR: Double = 0.0
+    var sumG: Double = 0.0
+    var sumB: Double = 0.0
+    var sumSat: Double = 0.0
+
+    fun add(r: Int, g: Int, b: Int, sat: Float, w: Double) {
+        weight += w
+        sumR += r * w
+        sumG += g * w
+        sumB += b * w
+        sumSat += sat * w
+    }
+
+    val averageSat: Double get() = if (weight > 0.0) sumSat / weight else 0.0
+
+    fun toColor(): Color = Color(
+        red = (sumR / weight / 255.0).toFloat().coerceIn(0f, 1f),
+        green = (sumG / weight / 255.0).toFloat().coerceIn(0f, 1f),
+        blue = (sumB / weight / 255.0).toFloat().coerceIn(0f, 1f),
+        alpha = 1f,
+    )
+}
 
 private fun downsampleBitmapGrid(bitmap: Bitmap): SampledBitmapGrid {
     val scaled = if (bitmap.width == SAMPLE_SIZE_PX && bitmap.height == SAMPLE_SIZE_PX) {
@@ -63,10 +96,17 @@ private fun downsampleBitmapGrid(bitmap: Bitmap): SampledBitmapGrid {
     return SampledBitmapGrid(pixels = pixels, width = width, height = height)
 }
 
-private fun isBorderPixel(x: Int, y: Int, width: Int, height: Int): Boolean {
-    val nearHorizontal = x <= 2 || x >= width - 3
-    val nearVertical = y <= 2 || y >= height - 3
-    return nearHorizontal || nearVertical
+private fun borderWeight(x: Int, y: Int, width: Int, height: Int): Double {
+    val topEdge = y < 4
+    val sideEdge = x < 4 || x >= width - 4
+    val bottomEdge = y >= height - 3
+    return when {
+        topEdge && sideEdge -> 1.6
+        topEdge -> 1.5
+        sideEdge -> 1.2
+        bottomEdge -> 0.55
+        else -> 0.0
+    }
 }
 
 private fun scoreAccentCandidate(r: Int, g: Int, b: Int, hsv: FloatArray): Float {
@@ -74,15 +114,58 @@ private fun scoreAccentCandidate(r: Int, g: Int, b: Int, hsv: FloatArray): Float
     val sat = hsv[1]
     val value = hsv[2]
     if (value !in 0.22f..0.92f || sat <= 0.24f) return -1f
-    return sat * 0.72f + (1f - kotlin.math.abs(value - 0.52f)) * 0.28f
+    return sat * 0.72f + (1f - abs(value - 0.52f)) * 0.28f
+}
+
+private fun accumulateBorderSample(
+    r: Int,
+    g: Int,
+    b: Int,
+    weight: Double,
+    hsv: FloatArray,
+    hueBuckets: Array<ColorBucket>,
+    neutralBuckets: Array<ColorBucket>,
+) {
+    android.graphics.Color.RGBToHSV(r, g, b, hsv)
+    val hue = hsv[0]
+    val sat = hsv[1]
+    val value = hsv[2]
+    if (sat >= CHROMATIC_SATURATION_THRESHOLD && value >= CHROMATIC_VALUE_THRESHOLD) {
+        val hueIndex = ((hue / (360f / HUE_BUCKET_COUNT)).toInt()).coerceIn(0, HUE_BUCKET_COUNT - 1)
+        hueBuckets[hueIndex].add(r, g, b, sat, weight)
+    } else {
+        val neutralIndex = (value * NEUTRAL_BUCKET_COUNT).toInt().coerceIn(0, NEUTRAL_BUCKET_COUNT - 1)
+        neutralBuckets[neutralIndex].add(r, g, b, sat, weight)
+    }
+}
+
+private fun selectDominantBorderColor(
+    hueBuckets: Array<ColorBucket>,
+    neutralBuckets: Array<ColorBucket>,
+    totalBorderWeight: Double,
+): Color {
+    val bestChromatic = hueBuckets
+        .filter { it.weight > 0.0 }
+        .maxByOrNull { it.weight * (0.70 + 0.60 * it.averageSat) }
+    val bestNeutral = neutralBuckets
+        .filter { it.weight > 0.0 }
+        .maxByOrNull { it.weight }
+    return when {
+        totalBorderWeight <= 0.0 -> Color(0xFF1C1C1E)
+        bestChromatic != null && (bestChromatic.weight / totalBorderWeight) >= MIN_CHROMATIC_BORDER_RATIO -> {
+            bestChromatic.toColor()
+        }
+        bestNeutral != null -> bestNeutral.toColor()
+        bestChromatic != null -> bestChromatic.toColor()
+        else -> Color(0xFF1C1C1E)
+    }
 }
 
 fun extractArtworkCanvasPalette(bitmap: Bitmap): ArtworkCanvasPalette {
     val grid = downsampleBitmapGrid(bitmap)
-    var weightedR = 0.0
-    var weightedG = 0.0
-    var weightedB = 0.0
-    var totalWeight = 0.0
+    val hueBuckets = Array(HUE_BUCKET_COUNT) { ColorBucket() }
+    val neutralBuckets = Array(NEUTRAL_BUCKET_COUNT) { ColorBucket() }
+    var totalBorderWeight = 0.0
     var bestAccentColor: Color? = null
     var bestAccentScore = -1f
     val hsv = FloatArray(3)
@@ -90,39 +173,27 @@ fun extractArtworkCanvasPalette(bitmap: Bitmap): ArtworkCanvasPalette {
     for (y in 0 until grid.height) {
         for (x in 0 until grid.width) {
             val argb = grid.pixels[y * grid.width + x]
-            if (((argb ushr 24) and 0xFF) < 128) continue
-
-            val r = (argb ushr 16) and 0xFF
-            val g = (argb ushr 8) and 0xFF
-            val b = argb and 0xFF
-            val weight = if (isBorderPixel(x, y, grid.width, grid.height)) 2.2 else 1.0
-            weightedR += r * weight
-            weightedG += g * weight
-            weightedB += b * weight
-            totalWeight += weight
-
-            val score = scoreAccentCandidate(r, g, b, hsv)
-            if (score > bestAccentScore) {
-                bestAccentScore = score
-                bestAccentColor = Color(r / 255f, g / 255f, b / 255f, 1f)
+            if (((argb ushr 24) and 0xFF) >= 128) {
+                val r = (argb ushr 16) and 0xFF
+                val g = (argb ushr 8) and 0xFF
+                val b = argb and 0xFF
+                val score = scoreAccentCandidate(r, g, b, hsv)
+                if (score > bestAccentScore) {
+                    bestAccentScore = score
+                    bestAccentColor = Color(r / 255f, g / 255f, b / 255f, 1f)
+                }
+                val w = borderWeight(x, y, grid.width, grid.height)
+                if (w > 0.0) {
+                    totalBorderWeight += w
+                    accumulateBorderSample(r, g, b, w, hsv, hueBuckets, neutralBuckets)
+                }
             }
         }
     }
 
-    val dominant = if (totalWeight > 0.0) {
-        Color(
-            red = (weightedR / totalWeight / 255.0).toFloat().coerceIn(0f, 1f),
-            green = (weightedG / totalWeight / 255.0).toFloat().coerceIn(0f, 1f),
-            blue = (weightedB / totalWeight / 255.0).toFloat().coerceIn(0f, 1f),
-            alpha = 1f,
-        )
-    } else {
-        Color(0xFF1C1C1E)
-    }
-
-    val luminance = 0.2126f * dominant.red + 0.7152f * dominant.green + 0.0722f * dominant.blue
-    val isLightCanvas = luminance > LUMINANCE_LIGHT_THRESHOLD
-    val bottomColor = lerp(dominant, Color.Black, if (isLightCanvas) 0.06f else 0.18f)
+    val dominant = selectDominantBorderColor(hueBuckets, neutralBuckets, totalBorderWeight)
+    val isLightCanvas = dominant.luminance() > LUMINANCE_LIGHT_THRESHOLD
+    val bottomColor = lerp(dominant, Color.Black, if (isLightCanvas) 0.05f else 0.14f)
     val playAccent = bestAccentColor ?: if (isLightCanvas) lerp(dominant, Color.Black, 0.45f) else dominant
 
     return ArtworkCanvasPalette(
