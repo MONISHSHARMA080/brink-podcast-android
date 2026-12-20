@@ -23,46 +23,47 @@ object NowPlayingTransitionKeys {
 }
 
 /**
- * Near-critically damped container bounds spring tuned for silky iOS-style expansion/collapse
- * between the floating mini-player pill and full-screen Now Playing sheet with zero bounce jitter.
+ * Unified critically-damped spring for both the player container and focal artwork so they
+ * travel in lockstep with zero mid-flight drift or bounce jitter.
  */
 @OptIn(ExperimentalSharedTransitionApi::class)
 val NowPlayingBoundsTransform: BoundsTransform = BoundsTransform { _, _ ->
     spring(
-        dampingRatio = 0.92f,
-        stiffness = 320f,
+        dampingRatio = 0.88f,
+        stiffness = 380f,
         visibilityThreshold = Rect.VisibilityThreshold,
     )
 }
 
-/**
- * Slightly more responsive bounds spring for the focal artwork so it glides cleanly above
- * the morphing container (`zIndexInOverlay = 2f` over `1f`) without overshoot or flicker.
- */
 @OptIn(ExperimentalSharedTransitionApi::class)
-val NowPlayingArtworkBoundsTransform: BoundsTransform = BoundsTransform { _, _ ->
-    spring(
-        dampingRatio = 0.92f,
-        stiffness = 340f,
-        visibilityThreshold = Rect.VisibilityThreshold,
-    )
-}
+val NowPlayingArtworkBoundsTransform: BoundsTransform = NowPlayingBoundsTransform
 
 val NowPlayingEnterTransition: EnterTransition = fadeIn(
-    animationSpec = tween(durationMillis = 160, easing = FastOutSlowInEasing),
+    animationSpec = tween(durationMillis = 220, delayMillis = 50, easing = FastOutSlowInEasing),
 )
 
 val NowPlayingExitTransition: ExitTransition = fadeOut(
-    animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing),
+    animationSpec = tween(durationMillis = 130, easing = FastOutSlowInEasing),
 )
 
 val MiniPlayerEnterTransition: EnterTransition = fadeIn(
-    animationSpec = tween(durationMillis = 140, easing = FastOutSlowInEasing),
+    animationSpec = tween(durationMillis = 180, delayMillis = 40, easing = FastOutSlowInEasing),
 )
 
 val MiniPlayerExitTransition: ExitTransition = fadeOut(
-    animationSpec = tween(durationMillis = 160, easing = FastOutSlowInEasing),
+    animationSpec = tween(durationMillis = 120, easing = FastOutSlowInEasing),
 )
+
+@OptIn(ExperimentalSharedTransitionApi::class)
+@Composable
+fun Modifier.optionalSkipToLookaheadSize(
+    sharedTransitionScope: SharedTransitionScope?,
+): Modifier {
+    if (sharedTransitionScope == null) return this
+    return with(sharedTransitionScope) {
+        this@optionalSkipToLookaheadSize.skipToLookaheadSize()
+    }
+}
 
 @OptIn(ExperimentalSharedTransitionApi::class)
 @Composable

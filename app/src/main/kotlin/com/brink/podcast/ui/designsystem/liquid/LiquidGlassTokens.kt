@@ -40,12 +40,12 @@ data class LiquidGlassTokens(
         private const val CHROMATIC_ABERRATION_THRESHOLD = 0.45f
 
         private val DarkSolidSurface = Color(0xFF1C1C1E)
-        private val DarkGlassSurface = Color(0xFF161618).copy(alpha = 0.62f)
-        private val DarkFallbackGlassSurface = Color(0xFF18181B).copy(alpha = 0.86f)
+        private val DarkGlassSurface = Color(0xFF161618).copy(alpha = 0.56f)
+        private val DarkFallbackGlassSurface = Color(0xFF18181B).copy(alpha = 0.88f)
         private val DarkHairline = Color(0xFF2C2C2E)
         private val LightSolidSurface = Color(0xFFFFFFFF)
-        private val LightGlassSurface = Color(0xFFFAFAFC).copy(alpha = 0.78f)
-        private val LightFallbackGlassSurface = Color(0xFFF2F2F7).copy(alpha = 0.93f)
+        private val LightGlassSurface = Color(0xFFFAFAFC).copy(alpha = 0.70f)
+        private val LightFallbackGlassSurface = Color(0xFFF2F2F7).copy(alpha = 0.94f)
         private val LightHairline = Color(0xFFD1D1D6)
 
         fun from(glassiness: Float, isDark: Boolean): LiquidGlassTokens {
@@ -60,9 +60,9 @@ data class LiquidGlassTokens(
             return LiquidGlassTokens(
                 glassiness = g,
                 useBackdropShader = useBackdropShader,
-                blurRadius = (18f * g).dp,
-                refractionHeight = (20f * g).dp,
-                refractionAmount = (30f * g).dp,
+                blurRadius = (12f * g).dp,
+                refractionHeight = (18f * g).dp,
+                refractionAmount = (32f * g).dp,
                 chromaticAberration = g >= CHROMATIC_ABERRATION_THRESHOLD,
                 vibrancyEnabled = g >= VIBRANCY_THRESHOLD,
                 shadowElevation = (12f * g).dp,
@@ -70,9 +70,9 @@ data class LiquidGlassTokens(
                 fallbackBodyFill = fallbackBodyFill,
                 innerGloss = computeInnerGloss(g = g, isDark = isDark),
                 highlightWidth = 0.85.dp,
-                highlightAlpha = if (isDark) (0.72f * g) else (0.88f * g),
+                highlightAlpha = if (isDark) (0.76f * g) else (0.90f * g),
                 innerShadowRadius = (8f * g).dp,
-                innerShadowColor = Color.White.copy(alpha = if (isDark) 0.18f else 0.65f),
+                innerShadowColor = Color.White.copy(alpha = if (isDark) 0.18f else 0.58f),
                 innerShadowAlpha = g,
                 borderWidth = 0.5.dp,
                 specularRim = computeSpecularRim(g = g, isDark = isDark),
@@ -81,9 +81,9 @@ data class LiquidGlassTokens(
         }
 
         private fun computeBodyFill(g: Float, isDark: Boolean, useBackdropShader: Boolean): Color {
-            val midAlpha = if (isDark) 0.72f else 0.84f
-            val fullAlpha = if (isDark) 0.62f else 0.78f
-            val minAlpha = if (isDark) 0.56f else 0.72f
+            val midAlpha = if (isDark) 0.70f else 0.58f
+            val fullAlpha = if (isDark) 0.56f else 0.70f
+            val minAlpha = if (isDark) 0.34f else 0.42f
             val alpha = if (g <= 0.25f) {
                 1f + (midAlpha - 1f) * (g / 0.25f)
             } else {
@@ -101,7 +101,7 @@ data class LiquidGlassTokens(
         private fun computeInnerGloss(g: Float, isDark: Boolean): Brush = if (isDark) {
             Brush.verticalGradient(
                 colorStops = arrayOf(
-                    0.0f to Color.White.copy(alpha = 0.13f * g),
+                    0.0f to Color.White.copy(alpha = 0.14f * g),
                     0.35f to Color.White.copy(alpha = 0.03f * g),
                     1.0f to Color.Black.copy(alpha = 0.10f * g),
                 ),
@@ -109,8 +109,8 @@ data class LiquidGlassTokens(
         } else {
             Brush.verticalGradient(
                 colorStops = arrayOf(
-                    0.0f to Color.White.copy(alpha = 0.50f * g),
-                    0.42f to Color.White.copy(alpha = 0.12f * g),
+                    0.0f to Color.White.copy(alpha = 0.26f * g),
+                    0.42f to Color.White.copy(alpha = 0.08f * g),
                     1.0f to Color.Black.copy(alpha = 0.03f * g),
                 ),
             )
@@ -122,10 +122,10 @@ data class LiquidGlassTokens(
                 Brush.linearGradient(colors = listOf(hairline, hairline))
             }
             isDark -> Brush.verticalGradient(
-                colors = listOf(Color.White.copy(alpha = 0.30f), Color.White.copy(alpha = 0.06f)),
+                colors = listOf(Color.White.copy(alpha = 0.32f), Color.White.copy(alpha = 0.06f)),
             )
             else -> Brush.verticalGradient(
-                colors = listOf(Color.White.copy(alpha = 0.72f), Color.White.copy(alpha = 0.10f)),
+                colors = listOf(Color.White.copy(alpha = 0.76f), Color.White.copy(alpha = 0.12f)),
             )
         }
     }

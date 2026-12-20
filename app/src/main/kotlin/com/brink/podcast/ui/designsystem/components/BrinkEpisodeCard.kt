@@ -112,6 +112,7 @@ fun BrinkEpisodeCard(
     onToggleDownload: (() -> Unit)? = null,
     onToggleStar: (() -> Unit)? = null,
     onTogglePlayed: (() -> Unit)? = null,
+    onAddToPlaylist: (() -> Unit)? = null,
 ) {
     val colors = LocalBrinkColors.current
     val cardInteractionSource = remember { MutableInteractionSource() }
@@ -170,6 +171,7 @@ fun BrinkEpisodeCard(
                 onToggleDownload = onToggleDownload,
                 onToggleStar = onToggleStar,
                 onTogglePlayed = onTogglePlayed,
+                onAddToPlaylist = onAddToPlaylist,
             )
         }
 
@@ -250,6 +252,7 @@ private fun EpisodeCardActionStrip(
     onToggleDownload: (() -> Unit)?,
     onToggleStar: (() -> Unit)?,
     onTogglePlayed: (() -> Unit)?,
+    onAddToPlaylist: (() -> Unit)? = null,
 ) {
     val isInProgress = episode.positionMs > 0L && !episode.isPlayed
     val durationLabel = remember(episode.isPlayed, episode.positionMs, episode.remainingMs, episode.durationMs) {
@@ -278,6 +281,7 @@ private fun EpisodeCardActionStrip(
             onToggleDownload = onToggleDownload,
             onToggleStar = onToggleStar,
             onTogglePlayed = onTogglePlayed,
+            onAddToPlaylist = onAddToPlaylist,
         )
     }
 }
@@ -360,6 +364,7 @@ private fun EpisodeOverflowButton(
     onToggleDownload: (() -> Unit)?,
     onToggleStar: (() -> Unit)?,
     onTogglePlayed: (() -> Unit)?,
+    onAddToPlaylist: (() -> Unit)?,
 ) {
     val colors = LocalBrinkColors.current
     val isDark = LocalIsDarkTheme.current
@@ -395,6 +400,16 @@ private fun EpisodeOverflowButton(
                     onEnqueueNext()
                 },
             )
+            if (onAddToPlaylist != null) {
+                LiquidGlassMenuItem(
+                    text = "Add to Playlist",
+                    icon = Icons.AutoMirrored.Rounded.PlaylistAdd,
+                    onClick = {
+                        expanded = false
+                        onAddToPlaylist()
+                    },
+                )
+            }
             if (onToggleDownload != null && !episode.isDownloaded) {
                 LiquidGlassMenuItem(
                     text = "Download",

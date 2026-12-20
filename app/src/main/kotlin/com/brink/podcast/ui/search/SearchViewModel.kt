@@ -8,6 +8,7 @@ import com.brink.podcast.model.AppScope
 import com.brink.podcast.model.DirectoryPodcast
 import com.brink.podcast.model.Episode
 import com.brink.podcast.model.Podcast
+import com.brink.podcast.model.normalizeFeedUrl
 import com.brink.podcast.playback.PodcastPlaybackController
 import dev.zacsweers.metro.ContributesIntoMap
 import dev.zacsweers.metro.Inject
@@ -21,14 +22,8 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
-enum class SearchScope {
-    InLibrary,
-    Directory,
-}
-
 data class SearchUiState(
     val query: String = "",
-    val scope: SearchScope = SearchScope.Directory,
     val subscribedPodcastIdsByFeedUrl: Map<String, String> = emptyMap(),
     val localPodcasts: List<Podcast> = emptyList(),
     val localEpisodes: List<Episode> = emptyList(),
@@ -37,7 +32,14 @@ data class SearchUiState(
     val isSubmittingFeed: Boolean = false,
     val statusMessage: String? = null,
     val errorMessage: String? = null,
-)
+) {
+    val isRssUrlQuery: Boolean
+        get() {
+            val trimmed = query.trim()
+            return trimmed.startsWith("http://", ignoreCase = true) ||
+                trimmed.startsWith("https://", ignoreCase = true)
+        }
+}
 
 @ContributesIntoMap(AppScope::class)
 @ViewModelKey
@@ -49,7 +51,6 @@ class SearchViewModel(
 ) : ViewModel() {
 
     private val query = MutableStateFlow("")
-    private val scope = MutableStateFlow(SearchScope.Directory)
     private val directoryResults = MutableStateFlow<List<DirectoryPodcast>>(emptyList())
     private val isSearchingDirectory = MutableStateFlow(false)
     private val isSubmittingFeed = MutableStateFlow(false)
@@ -60,31 +61,16 @@ class SearchViewModel(
 
     val uiState: StateFlow<SearchUiState> = combine(
         query,
-        scope,
         podcastRepository.observePodcasts(),
         episodeRepository.observeAllEpisodes(),
         directoryResults,
-        isSearchingDirectory,
-        isSubmittingFeed,
-        statusMessage,
-        errorMessage,
-    ) { values ->
-        val currentQuery = values[0] as String
-        val currentScope = values[1] as SearchScope
-        @Suppress("UNCHECKED_CAST")
-        val podcasts = values[2] as List<Podcast>
-        @Suppress("UNCHECKED_CAST")
-        val episodes = values[3] as List<Episode>
-        @Suppress("UNCHECKED_CAST")
-        val directory = values[4] as List<DirectoryPodcast>
-        val searching = values[5] as Boolean
-        val submitting = values[6] as Boolean
-        val status = values[7] as String?
-        val error = values[8] as String?
-
+        combine(isSearchingDirectory, isSubmittingFeed, statusMessage, errorMessage) { s, sub, msg, err ->
+            SearchStatusSnapshot(s, sub, msg, err)
+        },
+    ) { currentQuery, podcasts, episodes, directory, status ->
         val trimmed = currentQuery.trim()
         val matchingPodcasts = if (trimmed.isEmpty()) {
-            podcasts
+            emptyList()
         } else {
             podcasts.filter {
                 it.title.contains(trimmed, ignoreCase = true) ||
@@ -98,22 +84,21 @@ class SearchViewModel(
             episodes.filter {
                 it.title.contains(trimmed, ignoreCase = true) ||
                     it.podcastTitle.contains(trimmed, ignoreCase = true)
-            }.take(25)
+            }.take(15)
         }
 
         SearchUiState(
             query = currentQuery,
-            scope = currentScope,
             subscribedPodcastIdsByFeedUrl = podcasts.associate {
-                com.brink.podcast.model.normalizeFeedUrl(it.feedUrl) to it.id
+                normalizeFeedUrl(it.feedUrl) to it.id
             },
             localPodcasts = matchingPodcasts,
             localEpisodes = matchingEpisodes,
             directoryResults = directory,
-            isSearchingDirectory = searching,
-            isSubmittingFeed = submitting,
-            statusMessage = status,
-            errorMessage = error,
+            isSearchingDirectory = status.isSearchingDirectory,
+            isSubmittingFeed = status.isSubmittingFeed,
+            statusMessage = status.statusMessage,
+            errorMessage = status.errorMessage,
         )
     }.stateIn(
         scope = viewModelScope,
@@ -124,20 +109,27 @@ class SearchViewModel(
     fun updateQuery(newQuery: String) {
         query.value = newQuery
         errorMessage.value = null
-        if (scope.value == SearchScope.Directory) {
+        val trimmed = newQuery.trim()
+        if (trimmed.startsWith("http://", ignoreCase = true) ||
+            trimmed.startsWith("https://", ignoreCase = true)
+        ) {
+            directorySearchJob?.cancel()
+            directoryResults.value = emptyList()
+            isSearchingDirectory.value = false
+        } else {
             scheduleDirectorySearch(newQuery)
         }
     }
 
-    fun selectScope(newScope: SearchScope) {
-        scope.value = newScope
-        if (newScope == SearchScope.Directory && query.value.trim().length >= 2) {
-            scheduleDirectorySearch(query.value)
+    fun submitQuery() {
+        val trimmed = query.value.trim()
+        if (trimmed.startsWith("http://", ignoreCase = true) ||
+            trimmed.startsWith("https://", ignoreCase = true)
+        ) {
+            subscribeByFeedUrl(trimmed)
+        } else {
+            scheduleDirectorySearch(trimmed, immediate = true)
         }
-    }
-
-    fun submitDirectorySearch() {
-        scheduleDirectorySearch(query.value, immediate = true)
     }
 
     fun subscribeByFeedUrl(feedUrl: String) {
@@ -153,29 +145,12 @@ class SearchViewModel(
             podcastRepository.subscribeByFeedUrl(cleaned)
                 .onSuccess { podcast ->
                     statusMessage.value = "Subscribed to ${podcast.title}"
+                    if (query.value.trim() == cleaned) {
+                        query.value = ""
+                    }
                 }
                 .onFailure { error ->
                     errorMessage.value = error.message ?: "Could not subscribe to RSS feed"
-                }
-            isSubmittingFeed.value = false
-        }
-    }
-
-    fun importOpml(opmlXml: String) {
-        if (opmlXml.isBlank()) {
-            errorMessage.value = "OPML content is empty"
-            return
-        }
-        viewModelScope.launch {
-            isSubmittingFeed.value = true
-            errorMessage.value = null
-            statusMessage.value = null
-            podcastRepository.importOpml(opmlXml)
-                .onSuccess { importedCount ->
-                    statusMessage.value = "Imported $importedCount podcast feeds from OPML"
-                }
-                .onFailure { error ->
-                    errorMessage.value = error.message ?: "OPML import failed"
                 }
             isSubmittingFeed.value = false
         }
@@ -211,3 +186,10 @@ class SearchViewModel(
         }
     }
 }
+
+private data class SearchStatusSnapshot(
+    val isSearchingDirectory: Boolean,
+    val isSubmittingFeed: Boolean,
+    val statusMessage: String?,
+    val errorMessage: String?,
+)

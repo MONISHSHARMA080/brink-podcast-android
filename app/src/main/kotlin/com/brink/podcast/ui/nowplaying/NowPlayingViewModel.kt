@@ -111,6 +111,13 @@ class NowPlayingViewModel(
         stageMode.value = mode
     }
 
+    fun toggleFavoriteEpisode() {
+        val episodeId = uiState.value.snapshot.currentEpisode?.id ?: return
+        viewModelScope.launch {
+            episodeRepository.toggleStarred(episodeId)
+        }
+    }
+
     fun addQuickBookmark() {
         val snapshot = uiState.value.snapshot
         val episode = snapshot.currentEpisode ?: return
