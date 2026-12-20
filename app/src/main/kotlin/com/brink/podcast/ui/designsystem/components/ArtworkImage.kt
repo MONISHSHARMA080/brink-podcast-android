@@ -678,8 +678,8 @@ private fun HardForkCover(modifier: Modifier = Modifier) {
 
 @Composable
 private fun AcquiredCover(
-    wordmark: String = "ACQUIRED",
     modifier: Modifier = Modifier,
+    wordmark: String = "ACQUIRED",
 ) {
     BoxWithConstraints(
         modifier = modifier.background(EmeraldAcquired),

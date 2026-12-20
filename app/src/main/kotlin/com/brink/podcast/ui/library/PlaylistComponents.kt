@@ -491,9 +491,9 @@ internal fun PlaylistEpisodeRow(
 @Composable
 internal fun PlaylistNameDialog(
     title: String,
-    initialName: String = "",
     confirmLabel: String,
     onDismiss: () -> Unit,
+    initialName: String = "",
     onConfirm: (String) -> Unit,
 ) {
     var name by remember(initialName) { mutableStateOf(initialName) }
