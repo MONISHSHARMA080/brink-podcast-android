@@ -1,25 +1,17 @@
 package com.brink.podcast.ui.settings
 
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -35,14 +27,10 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -53,15 +41,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.brink.podcast.ui.designsystem.theme.LocalBrinkColors
-import com.brink.podcast.ui.designsystem.theme.LocalIsDarkTheme
 import com.brink.podcast.ui.designsystem.theme.tabularTextStyle
-
-private val DarkSegmentHighlight = Brush.verticalGradient(
-    colors = listOf(
-        Color.White.copy(alpha = 0.14f),
-        Color.Transparent,
-    ),
-)
 
 @Composable
 internal fun SettingsSectionGroup(
@@ -126,143 +106,6 @@ internal fun SettingsInsetDivider() {
 }
 
 @Composable
-internal fun SettingsIosSwitch(
-    checked: Boolean,
-    onCheckedChange: (Boolean) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val isDark = LocalIsDarkTheme.current
-    val colors = LocalBrinkColors.current
-    val offTrack = if (isDark) Color(0xFF39393D) else Color(0xFFE9E9EA)
-    val trackColor by animateColorAsState(
-        targetValue = if (checked) colors.accentSwitchOn else offTrack,
-        animationSpec = spring(dampingRatio = 0.85f, stiffness = 460f),
-        label = "settingsSwitchTrack",
-    )
-    val thumbOffset by animateDpAsState(
-        targetValue = if (checked) 20.dp else 0.dp,
-        animationSpec = spring(dampingRatio = 0.76f, stiffness = 480f),
-        label = "settingsSwitchThumb",
-    )
-
-    Box(
-        modifier = modifier
-            .size(width = 50.dp, height = 30.dp)
-            .clip(CircleShape)
-            .background(trackColor)
-            .clickable(
-                role = Role.Switch,
-                onClick = { onCheckedChange(!checked) },
-            )
-            .padding(2.dp),
-        contentAlignment = Alignment.CenterStart,
-    ) {
-        Box(
-            modifier = Modifier
-                .offset(x = thumbOffset)
-                .size(26.dp)
-                .shadow(elevation = 2.5.dp, shape = CircleShape)
-                .clip(CircleShape)
-                .background(Color.White),
-        )
-    }
-}
-
-@Composable
-internal fun <T> SettingsSlidingSegmentedControl(
-    options: List<T>,
-    selectedOption: T,
-    labelFor: (T) -> String,
-    onSelect: (T) -> Unit,
-    modifier: Modifier = Modifier,
-    tabular: Boolean = false,
-) {
-    val isDark = LocalIsDarkTheme.current
-    val colors = LocalBrinkColors.current
-    val trackColor = if (isDark) Color(0xFF141416) else Color(0xFFE5E5EA)
-    val thumbColor = if (isDark) Color(0xFF3A3A3C) else colors.surfaceActiveSegment
-    val selectedIndex = options.indexOf(selectedOption).coerceAtLeast(0)
-    val segmentShape = RoundedCornerShape(8.dp)
-
-    BoxWithConstraints(
-        modifier = modifier
-            .fillMaxWidth()
-            .height(34.dp)
-            .clip(RoundedCornerShape(10.dp))
-            .background(trackColor)
-            .padding(3.dp),
-    ) {
-        val segmentWidth = if (options.isNotEmpty()) maxWidth / options.size else maxWidth
-        val indicatorOffset by animateDpAsState(
-            targetValue = segmentWidth * selectedIndex,
-            animationSpec = spring(dampingRatio = 0.80f, stiffness = 500f),
-            label = "segmentedIndicator",
-        )
-
-        val thumbModifier = Modifier
-            .offset(x = indicatorOffset)
-            .width(segmentWidth)
-            .fillMaxHeight()
-            .then(
-                if (!isDark) {
-                    Modifier.shadow(elevation = 1.5.dp, shape = segmentShape)
-                } else {
-                    Modifier
-                },
-            )
-            .clip(segmentShape)
-            .background(thumbColor)
-            .then(
-                if (isDark) {
-                    Modifier.border(0.5.dp, DarkSegmentHighlight, segmentShape)
-                } else {
-                    Modifier
-                },
-            )
-
-        Box(modifier = thumbModifier)
-
-        Row(modifier = Modifier.fillMaxSize()) {
-            options.forEach { option ->
-                val selected = option == selectedOption
-                val labelColor by animateColorAsState(
-                    targetValue = if (selected) colors.textPrimary else colors.textSecondary,
-                    animationSpec = spring(dampingRatio = 0.9f, stiffness = 500f),
-                    label = "segmentLabelColor",
-                )
-                val baseStyle = TextStyle(
-                    fontSize = 13.sp,
-                    lineHeight = 16.sp,
-                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                )
-                val interactionSource = remember { MutableInteractionSource() }
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxHeight()
-                        .clip(segmentShape)
-                        .clickable(
-                            interactionSource = interactionSource,
-                            indication = null,
-                            role = Role.Tab,
-                            onClick = { onSelect(option) },
-                        ),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = labelFor(option),
-                        style = if (tabular) tabularTextStyle(baseStyle) else baseStyle,
-                        color = labelColor,
-                        textAlign = TextAlign.Center,
-                        maxLines = 1,
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
 internal fun SettingsStepperPill(
     valueLabel: String,
     canDecrement: Boolean,
@@ -273,15 +116,13 @@ internal fun SettingsStepperPill(
     incrementDescription: String,
     modifier: Modifier = Modifier,
 ) {
-    val isDark = LocalIsDarkTheme.current
     val colors = LocalBrinkColors.current
-    val pillColor = if (isDark) Color(0xFF2C2C2E) else Color(0xFFE5E5EA)
 
     Row(
         modifier = modifier
             .height(30.dp)
             .clip(CircleShape)
-            .background(pillColor)
+            .background(colors.surfacePill)
             .padding(horizontal = 3.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(2.dp),
@@ -346,9 +187,7 @@ internal fun SettingsValuePill(
     tabular: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
-    val isDark = LocalIsDarkTheme.current
     val colors = LocalBrinkColors.current
-    val pillColor = if (isDark) Color(0xFF2C2C2E) else Color(0xFFE5E5EA)
     val rotation by animateFloatAsState(
         targetValue = if (expanded) 180f else 0f,
         animationSpec = spring(dampingRatio = 0.8f, stiffness = 460f),
@@ -364,7 +203,7 @@ internal fun SettingsValuePill(
         modifier = modifier
             .height(28.dp)
             .clip(CircleShape)
-            .background(pillColor)
+            .background(colors.surfacePill)
             .padding(start = 10.dp, end = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(2.dp),

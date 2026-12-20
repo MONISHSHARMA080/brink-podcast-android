@@ -53,7 +53,6 @@ import com.brink.podcast.model.Podcast
 import com.brink.podcast.model.normalizeFeedUrl
 import com.brink.podcast.ui.designsystem.components.ArtworkImage
 import com.brink.podcast.ui.designsystem.theme.LocalBrinkColors
-import com.brink.podcast.ui.designsystem.theme.LocalIsDarkTheme
 import dev.zacsweers.metrox.viewmodel.metroViewModel
 import kotlinx.coroutines.delay
 
@@ -294,7 +293,6 @@ private fun RssSubscribeActionCard(
     onSubscribe: () -> Unit,
 ) {
     val colors = LocalBrinkColors.current
-    val isDark = LocalIsDarkTheme.current
     Surface(
         modifier = Modifier
             .fillMaxWidth()
@@ -302,7 +300,7 @@ private fun RssSubscribeActionCard(
             .clip(RoundedCornerShape(18.dp))
             .clickable(enabled = !isSubmitting, onClick = onSubscribe),
         shape = RoundedCornerShape(18.dp),
-        color = if (isDark) Color(0xFF1C1C1E) else Color.White,
+        color = colors.surfaceGrouped,
     ) {
         Row(
             modifier = Modifier
@@ -355,7 +353,6 @@ private fun DirectoryResultRow(
     onSubscribe: () -> Unit,
 ) {
     val colors = LocalBrinkColors.current
-    val isDark = LocalIsDarkTheme.current
     Surface(
         modifier = Modifier
             .fillMaxWidth()
@@ -363,7 +360,7 @@ private fun DirectoryResultRow(
             .clip(RoundedCornerShape(16.dp))
             .clickable(onClick = onClick),
         shape = RoundedCornerShape(16.dp),
-        color = if (isDark) Color(0xFF1C1C1E) else Color.White,
+        color = colors.surfaceGrouped,
     ) {
         Row(
             modifier = Modifier
@@ -409,7 +406,7 @@ private fun DirectoryResultRow(
                     .size(34.dp)
                     .clip(CircleShape)
                     .background(
-                        if (isSubscribed) Color(0xFF34C759)
+                        if (isSubscribed) colors.accentSwitchOn
                         else colors.surfacePill,
                     )
                     .border(
@@ -437,7 +434,6 @@ private fun LocalPodcastSearchRow(
     onClick: () -> Unit,
 ) {
     val colors = LocalBrinkColors.current
-    val isDark = LocalIsDarkTheme.current
     Surface(
         modifier = Modifier
             .fillMaxWidth()
@@ -445,7 +441,7 @@ private fun LocalPodcastSearchRow(
             .clip(RoundedCornerShape(16.dp))
             .clickable(onClick = onClick),
         shape = RoundedCornerShape(16.dp),
-        color = if (isDark) Color(0xFF1C1C1E) else Color.White,
+        color = colors.surfaceGrouped,
     ) {
         Row(
             modifier = Modifier
@@ -496,7 +492,6 @@ private fun LocalEpisodeSearchRow(
     onPlay: () -> Unit,
 ) {
     val colors = LocalBrinkColors.current
-    val isDark = LocalIsDarkTheme.current
     Surface(
         modifier = Modifier
             .fillMaxWidth()
@@ -504,7 +499,7 @@ private fun LocalEpisodeSearchRow(
             .clip(RoundedCornerShape(16.dp))
             .clickable(onClick = onClick),
         shape = RoundedCornerShape(16.dp),
-        color = if (isDark) Color(0xFF1C1C1E) else Color.White,
+        color = colors.surfaceGrouped,
     ) {
         Row(
             modifier = Modifier

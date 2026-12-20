@@ -72,7 +72,7 @@ internal fun StaticSearchHeader(
 ) {
     val colors = LocalBrinkColors.current
     val isDark = LocalIsDarkTheme.current
-    val inputBg = if (isDark) Color(0xFF1C1C1E) else Color.White
+    val inputBg = colors.surfaceGrouped
     val inputBorder = if (isDark) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.06f)
 
     val textState = rememberTextFieldState(initialText = query)
@@ -193,16 +193,14 @@ internal fun SearchStatusBanner(
     modifier: Modifier = Modifier,
 ) {
     val colors = LocalBrinkColors.current
-    val isDark = LocalIsDarkTheme.current
-    val accent = if (isError) Color(0xFFFF453A) else colors.accentSwitchOn
-    val bg = if (isDark) Color(0xFF1C1C1E) else Color.White
+    val accent = if (isError) MaterialTheme.colorScheme.error else colors.accentSwitchOn
 
     Row(
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp)
             .clip(CircleShape)
-            .background(bg)
+            .background(colors.surfaceGrouped)
             .border(width = 0.75.dp, color = accent.copy(alpha = 0.35f), shape = CircleShape)
             .clickable(onClick = onDismiss)
             .padding(horizontal = 14.dp, vertical = 10.dp),

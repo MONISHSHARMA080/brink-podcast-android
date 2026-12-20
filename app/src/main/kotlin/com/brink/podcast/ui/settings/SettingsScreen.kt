@@ -52,6 +52,8 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.brink.podcast.model.ThemeMode
 import com.brink.podcast.model.UserSettings
+import com.brink.podcast.ui.designsystem.components.BrinkIosSegmentedControl
+import com.brink.podcast.ui.designsystem.components.BrinkIosSwitch
 import com.brink.podcast.ui.designsystem.liquid.LiquidGlassSlider
 import com.brink.podcast.ui.designsystem.theme.LocalBrinkColors
 import com.brink.podcast.ui.designsystem.theme.tabularTextStyle
@@ -218,7 +220,7 @@ private fun AppearanceSection(
                     color = colors.textPrimary,
                 )
             }
-            SettingsSlidingSegmentedControl(
+            BrinkIosSegmentedControl(
                 options = ThemeMode.entries,
                 selectedOption = themeMode,
                 labelFor = { it.name },
@@ -315,7 +317,7 @@ private fun PlaybackSection(
                         .fillMaxWidth()
                         .padding(start = 48.dp, end = 16.dp, bottom = 14.dp),
                 ) {
-                    SettingsSlidingSegmentedControl(
+                    BrinkIosSegmentedControl(
                         options = PlaybackSpeedOptions,
                         selectedOption = matchedSpeed,
                         labelFor = { "${"%.1f".format(it)}×" },
@@ -388,7 +390,7 @@ private fun PlaybackSection(
             icon = Icons.Rounded.GraphicEq,
             title = "Trim Silence",
             trailing = {
-                SettingsIosSwitch(
+                BrinkIosSwitch(
                     checked = settings.trimSilence,
                     onCheckedChange = onSetTrimSilence,
                 )
@@ -401,7 +403,7 @@ private fun PlaybackSection(
             icon = Icons.Rounded.RecordVoiceOver,
             title = "Voice Boost",
             trailing = {
-                SettingsIosSwitch(
+                BrinkIosSwitch(
                     checked = settings.voiceBoost,
                     onCheckedChange = onSetVoiceBoost,
                 )

@@ -8,7 +8,6 @@ import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.animation.SharedTransitionScope
-import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -19,7 +18,10 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
@@ -28,11 +30,7 @@ import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.runtime.Composable
-import com.brink.podcast.ui.designsystem.liquid.LocalAdaptiveBottomScrimSetter
 import androidx.compose.ui.graphics.Color
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -203,18 +201,12 @@ fun BrinkAppShell(
             drawContent()
         },
     )
-    val bottomPadding = computeBottomPadding(
+    val bottomPadding = rememberBottomDockPadding(
         hasNowPlaying = playbackSnapshot.currentEpisode != null,
         dockMinimized = dockMinimized,
     )
-    val bottomScrimState = rememberAdaptiveBottomScrimState(
-        currentRoute = activeBackStack.lastOrNull(),
-        defaultCanvasColor = colors.bgCanvas,
-    )
+    val showBottomScrim = shouldShowBottomScrim(activeBackStack.lastOrNull())
 
-    CompositionLocalProvider(
-        LocalAdaptiveBottomScrimSetter provides bottomScrimState.setAdaptiveColor,
-    ) {
     SharedTransitionLayout(
         modifier = Modifier
             .fillMaxSize()
@@ -318,8 +310,8 @@ fun BrinkAppShell(
             BrinkBottomChromeAndPlayerOverlay(
                 sharedTransitionScope = this@SharedTransitionLayout,
                 contentBackdrop = contentBackdrop,
-                bottomScrimColor = bottomScrimState.color,
-                showBottomScrim = bottomScrimState.visible,
+                bottomScrimColor = colors.bgCanvas,
+                showBottomScrim = showBottomScrim,
                 nowPlayingExpanded = nowPlayingExpanded,
                 dockMinimized = dockMinimized,
                 selectedTab = selectedTab,
@@ -348,7 +340,6 @@ fun BrinkAppShell(
                 },
             )
         }
-    }
     }
 }
 
@@ -465,17 +456,6 @@ private fun rememberDockNestedScrollConnection(
     }
 }
 
-private fun computeBottomPadding(
-    hasNowPlaying: Boolean,
-    dockMinimized: Boolean,
-): PaddingValues = PaddingValues(
-    bottom = when {
-        !hasNowPlaying -> 112.dp
-        dockMinimized -> 116.dp
-        else -> 172.dp
-    },
-)
-
 private fun DirectoryPodcast.toDetailRoute(localId: String?): BrinkRoute.PodcastDetail =
     BrinkRoute.PodcastDetail(
         podcastId = localId ?: stablePodcastId(feedUrl),
@@ -519,38 +499,22 @@ private fun navPopTransition(isTabSwitch: Boolean): ContentTransform =
             )
     }
 
-
-private data class BottomScrimState(
-    val color: Color,
-    val visible: Boolean,
-    val setAdaptiveColor: (Color?) -> Unit,
-)
-
 @Composable
-private fun rememberAdaptiveBottomScrimState(
-    currentRoute: Any?,
-    defaultCanvasColor: Color,
-): BottomScrimState {
-    val isAdaptiveDetailRoute = currentRoute is BrinkRoute.PodcastDetail ||
-        currentRoute is BrinkRoute.EpisodeDetail
-    var adaptiveScrimColor by remember { mutableStateOf<Color?>(null) }
-    LaunchedEffect(isAdaptiveDetailRoute) {
-        if (!isAdaptiveDetailRoute) {
-            adaptiveScrimColor = null
-        }
+private fun rememberBottomDockPadding(
+    hasNowPlaying: Boolean,
+    dockMinimized: Boolean,
+): PaddingValues {
+    val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    return remember(hasNowPlaying, dockMinimized, navBarBottom) {
+        PaddingValues(
+            bottom = navBarBottom + when {
+                !hasNowPlaying -> 88.dp
+                dockMinimized -> 92.dp
+                else -> 148.dp
+            },
+        )
     }
-    val resolvedColor by animateColorAsState(
-        targetValue = if (isAdaptiveDetailRoute) {
-            adaptiveScrimColor ?: Color.Transparent
-        } else {
-            defaultCanvasColor
-        },
-        animationSpec = tween(durationMillis = 220),
-        label = "adaptiveBottomScrimColor",
-    )
-    return BottomScrimState(
-        color = resolvedColor,
-        visible = !isAdaptiveDetailRoute,
-        setAdaptiveColor = { color -> adaptiveScrimColor = color },
-    )
 }
+
+private fun shouldShowBottomScrim(route: NavKey?): Boolean =
+    route !is BrinkRoute.PodcastDetail && route !is BrinkRoute.EpisodeDetail

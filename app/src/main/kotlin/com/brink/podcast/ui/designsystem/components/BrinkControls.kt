@@ -36,6 +36,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -118,11 +119,12 @@ fun BrinkIosSwitch(
 ) {
     val isDark = LocalIsDarkTheme.current
     val colors = LocalBrinkColors.current
-    val trackColor = when {
-        checked -> colors.accentSwitchOn
-        isDark -> Color(0xFF39393D)
-        else -> Color(0xFFE9E9EA)
-    }
+    val offTrack = if (isDark) colors.surfaceActiveSegment else colors.surfacePill
+    val trackColor by animateColorAsState(
+        targetValue = if (checked) colors.accentSwitchOn else offTrack,
+        animationSpec = spring(dampingRatio = 0.85f, stiffness = 460f),
+        label = "iosSwitchTrack",
+    )
     val thumbOffset by animateDpAsState(
         targetValue = if (checked) 20.dp else 0.dp,
         animationSpec = spring(dampingRatio = 0.78f, stiffness = 480f),
@@ -134,7 +136,10 @@ fun BrinkIosSwitch(
             .size(width = 51.dp, height = 31.dp)
             .clip(CircleShape)
             .background(trackColor)
-            .clickable { onCheckedChange(!checked) }
+            .clickable(
+                role = Role.Switch,
+                onClick = { onCheckedChange(!checked) },
+            )
             .padding(2.dp),
         contentAlignment = Alignment.CenterStart,
     ) {
@@ -173,8 +178,8 @@ fun <T> BrinkIosSegmentedControl(
 
     val isDark = LocalIsDarkTheme.current
     val colors = LocalBrinkColors.current
-    val trackColor = if (isDark) Color(0xFF141416) else Color(0xFFE5E5EA)
-    val thumbFill = if (isDark) Color(0xFF3A3A3C) else colors.surfaceActiveSegment
+    val trackColor = if (isDark) colors.bgSheet else colors.surfacePill
+    val thumbFill = colors.surfaceActiveSegment
     val segmentShape = RoundedCornerShape(7.dp)
     val selectedIndex = options.indexOf(selectedOption).coerceAtLeast(0)
 
@@ -249,6 +254,7 @@ fun <T> BrinkIosSegmentedControl(
                         .clickable(
                             interactionSource = interactionSource,
                             indication = null,
+                            role = Role.Tab,
                             onClick = { onSelect(option) },
                         ),
                     contentAlignment = Alignment.Center,
