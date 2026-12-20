@@ -25,6 +25,7 @@ import kotlinx.coroutines.launch
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -44,8 +45,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Forward30
-import androidx.compose.material.icons.rounded.Pause
-import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -70,6 +69,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
@@ -83,6 +83,7 @@ import androidx.compose.ui.unit.sp
 import com.brink.podcast.model.Episode
 import com.brink.podcast.model.PlaybackSnapshot
 import com.brink.podcast.model.PlaybackStatus
+import com.brink.podcast.ui.designsystem.components.AnimatedPlayPauseGlyph
 import com.brink.podcast.ui.designsystem.components.ArtworkImage
 import com.brink.podcast.ui.designsystem.components.formatRemaining
 import com.brink.podcast.ui.designsystem.theme.LocalBrinkColors
@@ -140,7 +141,7 @@ fun LiquidGlassSurface(
             alpha = tokens.highlightAlpha,
             style = HighlightStyle.Default(
                 angle = 45f,
-                falloff = 1.15f,
+                falloff = 1.5f,
             ),
         )
     }
@@ -164,11 +165,11 @@ fun LiquidGlassSurface(
     val hoistedFallbackRim = remember(isDark) {
         if (isDark) {
             Brush.verticalGradient(
-                colors = listOf(Color.White.copy(alpha = 0.24f), Color.White.copy(alpha = 0.06f)),
+                colors = listOf(Color.White.copy(alpha = 0.18f), Color.White.copy(alpha = 0.05f)),
             )
         } else {
             Brush.verticalGradient(
-                colors = listOf(Color.White.copy(alpha = 0.88f), Color.Black.copy(alpha = 0.08f)),
+                colors = listOf(Color.White.copy(alpha = 0.45f), Color.Black.copy(alpha = 0.08f)),
             )
         }
     }
@@ -237,7 +238,6 @@ private fun Modifier.buildBackdropShaderModifier(
     innerShadow = { innerShadow },
     onDrawSurface = {
         drawRect(fillColor)
-        drawRect(tokens.innerGloss)
     },
 )
 
@@ -383,7 +383,7 @@ fun LiquidGlassSlider(
     val currentOnValueChangeFinished by rememberUpdatedState(onValueChangeFinished)
     var widthPx by remember { mutableIntStateOf(1) }
     var isDragging by remember { mutableStateOf(false) }
-    val trackHeight by animateDpAsState(
+    val trackHeightState = animateDpAsState(
         targetValue = if (isDragging) restingTrackHeight + 4.dp else restingTrackHeight,
         animationSpec = spring(dampingRatio = 0.72f, stiffness = 420f),
         label = "liquidSliderHeight",
@@ -391,7 +391,6 @@ fun LiquidGlassSlider(
     val clamped = value.coerceIn(0f, 1f)
     val thumbSize = 24.dp
     val thumbPx = with(LocalDensity.current) { thumbSize.toPx() }
-    val thumbOffsetX = ((widthPx.toFloat() - thumbPx).coerceAtLeast(0f) * clamped).roundToInt()
 
     Box(
         modifier = modifier
@@ -429,7 +428,11 @@ fun LiquidGlassSlider(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(trackHeight)
+                .layout { measurable, constraints ->
+                    val h = trackHeightState.value.roundToPx().coerceIn(0, constraints.maxHeight)
+                    val placeable = measurable.measure(constraints.copy(minHeight = h, maxHeight = h))
+                    layout(placeable.width, placeable.height) { placeable.placeRelative(0, 0) }
+                }
                 .clip(CircleShape)
                 .background(inactiveColor),
         ) {
@@ -444,7 +447,10 @@ fun LiquidGlassSlider(
         if (showThumb) {
             Box(
                 modifier = Modifier
-                    .offset { IntOffset(x = thumbOffsetX, y = 0) }
+                    .offset {
+                        val travel = (widthPx.toFloat() - thumbPx).coerceAtLeast(0f)
+                        IntOffset(x = (travel * clamped).roundToInt(), y = 0)
+                    }
                     .size(thumbSize)
                     .shadow(elevation = 4.dp, shape = CircleShape)
                     .clip(CircleShape)
@@ -470,20 +476,21 @@ fun LiquidBottomChromeScrim(
     modifier: Modifier = Modifier,
     color: Color = LocalBrinkColors.current.bgCanvas,
 ) {
-    val scrimBrush = remember(color) {
+    val glassiness = LocalLiquidGlassLevel.current.coerceIn(0f, 1f)
+    val scrimScale = 1f - (glassiness * 0.45f)
+    val scrimBrush = remember(color, scrimScale) {
         Brush.verticalGradient(
             colorStops = arrayOf(
                 0.0f to Color.Transparent,
-                0.38f to color.copy(alpha = 0.45f),
-                0.76f to color.copy(alpha = 0.84f),
-                1.0f to color.copy(alpha = 0.94f),
+                0.45f to color.copy(alpha = 0.24f * scrimScale),
+                1.0f to color.copy(alpha = 0.56f * scrimScale),
             ),
         )
     }
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .height(104.dp)
+            .height(68.dp)
             .background(scrimBrush),
     )
 }
@@ -715,27 +722,31 @@ fun LiquidMiniPlayer(
     val currentOnSkipBackward by rememberUpdatedState(onSkipBackward)
     var dragAccumulated by remember { mutableFloatStateOf(0f) }
 
-    val containerCorner = rememberTransitionCornerRadius(
+    val containerCornerState = rememberTransitionCornerRadiusState(
         animatedVisibilityScope = playerVisibilityScope,
         visibleRadius = 29.dp,
         hiddenRadius = 0.dp,
         label = "miniPlayerContainerCorner",
     )
-    val artworkCorner = rememberTransitionCornerRadius(
+    val artworkCornerState = rememberTransitionCornerRadiusState(
         animatedVisibilityScope = playerVisibilityScope,
         visibleRadius = 12.dp,
         hiddenRadius = 0.dp,
         label = "miniPlayerArtworkCorner",
     )
-    val shape = RoundedCornerShape(containerCorner)
-    val artworkShape = RoundedCornerShape(artworkCorner)
+    val containerOverlayClip = rememberDynamicOverlayClip { containerCornerState.value }
+    val artworkOverlayClip = rememberDynamicOverlayClip { artworkCornerState.value }
+    val shape = RoundedCornerShape(29.dp)
+    val artworkShape = RoundedCornerShape(12.dp)
     val subtitle = formatMiniPlayerSubtitle(episode = episode, snapshot = snapshot)
 
+    val isTransitionActive = sharedTransitionScope?.isTransitionActive == true
     LiquidGlassSurface(
         backdrop = backdrop,
         shape = shape,
         glassinessOverride = glassinessOverride,
         contentColor = colors.textPrimary,
+        bypassBackdrop = isTransitionActive,
         modifier = modifier
             .fillMaxWidth()
             .height(58.dp)
@@ -749,8 +760,8 @@ fun LiquidMiniPlayer(
                 resizeMode = SharedTransitionScope.ResizeMode.RemeasureToBounds,
                 placeholderSize = SharedTransitionScope.PlaceholderSize.ContentSize,
                 renderInOverlayDuringTransition = true,
-                zIndexInOverlay = 1f,
-                clipShape = shape,
+                zIndexInOverlay = 0f,
+                overlayClip = containerOverlayClip,
             )
             .pointerInput(Unit) {
                 detectHorizontalDragGestures(
@@ -793,7 +804,7 @@ fun LiquidMiniPlayer(
                         placeholderSize = SharedTransitionScope.PlaceholderSize.ContentSize,
                         renderInOverlayDuringTransition = true,
                         zIndexInOverlay = 2f,
-                        clipShape = artworkShape,
+                        overlayClip = artworkOverlayClip,
                     )
                     .clip(artworkShape),
             )
@@ -860,7 +871,7 @@ private fun LiquidMiniPlayerControls(
 ) {
     val iconColor = LocalBrinkColors.current.textPrimary
     val scope = rememberCoroutineScope()
-    val playScale = remember { Animatable(1f) }
+    val playInteraction = remember { MutableInteractionSource() }
     val skipRotation = remember { Animatable(0f) }
     val skipScale = remember { Animatable(1f) }
 
@@ -869,46 +880,17 @@ private fun LiquidMiniPlayerControls(
         horizontalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         IconButton(
-            onClick = {
-                onTogglePlayPause()
-                scope.launch {
-                    playScale.snapTo(0.82f)
-                    playScale.animateTo(
-                        targetValue = 1f,
-                        animationSpec = spring(
-                            dampingRatio = Spring.DampingRatioMediumBouncy,
-                            stiffness = Spring.StiffnessMedium,
-                        ),
-                    )
-                }
-            },
+            onClick = onTogglePlayPause,
+            interactionSource = playInteraction,
             modifier = Modifier
                 .size(36.dp)
-                .graphicsLayer {
-                    scaleX = playScale.value
-                    scaleY = playScale.value
-                },
+                .brinkPressScale(pressedScale = 0.86f, interactionSource = playInteraction),
         ) {
-            AnimatedContent(
-                targetState = isPlaying,
-                transitionSpec = {
-                    (
-                        fadeIn(tween(durationMillis = 140)) +
-                            scaleIn(initialScale = 0.7f, animationSpec = spring(dampingRatio = 0.7f, stiffness = 460f))
-                        ) togetherWith (
-                        fadeOut(tween(durationMillis = 100)) +
-                            scaleOut(targetScale = 0.7f, animationSpec = tween(durationMillis = 100))
-                        )
-                },
-                label = "miniPlayerPlayPauseIcon",
-            ) { playing ->
-                Icon(
-                    imageVector = if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                    contentDescription = if (playing) "Pause" else "Play",
-                    tint = iconColor,
-                    modifier = Modifier.size(22.dp),
-                )
-            }
+            AnimatedPlayPauseGlyph(
+                isPlaying = isPlaying,
+                tint = iconColor,
+                modifier = Modifier.size(18.dp),
+            )
         }
         if (!compact) {
             IconButton(
