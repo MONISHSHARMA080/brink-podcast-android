@@ -604,6 +604,11 @@ private fun NowPlayingArtworkStage(
             Spacer(modifier = Modifier.height(14.dp))
 
             // Flat 6dp capsule scrubber -> 6dp -> tabular timestamps (20dp horizontal inset)
+            var scrubbingFraction by remember(episode?.id) { mutableStateOf<Float?>(null) }
+            val displayedPositionMs = scrubbingFraction?.let { frac ->
+                (frac * snapshot.durationMs).toLong().coerceIn(0L, snapshot.durationMs.coerceAtLeast(0L))
+            } ?: snapshot.positionMs
+            val displayedRemainingMs = (snapshot.durationMs - displayedPositionMs).coerceAtLeast(0L)
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -617,14 +622,15 @@ private fun NowPlayingArtworkStage(
                             onSeekTo((fraction * snapshot.durationMs).toLong())
                         }
                     },
+                    onScrubbingFractionChange = { scrubbingFraction = it },
                 )
-                Spacer(modifier = Modifier.height(4.dp))
+                Spacer(modifier = Modifier.height(2.dp))
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
                     Text(
-                        text = formatDuration(snapshot.positionMs),
+                        text = formatDuration(displayedPositionMs),
                         style = tabularTextStyle(
                             TextStyle(
                                 fontSize = 11.5.sp,
@@ -635,7 +641,7 @@ private fun NowPlayingArtworkStage(
                         color = inkColor.copy(alpha = 0.62f),
                     )
                     Text(
-                        text = "-${formatDuration(remainingMs)}",
+                        text = "-${formatDuration(displayedRemainingMs)}",
                         style = tabularTextStyle(
                             TextStyle(
                                 fontSize = 11.5.sp,

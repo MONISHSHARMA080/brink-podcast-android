@@ -31,6 +31,11 @@ import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -213,39 +218,72 @@ internal fun BrinkFlatScrubber(
     progress: Float,
     inkColor: Color,
     onSeekFraction: (Float) -> Unit,
+    onScrubbingFractionChange: (Float?) -> Unit = {},
 ) {
-    val clamped = progress.coerceIn(0f, 1f)
+    val currentOnSeek by rememberUpdatedState(onSeekFraction)
+    val currentOnScrubChange by rememberUpdatedState(onScrubbingFractionChange)
+    var isScrubbing by remember { mutableStateOf(false) }
+    var scrubFraction by remember { mutableFloatStateOf(progress.coerceIn(0f, 1f)) }
+    val displayedProgress = if (isScrubbing) scrubFraction else progress.coerceIn(0f, 1f)
+    val trackHeight by animateDpAsState(
+        targetValue = if (isScrubbing) 10.dp else 6.dp,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessMedium,
+        ),
+        label = "scrubberTrackHeight",
+    )
+
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .height(22.dp)
-            .pointerInput(onSeekFraction) {
+            .height(36.dp)
+            .pointerInput(Unit) {
                 detectTapGestures { offset ->
                     val fraction = (offset.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f)
-                    onSeekFraction(fraction)
+                    currentOnSeek(fraction)
                 }
             }
-            .pointerInput(onSeekFraction) {
-                detectHorizontalDragGestures { change, _ ->
-                    change.consume()
-                    val fraction = (change.position.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f)
-                    onSeekFraction(fraction)
-                }
+            .pointerInput(Unit) {
+                detectHorizontalDragGestures(
+                    onDragStart = { offset ->
+                        isScrubbing = true
+                        val fraction = (offset.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f)
+                        scrubFraction = fraction
+                        currentOnScrubChange(fraction)
+                    },
+                    onHorizontalDrag = { change, _ ->
+                        change.consume()
+                        val fraction = (change.position.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f)
+                        scrubFraction = fraction
+                        currentOnScrubChange(fraction)
+                    },
+                    onDragEnd = {
+                        val committed = scrubFraction
+                        isScrubbing = false
+                        currentOnScrubChange(null)
+                        currentOnSeek(committed)
+                    },
+                    onDragCancel = {
+                        isScrubbing = false
+                        currentOnScrubChange(null)
+                    },
+                )
             },
         contentAlignment = Alignment.CenterStart,
     ) {
-        // 6dp thick flat capsule track matching iOS Brink reference (no protruding thumb dot)
+        // Flat capsule track matching iOS Brink reference, gently thickening while actively scrubbing
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(6.dp)
+                .height(trackHeight)
                 .clip(RoundedCornerShape(50))
                 .background(inkColor.copy(alpha = 0.14f)),
         ) {
             Box(
                 modifier = Modifier
-                    .fillMaxWidth(clamped)
-                    .height(6.dp)
+                    .fillMaxWidth(displayedProgress)
+                    .height(trackHeight)
                     .clip(RoundedCornerShape(50))
                     .background(inkColor),
             )

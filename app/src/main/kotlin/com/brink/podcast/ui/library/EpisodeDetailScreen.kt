@@ -46,6 +46,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import com.brink.podcast.ui.designsystem.liquid.LocalAdaptiveBottomScrimSetter
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -136,6 +137,10 @@ internal fun EpisodeDetailContent(
         seedId = episode?.podcastId ?: "default",
         episodeTitle = episode?.title.orEmpty(),
     )
+    val setBottomScrimColor = LocalAdaptiveBottomScrimSetter.current
+    LaunchedEffect(palette.bottomColor) {
+        setBottomScrimColor(palette.bottomColor)
+    }
     val inkColor = if (palette.isLightCanvas) Color(0xFF111111) else Color.White
     val fullBleedBrush = remember(palette.topColor, palette.bottomColor) {
         Brush.verticalGradient(

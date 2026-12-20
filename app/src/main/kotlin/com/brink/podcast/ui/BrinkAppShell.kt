@@ -29,6 +29,11 @@ import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.runtime.Composable
+import com.brink.podcast.ui.designsystem.liquid.LocalAdaptiveBottomScrimSetter
+import androidx.compose.ui.graphics.Color
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -208,7 +213,14 @@ fun BrinkAppShell(
         hasNowPlaying = playbackSnapshot.currentEpisode != null,
         dockMinimized = dockMinimized,
     )
+    val (resolvedBottomScrimColor, setAdaptiveScrimColor) = rememberAdaptiveBottomScrimState(
+        currentRoute = activeBackStack.lastOrNull(),
+        defaultCanvasColor = colors.bgCanvas,
+    )
 
+    CompositionLocalProvider(
+        LocalAdaptiveBottomScrimSetter provides setAdaptiveScrimColor,
+    ) {
     SharedTransitionLayout(
         modifier = Modifier
             .fillMaxSize()
@@ -319,6 +331,7 @@ fun BrinkAppShell(
             BrinkBottomChromeAndPlayerOverlay(
                 sharedTransitionScope = this@SharedTransitionLayout,
                 contentBackdrop = contentBackdrop,
+                bottomScrimColor = resolvedBottomScrimColor,
                 nowPlayingExpanded = nowPlayingExpanded,
                 dockMinimized = dockMinimized,
                 selectedTab = selectedTab,
@@ -341,6 +354,7 @@ fun BrinkAppShell(
             )
         }
     }
+    }
 }
 
 @OptIn(ExperimentalSharedTransitionApi::class)
@@ -348,6 +362,7 @@ fun BrinkAppShell(
 private fun BrinkBottomChromeAndPlayerOverlay(
     sharedTransitionScope: SharedTransitionScope,
     contentBackdrop: LayerBackdrop,
+    bottomScrimColor: Color,
     nowPlayingExpanded: Boolean,
     dockMinimized: Boolean,
     selectedTab: BrinkRoute,
@@ -388,7 +403,7 @@ private fun BrinkBottomChromeAndPlayerOverlay(
                 modifier = Modifier.fillMaxSize(),
                 contentAlignment = Alignment.BottomCenter,
             ) {
-                LiquidBottomChromeScrim()
+                LiquidBottomChromeScrim(color = bottomScrimColor)
                 LiquidBottomDock(
                     backdrop = contentBackdrop,
                     minimized = dockMinimized,
@@ -502,3 +517,29 @@ private fun navPopTransition(isTabSwitch: Boolean): ContentTransform =
             ) + fadeOut(tween(durationMillis = 260))
             )
     }
+
+
+@Composable
+private fun rememberAdaptiveBottomScrimState(
+    currentRoute: Any?,
+    defaultCanvasColor: Color,
+): Pair<Color, (Color?) -> Unit> {
+    val isAdaptiveDetailRoute = currentRoute is BrinkRoute.PodcastDetail ||
+        currentRoute is BrinkRoute.EpisodeDetail
+    var adaptiveScrimColor by remember { mutableStateOf<Color?>(null) }
+    LaunchedEffect(isAdaptiveDetailRoute) {
+        if (!isAdaptiveDetailRoute) {
+            adaptiveScrimColor = null
+        }
+    }
+    val resolvedColor by animateColorAsState(
+        targetValue = if (isAdaptiveDetailRoute) {
+            adaptiveScrimColor ?: Color.Transparent
+        } else {
+            defaultCanvasColor
+        },
+        animationSpec = tween(durationMillis = 220),
+        label = "adaptiveBottomScrimColor",
+    )
+    return resolvedColor to { color -> adaptiveScrimColor = color }
+}

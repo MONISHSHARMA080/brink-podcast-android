@@ -39,6 +39,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
+import com.brink.podcast.ui.designsystem.liquid.LocalAdaptiveBottomScrimSetter
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -173,6 +174,10 @@ internal fun PodcastDetailContent(
     )
     val detailTheme = remember(palette) {
         buildPodcastDetailTheme(palette)
+    }
+    val setBottomScrimColor = LocalAdaptiveBottomScrimSetter.current
+    LaunchedEffect(detailTheme.canvasBottom) {
+        setBottomScrimColor(detailTheme.canvasBottom)
     }
 
     val filteredEpisodes = remember(uiState.episodes, selectedFilter, searchQuery, sortNewestFirst) {

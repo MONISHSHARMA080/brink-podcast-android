@@ -45,6 +45,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -455,18 +456,20 @@ fun LiquidGlassSlider(
  * Protective `164.dp` bottom fade scrim (`Color.Transparent` -> `0.55f` -> `0.90f`)
  * anchored behind the floating [LiquidMiniPlayer] and [LiquidBottomDock].
  */
+val LocalAdaptiveBottomScrimSetter = staticCompositionLocalOf<(Color?) -> Unit> { {} }
+
 @Composable
 fun LiquidBottomChromeScrim(
     modifier: Modifier = Modifier,
+    color: Color = LocalBrinkColors.current.bgCanvas,
 ) {
-    val bgColor = LocalBrinkColors.current.bgCanvas
-    val scrimBrush = remember(bgColor) {
+    val scrimBrush = remember(color) {
         Brush.verticalGradient(
             colorStops = arrayOf(
                 0.0f to Color.Transparent,
-                0.35f to bgColor.copy(alpha = 0.55f),
-                0.65f to bgColor.copy(alpha = 0.92f),
-                1.0f to bgColor,
+                0.35f to color.copy(alpha = 0.55f),
+                0.65f to color.copy(alpha = 0.92f),
+                1.0f to color,
             ),
         )
     }
