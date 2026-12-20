@@ -133,7 +133,7 @@ internal fun PlaylistRowCard(
             .clip(shape)
             .clickable(onClick = onClick),
         shape = shape,
-        color = if (isDark) Color(0xFF1C1C1E) else Color.White,
+        color = colors.surfaceGrouped,
         border = BorderStroke(
             width = 0.5.dp,
             color = if (isDark) Color.White.copy(alpha = 0.06f) else Color.Black.copy(alpha = 0.05f),
@@ -287,13 +287,12 @@ internal fun PlaylistsEmptyCard(
     onCreatePlaylist: () -> Unit,
 ) {
     val colors = LocalBrinkColors.current
-    val isDark = LocalIsDarkTheme.current
     Surface(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 6.dp),
         shape = RoundedCornerShape(18.dp),
-        color = if (isDark) Color(0xFF1C1C1E) else Color.White,
+        color = colors.surfaceGrouped,
     ) {
         Column(
             modifier = Modifier
@@ -341,99 +340,72 @@ internal fun PlaylistsEmptyCard(
 }
 
 @Composable
-internal fun PlaylistDetailPanel(
-    playlist: Playlist,
-    episodes: List<Episode>,
+internal fun PlaylistDetailHeader(
+    playlistName: String,
+    hasEpisodes: Boolean,
     onBack: () -> Unit,
     onPlayAll: () -> Unit,
-    onPlayEpisode: (Episode) -> Unit,
-    onOpenEpisode: (String) -> Unit,
-    onRemoveEpisode: (String) -> Unit,
 ) {
     val colors = LocalBrinkColors.current
-    Column(
+    Row(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            modifier = Modifier
+                .weight(1f, fill = false)
+                .clip(RoundedCornerShape(10.dp))
+                .clickable(onClick = onBack)
+                .padding(vertical = 6.dp, horizontal = 4.dp),
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                modifier = Modifier
-                    .clip(RoundedCornerShape(10.dp))
-                    .clickable(onClick = onBack)
-                    .padding(vertical = 6.dp, horizontal = 4.dp),
-            ) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                    contentDescription = "Back to playlists",
-                    tint = colors.textPrimary,
-                    modifier = Modifier.size(20.dp),
-                )
-                Text(
-                    text = playlist.name,
-                    style = TextStyle(
-                        fontSize = 20.sp,
-                        lineHeight = 25.sp,
-                        fontWeight = FontWeight.Bold,
-                    ),
-                    color = colors.textPrimary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-
-            if (episodes.isNotEmpty()) {
-                Row(
-                    modifier = Modifier
-                        .clip(CircleShape)
-                        .background(colors.textPrimary)
-                        .clickable(onClick = onPlayAll)
-                        .padding(horizontal = 14.dp, vertical = 7.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.PlayArrow,
-                        contentDescription = null,
-                        tint = colors.bgCanvas,
-                        modifier = Modifier.size(16.dp),
-                    )
-                    Text(
-                        text = "Play All",
-                        style = TextStyle(
-                            fontSize = 13.sp,
-                            lineHeight = 16.sp,
-                            fontWeight = FontWeight.SemiBold,
-                        ),
-                        color = colors.bgCanvas,
-                    )
-                }
-            }
+            Icon(
+                imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                contentDescription = "Back to playlists",
+                tint = colors.textPrimary,
+                modifier = Modifier.size(20.dp),
+            )
+            Text(
+                text = playlistName,
+                style = TextStyle(
+                    fontSize = 20.sp,
+                    lineHeight = 25.sp,
+                    fontWeight = FontWeight.Bold,
+                ),
+                color = colors.textPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
 
-        Spacer(Modifier.height(10.dp))
-
-        if (episodes.isEmpty()) {
-            Text(
-                text = "This playlist is empty. Open any episode menu and choose Add to Playlist.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = colors.textSecondary,
-                modifier = Modifier.padding(vertical = 12.dp),
-            )
-        } else {
-            episodes.forEachIndexed { index, episode ->
-                PlaylistEpisodeRow(
-                    episode = episode,
-                    showDivider = index < episodes.lastIndex,
-                    onClick = { onOpenEpisode(episode.id) },
-                    onPlay = { onPlayEpisode(episode) },
-                    onRemove = { onRemoveEpisode(episode.id) },
+        if (hasEpisodes) {
+            Row(
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .background(colors.textPrimary)
+                    .clickable(onClick = onPlayAll)
+                    .padding(horizontal = 14.dp, vertical = 7.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.PlayArrow,
+                    contentDescription = null,
+                    tint = colors.bgCanvas,
+                    modifier = Modifier.size(16.dp),
+                )
+                Text(
+                    text = "Play All",
+                    style = TextStyle(
+                        fontSize = 13.sp,
+                        lineHeight = 16.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    ),
+                    color = colors.bgCanvas,
                 )
             }
         }
@@ -441,7 +413,7 @@ internal fun PlaylistDetailPanel(
 }
 
 @Composable
-private fun PlaylistEpisodeRow(
+internal fun PlaylistEpisodeRow(
     episode: Episode,
     showDivider: Boolean,
     onClick: () -> Unit,
@@ -449,7 +421,11 @@ private fun PlaylistEpisodeRow(
     onRemove: () -> Unit,
 ) {
     val colors = LocalBrinkColors.current
-    Column(modifier = Modifier.fillMaxWidth()) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp),
+    ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()

@@ -6,6 +6,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -21,6 +22,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -152,7 +154,6 @@ internal fun LibraryScreenContent(
     modifier: Modifier = Modifier,
 ) {
     val colors = LocalBrinkColors.current
-    val chunkedShows = remember(uiState.podcasts) { uiState.podcasts.chunked(3) }
     var showCreatePlaylistDialog by remember { mutableStateOf(false) }
     var renamingPlaylist by remember { mutableStateOf<Playlist?>(null) }
     var addToPlaylistEpisodeId by remember { mutableStateOf<String?>(null) }
@@ -204,12 +205,18 @@ internal fun LibraryScreenContent(
             .fillMaxSize()
             .background(colors.bgCanvas),
     ) {
-        LazyColumn(
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(
-                bottom = bottomContentPadding.calculateBottomPadding(),
-            ),
-        ) {
+        BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+            val showColumns = (maxWidth / 120.dp).toInt().coerceIn(3, 6)
+            val chunkedShows = remember(uiState.podcasts, showColumns) {
+                uiState.podcasts.chunked(showColumns)
+            }
+
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(
+                    bottom = bottomContentPadding.calculateBottomPadding(),
+                ),
+            ) {
             item(key = "nav_bar") {
                 LibraryIosNavBar(onAddFeed = onOpenSearch)
             }
@@ -297,13 +304,13 @@ internal fun LibraryScreenContent(
                         Spacer(Modifier.height(8.dp))
                     }
 
-                    // Hoisted below via remember(uiState.podcasts)
                     itemsIndexed(
                         items = chunkedShows,
                         key = { rowIndex, row -> "show_row_${rowIndex}_${row.firstOrNull()?.id}" },
                     ) { _, rowShows ->
                         ShowsShelfRow(
                             shows = rowShows,
+                            columns = showColumns,
                             onOpenPodcast = onOpenPodcast,
                         )
                         Spacer(Modifier.height(14.dp))
@@ -355,9 +362,12 @@ internal fun LibraryScreenContent(
                         items = uiState.filteredEpisodes,
                         key = { _, ep -> "ep_${ep.id}" },
                     ) { index, episode ->
+                        val publishedLabel = remember(episode.publishedEpochMs) {
+                            formatEditorialDate(episode.publishedEpochMs)
+                        }
                         BrinkEpisodeCard(
                             episode = episode,
-                            publishedLabel = formatEpisodePublishedLabel(episode.publishedEpochMs),
+                            publishedLabel = publishedLabel,
                             showBottomDivider = index < uiState.filteredEpisodes.lastIndex,
                             onOpenPodcast = { onOpenPodcast(episode.podcastId) },
                             onOpenEpisode = { onOpenEpisode(episode.id) },
@@ -369,6 +379,7 @@ internal fun LibraryScreenContent(
                 }
             }
         }
+        }
     }
 }
 
@@ -378,7 +389,7 @@ private fun LibraryIosNavBar(
 ) {
     val colors = LocalBrinkColors.current
     val isDark = LocalIsDarkTheme.current
-    val glassBg = if (isDark) Color(0xFF1C1C1E).copy(alpha = 0.85f) else Color.White.copy(alpha = 0.90f)
+    val glassBg = colors.surfaceGrouped.copy(alpha = if (isDark) 0.85f else 0.90f)
     val rimBrush = remember(isDark) {
         if (isDark) {
             Brush.linearGradient(
@@ -433,14 +444,13 @@ private fun LibrarySearchBar(
     onClick: () -> Unit,
 ) {
     val colors = LocalBrinkColors.current
-    val isDark = LocalIsDarkTheme.current
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp)
             .height(40.dp)
             .clip(RoundedCornerShape(20.dp))
-            .background(if (isDark) Color(0xFF1C1C1E) else Color.White)
+            .background(colors.surfaceGrouped)
             .clickable(onClick = onClick)
             .padding(horizontal = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -557,7 +567,7 @@ private fun SmartCollectionTile(
             .clip(shape)
             .clickable(onClick = onClick),
         shape = shape,
-        color = if (isDark) Color(0xFF1C1C1E) else Color.White,
+        color = colors.surfaceGrouped,
         border = border,
     ) {
         Column(
@@ -613,6 +623,7 @@ private fun SmartCollectionTile(
 @Composable
 private fun ShowsShelfRow(
     shows: List<Podcast>,
+    columns: Int,
     onOpenPodcast: (String) -> Unit,
 ) {
     Row(
@@ -628,7 +639,7 @@ private fun ShowsShelfRow(
                 modifier = Modifier.weight(1f),
             )
         }
-        repeat((3 - shows.size).coerceAtLeast(0)) {
+        repeat((columns - shows.size).coerceAtLeast(0)) {
             Spacer(modifier = Modifier.weight(1f))
         }
     }
@@ -714,12 +725,14 @@ private fun FilterCapsuleRow(
             contentPadding = PaddingValues(start = 16.dp, end = 28.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            items(LibraryFilterCapsules.size) { index ->
-                val item = LibraryFilterCapsules[index]
+            items(
+                items = LibraryFilterCapsules,
+                key = { it.filter.name },
+            ) { item ->
                 val selected = selectedFilter == item.filter
                 val containerColor = when {
-                    selected && isDark -> Color(0xFF3A3A3C)
-                    selected -> Color(0xFF1C1C1E)
+                    selected && isDark -> colors.surfaceActiveSegment
+                    selected -> colors.textPrimary
                     else -> colors.surfaceGrouped
                 }
                 val labelColor = if (selected) Color.White else colors.textSecondary
@@ -832,7 +845,7 @@ private fun LibraryEmptyState(
             )
             Text(
                 text = if (selectedFilter == LibraryFilter.All) {
-                    "Subscribe via the podcast directory, paste any RSS feed URL, or paste an RSS feed URL."
+                    "Subscribe via the podcast directory or paste any RSS feed URL."
                 } else {
                     "Try switching back to Recent Releases to browse every episode."
                 },
@@ -850,10 +863,6 @@ private fun LibraryEmptyState(
             }
         }
     }
-}
-
-private fun formatEpisodePublishedLabel(publishedEpochMs: Long): String {
-    return formatEditorialDate(publishedEpochMs)
 }
 
 private fun LibraryFilter.displayLabel(): String = when (this) {
@@ -881,16 +890,39 @@ private fun LazyListScope.playlistsLazySection(
         uiState.playlists.firstOrNull { it.id == id }
     }
     if (activePlaylist != null) {
-        item(key = "playlist_detail") {
-            PlaylistDetailPanel(
-                playlist = activePlaylist,
-                episodes = uiState.selectedPlaylistEpisodes,
+        val playlistEpisodes = uiState.selectedPlaylistEpisodes
+        item(key = "playlist_detail_header") {
+            PlaylistDetailHeader(
+                playlistName = activePlaylist.name,
+                hasEpisodes = playlistEpisodes.isNotEmpty(),
                 onBack = { onSelectPlaylist(null) },
-                onPlayAll = { onPlayPlaylist(uiState.selectedPlaylistEpisodes) },
-                onPlayEpisode = onPlayEpisode,
-                onOpenEpisode = onOpenEpisode,
-                onRemoveEpisode = { epId -> onRemoveEpisodeFromPlaylist(activePlaylist.id, epId) },
+                onPlayAll = { onPlayPlaylist(playlistEpisodes) },
             )
+            Spacer(Modifier.height(10.dp))
+        }
+        if (playlistEpisodes.isEmpty()) {
+            item(key = "playlist_detail_empty") {
+                val colors = LocalBrinkColors.current
+                Text(
+                    text = "This playlist is empty. Open any episode menu and choose Add to Playlist.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = colors.textSecondary,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                )
+            }
+        } else {
+            itemsIndexed(
+                items = playlistEpisodes,
+                key = { _, ep -> "pl_ep_${ep.id}" },
+            ) { index, episode ->
+                PlaylistEpisodeRow(
+                    episode = episode,
+                    showDivider = index < playlistEpisodes.lastIndex,
+                    onClick = { onOpenEpisode(episode.id) },
+                    onPlay = { onPlayEpisode(episode) },
+                    onRemove = { onRemoveEpisodeFromPlaylist(activePlaylist.id, episode.id) },
+                )
+            }
         }
         return
     }
