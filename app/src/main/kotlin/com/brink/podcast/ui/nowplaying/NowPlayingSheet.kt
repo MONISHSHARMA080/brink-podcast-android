@@ -679,28 +679,13 @@ private fun NowPlayingArtworkStage(
                 .navigationBarsPadding(),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            // Full-bleed color backdrop behind status bar/cutout; focal 1:1 square artwork framed cleanly below top bar
+            // Full-bleed color backdrop behind status bar/cutout; crisp 1:1 square artwork framed cleanly below top bar
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f),
                 contentAlignment = Alignment.Center,
             ) {
-                val topFeatherBrush = remember(palette.topColor) {
-                    Brush.verticalGradient(
-                        0.0f to palette.topColor,
-                        0.45f to palette.topColor.copy(alpha = 0.52f),
-                        1.0f to Color.Transparent,
-                    )
-                }
-                val bottomDissolveBrush = remember(palette.topColor) {
-                    Brush.verticalGradient(
-                        0.0f to Color.Transparent,
-                        0.45f to palette.topColor.copy(alpha = 0.35f),
-                        0.78f to palette.topColor.copy(alpha = 0.80f),
-                        1.0f to palette.topColor,
-                    )
-                }
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -725,27 +710,6 @@ private fun NowPlayingArtworkStage(
                                 zIndexInOverlay = 2f,
                                 overlayClip = artworkOverlayClip,
                             ),
-                    )
-                    val featherAlphaState = animateFloatAsState(
-                        targetValue = if (sharedTransitionScope?.isTransitionActive == true) 0f else 1f,
-                        animationSpec = tween(durationMillis = 180),
-                        label = "nowPlayingArtworkFeatherAlpha",
-                    )
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(56.dp)
-                            .align(Alignment.TopCenter)
-                            .graphicsLayer { alpha = featherAlphaState.value }
-                            .background(topFeatherBrush),
-                    )
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(96.dp)
-                            .align(Alignment.BottomCenter)
-                            .graphicsLayer { alpha = featherAlphaState.value }
-                            .background(bottomDissolveBrush),
                     )
                 }
             }
