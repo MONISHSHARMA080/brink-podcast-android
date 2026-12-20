@@ -1,11 +1,10 @@
+@file:Suppress("MatchingDeclarationName")
+
 package com.brink.podcast.ui.designsystem.liquid
 
 import android.os.Build
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibilityScope
-import androidx.compose.animation.BoundsTransform
-import androidx.compose.animation.EnterTransition
-import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.animation.SizeTransform
@@ -100,89 +99,6 @@ data class LiquidTabItem<T>(
     val icon: ImageVector,
 )
 
-object NowPlayingTransitionKeys {
-    const val PlayerContainer = "now_playing_container"
-    const val Artwork = "now_playing_artwork"
-}
-
-@OptIn(ExperimentalSharedTransitionApi::class)
-val NowPlayingBoundsTransform = BoundsTransform { _, _ ->
-    spring(dampingRatio = 0.86f, stiffness = 360f)
-}
-
-@OptIn(ExperimentalSharedTransitionApi::class)
-@Composable
-fun Modifier.optionalSharedBounds(
-    key: String,
-    sharedTransitionScope: SharedTransitionScope?,
-    animatedVisibilityScope: AnimatedVisibilityScope?,
-    boundsTransform: BoundsTransform = NowPlayingBoundsTransform,
-    enter: EnterTransition = fadeIn(),
-    exit: ExitTransition = fadeOut(),
-    resizeMode: SharedTransitionScope.ResizeMode = SharedTransitionScope.ResizeMode.scaleToBounds(ContentScale.Crop, Alignment.Center),
-    zIndexInOverlay: Float = 0f,
-    clipShape: Shape? = null,
-): Modifier {
-    if (sharedTransitionScope == null || animatedVisibilityScope == null) return this
-    return with(sharedTransitionScope) {
-        val sharedState = rememberSharedContentState(key = key)
-        if (clipShape != null) {
-            this@optionalSharedBounds.sharedBounds(
-                sharedContentState = sharedState,
-                animatedVisibilityScope = animatedVisibilityScope,
-                enter = enter,
-                exit = exit,
-                boundsTransform = boundsTransform,
-                resizeMode = resizeMode,
-                zIndexInOverlay = zIndexInOverlay,
-                clipInOverlayDuringTransition = OverlayClip(clipShape),
-            )
-        } else {
-            this@optionalSharedBounds.sharedBounds(
-                sharedContentState = sharedState,
-                animatedVisibilityScope = animatedVisibilityScope,
-                enter = enter,
-                exit = exit,
-                boundsTransform = boundsTransform,
-                resizeMode = resizeMode,
-                zIndexInOverlay = zIndexInOverlay,
-            )
-        }
-    }
-}
-
-@OptIn(ExperimentalSharedTransitionApi::class)
-@Composable
-fun Modifier.optionalSharedElement(
-    key: String,
-    sharedTransitionScope: SharedTransitionScope?,
-    animatedVisibilityScope: AnimatedVisibilityScope?,
-    boundsTransform: BoundsTransform = NowPlayingBoundsTransform,
-    zIndexInOverlay: Float = 0f,
-    clipShape: Shape? = null,
-): Modifier {
-    if (sharedTransitionScope == null || animatedVisibilityScope == null) return this
-    return with(sharedTransitionScope) {
-        val sharedState = rememberSharedContentState(key = key)
-        if (clipShape != null) {
-            this@optionalSharedElement.sharedElement(
-                sharedContentState = sharedState,
-                animatedVisibilityScope = animatedVisibilityScope,
-                boundsTransform = boundsTransform,
-                zIndexInOverlay = zIndexInOverlay,
-                clipInOverlayDuringTransition = OverlayClip(clipShape),
-            )
-        } else {
-            this@optionalSharedElement.sharedElement(
-                sharedContentState = sharedState,
-                animatedVisibilityScope = animatedVisibilityScope,
-                boundsTransform = boundsTransform,
-                zIndexInOverlay = zIndexInOverlay,
-            )
-        }
-    }
-}
-
 /**
  * Multi-layer iOS 26 Liquid Glass container driven continuously by [LocalLiquidGlassLevel]
  * (or [glassinessOverride]):
@@ -199,6 +115,7 @@ fun LiquidGlassSurface(
     glassinessOverride: Float? = null,
     tintOverride: Color? = null,
     contentColor: Color = LocalBrinkColors.current.textPrimary,
+    bypassBackdrop: Boolean = false,
     content: @Composable BoxScope.() -> Unit,
 ) {
     val isDark = LocalIsDarkTheme.current
@@ -253,7 +170,11 @@ fun LiquidGlassSurface(
         }
     }
 
-    val glassModifier = if (tokens.useBackdropShader && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+    val glassModifier = if (
+        !bypassBackdrop &&
+        tokens.useBackdropShader &&
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+    ) {
         modifier.buildBackdropShaderModifier(
             backdrop = backdrop,
             shape = shape,
@@ -359,6 +280,7 @@ fun LiquidGlassCircleButton(
     glassinessOverride: Float? = null,
     size: Dp = 44.dp,
     iconSize: Dp = 20.dp,
+    bypassBackdrop: Boolean = false,
 ) {
     LiquidGlassSurface(
         backdrop = backdrop,
@@ -366,6 +288,7 @@ fun LiquidGlassCircleButton(
         glassinessOverride = glassinessOverride,
         tintOverride = tintSurfaceOverride,
         contentColor = tint,
+        bypassBackdrop = bypassBackdrop,
         modifier = modifier
             .size(size)
             .clickable(onClick = onClick),
@@ -393,6 +316,7 @@ fun LiquidGlassCapsuleButton(
     tintOverride: Color? = null,
     glassinessOverride: Float? = null,
     height: Dp = 36.dp,
+    bypassBackdrop: Boolean = false,
 ) {
     LiquidGlassSurface(
         backdrop = backdrop,
@@ -400,6 +324,7 @@ fun LiquidGlassCapsuleButton(
         glassinessOverride = glassinessOverride,
         tintOverride = tintOverride,
         contentColor = contentColor,
+        bypassBackdrop = bypassBackdrop,
         modifier = modifier
             .height(height)
             .clickable(onClick = onClick),
@@ -583,6 +508,7 @@ fun <T> LiquidBottomDock(
     val colors = LocalBrinkColors.current
     val activeTabItem = primaryTabs.firstOrNull { it.route == selectedRoute } ?: primaryTabs.first()
     val searchSlotEndPadding = 70.dp
+    val isTransitionActive = sharedTransitionScope?.isTransitionActive == true
 
     Box(modifier = modifier.fillMaxWidth()) {
         AnimatedContent(
@@ -613,6 +539,7 @@ fun <T> LiquidBottomDock(
                         onClick = onExpandDock,
                         size = 60.dp,
                         iconSize = 22.dp,
+                        bypassBackdrop = isTransitionActive,
                     )
 
                     if (hasActiveEpisode) {
@@ -656,6 +583,7 @@ fun <T> LiquidBottomDock(
                         primaryTabs = primaryTabs,
                         selectedRoute = selectedRoute,
                         onSelectRoute = onSelectRoute,
+                        bypassBackdrop = isTransitionActive,
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(end = searchSlotEndPadding),
@@ -672,6 +600,7 @@ fun <T> LiquidBottomDock(
             onClick = { onSelectRoute(searchTab.route) },
             size = 60.dp,
             iconSize = 22.dp,
+            bypassBackdrop = isTransitionActive,
             modifier = Modifier.align(Alignment.BottomEnd),
         )
     }
@@ -684,6 +613,7 @@ private fun <T> LiquidBottomTabPill(
     selectedRoute: T,
     onSelectRoute: (T) -> Unit,
     modifier: Modifier = Modifier,
+    bypassBackdrop: Boolean = false,
 ) {
     val isDark = LocalIsDarkTheme.current
     val colors = LocalBrinkColors.current
@@ -691,6 +621,7 @@ private fun <T> LiquidBottomTabPill(
     LiquidGlassSurface(
         backdrop = backdrop,
         shape = CircleShape,
+        bypassBackdrop = bypassBackdrop,
         modifier = modifier.height(60.dp),
     ) {
         Row(
@@ -785,11 +716,14 @@ fun LiquidMiniPlayer(
     val artworkShape = RoundedCornerShape(12.dp)
     val subtitle = formatMiniPlayerSubtitle(episode = episode, snapshot = snapshot)
 
+    val isTransitionActive = sharedTransitionScope?.isTransitionActive == true
+
     LiquidGlassSurface(
         backdrop = backdrop,
         shape = shape,
         glassinessOverride = glassinessOverride,
         contentColor = colors.textPrimary,
+        bypassBackdrop = isTransitionActive,
         modifier = modifier
             .fillMaxWidth()
             .height(58.dp)
@@ -797,7 +731,12 @@ fun LiquidMiniPlayer(
                 key = NowPlayingTransitionKeys.PlayerContainer,
                 sharedTransitionScope = sharedTransitionScope,
                 animatedVisibilityScope = playerVisibilityScope,
-                resizeMode = SharedTransitionScope.ResizeMode.RemeasureToBounds,
+                boundsTransform = NowPlayingBoundsTransform,
+                enter = MiniPlayerEnterTransition,
+                exit = MiniPlayerExitTransition,
+                resizeMode = SharedTransitionScope.ResizeMode.scaleToBounds(ContentScale.Crop, Alignment.Center),
+                placeholderSize = SharedTransitionScope.PlaceholderSize.ContentSize,
+                renderInOverlayDuringTransition = true,
                 zIndexInOverlay = 1f,
                 clipShape = shape,
             )
@@ -837,6 +776,9 @@ fun LiquidMiniPlayer(
                         key = NowPlayingTransitionKeys.Artwork,
                         sharedTransitionScope = sharedTransitionScope,
                         animatedVisibilityScope = playerVisibilityScope,
+                        boundsTransform = NowPlayingArtworkBoundsTransform,
+                        placeholderSize = SharedTransitionScope.PlaceholderSize.ContentSize,
+                        renderInOverlayDuringTransition = true,
                         zIndexInOverlay = 2f,
                         clipShape = artworkShape,
                     )

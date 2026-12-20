@@ -21,7 +21,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Message
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.outlined.Info
-import androidx.compose.material.icons.rounded.Bedtime
 import androidx.compose.material.icons.rounded.BookmarkBorder
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
@@ -74,14 +73,15 @@ internal fun NowPlayingTopBar(
     modifier: Modifier = Modifier,
 ) {
     var showMoreMenu by remember { mutableStateOf(false) }
-    val circleFill = if (isLightCanvas) Color.White.copy(alpha = 0.42f) else Color.Black.copy(alpha = 0.22f)
-    val capsuleFill = if (isLightCanvas) Color.White.copy(alpha = 0.55f) else Color.White.copy(alpha = 0.14f)
-    val rimColor = if (isLightCanvas) Color.White.copy(alpha = 0.65f) else Color.White.copy(alpha = 0.22f)
+    // iOS Brink reference (12_Release_1_2_47_Hero.png): top controls are lighter frosted glass than canvas
+    val circleFill = if (isLightCanvas) Color.White.copy(alpha = 0.56f) else Color.White.copy(alpha = 0.16f)
+    val capsuleFill = if (isLightCanvas) Color.White.copy(alpha = 0.62f) else Color.White.copy(alpha = 0.18f)
+    val rimColor = if (isLightCanvas) Color.White.copy(alpha = 0.72f) else Color.White.copy(alpha = 0.24f)
 
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .padding(top = 12.dp, start = 16.dp, end = 16.dp),
+            .padding(top = 8.dp, start = 16.dp, end = 16.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -92,7 +92,7 @@ internal fun NowPlayingTopBar(
                 fillColor = circleFill,
                 rimColor = rimColor,
                 tint = inkColor,
-                iconSize = 20.dp,
+                iconSize = 22.dp,
                 onClick = onDismiss,
             )
             FrostedTopCircleButton(
@@ -101,19 +101,19 @@ internal fun NowPlayingTopBar(
                 fillColor = circleFill,
                 rimColor = rimColor,
                 tint = inkColor,
-                iconSize = 18.dp,
+                iconSize = 19.dp,
                 onClick = onOpenPodcast,
             )
         }
 
         Row(
             modifier = Modifier
-                .height(36.dp)
-                .clip(RoundedCornerShape(18.dp))
+                .height(40.dp)
+                .clip(RoundedCornerShape(20.dp))
                 .background(capsuleFill)
-                .border(0.5.dp, rimColor, RoundedCornerShape(18.dp))
+                .border(0.5.dp, rimColor, RoundedCornerShape(20.dp))
                 .clickable(onClick = onOpenQueue)
-                .padding(horizontal = 16.dp),
+                .padding(horizontal = 18.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
@@ -126,7 +126,7 @@ internal fun NowPlayingTopBar(
             Text(
                 text = "Queue",
                 style = TextStyle(
-                    fontSize = 13.sp,
+                    fontSize = 13.5.sp,
                     lineHeight = 16.sp,
                     fontWeight = FontWeight.SemiBold,
                 ),
@@ -141,7 +141,7 @@ internal fun NowPlayingTopBar(
                 fillColor = circleFill,
                 rimColor = rimColor,
                 tint = inkColor,
-                iconSize = 18.dp,
+                iconSize = 19.dp,
                 onClick = onOpenAudioOutput,
             )
             Box {
@@ -151,7 +151,7 @@ internal fun NowPlayingTopBar(
                     fillColor = circleFill,
                     rimColor = rimColor,
                     tint = inkColor,
-                    iconSize = 18.dp,
+                    iconSize = 20.dp,
                     onClick = { showMoreMenu = true },
                 )
                 LiquidGlassDropdownMenu(
@@ -192,7 +192,7 @@ private fun FrostedTopCircleButton(
 ) {
     Box(
         modifier = Modifier
-            .size(36.dp)
+            .size(40.dp)
             .clip(CircleShape)
             .background(fillColor)
             .border(0.5.dp, rimColor, CircleShape)
@@ -218,7 +218,7 @@ internal fun BrinkFlatScrubber(
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .height(10.dp)
+            .height(22.dp)
             .pointerInput(onSeekFraction) {
                 detectTapGestures { offset ->
                     val fraction = (offset.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f)
@@ -234,17 +234,18 @@ internal fun BrinkFlatScrubber(
             },
         contentAlignment = Alignment.CenterStart,
     ) {
+        // 6dp thick flat capsule track matching iOS Brink reference (no protruding thumb dot)
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(3.dp)
+                .height(6.dp)
                 .clip(RoundedCornerShape(50))
-                .background(inkColor.copy(alpha = 0.15f)),
+                .background(inkColor.copy(alpha = 0.14f)),
         ) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth(clamped)
-                    .height(3.dp)
+                    .height(6.dp)
                     .clip(RoundedCornerShape(50))
                     .background(inkColor),
             )
@@ -264,19 +265,21 @@ internal fun NowPlayingBottomActionRow(
     onToggleSleep: () -> Unit,
     onOpenChapters: () -> Unit,
 ) {
-    val pillFill = if (isLightCanvas) Color.White.copy(alpha = 0.44f) else Color.White.copy(alpha = 0.12f)
+    // iOS Brink reference: bottom pills are subtly darker/recessed relative to a light canvas
+    val pillFill = if (isLightCanvas) Color.Black.copy(alpha = 0.09f) else Color.White.copy(alpha = 0.13f)
     val accentBrink = LocalBrinkColors.current.accentBrink
+    val sleepTint = if (sleepActive) accentBrink else inkColor
 
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 20.dp),
+            .padding(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 18.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
             modifier = Modifier
-                .size(38.dp)
+                .size(42.dp)
                 .clip(CircleShape)
                 .background(pillFill)
                 .clickable(onClick = onFavorite),
@@ -286,13 +289,13 @@ internal fun NowPlayingBottomActionRow(
                 imageVector = Icons.Rounded.FavoriteBorder,
                 contentDescription = "Favorite episode",
                 tint = inkColor,
-                modifier = Modifier.size(18.dp),
+                modifier = Modifier.size(19.dp),
             )
         }
 
         Box(
             modifier = Modifier
-                .size(38.dp)
+                .size(42.dp)
                 .clip(CircleShape)
                 .background(pillFill)
                 .clickable(onClick = onToggleSpeed),
@@ -302,7 +305,7 @@ internal fun NowPlayingBottomActionRow(
                 text = formatCompactSpeed(playbackSpeed),
                 style = tabularTextStyle(
                     TextStyle(
-                        fontSize = 12.5.sp,
+                        fontSize = 13.sp,
                         lineHeight = 15.sp,
                         fontWeight = FontWeight.SemiBold,
                     ),
@@ -314,11 +317,11 @@ internal fun NowPlayingBottomActionRow(
 
         Row(
             modifier = Modifier
-                .height(38.dp)
-                .clip(RoundedCornerShape(19.dp))
+                .height(42.dp)
+                .clip(RoundedCornerShape(21.dp))
                 .background(pillFill)
                 .clickable(onClick = onBookmark)
-                .padding(horizontal = 16.dp),
+                .padding(horizontal = 18.dp),
             horizontalArrangement = Arrangement.Center,
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -326,13 +329,13 @@ internal fun NowPlayingBottomActionRow(
                 imageVector = Icons.Rounded.BookmarkBorder,
                 contentDescription = null,
                 tint = inkColor,
-                modifier = Modifier.size(16.dp),
+                modifier = Modifier.size(17.dp),
             )
             Spacer(modifier = Modifier.width(6.dp))
             Text(
                 text = "Bookmark",
                 style = TextStyle(
-                    fontSize = 13.5.sp,
+                    fontSize = 14.sp,
                     lineHeight = 17.sp,
                     fontWeight = FontWeight.SemiBold,
                 ),
@@ -342,23 +345,23 @@ internal fun NowPlayingBottomActionRow(
 
         Box(
             modifier = Modifier
-                .size(38.dp)
+                .size(42.dp)
                 .clip(CircleShape)
                 .background(pillFill)
                 .clickable(onClick = onToggleSleep),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(
-                imageVector = Icons.Rounded.Bedtime,
-                contentDescription = "Sleep timer",
-                tint = if (sleepActive) accentBrink else inkColor,
-                modifier = Modifier.size(18.dp),
+            MoonZzzIcon(
+                tint = sleepTint,
+                modifier = Modifier
+                    .size(20.dp)
+                    .semantics { contentDescription = "Sleep timer" },
             )
         }
 
         Box(
             modifier = Modifier
-                .size(38.dp)
+                .size(42.dp)
                 .clip(CircleShape)
                 .background(pillFill)
                 .clickable(onClick = onOpenChapters),
@@ -371,6 +374,67 @@ internal fun NowPlayingBottomActionRow(
                 modifier = Modifier.size(18.dp),
             )
         }
+    }
+}
+
+/**
+ * Crisp outlined crescent moon + double-z glyph matching iOS SF Symbol `moon.zzz`.
+ */
+@Composable
+private fun MoonZzzIcon(
+    tint: Color,
+    modifier: Modifier = Modifier,
+) {
+    Canvas(modifier = modifier) {
+        val w = size.width
+        val h = size.height
+        val stroke = 1.6.dp.toPx()
+
+        val moonPath = Path().apply {
+            val startX = w * 0.44f
+            val startY = h * 0.24f
+            moveTo(startX, startY)
+            cubicTo(
+                w * 0.14f, h * 0.28f,
+                w * 0.08f, h * 0.72f,
+                w * 0.42f, h * 0.84f,
+            )
+            cubicTo(
+                w * 0.62f, h * 0.90f,
+                w * 0.80f, h * 0.76f,
+                w * 0.82f, h * 0.62f,
+            )
+            cubicTo(
+                w * 0.56f, h * 0.68f,
+                w * 0.36f, h * 0.48f,
+                startX, startY,
+            )
+            close()
+        }
+        drawPath(
+            path = moonPath,
+            color = tint,
+            style = Stroke(width = stroke, cap = StrokeCap.Round),
+        )
+
+        val zStroke = 1.3.dp.toPx()
+        // Lower-left tiny 'z'
+        val z1 = Path().apply {
+            moveTo(w * 0.55f, h * 0.30f)
+            lineTo(w * 0.71f, h * 0.30f)
+            lineTo(w * 0.55f, h * 0.45f)
+            lineTo(w * 0.71f, h * 0.45f)
+        }
+        drawPath(z1, color = tint, style = Stroke(width = zStroke, cap = StrokeCap.Round))
+
+        // Upper-right tiny 'z'
+        val z2 = Path().apply {
+            moveTo(w * 0.72f, h * 0.12f)
+            lineTo(w * 0.90f, h * 0.12f)
+            lineTo(w * 0.72f, h * 0.27f)
+            lineTo(w * 0.90f, h * 0.27f)
+        }
+        drawPath(z2, color = tint, style = Stroke(width = zStroke, cap = StrokeCap.Round))
     }
 }
 
@@ -396,23 +460,30 @@ internal fun SkipTransportControl(
     } else {
         "Skip backward $seconds seconds"
     }
+    // iOS Brink reference: soft lighter translucent disc with hairline rim
     val discFill = if (isLightCanvas) {
-        Color.Black.copy(alpha = 0.045f)
+        Color.White.copy(alpha = 0.24f)
     } else {
-        Color.White.copy(alpha = 0.08f)
+        Color.White.copy(alpha = 0.10f)
+    }
+    val discRim = if (isLightCanvas) {
+        Color.Black.copy(alpha = 0.05f)
+    } else {
+        Color.White.copy(alpha = 0.12f)
     }
 
     Box(
         modifier = Modifier
-            .size(50.dp)
+            .size(54.dp)
             .clip(CircleShape)
             .background(discFill)
+            .border(0.5.dp, discRim, CircleShape)
             .semantics { contentDescription = description }
             .clickable(role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Canvas(modifier = Modifier.size(36.dp)) {
-            val strokePx = 1.5.dp.toPx()
+        Canvas(modifier = Modifier.size(38.dp)) {
+            val strokePx = 1.6.dp.toPx()
             val inset = strokePx * 2.4f
             val arcSize = Size(size.width - inset * 2f, size.height - inset * 2f)
             val topLeft = Offset(inset, inset)
@@ -453,8 +524,8 @@ internal fun SkipTransportControl(
             text = seconds.toString(),
             style = tabularTextStyle(
                 TextStyle(
-                    fontSize = 12.sp,
-                    lineHeight = 12.sp,
+                    fontSize = 13.sp,
+                    lineHeight = 13.sp,
                     fontWeight = FontWeight.SemiBold,
                 ),
             ),

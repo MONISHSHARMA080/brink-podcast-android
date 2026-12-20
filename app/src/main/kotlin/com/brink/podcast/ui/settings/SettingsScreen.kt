@@ -13,10 +13,17 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.windowInsetsTopHeight
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
@@ -32,11 +39,13 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.TextStyle
@@ -102,62 +111,93 @@ internal fun SettingsScreenContent(
     var speedExpanded by rememberSaveable { mutableStateOf(false) }
     var storageExpanded by rememberSaveable { mutableStateOf(false) }
 
-    LazyColumn(
+    val topFadeBrush = remember(colors.bgCanvas) {
+        Brush.verticalGradient(
+            0.0f to colors.bgCanvas,
+            0.45f to colors.bgCanvas.copy(alpha = 0.85f),
+            1.0f to Color.Transparent,
+        )
+    }
+
+    Box(
         modifier = modifier
             .fillMaxSize()
             .background(colors.bgCanvas),
-        contentPadding = PaddingValues(
-            bottom = bottomContentPadding.calculateBottomPadding() + 28.dp,
-        ),
-        verticalArrangement = Arrangement.spacedBy(22.dp),
     ) {
-        item(key = "header") {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .statusBarsPadding()
-                    .padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 2.dp),
-                contentAlignment = Alignment.CenterStart,
-            ) {
-                Text(
-                    text = "Settings",
-                    style = TextStyle(
-                        fontSize = 32.sp,
-                        lineHeight = 38.sp,
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = (-0.5).sp,
-                    ),
-                    color = colors.textPrimary,
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(
+                bottom = bottomContentPadding.calculateBottomPadding() + 28.dp,
+            ),
+            verticalArrangement = Arrangement.spacedBy(22.dp),
+        ) {
+            item(key = "header") {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .statusBarsPadding()
+                        .padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 2.dp),
+                    contentAlignment = Alignment.CenterStart,
+                ) {
+                    Text(
+                        text = "Settings",
+                        style = TextStyle(
+                            fontSize = 32.sp,
+                            lineHeight = 38.sp,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = (-0.5).sp,
+                        ),
+                        color = colors.textPrimary,
+                    )
+                }
+            }
+
+            item(key = "appearance_section") {
+                AppearanceSection(
+                    themeMode = settings.themeMode,
+                    glassiness = settings.glassiness,
+                    onSetThemeMode = onSetThemeMode,
+                    onSetGlassiness = onSetGlassiness,
+                    onCommitGlassiness = onCommitGlassiness,
+                )
+            }
+
+            item(key = "playback_section") {
+                PlaybackSection(
+                    settings = settings,
+                    speedExpanded = speedExpanded,
+                    onToggleSpeedExpanded = { speedExpanded = !speedExpanded },
+                    onSetDefaultPlaybackSpeed = onSetDefaultPlaybackSpeed,
+                    onSetSkipIntervals = onSetSkipIntervals,
+                    onSetTrimSilence = onSetTrimSilence,
+                    onSetVoiceBoost = onSetVoiceBoost,
+                )
+            }
+
+            item(key = "privacy_section") {
+                PrivacySection(
+                    expanded = storageExpanded,
+                    onToggleExpanded = { storageExpanded = !storageExpanded },
                 )
             }
         }
 
-        item(key = "appearance_section") {
-            AppearanceSection(
-                themeMode = settings.themeMode,
-                glassiness = settings.glassiness,
-                onSetThemeMode = onSetThemeMode,
-                onSetGlassiness = onSetGlassiness,
-                onCommitGlassiness = onCommitGlassiness,
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .align(Alignment.TopCenter),
+        ) {
+            Spacer(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .windowInsetsTopHeight(WindowInsets.safeDrawing.only(WindowInsetsSides.Top))
+                    .background(colors.bgCanvas),
             )
-        }
-
-        item(key = "playback_section") {
-            PlaybackSection(
-                settings = settings,
-                speedExpanded = speedExpanded,
-                onToggleSpeedExpanded = { speedExpanded = !speedExpanded },
-                onSetDefaultPlaybackSpeed = onSetDefaultPlaybackSpeed,
-                onSetSkipIntervals = onSetSkipIntervals,
-                onSetTrimSilence = onSetTrimSilence,
-                onSetVoiceBoost = onSetVoiceBoost,
-            )
-        }
-
-        item(key = "privacy_section") {
-            PrivacySection(
-                expanded = storageExpanded,
-                onToggleExpanded = { storageExpanded = !storageExpanded },
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(18.dp)
+                    .background(topFadeBrush),
             )
         }
     }
