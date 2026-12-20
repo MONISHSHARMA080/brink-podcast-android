@@ -68,7 +68,7 @@ val LightBrinkColors = BrinkColors(
     accentSwitchOn = BrinkSwitchOn,
 )
 
-val LocalIsDarkTheme = compositionLocalOf { false }
+val LocalIsDarkTheme = compositionLocalOf { true }
 val LocalLiquidGlassLevel = compositionLocalOf { UserSettings.DEFAULT_GLASSINESS }
 val LocalBrinkColors = compositionLocalOf { DarkBrinkColors }
 

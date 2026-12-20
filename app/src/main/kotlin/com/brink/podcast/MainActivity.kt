@@ -2,19 +2,28 @@ package com.brink.podcast
 
 import android.Manifest
 import android.content.pm.PackageManager
+import android.graphics.Color as AndroidColor
+import android.graphics.drawable.ColorDrawable
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.graphics.toArgb
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.brink.podcast.model.ThemeMode
 import com.brink.podcast.model.UserSettings
 import com.brink.podcast.ui.BrinkAppShell
 import com.brink.podcast.ui.designsystem.theme.BrinkTheme
+import com.brink.podcast.ui.designsystem.theme.DarkBrinkColors
+import com.brink.podcast.ui.designsystem.theme.LightBrinkColors
 import dev.zacsweers.metrox.viewmodel.LocalMetroViewModelFactory
 
 class MainActivity : ComponentActivity() {
@@ -34,6 +43,28 @@ class MainActivity : ComponentActivity() {
             val settings by appGraph.settingsRepository
                 .observeSettings()
                 .collectAsStateWithLifecycle(initialValue = UserSettings())
+
+            val systemInDark = isSystemInDarkTheme()
+            val isDark = when (settings.themeMode) {
+                ThemeMode.System -> systemInDark
+                ThemeMode.Light -> false
+                ThemeMode.Dark -> true
+            }
+
+            SideEffect {
+                val windowBgColor = (if (isDark) DarkBrinkColors.bgCanvas else LightBrinkColors.bgCanvas).toArgb()
+                window.setBackgroundDrawable(ColorDrawable(windowBgColor))
+                window.decorView.setBackgroundColor(windowBgColor)
+                val barStyle = if (isDark) {
+                    SystemBarStyle.dark(AndroidColor.TRANSPARENT)
+                } else {
+                    SystemBarStyle.light(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT)
+                }
+                enableEdgeToEdge(
+                    statusBarStyle = barStyle,
+                    navigationBarStyle = barStyle,
+                )
+            }
 
             CompositionLocalProvider(
                 LocalMetroViewModelFactory provides appGraph.metroViewModelFactory,

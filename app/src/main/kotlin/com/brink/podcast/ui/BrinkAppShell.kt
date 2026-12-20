@@ -2,6 +2,9 @@ package com.brink.podcast.ui
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.ContentTransform
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.animation.SharedTransitionScope
@@ -13,6 +16,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
@@ -29,6 +33,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -53,6 +58,11 @@ import com.brink.podcast.playback.PodcastPlaybackController
 import com.brink.podcast.ui.designsystem.liquid.LiquidBottomChromeScrim
 import com.brink.podcast.ui.designsystem.liquid.LiquidBottomDock
 import com.brink.podcast.ui.designsystem.liquid.LiquidTabItem
+import com.brink.podcast.ui.designsystem.liquid.MiniPlayerEnterTransition
+import com.brink.podcast.ui.designsystem.liquid.MiniPlayerExitTransition
+import com.brink.podcast.ui.designsystem.liquid.NowPlayingEnterTransition
+import com.brink.podcast.ui.designsystem.liquid.NowPlayingExitTransition
+import com.brink.podcast.ui.designsystem.theme.LocalBrinkColors
 import com.brink.podcast.ui.home.HomeScreen
 import com.brink.podcast.ui.library.EpisodeDetailScreen
 import com.brink.podcast.ui.library.LibraryScreen
@@ -126,6 +136,7 @@ fun BrinkAppShell(
     var dockMinimized by rememberSaveable { mutableStateOf(false) }
     var nowPlayingExpanded by rememberSaveable { mutableStateOf(false) }
     var scrollAccumulator by remember { mutableFloatStateOf(0f) }
+    var isTabSwitch by remember { mutableStateOf(false) }
 
     val selectedTab: BrinkRoute = selectedTabKey.route
     val activeBackStack: NavBackStack<NavKey> = when (selectedTabKey) {
@@ -145,16 +156,19 @@ fun BrinkAppShell(
         expandDock()
         val target = TopLevelTab.fromRoute(tab)
         if (selectedTabKey == target) {
+            isTabSwitch = false
             while (activeBackStack.size > 1) {
                 activeBackStack.removeAt(activeBackStack.lastIndex)
             }
         } else {
+            isTabSwitch = true
             selectedTabKey = target
         }
     }
 
     fun navigateTo(route: BrinkRoute) {
         expandDock()
+        isTabSwitch = false
         if (activeBackStack.lastOrNull() != route) {
             activeBackStack.add(route)
         }
@@ -162,8 +176,10 @@ fun BrinkAppShell(
 
     fun navigateBack() {
         if (activeBackStack.size > 1) {
+            isTabSwitch = false
             activeBackStack.removeAt(activeBackStack.lastIndex)
         } else if (selectedTabKey != TopLevelTab.Home) {
+            isTabSwitch = true
             selectedTabKey = TopLevelTab.Home
         }
     }
@@ -180,62 +196,39 @@ fun BrinkAppShell(
         onExpand = { dockMinimized = false },
     )
 
-    val contentBackdrop = rememberLayerBackdrop()
+    val colors = LocalBrinkColors.current
+    val canvasColorState = rememberUpdatedState(colors.bgCanvas)
+    val contentBackdrop = rememberLayerBackdrop(
+        onDraw = {
+            drawRect(canvasColorState.value)
+            drawContent()
+        },
+    )
     val bottomPadding = computeBottomPadding(
         hasNowPlaying = playbackSnapshot.currentEpisode != null,
         dockMinimized = dockMinimized,
     )
 
-    SharedTransitionLayout(modifier = Modifier.fillMaxSize()) {
+    SharedTransitionLayout(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(colors.bgCanvas),
+    ) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
+                .background(colors.bgCanvas)
                 .nestedScroll(dockNestedScrollConnection),
         ) {
             NavDisplay(
                 backStack = activeBackStack,
                 onBack = ::navigateBack,
-                transitionSpec = {
-                    (
-                        slideInHorizontally(
-                            animationSpec = tween(durationMillis = 260, easing = FastOutSlowInEasing),
-                            initialOffsetX = { it },
-                        ) + fadeIn(tween(durationMillis = 200))
-                        ) togetherWith (
-                        slideOutHorizontally(
-                            animationSpec = tween(durationMillis = 260, easing = FastOutSlowInEasing),
-                            targetOffsetX = { -it / 4 },
-                        ) + fadeOut(tween(durationMillis = 180))
-                        )
-                },
-                popTransitionSpec = {
-                    (
-                        slideInHorizontally(
-                            animationSpec = tween(durationMillis = 260, easing = FastOutSlowInEasing),
-                            initialOffsetX = { -it / 4 },
-                        ) + fadeIn(tween(durationMillis = 200))
-                        ) togetherWith (
-                        slideOutHorizontally(
-                            animationSpec = tween(durationMillis = 260, easing = FastOutSlowInEasing),
-                            targetOffsetX = { it },
-                        ) + fadeOut(tween(durationMillis = 180))
-                        )
-                },
-                predictivePopTransitionSpec = {
-                    (
-                        slideInHorizontally(
-                            animationSpec = tween(durationMillis = 260, easing = FastOutSlowInEasing),
-                            initialOffsetX = { -it / 4 },
-                        ) + fadeIn(tween(durationMillis = 200))
-                        ) togetherWith (
-                        slideOutHorizontally(
-                            animationSpec = tween(durationMillis = 260, easing = FastOutSlowInEasing),
-                            targetOffsetX = { it },
-                        ) + fadeOut(tween(durationMillis = 180))
-                        )
-                },
+                transitionSpec = { navForwardTransition(isTabSwitch) },
+                popTransitionSpec = { navPopTransition(isTabSwitch) },
+                predictivePopTransitionSpec = { navPopTransition(isTabSwitch) },
                 modifier = Modifier
                     .fillMaxSize()
+                    .background(colors.bgCanvas)
                     .layerBackdrop(contentBackdrop),
                 entryProvider = entryProvider {
                     entry<BrinkRoute.Home> {
@@ -371,8 +364,12 @@ private fun BrinkBottomChromeAndPlayerOverlay(
     AnimatedContent(
         targetState = nowPlayingExpanded,
         transitionSpec = {
-            fadeIn(tween(durationMillis = 220)) togetherWith
-                fadeOut(tween(durationMillis = 180)) using SizeTransform(clip = false)
+            val contentTransform = if (targetState) {
+                NowPlayingEnterTransition togetherWith MiniPlayerExitTransition
+            } else {
+                MiniPlayerEnterTransition togetherWith NowPlayingExitTransition
+            }
+            contentTransform using SizeTransform(clip = false)
         },
         modifier = Modifier.fillMaxSize(),
         label = "nowPlayingSharedTransition",
@@ -462,3 +459,37 @@ private fun DirectoryPodcast.toDetailRoute(localId: String?): BrinkRoute.Podcast
         authorHint = author,
         artworkUrlHint = artworkUrl,
     )
+
+private fun navForwardTransition(isTabSwitch: Boolean): ContentTransform =
+    if (isTabSwitch) {
+        EnterTransition.None togetherWith ExitTransition.None
+    } else {
+        (
+            slideInHorizontally(
+                animationSpec = tween(durationMillis = 260, easing = FastOutSlowInEasing),
+                initialOffsetX = { it },
+            ) + fadeIn(tween(durationMillis = 200))
+            ) togetherWith (
+            slideOutHorizontally(
+                animationSpec = tween(durationMillis = 260, easing = FastOutSlowInEasing),
+                targetOffsetX = { -it / 4 },
+            ) + fadeOut(tween(durationMillis = 260))
+            )
+    }
+
+private fun navPopTransition(isTabSwitch: Boolean): ContentTransform =
+    if (isTabSwitch) {
+        EnterTransition.None togetherWith ExitTransition.None
+    } else {
+        (
+            slideInHorizontally(
+                animationSpec = tween(durationMillis = 260, easing = FastOutSlowInEasing),
+                initialOffsetX = { -it / 4 },
+            ) + fadeIn(tween(durationMillis = 200))
+            ) togetherWith (
+            slideOutHorizontally(
+                animationSpec = tween(durationMillis = 260, easing = FastOutSlowInEasing),
+                targetOffsetX = { it },
+            ) + fadeOut(tween(durationMillis = 260))
+            )
+    }
