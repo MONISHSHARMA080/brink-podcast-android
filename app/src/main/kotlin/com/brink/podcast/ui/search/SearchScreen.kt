@@ -22,10 +22,15 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Bookmark
+import androidx.compose.material.icons.rounded.BookmarkBorder
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.RssFeed
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -35,10 +40,14 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.TextStyle
@@ -52,6 +61,9 @@ import com.brink.podcast.model.Episode
 import com.brink.podcast.model.Podcast
 import com.brink.podcast.model.normalizeFeedUrl
 import com.brink.podcast.ui.designsystem.components.ArtworkImage
+import com.brink.podcast.ui.designsystem.components.SystemPlatformActions
+import com.brink.podcast.ui.designsystem.liquid.LiquidGlassDropdownMenu
+import com.brink.podcast.ui.designsystem.liquid.LiquidGlassMenuItem
 import com.brink.podcast.ui.designsystem.theme.LocalBrinkColors
 import dev.zacsweers.metrox.viewmodel.metroViewModel
 import kotlinx.coroutines.delay
@@ -81,6 +93,7 @@ fun SearchScreen(
         onOpenDirectoryPodcast = onOpenDirectoryPodcast,
         onOpenEpisode = onOpenEpisode,
         onPlayEpisode = viewModel::playEpisode,
+        onToggleBookmark = viewModel::toggleBookmark,
         onSubscribe = viewModel::subscribeByFeedUrl,
         onDismissBanner = viewModel::dismissBanner,
         bottomContentPadding = bottomContentPadding,
@@ -96,6 +109,7 @@ internal fun SearchScreenContent(
     onOpenDirectoryPodcast: (DirectoryPodcast, String?) -> Unit,
     onOpenEpisode: (String) -> Unit,
     onPlayEpisode: (Episode) -> Unit,
+    onToggleBookmark: (Episode) -> Unit = {},
     onSubscribe: (String) -> Unit,
     onDismissBanner: () -> Unit,
     bottomContentPadding: PaddingValues = PaddingValues(bottom = 172.dp),
@@ -176,8 +190,10 @@ internal fun SearchScreenContent(
                     items(uiState.localEpisodes, key = { "local_ep_${it.id}" }) { episode ->
                         LocalEpisodeSearchRow(
                             episode = episode,
+                            isBookmarked = episode.id in uiState.bookmarkedEpisodeIds,
                             onClick = { onOpenEpisode(episode.id) },
                             onPlay = { onPlayEpisode(episode) },
+                            onToggleBookmark = { onToggleBookmark(episode) },
                         )
                     }
                 }
@@ -488,10 +504,14 @@ private fun LocalPodcastSearchRow(
 @Composable
 private fun LocalEpisodeSearchRow(
     episode: Episode,
+    isBookmarked: Boolean,
     onClick: () -> Unit,
     onPlay: () -> Unit,
+    onToggleBookmark: () -> Unit,
 ) {
     val colors = LocalBrinkColors.current
+    val context = LocalContext.current
+    var showMenu by remember { mutableStateOf(false) }
     Surface(
         modifier = Modifier
             .fillMaxWidth()
@@ -545,6 +565,45 @@ private fun LocalEpisodeSearchRow(
                     tint = colors.textPrimary,
                     modifier = Modifier.size(20.dp),
                 )
+            }
+            Box {
+                IconButton(onClick = { showMenu = true }, modifier = Modifier.size(34.dp)) {
+                    Icon(
+                        imageVector = Icons.Rounded.MoreHoriz,
+                        contentDescription = "Episode actions",
+                        tint = colors.textSecondary,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+                LiquidGlassDropdownMenu(
+                    expanded = showMenu,
+                    onDismissRequest = { showMenu = false },
+                ) {
+                    LiquidGlassMenuItem(
+                        text = if (isBookmarked) "Remove Bookmark" else "Bookmark",
+                        icon = if (isBookmarked) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder,
+                        onClick = {
+                            showMenu = false
+                            onToggleBookmark()
+                        },
+                    )
+                    LiquidGlassMenuItem(
+                        text = "Episode Details",
+                        icon = Icons.Rounded.Info,
+                        onClick = {
+                            showMenu = false
+                            onClick()
+                        },
+                    )
+                    LiquidGlassMenuItem(
+                        text = "Share Episode",
+                        icon = Icons.Rounded.Share,
+                        onClick = {
+                            showMenu = false
+                            SystemPlatformActions.shareEpisode(context, episode)
+                        },
+                    )
+                }
             }
         }
     }

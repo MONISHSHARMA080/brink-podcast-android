@@ -6,6 +6,7 @@ import com.brink.podcast.data.repository.EpisodeRepository
 import com.brink.podcast.data.repository.PodcastRepository
 import com.brink.podcast.data.repository.QueueRepository
 import com.brink.podcast.model.AppScope
+import com.brink.podcast.model.Bookmark
 import com.brink.podcast.model.Episode
 import com.brink.podcast.model.Podcast
 import com.brink.podcast.model.QueueEntry
@@ -25,6 +26,7 @@ data class HomeUiState(
     val continueListening: List<Episode> = emptyList(),
     val recentReleases: List<Episode> = emptyList(),
     val followedShows: List<Podcast> = emptyList(),
+    val bookmarkedEpisodeIds: Set<String> = emptySet(),
     val isRefreshing: Boolean = false,
     val errorMessage: String? = null,
 )
@@ -46,8 +48,9 @@ class HomeViewModel(
         queueRepository.observeQueue(),
         episodeRepository.observeAllEpisodes(),
         podcastRepository.observePodcasts(),
-    ) { queue, episodes, podcasts ->
-        HomeDataSnapshot(queue = queue, episodes = episodes, podcasts = podcasts)
+        episodeRepository.observeAllBookmarks(),
+    ) { queue, episodes, podcasts, bookmarks ->
+        HomeDataSnapshot(queue = queue, episodes = episodes, podcasts = podcasts, bookmarks = bookmarks)
     }
 
     val uiState: StateFlow<HomeUiState> = combine(
@@ -59,6 +62,7 @@ class HomeViewModel(
             queue = data.queue,
             allEpisodes = data.episodes,
             podcasts = data.podcasts,
+            bookmarks = data.bookmarks,
             refreshing = refreshing,
             error = error,
         )
@@ -89,6 +93,12 @@ class HomeViewModel(
         }
     }
 
+    fun toggleBookmark(episode: Episode) {
+        viewModelScope.launch {
+            episodeRepository.toggleBookmark(episode.id, episode.positionMs)
+        }
+    }
+
     fun dismissError() {
         errorMessage.value = null
     }
@@ -98,12 +108,14 @@ private data class HomeDataSnapshot(
     val queue: List<QueueEntry>,
     val episodes: List<Episode>,
     val podcasts: List<Podcast>,
+    val bookmarks: List<Bookmark>,
 )
 
 private fun buildHomeUiState(
     queue: List<QueueEntry>,
     allEpisodes: List<Episode>,
     podcasts: List<Podcast>,
+    bookmarks: List<Bookmark>,
     refreshing: Boolean,
     error: String?,
 ): HomeUiState {
@@ -138,6 +150,7 @@ private fun buildHomeUiState(
         continueListening = inProgress.take(8),
         recentReleases = allEpisodes.sortedByDescending { it.publishedEpochMs }.take(10),
         followedShows = podcasts.take(12),
+        bookmarkedEpisodeIds = bookmarks.asSequence().map { it.episodeId }.toSet(),
         isRefreshing = refreshing,
         errorMessage = error,
     )

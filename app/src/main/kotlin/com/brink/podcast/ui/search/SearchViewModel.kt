@@ -27,6 +27,7 @@ data class SearchUiState(
     val subscribedPodcastIdsByFeedUrl: Map<String, String> = emptyMap(),
     val localPodcasts: List<Podcast> = emptyList(),
     val localEpisodes: List<Episode> = emptyList(),
+    val bookmarkedEpisodeIds: Set<String> = emptySet(),
     val directoryResults: List<DirectoryPodcast> = emptyList(),
     val isSearchingDirectory: Boolean = false,
     val isSubmittingFeed: Boolean = false,
@@ -59,15 +60,22 @@ class SearchViewModel(
 
     private var directorySearchJob: Job? = null
 
-    val uiState: StateFlow<SearchUiState> = combine(
-        query,
+    private val libraryFlow = combine(
         podcastRepository.observePodcasts(),
         episodeRepository.observeAllEpisodes(),
+        episodeRepository.observeAllBookmarks(),
+    ) { podcasts, episodes, bookmarks ->
+        Triple(podcasts, episodes, bookmarks.asSequence().map { it.episodeId }.toSet())
+    }
+
+    val uiState: StateFlow<SearchUiState> = combine(
+        query,
+        libraryFlow,
         directoryResults,
         combine(isSearchingDirectory, isSubmittingFeed, statusMessage, errorMessage) { s, sub, msg, err ->
             SearchStatusSnapshot(s, sub, msg, err)
         },
-    ) { currentQuery, podcasts, episodes, directory, status ->
+    ) { currentQuery, (podcasts, episodes, bookmarkedIds), directory, status ->
         val trimmed = currentQuery.trim()
         val matchingPodcasts = if (trimmed.isEmpty()) {
             emptyList()
@@ -94,6 +102,7 @@ class SearchViewModel(
             },
             localPodcasts = matchingPodcasts,
             localEpisodes = matchingEpisodes,
+            bookmarkedEpisodeIds = bookmarkedIds,
             directoryResults = directory,
             isSearchingDirectory = status.isSearchingDirectory,
             isSubmittingFeed = status.isSubmittingFeed,
@@ -158,6 +167,12 @@ class SearchViewModel(
 
     fun playEpisode(episode: Episode) {
         playbackController.playEpisode(episode)
+    }
+
+    fun toggleBookmark(episode: Episode) {
+        viewModelScope.launch {
+            episodeRepository.toggleBookmark(episode.id, episode.positionMs)
+        }
     }
 
     fun dismissBanner() {

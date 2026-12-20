@@ -31,6 +31,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Bookmark
+import androidx.compose.material.icons.rounded.BookmarkBorder
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -108,6 +110,7 @@ fun HomeScreen(
         onRefresh = viewModel::refreshAll,
         onPlayEpisode = viewModel::playEpisode,
         onEnqueueNext = viewModel::enqueueNext,
+        onToggleBookmark = viewModel::toggleBookmark,
         onDismissError = viewModel::dismissError,
         bottomContentPadding = bottomContentPadding,
     )
@@ -125,6 +128,7 @@ internal fun HomeScreenContent(
     onRefresh: () -> Unit,
     onPlayEpisode: (Episode) -> Unit,
     onEnqueueNext: (String) -> Unit,
+    onToggleBookmark: (Episode) -> Unit = {},
     onDismissError: () -> Unit,
     bottomContentPadding: PaddingValues = PaddingValues(bottom = 172.dp),
     modifier: Modifier = Modifier,
@@ -203,6 +207,7 @@ internal fun HomeScreenContent(
                         val episode = uiState.upNextCards[page]
                         HomeHeroEpisodeCard(
                             episode = episode,
+                            isBookmarked = episode.id in uiState.bookmarkedEpisodeIds,
                             artworkHeight = heroArtworkHeight,
                             pageOffsetProvider = {
                                 ((pagerState.currentPage - page) + pagerState.currentPageOffsetFraction)
@@ -212,6 +217,7 @@ internal fun HomeScreenContent(
                             onOpenPodcast = { onOpenPodcast(episode.podcastId) },
                             onPlay = { onPlayEpisode(episode) },
                             onEnqueueNext = { onEnqueueNext(episode.id) },
+                            onToggleBookmark = { onToggleBookmark(episode) },
                         )
                     }
                     if (uiState.upNextCards.size > 1) {
@@ -324,10 +330,12 @@ internal fun HomeScreenContent(
                     BrinkEpisodeCard(
                         episode = episode,
                         showBottomDivider = index < uiState.recentReleases.lastIndex,
+                        isBookmarked = episode.id in uiState.bookmarkedEpisodeIds,
                         onOpenPodcast = { onOpenPodcast(episode.podcastId) },
                         onOpenEpisode = { onOpenEpisode(episode.id) },
                         onPlay = { onPlayEpisode(episode) },
                         onEnqueueNext = { onEnqueueNext(episode.id) },
+                        onToggleBookmark = { onToggleBookmark(episode) },
                     )
                 }
             }
@@ -456,12 +464,14 @@ private fun HomeUpNextHeader(onClick: () -> Unit) {
 @Composable
 private fun HomeHeroEpisodeCard(
     episode: Episode,
+    isBookmarked: Boolean,
     artworkHeight: Dp,
     pageOffsetProvider: () -> Float,
     onOpenEpisode: () -> Unit,
     onOpenPodcast: () -> Unit,
     onPlay: () -> Unit,
     onEnqueueNext: () -> Unit,
+    onToggleBookmark: () -> Unit,
 ) {
     val context = LocalContext.current
     var showMenu by remember { mutableStateOf(false) }
@@ -668,6 +678,14 @@ private fun HomeHeroEpisodeCard(
                                 onClick = {
                                     showMenu = false
                                     onEnqueueNext()
+                                },
+                            )
+                            LiquidGlassMenuItem(
+                                text = if (isBookmarked) "Remove Bookmark" else "Bookmark",
+                                icon = if (isBookmarked) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder,
+                                onClick = {
+                                    showMenu = false
+                                    onToggleBookmark()
                                 },
                             )
                             LiquidGlassMenuItem(
