@@ -41,10 +41,6 @@ private val ShowSpeedCycle: List<Float?> = listOf(null, 1.0f, 1.2f, 1.5f, 1.8f, 
 private val ShowBoolCycle: List<Boolean?> = listOf(null, true, false)
 private val ShowSkipOptions: List<Int> = listOf(0, 15, 30, 60, 90)
 
-/**
- * Brink iOS modal sheet for per-show playback overrides and intro/outro skip intervals
- * (matching Phone 3 Smart Skip styling).
- */
 @Composable
 internal fun ShowSettingsSheetContent(
     podcast: Podcast,
@@ -72,7 +68,6 @@ internal fun ShowSettingsSheetContent(
     ) {
         Spacer(Modifier.height(10.dp))
 
-        // 36dp x 4dp top drag handle
         Box(
             modifier = Modifier
                 .width(36.dp)
@@ -83,7 +78,6 @@ internal fun ShowSettingsSheetContent(
 
         Spacer(Modifier.height(10.dp))
 
-        // Header: centered "Show Settings" + top-right frosted "Done" pill
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -123,7 +117,6 @@ internal fun ShowSettingsSheetContent(
 
         Spacer(Modifier.height(20.dp))
 
-        // Section 1: Playback Overrides
         ShowSettingsSectionTitle(title = "Playback Overrides")
         Spacer(Modifier.height(8.dp))
 
@@ -204,7 +197,6 @@ internal fun ShowSettingsSheetContent(
 
         Spacer(Modifier.height(22.dp))
 
-        // Section 2: Intro & Outro Skip
         ShowSettingsSectionTitle(title = "Intro & Outro Skip")
         Spacer(Modifier.height(8.dp))
 
@@ -278,7 +270,6 @@ internal fun ShowSettingsSheetContent(
 
         Spacer(Modifier.height(22.dp))
 
-        // Bottom reset pill
         Box(
             modifier = Modifier
                 .fillMaxWidth()

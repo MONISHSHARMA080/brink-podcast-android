@@ -7,9 +7,6 @@ import android.provider.Settings
 import com.brink.podcast.model.Episode
 import com.brink.podcast.model.Podcast
 
-/**
- * Android platform intents for sharing episodes/shows and launching the system audio output picker.
- */
 object SystemPlatformActions {
 
     private const val ACTION_LAUNCH_MEDIA_OUTPUT_DIALOG =

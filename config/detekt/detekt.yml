@@ -37,6 +37,11 @@ complexity:
     allowedDepth: 4
 
 style:
+  ForbiddenComment:
+    active: true
+    comments:
+      - value: '.*'
+        reason: 'Comments are forbidden in this codebase.'
   MagicNumber:
     active: false
   MaxLineLength:

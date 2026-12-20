@@ -13,11 +13,6 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Fill
 import androidx.compose.ui.graphics.drawscope.Stroke
 
-/**
- * Smoothly morphs between a rounded Play triangle (isPlaying = false) and two rounded Pause
- * bars (isPlaying = true). Reads [morph] strictly inside [Canvas] (Draw phase) and reuses
- * [Path] instances to avoid per-frame allocations and recompositions.
- */
 @Composable
 fun AnimatedPlayPauseGlyph(
     isPlaying: Boolean,

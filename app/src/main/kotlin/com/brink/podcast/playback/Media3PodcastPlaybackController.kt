@@ -254,7 +254,6 @@ class Media3PodcastPlaybackController(
             } catch (ce: CancellationException) {
                 throw ce
             } catch (_: Throwable) {
-                // Best-effort persistence; do not crash playback on DataStore IO error.
             }
         }
     }

@@ -404,13 +404,13 @@ private fun HomeCarouselPageIndicator(
 }
 
 private fun computeBelowEpisodesItemIndex(uiState: HomeUiState): Int? {
-    var index = 1 // home_header
+    var index = 1
     if (uiState.errorMessage != null) index += 1
-    index += if (uiState.upNextCards.isNotEmpty()) 2 else 1 // up_next_header + carousel, or home_empty
-    index += 1 // quick_stacks
+    index += if (uiState.upNextCards.isNotEmpty()) 2 else 1
+    index += 1
     if (uiState.continueListening.isNotEmpty()) {
         val continueHeaderIndex = index
-        index += 2 // continue_header + continue_shelf
+        index += 2
         if (uiState.recentReleases.isEmpty()) return continueHeaderIndex
     }
     return if (uiState.recentReleases.isNotEmpty()) index else null
@@ -537,7 +537,6 @@ private fun HomeHeroEpisodeCard(
             .clickable(onClick = onOpenEpisode),
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
-            // Crisp edge-to-edge artwork with horizontal parallax depth and seamless bottom dissolve into card color
             Box(
                 modifier = Modifier
                     .fillMaxWidth()

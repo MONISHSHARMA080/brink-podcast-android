@@ -3,22 +3,11 @@ package com.brink.podcast.model
 import kotlinx.serialization.Serializable
 import java.util.UUID
 
-/**
- * Application-wide Metro DI scope marker shared across all modules.
- */
 abstract class AppScope private constructor()
 
-/**
- * Normalizes an RSS feed URL by trimming whitespace and stripping trailing slashes
- * while preserving scheme, host, and path.
- */
 fun normalizeFeedUrl(feedUrl: String): String =
     feedUrl.trim().trimEnd('/')
 
-/**
- * Canonical deterministic podcast ID derived from a normalized RSS feed URL.
- * Used identically for directory previews and subscribed Room entities.
- */
 fun stablePodcastId(feedUrl: String): String =
     UUID.nameUUIDFromBytes(normalizeFeedUrl(feedUrl).toByteArray(Charsets.UTF_8)).toString()
 

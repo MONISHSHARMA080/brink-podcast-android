@@ -12,20 +12,11 @@ import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
 import com.brink.podcast.MainActivity
 
-/**
- * Internal bridge allowing [Media3PodcastPlaybackController] to share its active [ExoPlayer]
- * with [PodcastPlaybackService] so lock-screen, notification, and Bluetooth media controls
- * stay synchronized with in-app state without requiring Activity/Service DI boilerplate.
- */
 internal object PlaybackPlayerBridge {
     @Volatile
     var sharedPlayer: ExoPlayer? = null
 }
 
-/**
- * Background Media3 [MediaSessionService] hosting [ExoPlayer] for lock-screen controls,
- * media notifications, and headset/Bluetooth button handling.
- */
 @OptIn(UnstableApi::class)
 class PodcastPlaybackService : MediaSessionService() {
 

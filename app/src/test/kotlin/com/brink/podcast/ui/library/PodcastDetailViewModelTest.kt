@@ -182,20 +182,17 @@ class PodcastDetailViewModelTest {
         drainMain()
         assertFalse(viewModel.uiState.value.isSubscribed)
 
-        // Follow
         viewModel.toggleSubscription()
         drainMain()
         assertTrue(viewModel.uiState.value.isSubscribed)
         assertEquals("Following Show A", viewModel.uiState.value.statusMessage)
 
-        // Unfollow
         viewModel.toggleSubscription()
         drainMain()
         assertFalse(viewModel.uiState.value.isSubscribed)
         assertEquals("Unfollowed Show A", viewModel.uiState.value.statusMessage)
         assertEquals(1, viewModel.uiState.value.episodes.size)
 
-        // Re-follow
         viewModel.toggleSubscription()
         drainMain()
         assertTrue(viewModel.uiState.value.isSubscribed)
@@ -240,14 +237,12 @@ class PodcastDetailViewModelTest {
         viewModel.loadPodcast(podcastId = idA, feedUrl = feedUrlA, titleHint = "Show A")
         drainMain()
 
-        // Failure case surfaces error message
         episodeRepo.downloadResult = Result.failure(IllegalStateException("Disk full"))
         viewModel.toggleDownload(episodeA1)
         drainMain()
         assertTrue(viewModel.uiState.value.isSubscribed)
         assertEquals("Disk full", viewModel.uiState.value.statusMessage)
 
-        // Success case surfaces confirmation message
         episodeRepo.downloadResult = Result.success("/tmp/a1.mp3")
         viewModel.toggleDownload(episodeA1)
         drainMain()

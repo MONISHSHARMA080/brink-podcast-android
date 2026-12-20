@@ -13,11 +13,6 @@ private val HtmlTagRegex = Regex("""<[a-zA-Z/!][^>]*>""")
 private val HtmlEntityRegex = Regex("""&(?:#\d+|#x[0-9a-fA-F]+|[a-zA-Z][a-zA-Z0-9]+);""")
 private val ExcessBlankLinesRegex = Regex("""(\s*<br\s*/?>\s*){3,}""", RegexOption.IGNORE_CASE)
 
-/**
- * Parses HTML podcast show notes into a Compose [AnnotatedString] with clickable links,
- * bold/italic formatting, and decoded HTML entities. Plain-text descriptions without HTML
- * tags or entities are returned verbatim (trimmed) so author newlines are preserved.
- */
 fun parseHtmlShowNotes(
     raw: String,
     linkColor: Color,
@@ -50,10 +45,6 @@ fun parseHtmlShowNotes(
     ).trimWhitespace()
 }
 
-/**
- * Strips HTML markup and decodes entities into clean, single-spaced plain text
- * suitable for 2–3 line preview rows in Library and Podcast Detail.
- */
 fun stripHtmlToPlainText(raw: String): String {
     val trimmed = raw.trim()
     if (trimmed.isEmpty()) return ""

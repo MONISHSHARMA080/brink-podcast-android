@@ -76,9 +76,6 @@ private val FallbackEditorialColors: List<Color> = listOf(
     Color(0xFF37474F),
 )
 
-/**
- * Full-bleed canvas color & ink metadata derived from a show/episode's editorial cover art.
- */
 data class ArtworkCanvasPalette(
     val topColor: Color,
     val bottomColor: Color,
@@ -109,10 +106,6 @@ private fun resolveEditorialShowKind(seedId: String, title: String): EditorialSh
     }
 }
 
-/**
- * Returns the primary editorial hue associated with a show [seedId] / [title], used for
- * Now Playing backdrops and Podcast Detail hero gradients.
- */
 fun artworkAccentColorFor(seedId: String, title: String = ""): Color =
     when (resolveEditorialShowKind(seedId, title)) {
         EditorialShowKind.Decoder -> DecoderSageTop
@@ -126,10 +119,6 @@ fun artworkAccentColorFor(seedId: String, title: String = ""): Color =
         }
     }
 
-/**
- * Returns the full-bleed canvas palette (top/bottom field color, play-icon accent, and ink polarity)
- * for full-bleed screens such as NowPlayingSheet and EpisodeDetailScreen.
- */
 fun artworkCanvasPaletteFor(
     seedId: String,
     podcastTitle: String = "",
@@ -184,9 +173,6 @@ fun artworkCanvasPaletteFor(
     }
 }
 
-/**
- * Returns a deterministic rich gradient [Brush] derived from [seedId].
- */
 fun artworkBrushFor(seedId: String, title: String = ""): Brush {
     val base = artworkAccentColorFor(seedId, title)
     return Brush.linearGradient(
@@ -202,10 +188,6 @@ fun artworkBrushFor(seedId: String, title: String = ""): Brush {
     )
 }
 
-/**
- * Renders podcast or episode artwork via Coil 3 [AsyncImage] with deterministic, magazine-grade
- * editorial cover art when offline, loading, or running in Roborazzi JVM tests.
- */
 @Composable
 fun ArtworkImage(
     url: String,
@@ -237,10 +219,6 @@ fun ArtworkImage(
     }
 }
 
-/**
- * Seamless full-bleed hero artwork for EpisodeDetailScreen — renders emblem/editorial artwork
- * directly on the parent full-bleed color canvas with no card frame or border.
- */
 @Composable
 fun EpisodeHeroArtwork(
     url: String,
@@ -356,11 +334,6 @@ private data class DecoderCandle(
     val isLime: Boolean,
 )
 
-/**
- * High-contrast magazine-grade editorial graphic for Decoder on a light sage-gray full-bleed canvas:
- * bold organic black silhouette, rising market candlestick bars on the right, and a luminous
- * acid-chartreuse geometric silicon/lens prism motif with halftone texture in the center.
- */
 @Composable
 private fun DecoderEditorialCover(modifier: Modifier = Modifier) {
     Canvas(modifier = modifier.background(DecoderSageTop)) {
@@ -424,7 +397,6 @@ private fun DrawScope.drawDecoderGeometricMotif(w: Float, h: Float) {
     val center = Offset(w * 0.50f, h * 0.51f)
     val outerRadius = w * 0.255f
 
-    // Luminous acid-chartreuse editorial orb with dramatic duotone lighting
     drawCircle(
         brush = Brush.radialGradient(
             colors = listOf(
@@ -440,7 +412,6 @@ private fun DrawScope.drawDecoderGeometricMotif(w: Float, h: Float) {
         center = center,
     )
 
-    // Precision concentric architectural rings evoking optical/silicon geometry
     val ringStroke = (w * 0.0065f).coerceAtLeast(1.6f)
     drawCircle(
         color = DecoderDeepInk.copy(alpha = 0.72f),
@@ -455,7 +426,6 @@ private fun DrawScope.drawDecoderGeometricMotif(w: Float, h: Float) {
         style = Stroke(width = ringStroke * 1.2f),
     )
 
-    // Editorial diagonal duotone slice / prism ribbon
     val prismPath = Path().apply {
         moveTo(center.x - outerRadius * 0.82f, center.y + outerRadius * 0.36f)
         lineTo(center.x + outerRadius * 0.18f, center.y - outerRadius * 0.62f)
@@ -476,7 +446,6 @@ private fun DrawScope.drawDecoderGeometricMotif(w: Float, h: Float) {
         ),
     )
 
-    // Crisp halftone dot-matrix arc along upper-left highlight
     val dots = 11
     for (i in 0 until dots) {
         val angle = (-2.35 + i * 0.16)
@@ -490,7 +459,6 @@ private fun DrawScope.drawDecoderGeometricMotif(w: Float, h: Float) {
         )
     }
 
-    // Precision architectural horizontal scanlines inside lower hemisphere
     for (row in 0..4) {
         val y = center.y + outerRadius * (0.20f + row * 0.12f)
         val halfSpan = outerRadius * (0.64f - row * 0.10f)
@@ -504,10 +472,6 @@ private fun DrawScope.drawDecoderGeometricMotif(w: Float, h: Float) {
     }
 }
 
-/**
- * Seamless full-bleed gold 5-point crown + bold serif "ROLEX" emblem rendered directly on
- * the unbroken emerald canvas (Phone 2).
- */
 @Composable
 private fun RolexSeamlessHeroEmblem(modifier: Modifier = Modifier) {
     Column(

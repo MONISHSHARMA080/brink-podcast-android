@@ -482,7 +482,6 @@ private fun LiquidGlassPlayerModalSheet(
                         .padding(horizontal = 16.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    // Draggable header zone (grabber + title/subtitle)
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -673,7 +672,6 @@ private fun NowPlayingArtworkStage(
                 .navigationBarsPadding(),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            // Full-bleed color backdrop behind status bar/cutout; crisp 1:1 square artwork framed cleanly below top bar
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -708,7 +706,6 @@ private fun NowPlayingArtworkStage(
                 }
             }
 
-            // Editorial title block: show link -> 6dp -> 2-line title
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -749,7 +746,6 @@ private fun NowPlayingArtworkStage(
 
             Spacer(modifier = Modifier.height(14.dp))
 
-            // Flat 6dp capsule scrubber -> 6dp -> tabular timestamps (20dp horizontal inset)
             var scrubbingFraction by remember(episode?.id) { mutableStateOf<Float?>(null) }
             val displayedPositionMs = scrubbingFraction?.let { frac ->
                 (frac * snapshot.durationMs).toLong().coerceIn(0L, snapshot.durationMs.coerceAtLeast(0L))
@@ -802,7 +798,6 @@ private fun NowPlayingArtworkStage(
 
             Spacer(modifier = Modifier.height(22.dp))
 
-            // Transport row: 54dp frosted skip-15 <- 26dp -> 82dp white Play circle <- 26dp -> 54dp frosted skip-30
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(26.dp, Alignment.CenterHorizontally),
@@ -833,7 +828,6 @@ private fun NowPlayingArtworkStage(
 
             Spacer(modifier = Modifier.height(26.dp))
 
-            // Compact bottom utility row (42dp height, SpaceBetween, 20dp horizontal & 18dp bottom padding)
             NowPlayingBottomActionRow(
                 isLightCanvas = palette.isLightCanvas,
                 inkColor = inkColor,
@@ -846,7 +840,6 @@ private fun NowPlayingArtworkStage(
             )
         }
 
-        // Top floating translucent control bar overlaid cleanly above the full-bleed artwork (zIndex 10f)
         NowPlayingTopBar(
             isLightCanvas = palette.isLightCanvas,
             inkColor = inkColor,

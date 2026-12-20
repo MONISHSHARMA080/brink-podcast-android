@@ -585,8 +585,8 @@ private fun sampleRolexEpisodeDetailState(): EpisodeDetailUiState {
             "and how Rolex turned scarcity and vertical integration into the most resilient luxury brand " +
             "in modern history.",
         audioUrl = "https://example.com/acquired-rolex.mp3",
-        publishedEpochMs = 1_746_230_400_000L, // May 3, 2025 UTC
-        durationMs = 17_460_000L, // 4h 51 min
+        publishedEpochMs = 1_746_230_400_000L,
+        durationMs = 17_460_000L,
         positionMs = 0L,
         isPlayed = false,
         isStarred = true,
@@ -807,9 +807,6 @@ private fun SearchDirectoryWithFloatingDockPreview(
         }
     }
 }
-
-
-
 
 @OptIn(ExperimentalSharedTransitionApi::class)
 @Composable

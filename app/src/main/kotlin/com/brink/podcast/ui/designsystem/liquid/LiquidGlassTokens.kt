@@ -7,11 +7,6 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
-/**
- * Multi-layer optical, rim, shadow, and refraction parameters for an iOS 26 Liquid Glass surface
- * interpolated continuously from [glassiness] (`0.0f` = solid `surfaceGrouped`, `1.0f` = authentic
- * clear Liquid Glass optics with crisp edge refraction and zero washed-out white top glare).
- */
 @Immutable
 data class LiquidGlassTokens(
     val glassiness: Float,
@@ -77,8 +72,6 @@ data class LiquidGlassTokens(
         }
 
         private fun computeBodyFill(g: Float, isDark: Boolean, useBackdropShader: Boolean): Color {
-            // Monotonically clear out from opaque solid (g = 0) to crisp translucent glass (g = 1)
-            // so the AGSL lens refraction behind the surface stays clearly visible in both themes.
             val targetMaxGlassAlpha = if (isDark) 0.28f else 0.30f
             val alpha = 1f + (targetMaxGlassAlpha - 1f) * g
             val base = when {

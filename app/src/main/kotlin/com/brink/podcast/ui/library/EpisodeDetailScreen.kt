@@ -456,7 +456,6 @@ private fun EpisodeTopFloatingBar(
         }
     }
 
-    // Top floating adaptive frosted glass controls: standalone ‹, right standalone ▶ + joined [↓ •••] pill
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -485,7 +484,6 @@ private fun EpisodeTopFloatingBar(
                 onClick = onPlayEpisode,
             )
 
-            // Joined 40dp frosted glass pill holding ↓ and •••
             Box {
                 Row(
                     modifier = Modifier

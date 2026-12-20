@@ -147,7 +147,6 @@ internal fun PodcastHeroHeader(
         modifier = Modifier.fillMaxWidth(),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        // Crisp full-bleed edge-to-edge artwork with zero bottom fade/blur so cover typography stays sharp.
         val heroBoxModifier = if (heroHeight != null) {
             Modifier.fillMaxWidth().height(heroHeight)
         } else {
@@ -241,8 +240,6 @@ internal fun PodcastHeroHeader(
 
         Spacer(Modifier.height(12.dp))
 
-        // Full-bleed artwork carries the show identity (matching Brink iOS Scamtown reference);
-        // keep only a subtle publisher/author line above the primary action row.
         Column(
             modifier = Modifier
                 .fillMaxWidth()

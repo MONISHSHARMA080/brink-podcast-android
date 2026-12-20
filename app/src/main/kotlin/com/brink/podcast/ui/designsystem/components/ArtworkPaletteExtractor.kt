@@ -45,11 +45,6 @@ private object ArtworkPaletteCache {
     }
 }
 
-/**
- * Downsamples [bitmap] to a 32×32 grid and extracts a dominant full-bleed background color
- * plus dedicated top-edge and bottom-edge colors using hue/neutral bucketing so center subjects
- * (portraits, logos, text) never muddy the extracted canvas colors.
- */
 private data class SampledBitmapGrid(
     val pixels: IntArray,
     val width: Int,
@@ -229,10 +224,6 @@ fun extractArtworkCanvasPalette(bitmap: Bitmap): ArtworkCanvasPalette {
     )
 }
 
-/**
- * Resolves a live full-bleed [ArtworkCanvasPalette] for [artworkUrl], starting immediately from
- * [artworkCanvasPaletteFor] and smoothly animating to the extracted remote bitmap palette once loaded.
- */
 @Composable
 fun rememberArtworkCanvasPalette(
     artworkUrl: String?,

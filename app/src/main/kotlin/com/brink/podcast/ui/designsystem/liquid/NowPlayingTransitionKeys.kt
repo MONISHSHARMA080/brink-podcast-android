@@ -35,10 +35,6 @@ object NowPlayingTransitionKeys {
     const val Artwork = "now_playing_artwork"
 }
 
-/**
- * Unified critically-damped spring for both the player container and focal artwork so they
- * travel in lockstep with zero mid-flight drift or bounce jitter.
- */
 @OptIn(ExperimentalSharedTransitionApi::class)
 val NowPlayingBoundsTransform: BoundsTransform = BoundsTransform { _, _ ->
     spring(
@@ -179,10 +175,6 @@ fun Modifier.optionalSharedElement(
     }
 }
 
-/**
- * Returns animated corner radius as [State] so callers defer reads to Draw/Overlay phases
- * instead of triggering per-frame recompositions during shared-element transitions.
- */
 @Composable
 fun rememberTransitionCornerRadiusState(
     animatedVisibilityScope: AnimatedVisibilityScope?,
@@ -209,10 +201,6 @@ fun rememberTransitionCornerRadiusState(
     }
 }
 
-/**
- * Evaluates [radiusState] inside the shared-transition Overlay draw phase, reusing a single
- * [Path] instance to avoid per-frame allocations and recompositions.
- */
 @OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
 fun rememberDynamicOverlayClip(radiusProvider: () -> Dp): SharedTransitionScope.OverlayClip {

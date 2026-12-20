@@ -94,13 +94,6 @@ private val PlayPillLabelStyle = tabularTextStyle(
 private val CardPressSpring = spring<Float>(dampingRatio = 0.80f, stiffness = 500f)
 private val PlayPillPressSpring = spring<Float>(dampingRatio = 0.72f, stiffness = 520f)
 
-/**
- * Shared iOS Brink-parity editorial episode row used across Home and Library feeds.
- *
- * Features a rounded-square artwork header with show metadata, crisp 2-line title,
- * optional HTML-stripped 2-line excerpt, tonal play/resume capsule with inline progress
- * track when in progress, circular overflow menu, and spring press-scale feedback.
- */
 @Composable
 fun BrinkEpisodeCard(
     episode: Episode,

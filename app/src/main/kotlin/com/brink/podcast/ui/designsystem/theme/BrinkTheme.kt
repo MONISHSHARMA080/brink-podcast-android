@@ -173,10 +173,6 @@ val BrinkTypography = Typography(
     ),
 )
 
-/**
- * Applies tabular numerals (`tnum`) to any [TextStyle] so timestamps, remaining durations,
- * and countdowns never jitter horizontally while ticking.
- */
 fun tabularTextStyle(base: TextStyle): TextStyle = base.copy(fontFeatureSettings = "tnum")
 
 @Composable
@@ -207,10 +203,6 @@ fun BrinkTheme(
     }
 }
 
-/**
- * Forces dark Liquid Glass chrome and high-contrast typography for always-dark ambient canvases,
- * regardless of the user's light/dark theme mode.
- */
 @Composable
 fun BrinkDarkSurfaceTheme(
     glassiness: Float = LocalLiquidGlassLevel.current,

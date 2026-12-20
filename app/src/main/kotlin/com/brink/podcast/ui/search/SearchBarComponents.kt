@@ -78,10 +78,6 @@ private val SearchPlaceholderHints = listOf(
 private const val PLACEHOLDER_ROTATION_MS = 2_600L
 private const val PLACEHOLDER_ANIM_MS = 380
 
-/**
- * Calm, static Search header and single-line rounded search input.
- * No collapsing title, no mode-switch toggle, and no OPML controls.
- */
 @Composable
 internal fun StaticSearchHeader(
     query: String,

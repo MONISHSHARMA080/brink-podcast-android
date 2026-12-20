@@ -56,11 +56,6 @@ private val LiquidMenuShape = RoundedCornerShape(20.dp)
 private val DestructiveDarkColor = Color(0xFFFF453A)
 private val DestructiveLightColor = Color(0xFFD70015)
 
-/**
- * Tactile press scale modifier using a bouncy spring on `graphicsLayer`.
- * Pass [interactionSource] to bind to an existing `clickable` source, or leave it `null`
- * to observe press/release directly without consuming pointer events.
- */
 @Composable
 fun Modifier.brinkPressScale(
     pressedScale: Float = 0.96f,
@@ -104,10 +99,6 @@ fun Modifier.brinkPressScale(
     }
 }
 
-/**
- * Frosted iOS 26 Liquid Glass popup menu wrapping Material3 [DropdownMenu] with transparent
- * chrome, translucent glass body fill, vertical inner gloss, and crisp `1.dp` specular rim.
- */
 @Composable
 fun LiquidGlassDropdownMenu(
     expanded: Boolean,
@@ -196,10 +187,6 @@ fun LiquidGlassDropdownMenu(
     }
 }
 
-/**
- * Single action row inside a [LiquidGlassDropdownMenu] with iOS 26 spacing (`44.dp` min height,
- * `15.sp` Medium label, `18.dp` trailing icon, and tactile [brinkPressScale] feedback).
- */
 @Composable
 fun LiquidGlassMenuItem(
     text: String,
@@ -260,9 +247,6 @@ fun LiquidGlassMenuItem(
     }
 }
 
-/**
- * Subtle hairline divider between groups inside a [LiquidGlassDropdownMenu].
- */
 @Composable
 fun LiquidGlassMenuDivider(modifier: Modifier = Modifier) {
     val isDark = LocalIsDarkTheme.current

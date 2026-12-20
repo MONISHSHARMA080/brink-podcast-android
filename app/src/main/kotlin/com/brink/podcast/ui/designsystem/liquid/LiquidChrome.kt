@@ -107,14 +107,6 @@ data class LiquidTabItem<T>(
     val icon: ImageVector,
 )
 
-/**
- * Multi-layer iOS 26 Liquid Glass container driven continuously by [LocalLiquidGlassLevel]
- * (or [glassinessOverride]):
- * 1. Ambient shadow (`10dp * g`)
- * 2. Translucent body fill (plus AGSL `drawBackdrop` on API 33+ when `useBackdropShader`)
- * 3. Vertical inner glass gloss gradient
- * 4. Diagonal `0.85dp` specular rim + optional subtle outer hairline in Light Mode
- */
 @Composable
 fun LiquidGlassSurface(
     backdrop: Backdrop,
@@ -364,10 +356,6 @@ fun LiquidGlassCapsuleButton(
     }
 }
 
-/**
- * Slim iOS 26 scrubber/slider (`4.dp` resting track expanding smoothly while dragging,
- * with optional `24.dp` `#FFFFFF` shadow thumb).
- */
 @Composable
 fun LiquidGlassSlider(
     value: Float,
@@ -465,10 +453,6 @@ fun LiquidGlassSlider(
     }
 }
 
-/**
- * Protective `164.dp` bottom fade scrim (`Color.Transparent` -> `0.55f` -> `0.90f`)
- * anchored behind the floating [LiquidMiniPlayer] and [LiquidBottomDock].
- */
 val LocalAdaptiveBottomScrimSetter = staticCompositionLocalOf<(Color?) -> Unit> { {} }
 
 @Composable
@@ -495,11 +479,6 @@ fun LiquidBottomChromeScrim(
     )
 }
 
-/**
- * Floating iOS 26 Liquid Glass bottom dock:
- * - Main Tab Capsule (`weight(1f)`, `60.dp`, `CircleShape`) + `10.dp` gap + `60.dp` Search Orb
- * - Standard Apple Podcasts / Apple Music floating [LiquidMiniPlayer] (`58.dp`, `CircleShape`) `8.dp` above
- */
 @OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
 fun <T> LiquidBottomDock(
@@ -694,12 +673,6 @@ private fun <T> LiquidBottomTabPill(
     }
 }
 
-/**
- * Standard Apple Podcasts / Apple Music floating mini-player (`58.dp` height, `CircleShape`):
- * - `40.dp` artwork (`12.dp` radius), `10.dp` gap
- * - 2-line title (`14.sp SemiBold textPrimary`) + subtitle (`12.sp textSecondary`)
- * - Monochrome `36.dp` Play/Pause + `36.dp` Skip-30s
- */
 @OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
 fun LiquidMiniPlayer(

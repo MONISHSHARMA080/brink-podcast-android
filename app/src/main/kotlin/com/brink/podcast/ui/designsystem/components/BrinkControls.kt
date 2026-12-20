@@ -45,9 +45,6 @@ import com.brink.podcast.ui.designsystem.theme.LocalBrinkColors
 import com.brink.podcast.ui.designsystem.theme.LocalIsDarkTheme
 import com.brink.podcast.ui.designsystem.theme.tabularTextStyle
 
-/**
- * Brink inline progress play capsule (`32.dp` height, `minWidth = 132.dp`, `surfacePill`, `▶` + `64.dp × 3.dp` progress bar + duration).
- */
 @Composable
 fun BrinkInlinePlayCapsule(
     durationLabel: String,
@@ -107,10 +104,6 @@ fun BrinkInlinePlayCapsule(
     }
 }
 
-/**
- * Native iOS pill toggle switch (`51.dp × 31.dp`, `#34C759` ON, `#39393D` dark OFF / `#E9E9EA` light OFF,
- * `27.dp` `#FFFFFF` circular thumb).
- */
 @Composable
 fun BrinkIosSwitch(
     checked: Boolean,
@@ -161,10 +154,6 @@ private val DarkSegmentTopHighlight = Brush.verticalGradient(
     ),
 )
 
-/**
- * Native iOS segmented control (`36.dp` unified track, `10.dp` radius, `3.dp` inner padding,
- * single elevated spring-sliding active segment with `7.dp` radius and subtle `0.5.dp` top highlight in dark mode).
- */
 @Composable
 fun <T> BrinkIosSegmentedControl(
     options: List<T>,

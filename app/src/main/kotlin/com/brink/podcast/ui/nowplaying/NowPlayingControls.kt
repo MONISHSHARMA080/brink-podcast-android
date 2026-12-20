@@ -268,7 +268,6 @@ internal fun BrinkFlatScrubber(
             },
         contentAlignment = Alignment.CenterStart,
     ) {
-        // Flat capsule track matching iOS Brink reference, gently thickening while actively scrubbing
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -298,7 +297,6 @@ internal fun NowPlayingBottomActionRow(
     onOpenQueue: () -> Unit,
     onOpenChapters: () -> Unit,
 ) {
-    // iOS Brink reference: bottom pills are subtly darker/recessed relative to a light canvas
     val pillFill = if (isLightCanvas) Color.Black.copy(alpha = 0.09f) else Color.White.copy(alpha = 0.13f)
 
     Row(

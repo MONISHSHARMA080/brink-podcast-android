@@ -4,10 +4,6 @@ import com.brink.podcast.model.Episode
 import com.brink.podcast.model.PlaybackSnapshot
 import kotlinx.coroutines.flow.StateFlow
 
-/**
- * Single public playback contract exposed to feature modules and the app shell.
- * Media3 ExoPlayer and audio-effect details stay strictly encapsulated inside `:core:playback`.
- */
 interface PodcastPlaybackController {
     val snapshot: StateFlow<PlaybackSnapshot>
     fun playEpisode(episode: Episode)
