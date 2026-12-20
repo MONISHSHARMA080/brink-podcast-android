@@ -135,6 +135,7 @@ fun PodcastDetailScreen(
         onPlayEpisode = viewModel::playEpisode,
         onEnqueueNext = viewModel::enqueueNext,
         onToggleDownload = viewModel::toggleDownload,
+        onToggleBookmark = viewModel::toggleBookmark,
         onSharePodcast = { podcast -> SystemPlatformActions.sharePodcast(context, podcast) },
         onShareEpisode = { episode -> SystemPlatformActions.shareEpisode(context, episode) },
         onOpenShowSettings = { showSettingsSheet = true },
@@ -153,6 +154,7 @@ internal fun PodcastDetailContent(
     onPlayEpisode: (Episode) -> Unit,
     onEnqueueNext: (String) -> Unit,
     onToggleDownload: (Episode) -> Unit,
+    onToggleBookmark: (Episode) -> Unit = {},
     onToggleSubscription: () -> Unit = {},
     onRetryPreview: () -> Unit = {},
     onSharePodcast: (Podcast) -> Unit = {},
@@ -181,8 +183,20 @@ internal fun PodcastDetailContent(
         setBottomScrimColor(detailTheme.canvasBottom)
     }
 
-    val filteredEpisodes = remember(uiState.episodes, selectedFilter, searchQuery, sortNewestFirst) {
-        filterShowEpisodes(uiState.episodes, selectedFilter, searchQuery, sortNewestFirst)
+    val filteredEpisodes = remember(
+        uiState.episodes,
+        uiState.bookmarkedEpisodeIds,
+        selectedFilter,
+        searchQuery,
+        sortNewestFirst,
+    ) {
+        filterShowEpisodes(
+            episodes = uiState.episodes,
+            bookmarkedEpisodeIds = uiState.bookmarkedEpisodeIds,
+            filter = selectedFilter,
+            query = searchQuery,
+            sortNewestFirst = sortNewestFirst,
+        )
     }
 
     val backgroundBrush = remember(detailTheme.canvasTop, detailTheme.canvasBottom) {
@@ -300,9 +314,11 @@ internal fun PodcastDetailContent(
                             podcastArtworkUrl = podcast?.artworkUrl.orEmpty(),
                             theme = detailTheme,
                             showDivider = index < filteredEpisodes.lastIndex,
+                            isBookmarked = episode.id in uiState.bookmarkedEpisodeIds,
                             onOpenEpisode = { onOpenEpisode(episode.id) },
                             onPlay = { onPlayEpisode(episode) },
                             onEnqueueNext = { onEnqueueNext(episode.id) },
+                            onToggleBookmark = { onToggleBookmark(episode) },
                             onToggleDownload = { onToggleDownload(episode) },
                             onShareEpisode = { onShareEpisode(episode) },
                         )
@@ -315,6 +331,7 @@ internal fun PodcastDetailContent(
 
 private fun filterShowEpisodes(
     episodes: List<Episode>,
+    bookmarkedEpisodeIds: Set<String>,
     filter: ShowEpisodeFilter,
     query: String,
     sortNewestFirst: Boolean,
@@ -322,7 +339,7 @@ private fun filterShowEpisodes(
     val base = when (filter) {
         ShowEpisodeFilter.Episodes -> episodes
         ShowEpisodeFilter.InProgress -> episodes.filter { it.positionMs > 0L && !it.isPlayed }
-        ShowEpisodeFilter.Bookmarks -> episodes.filter { it.isStarred }
+        ShowEpisodeFilter.Bookmarks -> episodes.filter { it.id in bookmarkedEpisodeIds }
         ShowEpisodeFilter.Completed -> episodes.filter { it.isPlayed }
     }
     val trimmed = query.trim()

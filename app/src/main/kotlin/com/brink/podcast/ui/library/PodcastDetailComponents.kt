@@ -31,6 +31,8 @@ import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Bookmark
+import androidx.compose.material.icons.rounded.BookmarkBorder
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.DownloadForOffline
 import androidx.compose.material.icons.rounded.IosShare
@@ -713,9 +715,11 @@ internal fun BorderlessPodcastEpisodeRow(
     podcastArtworkUrl: String,
     theme: PodcastDetailTheme,
     showDivider: Boolean,
+    isBookmarked: Boolean = false,
     onOpenEpisode: () -> Unit,
     onPlay: () -> Unit,
     onEnqueueNext: () -> Unit,
+    onToggleBookmark: (() -> Unit)? = null,
     onToggleDownload: () -> Unit,
     onShareEpisode: () -> Unit,
 ) {
@@ -849,6 +853,16 @@ internal fun BorderlessPodcastEpisodeRow(
                                 onEnqueueNext()
                             },
                         )
+                        if (onToggleBookmark != null) {
+                            LiquidGlassMenuItem(
+                                text = if (isBookmarked) "Remove Bookmark" else "Bookmark",
+                                icon = if (isBookmarked) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder,
+                                onClick = {
+                                    showMenu = false
+                                    onToggleBookmark()
+                                },
+                            )
+                        }
                         if (!episode.isDownloaded) {
                             LiquidGlassMenuItem(
                                 text = "Download",

@@ -29,6 +29,7 @@ import kotlinx.coroutines.launch
 data class PodcastDetailUiState(
     val podcast: Podcast? = null,
     val episodes: List<Episode> = emptyList(),
+    val bookmarkedEpisodeIds: Set<String> = emptySet(),
     val isSubscribed: Boolean = false,
     val isRefreshing: Boolean = false,
     val isLoadingPreview: Boolean = false,
@@ -80,8 +81,13 @@ class PodcastDetailViewModel(
             val localFlow = combine(
                 podcastRepository.observePodcast(podcastId),
                 episodeRepository.observeEpisodesForPodcast(podcastId),
-            ) { localPodcast, localEpisodes ->
-                localPodcast to localEpisodes
+                episodeRepository.observeAllBookmarks(),
+            ) { localPodcast, localEpisodes, bookmarks ->
+                Triple(
+                    localPodcast,
+                    localEpisodes,
+                    bookmarks.asSequence().map { it.episodeId }.toSet(),
+                )
             }
             val metaFlow = combine(
                 hints,
@@ -92,11 +98,12 @@ class PodcastDetailViewModel(
             ) { currentHints, preview, refreshing, updatingSub, message ->
                 MetaState(currentHints, preview, refreshing, updatingSub, message)
             }
-            combine(localFlow, metaFlow) { (localPodcast, localEpisodes), meta ->
+            combine(localFlow, metaFlow) { (localPodcast, localEpisodes, bookmarkedIds), meta ->
                 buildUiState(
                     podcastId = podcastId,
                     localPodcast = localPodcast,
                     localEpisodes = localEpisodes,
+                    bookmarkedEpisodeIds = bookmarkedIds,
                     meta = meta,
                 )
             }
@@ -119,6 +126,7 @@ class PodcastDetailViewModel(
         podcastId: String,
         localPodcast: Podcast?,
         localEpisodes: List<Episode>,
+        bookmarkedEpisodeIds: Set<String>,
         meta: MetaState,
     ): PodcastDetailUiState {
         val effectiveFeedUrl = localPodcast?.feedUrl?.let(::normalizeFeedUrl) ?: meta.hints.feedUrl
@@ -132,6 +140,7 @@ class PodcastDetailViewModel(
             return PodcastDetailUiState(
                 podcast = effectivePodcast,
                 episodes = localEpisodes,
+                bookmarkedEpisodeIds = bookmarkedEpisodeIds,
                 isSubscribed = true,
                 isRefreshing = meta.isRefreshing,
                 isLoadingPreview = false,
@@ -157,6 +166,7 @@ class PodcastDetailViewModel(
         return PodcastDetailUiState(
             podcast = fallbackPodcast,
             episodes = fallbackEpisodes,
+            bookmarkedEpisodeIds = bookmarkedEpisodeIds,
             isSubscribed = false,
             isRefreshing = meta.isRefreshing,
             isLoadingPreview = preview.isLoading,
@@ -369,6 +379,13 @@ class PodcastDetailViewModel(
         if (!uiState.value.isSubscribed) return
         viewModelScope.launch {
             podcastRepository.toggleStarred(podcastId)
+        }
+    }
+
+    fun toggleBookmark(episode: Episode) {
+        viewModelScope.launch {
+            val added = episodeRepository.toggleBookmark(episode.id, episode.positionMs)
+            statusMessage.value = if (added) "Bookmarked" else "Bookmark removed"
         }
     }
 
