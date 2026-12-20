@@ -197,39 +197,37 @@ internal fun PodcastHeroHeader(
                     iconSize = 22.dp,
                     isLightCanvas = theme.isLightHeroTop,
                 )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Box {
                     HeroGlassCircleButton(
-                        icon = Icons.Rounded.IosShare,
-                        contentDescription = "Share podcast",
-                        onClick = onSharePodcast,
+                        icon = Icons.Rounded.MoreHoriz,
+                        contentDescription = "Show actions",
+                        onClick = { showOverflowMenu = true },
                         enabled = podcast != null,
                         size = 36.dp,
                         iconSize = 18.dp,
                         isLightCanvas = theme.isLightHeroTop,
                     )
-                    Box {
-                        HeroGlassCircleButton(
-                            icon = Icons.Rounded.MoreHoriz,
-                            contentDescription = "Show actions",
-                            onClick = { showOverflowMenu = true },
-                            enabled = podcast != null,
-                            size = 36.dp,
-                            iconSize = 18.dp,
-                            isLightCanvas = theme.isLightHeroTop,
+                    LiquidGlassDropdownMenu(
+                        expanded = showOverflowMenu,
+                        onDismissRequest = { showOverflowMenu = false },
+                    ) {
+                        LiquidGlassMenuItem(
+                            text = "Share Podcast",
+                            icon = Icons.Rounded.IosShare,
+                            onClick = {
+                                showOverflowMenu = false
+                                onSharePodcast()
+                            },
                         )
-                        LiquidGlassDropdownMenu(
-                            expanded = showOverflowMenu,
-                            onDismissRequest = { showOverflowMenu = false },
-                        ) {
-                            LiquidGlassMenuItem(
-                                text = if (isRefreshing) "Refreshing..." else "Refresh Episodes",
-                                icon = Icons.Rounded.Refresh,
-                                enabled = !isRefreshing,
-                                onClick = {
-                                    showOverflowMenu = false
-                                    onRefresh()
-                                },
-                            )
+                        LiquidGlassMenuItem(
+                            text = if (isRefreshing) "Refreshing..." else "Refresh Episodes",
+                            icon = Icons.Rounded.Refresh,
+                            enabled = !isRefreshing,
+                            onClick = {
+                                showOverflowMenu = false
+                                onRefresh()
+                            },
+                        )
                             if (isSubscribed) {
                                 LiquidGlassMenuItem(
                                     text = if (podcast?.isStarred == true) "Remove Star" else "Star Show",
@@ -256,7 +254,6 @@ internal fun PodcastHeroHeader(
                             }
                         }
                     }
-                }
             }
         }
 
@@ -305,13 +302,11 @@ internal fun PodcastHeroHeader(
             PodcastActionRow(
                 theme = theme,
                 isSubscribed = isSubscribed,
-                isStarred = podcast?.isStarred == true,
                 isUpdatingSubscription = isUpdatingSubscription,
                 hasPodcast = podcast != null,
                 hasLatestEpisode = latestEpisode != null,
                 onToggleSubscription = onToggleSubscription,
                 onPlayLatest = onPlayLatest,
-                onToggleStarred = onToggleStarred,
                 onOpenShowSettings = onOpenShowSettings,
             )
 
@@ -333,13 +328,11 @@ internal fun PodcastHeroHeader(
 private fun PodcastActionRow(
     theme: PodcastDetailTheme,
     isSubscribed: Boolean,
-    isStarred: Boolean,
     isUpdatingSubscription: Boolean,
     hasPodcast: Boolean,
     hasLatestEpisode: Boolean,
     onToggleSubscription: () -> Unit,
     onPlayLatest: () -> Unit,
-    onToggleStarred: () -> Unit,
     onOpenShowSettings: () -> Unit,
 ) {
     Row(
@@ -347,26 +340,15 @@ private fun PodcastActionRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (isSubscribed) {
-            TonalActionCircleButton(
-                icon = Icons.Rounded.Check,
-                contentDescription = "Following show",
+            SubscribedCheckCircleButton(
                 onClick = onToggleSubscription,
                 enabled = !isUpdatingSubscription,
                 isLoading = isUpdatingSubscription,
-                theme = theme,
             )
             PlayLatestPillButton(
                 theme = theme,
                 enabled = hasLatestEpisode,
                 onClick = onPlayLatest,
-            )
-            TonalActionCircleButton(
-                icon = if (isStarred) Icons.Rounded.Star else Icons.Rounded.StarOutline,
-                contentDescription = if (isStarred) "Unstar show" else "Star show",
-                onClick = onToggleStarred,
-                enabled = hasPodcast,
-                theme = theme,
-                highlighted = isStarred,
             )
             TonalActionCircleButton(
                 icon = Icons.Rounded.Settings,
@@ -385,6 +367,37 @@ private fun PodcastActionRow(
                 theme = theme,
                 isUpdating = isUpdatingSubscription,
                 onClick = onToggleSubscription,
+            )
+        }
+    }
+}
+
+@Composable
+private fun SubscribedCheckCircleButton(
+    onClick: () -> Unit,
+    enabled: Boolean,
+    isLoading: Boolean,
+) {
+    Box(
+        modifier = Modifier
+            .size(44.dp)
+            .clip(CircleShape)
+            .background(Color(0xFF34C759))
+            .clickable(enabled = enabled, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (isLoading) {
+            CircularProgressIndicator(
+                color = Color.White,
+                strokeWidth = 2.dp,
+                modifier = Modifier.size(16.dp),
+            )
+        } else {
+            Icon(
+                imageVector = Icons.Rounded.Check,
+                contentDescription = "Following show",
+                tint = Color.White,
+                modifier = Modifier.size(20.dp),
             )
         }
     }
@@ -606,12 +619,15 @@ internal fun PodcastMetadataStrip(
             .fillMaxWidth()
             .horizontalScroll(rememberScrollState())
             .padding(horizontal = 20.dp, vertical = 10.dp),
-        horizontalArrangement = Arrangement.spacedBy(20.dp),
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         MetadataStripCell(label = "Host", value = hostValue, theme = theme)
+        MetadataStripDivider(theme = theme)
         MetadataStripCell(label = "Category", value = categoryValue, theme = theme)
+        MetadataStripDivider(theme = theme)
         MetadataStripCell(label = "Episodes", value = episodeCountValue, theme = theme)
+        MetadataStripDivider(theme = theme)
         MetadataStripCell(
             label = cadenceOrLatest.first,
             value = cadenceOrLatest.second,
@@ -644,6 +660,16 @@ internal fun deriveCadenceOrLatest(episodes: List<Episode>): Pair<String, String
     val formatter = DateTimeFormatter.ofPattern("MMM d", Locale.US)
     val formatted = Instant.ofEpochMilli(latest).atZone(ZoneId.systemDefault()).format(formatter)
     return "Latest" to formatted
+}
+
+@Composable
+private fun MetadataStripDivider(theme: PodcastDetailTheme) {
+    Box(
+        modifier = Modifier
+            .width(0.75.dp)
+            .height(24.dp)
+            .background(theme.hairline),
+    )
 }
 
 @Composable
@@ -693,7 +719,9 @@ internal fun BorderlessPodcastEpisodeRow(
 ) {
     var showMenu by remember { mutableStateOf(false) }
     val artworkUrl = episode.effectiveArtworkUrl.ifBlank { podcastArtworkUrl }
-    val eyebrow = podcastTitle.ifBlank { episode.podcastTitle }.uppercase(Locale.getDefault())
+    val plainDescription = remember(episode.description) {
+        stripHtmlToPlainText(episode.description)
+    }
     val durationLabel = formatCapsuleMinutes(
         ms = if (episode.positionMs > 0L && !episode.isPlayed) episode.remainingMs else episode.durationMs,
     )
@@ -728,21 +756,6 @@ internal fun BorderlessPodcastEpisodeRow(
             )
 
             Column(modifier = Modifier.weight(1f)) {
-                if (eyebrow.isNotBlank()) {
-                    Text(
-                        text = eyebrow,
-                        style = TextStyle(
-                            fontSize = 10.5.sp,
-                            lineHeight = 13.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            letterSpacing = 0.4.sp,
-                        ),
-                        color = theme.inkMuted,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Spacer(Modifier.height(2.dp))
-                }
                 Text(
                     text = episode.title,
                     style = TextStyle(
@@ -869,6 +882,22 @@ internal fun BorderlessPodcastEpisodeRow(
             }
         }
 
+        if (plainDescription.isNotBlank()) {
+            Text(
+                text = plainDescription,
+                style = TextStyle(
+                    fontSize = 13.sp,
+                    lineHeight = 18.sp,
+                    fontWeight = FontWeight.Normal,
+                ),
+                color = theme.inkPrimary.copy(alpha = 0.72f),
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 16.dp, end = 16.dp, bottom = 10.dp),
+            )
+        }
         if (showDivider) {
             HorizontalDivider(
                 modifier = Modifier.padding(start = 84.dp, end = 16.dp),

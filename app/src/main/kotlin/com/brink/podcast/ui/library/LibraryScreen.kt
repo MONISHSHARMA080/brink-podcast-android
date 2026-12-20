@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
@@ -27,7 +28,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.DownloadForOffline
-import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material.icons.automirrored.rounded.PlaylistPlay
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -39,7 +40,9 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -54,6 +57,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.brink.podcast.model.Episode
 import com.brink.podcast.model.LibraryFilter
+import com.brink.podcast.model.Playlist
 import com.brink.podcast.model.Podcast
 import com.brink.podcast.ui.designsystem.components.ArtworkImage
 import com.brink.podcast.ui.designsystem.components.BrinkEpisodeCard
@@ -82,7 +86,7 @@ private val LibraryModeOptions = listOf(
 )
 
 private val DownloadsAccent = Color(0xFF0A84FF)
-private val InProgressAccent = Color(0xFF5E5CE6)
+private val PlaylistsAccent = Color(0xFF5E5CE6)
 private val BookmarksAccent = Color(0xFFFF6B35)
 private val StarredAccentDark = Color(0xFFFFD60A)
 private val StarredAccentLight = Color(0xFFD99400)
@@ -109,6 +113,14 @@ fun LibraryScreen(
         onRefresh = viewModel::refreshAll,
         onPlayEpisode = viewModel::playEpisode,
         onEnqueueNext = viewModel::enqueueNext,
+        onSelectPlaylist = viewModel::selectPlaylist,
+        onCreatePlaylist = viewModel::createPlaylist,
+        onCreatePlaylistAndAddEpisode = viewModel::createPlaylistAndAddEpisode,
+        onRenamePlaylist = viewModel::renamePlaylist,
+        onDeletePlaylist = viewModel::deletePlaylist,
+        onAddEpisodeToPlaylist = viewModel::addEpisodeToPlaylist,
+        onRemoveEpisodeFromPlaylist = viewModel::removeEpisodeFromPlaylist,
+        onPlayPlaylist = viewModel::playPlaylist,
         onDismissError = viewModel::dismissError,
         bottomContentPadding = bottomContentPadding,
     )
@@ -128,11 +140,62 @@ internal fun LibraryScreenContent(
     onPlayEpisode: (Episode) -> Unit,
     onEnqueueNext: (String) -> Unit,
     onDismissError: () -> Unit,
+    onSelectPlaylist: (String?) -> Unit = {},
+    onCreatePlaylist: (String) -> Unit = {},
+    onCreatePlaylistAndAddEpisode: (String, String) -> Unit = { _, _ -> },
+    onRenamePlaylist: (String, String) -> Unit = { _, _ -> },
+    onDeletePlaylist: (String) -> Unit = {},
+    onAddEpisodeToPlaylist: (String, String) -> Unit = { _, _ -> },
+    onRemoveEpisodeFromPlaylist: (String, String) -> Unit = { _, _ -> },
+    onPlayPlaylist: (List<Episode>) -> Unit = {},
     bottomContentPadding: PaddingValues = PaddingValues(bottom = 156.dp),
     modifier: Modifier = Modifier,
 ) {
     val colors = LocalBrinkColors.current
     val chunkedShows = remember(uiState.podcasts) { uiState.podcasts.chunked(3) }
+    var showCreatePlaylistDialog by remember { mutableStateOf(false) }
+    var renamingPlaylist by remember { mutableStateOf<Playlist?>(null) }
+    var addToPlaylistEpisodeId by remember { mutableStateOf<String?>(null) }
+
+    if (showCreatePlaylistDialog) {
+        PlaylistNameDialog(
+            title = "New Playlist",
+            confirmLabel = "Create",
+            onDismiss = { showCreatePlaylistDialog = false },
+            onConfirm = { name ->
+                onCreatePlaylist(name)
+                showCreatePlaylistDialog = false
+            },
+        )
+    }
+
+    renamingPlaylist?.let { target ->
+        PlaylistNameDialog(
+            title = "Rename Playlist",
+            initialName = target.name,
+            confirmLabel = "Save",
+            onDismiss = { renamingPlaylist = null },
+            onConfirm = { newName ->
+                onRenamePlaylist(target.id, newName)
+                renamingPlaylist = null
+            },
+        )
+    }
+
+    addToPlaylistEpisodeId?.let { episodeId ->
+        AddToPlaylistDialog(
+            playlists = uiState.playlists,
+            onDismiss = { addToPlaylistEpisodeId = null },
+            onSelectPlaylist = { playlistId ->
+                onAddEpisodeToPlaylist(playlistId, episodeId)
+                addToPlaylistEpisodeId = null
+            },
+            onCreateAndAdd = { name ->
+                onCreatePlaylistAndAddEpisode(name, episodeId)
+                addToPlaylistEpisodeId = null
+            },
+        )
+    }
 
     PullToRefreshBox(
         isRefreshing = uiState.isRefreshing,
@@ -193,7 +256,19 @@ internal fun LibraryScreenContent(
                 }
             }
 
-            if (uiState.layoutMode == LibraryLayoutMode.Grid) {
+            if (uiState.selectedFilter == LibraryFilter.Playlists) {
+                playlistsLazySection(
+                    uiState = uiState,
+                    onSelectPlaylist = onSelectPlaylist,
+                    onCreatePlaylist = { showCreatePlaylistDialog = true },
+                    onRenamePlaylist = { renamingPlaylist = it },
+                    onDeletePlaylist = onDeletePlaylist,
+                    onPlayPlaylist = onPlayPlaylist,
+                    onPlayEpisode = onPlayEpisode,
+                    onOpenEpisode = onOpenEpisode,
+                    onRemoveEpisodeFromPlaylist = onRemoveEpisodeFromPlaylist,
+                )
+            } else if (uiState.layoutMode == LibraryLayoutMode.Grid) {
                 if (uiState.podcasts.isEmpty()) {
                     item(key = "empty_shows") {
                         LibraryEmptyState(
@@ -288,6 +363,7 @@ internal fun LibraryScreenContent(
                             onOpenEpisode = { onOpenEpisode(episode.id) },
                             onPlay = { onPlayEpisode(episode) },
                             onEnqueueNext = { onEnqueueNext(episode.id) },
+                            onAddToPlaylist = { addToPlaylistEpisodeId = episode.id },
                         )
                     }
                 }
@@ -419,12 +495,12 @@ private fun SmartCollectionGrid(
                 modifier = Modifier.weight(1f),
             )
             SmartCollectionTile(
-                title = "In Progress",
-                subtitle = "${counts.inProgress} in progress",
-                icon = Icons.Rounded.Schedule,
-                accentColor = InProgressAccent,
-                selected = selectedFilter == LibraryFilter.InProgress,
-                onClick = { onToggleFilter(LibraryFilter.InProgress) },
+                title = "Bookmarks",
+                subtitle = "${counts.bookmarks} notes",
+                icon = Icons.Rounded.Bookmark,
+                accentColor = BookmarksAccent,
+                selected = selectedFilter == LibraryFilter.Bookmarks,
+                onClick = { onToggleFilter(LibraryFilter.Bookmarks) },
                 modifier = Modifier.weight(1f),
             )
         }
@@ -433,12 +509,12 @@ private fun SmartCollectionGrid(
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             SmartCollectionTile(
-                title = "Bookmarks",
-                subtitle = "${counts.bookmarks} notes",
-                icon = Icons.Rounded.Bookmark,
-                accentColor = BookmarksAccent,
-                selected = selectedFilter == LibraryFilter.Bookmarks,
-                onClick = { onToggleFilter(LibraryFilter.Bookmarks) },
+                title = "Playlists",
+                subtitle = if (counts.playlists == 1) "1 playlist" else "${counts.playlists} playlists",
+                icon = Icons.AutoMirrored.Rounded.PlaylistPlay,
+                accentColor = PlaylistsAccent,
+                selected = selectedFilter == LibraryFilter.Playlists,
+                onClick = { onToggleFilter(LibraryFilter.Playlists) },
                 modifier = Modifier.weight(1f),
             )
             SmartCollectionTile(
@@ -756,7 +832,7 @@ private fun LibraryEmptyState(
             )
             Text(
                 text = if (selectedFilter == LibraryFilter.All) {
-                    "Subscribe via the podcast directory, paste any RSS feed URL, or import an OPML file."
+                    "Subscribe via the podcast directory, paste any RSS feed URL, or paste an RSS feed URL."
                 } else {
                     "Try switching back to Recent Releases to browse every episode."
                 },
@@ -785,6 +861,62 @@ private fun LibraryFilter.displayLabel(): String = when (this) {
     LibraryFilter.InProgress -> "In Progress"
     LibraryFilter.Downloaded -> "Downloads"
     LibraryFilter.Bookmarks -> "Bookmarks"
+    LibraryFilter.Playlists -> "Playlists"
     LibraryFilter.Unplayed -> "Queue"
     LibraryFilter.Starred -> "Starred"
+}
+
+private fun LazyListScope.playlistsLazySection(
+    uiState: LibraryUiState,
+    onSelectPlaylist: (String?) -> Unit,
+    onCreatePlaylist: () -> Unit,
+    onRenamePlaylist: (Playlist) -> Unit,
+    onDeletePlaylist: (String) -> Unit,
+    onPlayPlaylist: (List<Episode>) -> Unit,
+    onPlayEpisode: (Episode) -> Unit,
+    onOpenEpisode: (String) -> Unit,
+    onRemoveEpisodeFromPlaylist: (String, String) -> Unit,
+) {
+    val activePlaylist = uiState.selectedPlaylistId?.let { id ->
+        uiState.playlists.firstOrNull { it.id == id }
+    }
+    if (activePlaylist != null) {
+        item(key = "playlist_detail") {
+            PlaylistDetailPanel(
+                playlist = activePlaylist,
+                episodes = uiState.selectedPlaylistEpisodes,
+                onBack = { onSelectPlaylist(null) },
+                onPlayAll = { onPlayPlaylist(uiState.selectedPlaylistEpisodes) },
+                onPlayEpisode = onPlayEpisode,
+                onOpenEpisode = onOpenEpisode,
+                onRemoveEpisode = { epId -> onRemoveEpisodeFromPlaylist(activePlaylist.id, epId) },
+            )
+        }
+        return
+    }
+
+    item(key = "playlists_header") {
+        PlaylistsHeaderRow(
+            playlistCount = uiState.playlists.size,
+            onCreatePlaylist = onCreatePlaylist,
+        )
+        Spacer(Modifier.height(6.dp))
+    }
+    if (uiState.playlists.isEmpty()) {
+        item(key = "playlists_empty") {
+            PlaylistsEmptyCard(onCreatePlaylist = onCreatePlaylist)
+        }
+    } else {
+        itemsIndexed(
+            items = uiState.playlists,
+            key = { _, playlist -> "playlist_${playlist.id}" },
+        ) { _, playlist ->
+            PlaylistRowCard(
+                playlist = playlist,
+                onClick = { onSelectPlaylist(playlist.id) },
+                onRename = { onRenamePlaylist(playlist) },
+                onDelete = { onDeletePlaylist(playlist.id) },
+            )
+        }
+    }
 }
