@@ -184,8 +184,8 @@ private fun StepperIconButton(
 internal fun SettingsValuePill(
     label: String,
     expanded: Boolean,
-    tabular: Boolean = false,
     modifier: Modifier = Modifier,
+    tabular: Boolean = false,
 ) {
     val colors = LocalBrinkColors.current
     val rotation by animateFloatAsState(

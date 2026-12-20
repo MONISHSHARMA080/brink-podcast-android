@@ -142,7 +142,8 @@ class BrinkUiScreenshotTest {
                     onToggleDownload = {},
                     onToggleStarred = {},
                     onTogglePlayed = {},
-                    onAddBookmark = { _, _ -> },
+                    onToggleBookmark = {},
+                    onAddQuickBookmark = {},
                     onDeleteBookmark = {},
                     bottomContentPadding = PaddingValues(bottom = 24.dp),
                 )

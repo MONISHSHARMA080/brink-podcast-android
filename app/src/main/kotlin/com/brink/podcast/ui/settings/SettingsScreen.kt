@@ -88,6 +88,7 @@ fun SettingsScreen(
 @Composable
 internal fun SettingsScreenContent(
     settings: UserSettings,
+    modifier: Modifier = Modifier,
     onSetGlassiness: (Float) -> Unit = {},
     onCommitGlassiness: () -> Unit = {},
     onSetThemeMode: (ThemeMode) -> Unit = {},
@@ -96,7 +97,6 @@ internal fun SettingsScreenContent(
     onSetTrimSilence: (Boolean) -> Unit = {},
     onSetVoiceBoost: (Boolean) -> Unit = {},
     bottomContentPadding: PaddingValues = PaddingValues(bottom = 156.dp),
-    modifier: Modifier = Modifier,
 ) {
     val colors = LocalBrinkColors.current
     var speedExpanded by rememberSaveable { mutableStateOf(false) }
