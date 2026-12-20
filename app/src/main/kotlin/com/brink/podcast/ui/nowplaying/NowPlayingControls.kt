@@ -18,14 +18,15 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.Message
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.rounded.Bedtime
 import androidx.compose.material.icons.rounded.BookmarkBorder
 import androidx.compose.material.icons.rounded.FavoriteBorder
+import androidx.compose.material.icons.rounded.Headphones
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.automirrored.rounded.ListAlt
 import androidx.compose.material.icons.rounded.MoreHoriz
-import androidx.compose.material.icons.rounded.Podcasts
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.Icon
@@ -65,6 +66,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.brink.podcast.ui.designsystem.components.formatDuration
 import com.brink.podcast.ui.designsystem.liquid.LiquidGlassDropdownMenu
 import com.brink.podcast.ui.designsystem.liquid.LiquidGlassMenuItem
 import com.brink.podcast.ui.designsystem.theme.LocalBrinkColors
@@ -75,19 +77,20 @@ import kotlin.math.abs
 internal fun NowPlayingTopBar(
     isLightCanvas: Boolean,
     inkColor: Color,
+    sleepTimerRemainingMs: Long?,
     onDismiss: () -> Unit,
     onOpenPodcast: () -> Unit,
-    onOpenQueue: () -> Unit,
     onOpenAudioOutput: () -> Unit,
+    onOpenSleepTimer: () -> Unit,
     onOpenOptions: () -> Unit,
     onShareEpisode: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var showMoreMenu by remember { mutableStateOf(false) }
-    // iOS Brink reference (12_Release_1_2_47_Hero.png): top controls are lighter frosted glass than canvas
     val circleFill = if (isLightCanvas) Color.White.copy(alpha = 0.56f) else Color.White.copy(alpha = 0.16f)
-    val capsuleFill = if (isLightCanvas) Color.White.copy(alpha = 0.62f) else Color.White.copy(alpha = 0.18f)
     val rimColor = if (isLightCanvas) Color.White.copy(alpha = 0.72f) else Color.White.copy(alpha = 0.24f)
+    val accentBrink = LocalBrinkColors.current.accentBrink
+    val sleepLabel = sleepTimerRemainingMs?.let { "Sleep Timer · ${formatDuration(it)}" } ?: "Sleep Timer"
 
     Row(
         modifier = modifier
@@ -117,75 +120,62 @@ internal fun NowPlayingTopBar(
             )
         }
 
-        Row(
-            modifier = Modifier
-                .height(40.dp)
-                .clip(RoundedCornerShape(20.dp))
-                .background(capsuleFill)
-                .border(0.5.dp, rimColor, RoundedCornerShape(20.dp))
-                .clickable(onClick = onOpenQueue)
-                .padding(horizontal = 18.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            Icon(
-                imageVector = Icons.AutoMirrored.Rounded.QueueMusic,
-                contentDescription = null,
-                tint = inkColor,
-                modifier = Modifier.size(16.dp),
-            )
-            Text(
-                text = "Queue",
-                style = TextStyle(
-                    fontSize = 13.5.sp,
-                    lineHeight = 16.sp,
-                    fontWeight = FontWeight.SemiBold,
-                ),
-                color = inkColor,
-            )
-        }
-
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Box {
             FrostedTopCircleButton(
-                icon = Icons.Rounded.Podcasts,
-                contentDescription = "Audio output",
+                icon = Icons.Rounded.MoreHoriz,
+                contentDescription = "Playback options",
                 fillColor = circleFill,
                 rimColor = rimColor,
                 tint = inkColor,
-                iconSize = 19.dp,
-                onClick = onOpenAudioOutput,
+                iconSize = 20.dp,
+                onClick = { showMoreMenu = true },
             )
-            Box {
-                FrostedTopCircleButton(
-                    icon = Icons.Rounded.MoreHoriz,
-                    contentDescription = "Playback options",
-                    fillColor = circleFill,
-                    rimColor = rimColor,
-                    tint = inkColor,
-                    iconSize = 20.dp,
-                    onClick = { showMoreMenu = true },
+            if (sleepTimerRemainingMs != null) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(top = 5.dp, end = 5.dp)
+                        .size(7.dp)
+                        .clip(CircleShape)
+                        .background(accentBrink),
                 )
-                LiquidGlassDropdownMenu(
-                    expanded = showMoreMenu,
-                    onDismissRequest = { showMoreMenu = false },
-                ) {
-                    LiquidGlassMenuItem(
-                        text = "Playback Speed & Effects",
-                        icon = Icons.Rounded.Tune,
-                        onClick = {
-                            showMoreMenu = false
-                            onOpenOptions()
-                        },
-                    )
-                    LiquidGlassMenuItem(
-                        text = "Share Episode",
-                        icon = Icons.Rounded.Share,
-                        onClick = {
-                            showMoreMenu = false
-                            onShareEpisode()
-                        },
-                    )
-                }
+            }
+            LiquidGlassDropdownMenu(
+                expanded = showMoreMenu,
+                onDismissRequest = { showMoreMenu = false },
+            ) {
+                LiquidGlassMenuItem(
+                    text = "Playback Speed & Effects",
+                    icon = Icons.Rounded.Tune,
+                    onClick = {
+                        showMoreMenu = false
+                        onOpenOptions()
+                    },
+                )
+                LiquidGlassMenuItem(
+                    text = sleepLabel,
+                    icon = Icons.Rounded.Bedtime,
+                    onClick = {
+                        showMoreMenu = false
+                        onOpenSleepTimer()
+                    },
+                )
+                LiquidGlassMenuItem(
+                    text = "Audio Output",
+                    icon = Icons.Rounded.Headphones,
+                    onClick = {
+                        showMoreMenu = false
+                        onOpenAudioOutput()
+                    },
+                )
+                LiquidGlassMenuItem(
+                    text = "Share Episode",
+                    icon = Icons.Rounded.Share,
+                    onClick = {
+                        showMoreMenu = false
+                        onShareEpisode()
+                    },
+                )
             }
         }
     }
@@ -302,17 +292,14 @@ internal fun NowPlayingBottomActionRow(
     isLightCanvas: Boolean,
     inkColor: Color,
     playbackSpeed: Float,
-    sleepActive: Boolean,
     onFavorite: () -> Unit,
     onToggleSpeed: () -> Unit,
     onBookmark: () -> Unit,
-    onToggleSleep: () -> Unit,
+    onOpenQueue: () -> Unit,
     onOpenChapters: () -> Unit,
 ) {
     // iOS Brink reference: bottom pills are subtly darker/recessed relative to a light canvas
     val pillFill = if (isLightCanvas) Color.Black.copy(alpha = 0.09f) else Color.White.copy(alpha = 0.13f)
-    val accentBrink = LocalBrinkColors.current.accentBrink
-    val sleepTint = if (sleepActive) accentBrink else inkColor
 
     Row(
         modifier = Modifier
@@ -392,14 +379,14 @@ internal fun NowPlayingBottomActionRow(
                 .size(42.dp)
                 .clip(CircleShape)
                 .background(pillFill)
-                .clickable(onClick = onToggleSleep),
+                .clickable(onClick = onOpenQueue),
             contentAlignment = Alignment.Center,
         ) {
-            MoonZzzIcon(
-                tint = sleepTint,
-                modifier = Modifier
-                    .size(20.dp)
-                    .semantics { contentDescription = "Sleep timer" },
+            Icon(
+                imageVector = Icons.AutoMirrored.Rounded.QueueMusic,
+                contentDescription = "Queue",
+                tint = inkColor,
+                modifier = Modifier.size(19.dp),
             )
         }
 
@@ -412,73 +399,12 @@ internal fun NowPlayingBottomActionRow(
             contentAlignment = Alignment.Center,
         ) {
             Icon(
-                imageVector = Icons.AutoMirrored.Rounded.Message,
-                contentDescription = "Chapters and transcript",
+                imageVector = Icons.AutoMirrored.Rounded.ListAlt,
+                contentDescription = "Chapters and bookmarks",
                 tint = inkColor,
-                modifier = Modifier.size(18.dp),
+                modifier = Modifier.size(19.dp),
             )
         }
-    }
-}
-
-/**
- * Crisp outlined crescent moon + double-z glyph matching iOS SF Symbol `moon.zzz`.
- */
-@Composable
-private fun MoonZzzIcon(
-    tint: Color,
-    modifier: Modifier = Modifier,
-) {
-    Canvas(modifier = modifier) {
-        val w = size.width
-        val h = size.height
-        val stroke = 1.6.dp.toPx()
-
-        val moonPath = Path().apply {
-            val startX = w * 0.44f
-            val startY = h * 0.24f
-            moveTo(startX, startY)
-            cubicTo(
-                w * 0.14f, h * 0.28f,
-                w * 0.08f, h * 0.72f,
-                w * 0.42f, h * 0.84f,
-            )
-            cubicTo(
-                w * 0.62f, h * 0.90f,
-                w * 0.80f, h * 0.76f,
-                w * 0.82f, h * 0.62f,
-            )
-            cubicTo(
-                w * 0.56f, h * 0.68f,
-                w * 0.36f, h * 0.48f,
-                startX, startY,
-            )
-            close()
-        }
-        drawPath(
-            path = moonPath,
-            color = tint,
-            style = Stroke(width = stroke, cap = StrokeCap.Round),
-        )
-
-        val zStroke = 1.3.dp.toPx()
-        // Lower-left tiny 'z'
-        val z1 = Path().apply {
-            moveTo(w * 0.55f, h * 0.30f)
-            lineTo(w * 0.71f, h * 0.30f)
-            lineTo(w * 0.55f, h * 0.45f)
-            lineTo(w * 0.71f, h * 0.45f)
-        }
-        drawPath(z1, color = tint, style = Stroke(width = zStroke, cap = StrokeCap.Round))
-
-        // Upper-right tiny 'z'
-        val z2 = Path().apply {
-            moveTo(w * 0.72f, h * 0.12f)
-            lineTo(w * 0.90f, h * 0.12f)
-            lineTo(w * 0.72f, h * 0.27f)
-            lineTo(w * 0.90f, h * 0.27f)
-        }
-        drawPath(z2, color = tint, style = Stroke(width = zStroke, cap = StrokeCap.Round))
     }
 }
 

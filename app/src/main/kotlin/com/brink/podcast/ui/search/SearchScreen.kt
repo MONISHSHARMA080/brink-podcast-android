@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
@@ -56,6 +57,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.brink.podcast.model.ChartCountry
+import com.brink.podcast.model.ChartPodcast
 import com.brink.podcast.model.DirectoryPodcast
 import com.brink.podcast.model.Episode
 import com.brink.podcast.model.Podcast
@@ -96,6 +99,11 @@ fun SearchScreen(
         onToggleBookmark = viewModel::toggleBookmark,
         onSubscribe = viewModel::subscribeByFeedUrl,
         onDismissBanner = viewModel::dismissBanner,
+        onSelectCountry = viewModel::selectCountry,
+        onRetryTopPodcasts = viewModel::retryTopPodcasts,
+        onOpenChartPodcast = { item ->
+            viewModel.resolveChartPodcast(item, onOpenDirectoryPodcast)
+        },
         bottomContentPadding = bottomContentPadding,
     )
 }
@@ -109,11 +117,14 @@ internal fun SearchScreenContent(
     onOpenDirectoryPodcast: (DirectoryPodcast, String?) -> Unit,
     onOpenEpisode: (String) -> Unit,
     onPlayEpisode: (Episode) -> Unit,
-    onToggleBookmark: (Episode) -> Unit = {},
     onSubscribe: (String) -> Unit,
     onDismissBanner: () -> Unit,
-    bottomContentPadding: PaddingValues = PaddingValues(bottom = 172.dp),
     modifier: Modifier = Modifier,
+    onToggleBookmark: (Episode) -> Unit = {},
+    onSelectCountry: (ChartCountry) -> Unit = {},
+    onRetryTopPodcasts: () -> Unit = {},
+    onOpenChartPodcast: (ChartPodcast) -> Unit = {},
+    bottomContentPadding: PaddingValues = PaddingValues(bottom = 172.dp),
 ) {
     val colors = LocalBrinkColors.current
     val focusManager = LocalFocusManager.current
@@ -167,9 +178,12 @@ internal fun SearchScreenContent(
                     )
                 }
             } else if (trimmedQuery.isEmpty()) {
-                item(key = "search_idle") {
-                    SearchIdlePrompt()
-                }
+                topPodcastsSection(
+                    uiState = uiState,
+                    onSelectCountry = onSelectCountry,
+                    onRetryTopPodcasts = onRetryTopPodcasts,
+                    onOpenChartPodcast = onOpenChartPodcast,
+                )
             } else {
                 if (uiState.localPodcasts.isNotEmpty()) {
                     item(key = "local_shows_header") {
@@ -604,6 +618,59 @@ private fun LocalEpisodeSearchRow(
                         },
                     )
                 }
+            }
+        }
+    }
+}
+
+private fun LazyListScope.topPodcastsSection(
+    uiState: SearchUiState,
+    onSelectCountry: (ChartCountry) -> Unit,
+    onRetryTopPodcasts: () -> Unit,
+    onOpenChartPodcast: (ChartPodcast) -> Unit,
+) {
+    item(key = "top_charts_header") {
+        SearchSectionHeader(title = "Top Podcasts")
+    }
+    item(key = "country_chip_strip") {
+        CountryChipStrip(
+            selectedCountry = uiState.selectedCountry,
+            onSelectCountry = onSelectCountry,
+        )
+    }
+    when {
+        uiState.isLoadingTopPodcasts && uiState.topPodcasts.isEmpty() -> {
+            item(key = "top_charts_loading") {
+                TopChartsLoadingSkeleton()
+            }
+        }
+
+        uiState.topPodcastsError != null && uiState.topPodcasts.isEmpty() -> {
+            item(key = "top_charts_error") {
+                TopChartsErrorCard(
+                    message = uiState.topPodcastsError,
+                    onRetry = onRetryTopPodcasts,
+                )
+            }
+        }
+
+        uiState.topPodcasts.isNotEmpty() -> {
+            itemsIndexed(
+                items = uiState.topPodcasts,
+                key = { _, item -> "chart_${uiState.selectedCountry.code}_${item.appleId}" },
+            ) { _, item ->
+                TopPodcastChartRow(
+                    item = item,
+                    isResolving = uiState.resolvingAppleId == item.appleId,
+                    onClick = { onOpenChartPodcast(item) },
+                    modifier = Modifier.animateItem(),
+                )
+            }
+        }
+
+        else -> {
+            item(key = "search_idle") {
+                SearchIdlePrompt()
             }
         }
     }

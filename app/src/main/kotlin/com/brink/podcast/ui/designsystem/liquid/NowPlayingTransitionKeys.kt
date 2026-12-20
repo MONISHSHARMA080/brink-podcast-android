@@ -16,11 +16,18 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
+import androidx.compose.runtime.State
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 
 object NowPlayingTransitionKeys {
@@ -85,11 +92,13 @@ fun Modifier.optionalSharedBounds(
     renderInOverlayDuringTransition: Boolean = true,
     zIndexInOverlay: Float = 0f,
     clipShape: Shape? = null,
+    overlayClip: SharedTransitionScope.OverlayClip? = null,
 ): Modifier {
     if (sharedTransitionScope == null || animatedVisibilityScope == null) return this
     return with(sharedTransitionScope) {
         val sharedState = rememberSharedContentState(key = key)
-        if (clipShape != null) {
+        val resolvedClip = overlayClip ?: clipShape?.let { OverlayClip(it) }
+        if (resolvedClip != null) {
             this@optionalSharedBounds.sharedBounds(
                 sharedContentState = sharedState,
                 animatedVisibilityScope = animatedVisibilityScope,
@@ -100,7 +109,7 @@ fun Modifier.optionalSharedBounds(
                 placeholderSize = placeholderSize,
                 renderInOverlayDuringTransition = renderInOverlayDuringTransition,
                 zIndexInOverlay = zIndexInOverlay,
-                clipInOverlayDuringTransition = OverlayClip(clipShape),
+                clipInOverlayDuringTransition = resolvedClip,
             )
         } else {
             this@optionalSharedBounds.sharedBounds(
@@ -129,11 +138,13 @@ fun Modifier.optionalSharedElement(
     renderInOverlayDuringTransition: Boolean = true,
     zIndexInOverlay: Float = 0f,
     clipShape: Shape? = null,
+    overlayClip: SharedTransitionScope.OverlayClip? = null,
 ): Modifier {
     if (sharedTransitionScope == null || animatedVisibilityScope == null) return this
     return with(sharedTransitionScope) {
         val sharedState = rememberSharedContentState(key = key)
-        if (clipShape != null) {
+        val resolvedClip = overlayClip ?: clipShape?.let { OverlayClip(it) }
+        if (resolvedClip != null) {
             this@optionalSharedElement.sharedElement(
                 sharedContentState = sharedState,
                 animatedVisibilityScope = animatedVisibilityScope,
@@ -141,7 +152,7 @@ fun Modifier.optionalSharedElement(
                 placeholderSize = placeholderSize,
                 renderInOverlayDuringTransition = renderInOverlayDuringTransition,
                 zIndexInOverlay = zIndexInOverlay,
-                clipInOverlayDuringTransition = OverlayClip(clipShape),
+                clipInOverlayDuringTransition = resolvedClip,
             )
         } else {
             this@optionalSharedElement.sharedElement(
@@ -156,15 +167,21 @@ fun Modifier.optionalSharedElement(
     }
 }
 
+/**
+ * Returns animated corner radius as [State] so callers defer reads to Draw/Overlay phases
+ * instead of triggering per-frame recompositions during shared-element transitions.
+ */
 @Composable
-fun rememberTransitionCornerRadius(
+fun rememberTransitionCornerRadiusState(
     animatedVisibilityScope: AnimatedVisibilityScope?,
     visibleRadius: Dp,
     hiddenRadius: Dp,
     label: String,
-): Dp {
-    if (animatedVisibilityScope == null) return visibleRadius.coerceAtLeast(0.dp)
-    val animatedCorner by animatedVisibilityScope.transition.animateDp(
+): State<Dp> {
+    if (animatedVisibilityScope == null) {
+        return remember(visibleRadius) { mutableStateOf(visibleRadius.coerceAtLeast(0.dp)) }
+    }
+    return animatedVisibilityScope.transition.animateDp(
         transitionSpec = {
             spring(
                 dampingRatio = Spring.DampingRatioNoBouncy,
@@ -178,5 +195,29 @@ fun rememberTransitionCornerRadius(
             EnterExitState.PreEnter, EnterExitState.PostExit -> hiddenRadius
         }
     }
-    return animatedCorner.coerceAtLeast(0.dp)
+}
+
+/**
+ * Evaluates [radiusState] inside the shared-transition Overlay draw phase, reusing a single
+ * [Path] instance to avoid per-frame allocations and recompositions.
+ */
+@OptIn(ExperimentalSharedTransitionApi::class)
+@Composable
+fun rememberDynamicOverlayClip(radiusProvider: () -> Dp): SharedTransitionScope.OverlayClip {
+    return remember(radiusProvider) {
+        val clipPath = Path()
+        object : SharedTransitionScope.OverlayClip {
+            override fun getClipPath(
+                sharedContentState: SharedTransitionScope.SharedContentState,
+                bounds: Rect,
+                layoutDirection: LayoutDirection,
+                density: Density,
+            ): Path {
+                val radiusPx = with(density) { radiusProvider().coerceAtLeast(0.dp).toPx() }
+                clipPath.reset()
+                clipPath.addRoundRect(RoundRect(bounds, CornerRadius(radiusPx, radiusPx)))
+                return clipPath
+            }
+        }
+    }
 }

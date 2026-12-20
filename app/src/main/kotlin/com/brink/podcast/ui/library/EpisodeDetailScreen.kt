@@ -53,6 +53,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -142,10 +143,11 @@ internal fun EpisodeDetailContent(
     val episode = uiState.episode
     var showMoreMenu by remember { mutableStateOf(false) }
 
+    val currentOnDismissStatus by rememberUpdatedState(onDismissStatus)
     LaunchedEffect(uiState.statusMessage) {
         if (uiState.statusMessage != null) {
             delay(2_000L)
-            onDismissStatus()
+            currentOnDismissStatus()
         }
     }
 

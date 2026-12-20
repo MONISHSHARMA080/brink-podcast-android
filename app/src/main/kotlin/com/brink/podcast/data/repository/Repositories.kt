@@ -1,6 +1,7 @@
 package com.brink.podcast.data.repository
 
 import com.brink.podcast.model.Bookmark
+import com.brink.podcast.model.ChartPodcast
 import com.brink.podcast.model.DirectoryPodcast
 import com.brink.podcast.model.Episode
 import com.brink.podcast.model.Playlist
@@ -29,6 +30,10 @@ interface PodcastRepository {
     )
     suspend fun unsubscribe(podcastId: String)
     suspend fun searchDirectory(query: String): Result<List<DirectoryPodcast>>
+    suspend fun fetchTopPodcasts(countryCode: String, limit: Int = 25): Result<List<ChartPodcast>> =
+        Result.success(emptyList())
+    suspend fun lookupPodcastById(appleId: String): Result<DirectoryPodcast> =
+        Result.failure(UnsupportedOperationException("Podcast lookup unavailable"))
 }
 
 interface EpisodeRepository {

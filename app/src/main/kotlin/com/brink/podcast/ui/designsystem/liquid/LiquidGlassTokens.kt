@@ -8,9 +8,9 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 /**
- * Multi-layer optical, gloss, shadow, inner-refraction, and directional specular rim parameters
- * for an iOS 26 Liquid Glass surface interpolated continuously from [glassiness] (`0.0f` = solid
- * `surfaceGrouped`, `1.0f` = full Liquid Glass optics on both API 32 JVM/Robolectric and API 33+ AGSL).
+ * Multi-layer optical, rim, shadow, and refraction parameters for an iOS 26 Liquid Glass surface
+ * interpolated continuously from [glassiness] (`0.0f` = solid `surfaceGrouped`, `1.0f` = authentic
+ * clear Liquid Glass optics with crisp edge refraction and zero washed-out white top glare).
  */
 @Immutable
 data class LiquidGlassTokens(
@@ -31,7 +31,6 @@ data class LiquidGlassTokens(
     val innerShadowColor: Color,
     val innerShadowAlpha: Float,
     val borderWidth: Dp,
-    val specularRim: Brush,
     val outerHairline: Color?,
 ) {
     companion object {
@@ -40,13 +39,11 @@ data class LiquidGlassTokens(
         private const val CHROMATIC_ABERRATION_THRESHOLD = 0.45f
 
         private val DarkSolidSurface = Color(0xFF1C1C1E)
-        private val DarkGlassSurface = Color(0xFF161618).copy(alpha = 0.56f)
-        private val DarkFallbackGlassSurface = Color(0xFF18181B).copy(alpha = 0.88f)
-        private val DarkHairline = Color(0xFF2C2C2E)
+        private val DarkGlassBase = Color(0xFF141416)
+        private val DarkFallbackGlassSurface = Color(0xFF18181B).copy(alpha = 0.78f)
         private val LightSolidSurface = Color(0xFFFFFFFF)
-        private val LightGlassSurface = Color(0xFFFAFAFC).copy(alpha = 0.70f)
-        private val LightFallbackGlassSurface = Color(0xFFF2F2F7).copy(alpha = 0.94f)
-        private val LightHairline = Color(0xFFD1D1D6)
+        private val LightGlassBase = Color(0xFFFAFAFC)
+        private val LightFallbackGlassSurface = Color(0xFFF5F5F7).copy(alpha = 0.84f)
 
         fun from(glassiness: Float, isDark: Boolean): LiquidGlassTokens {
             val g = if (glassiness.isNaN()) 0f else glassiness.coerceIn(0f, 1f)
@@ -60,72 +57,54 @@ data class LiquidGlassTokens(
             return LiquidGlassTokens(
                 glassiness = g,
                 useBackdropShader = useBackdropShader,
-                blurRadius = (12f * g).dp,
-                refractionHeight = (18f * g).dp,
-                refractionAmount = (32f * g).dp,
+                blurRadius = (4.5f * g).dp,
+                refractionHeight = (22f * g).dp,
+                refractionAmount = (30f * g).dp,
                 chromaticAberration = g >= CHROMATIC_ABERRATION_THRESHOLD,
                 vibrancyEnabled = g >= VIBRANCY_THRESHOLD,
-                shadowElevation = (12f * g).dp,
+                shadowElevation = (14f * g).dp,
                 bodyFill = computeBodyFill(g = g, isDark = isDark, useBackdropShader = useBackdropShader),
                 fallbackBodyFill = fallbackBodyFill,
-                innerGloss = computeInnerGloss(g = g, isDark = isDark),
-                highlightWidth = 0.85.dp,
-                highlightAlpha = if (isDark) (0.76f * g) else (0.90f * g),
-                innerShadowRadius = (8f * g).dp,
-                innerShadowColor = Color.White.copy(alpha = if (isDark) 0.18f else 0.58f),
+                innerGloss = computeFallbackInnerGloss(g = g, isDark = isDark),
+                highlightWidth = 0.5.dp,
+                highlightAlpha = if (isDark) (0.52f * g) else (0.68f * g),
+                innerShadowRadius = (5f * g).dp,
+                innerShadowColor = Color.Black.copy(alpha = if (isDark) 0.16f else 0.06f),
                 innerShadowAlpha = g,
                 borderWidth = 0.5.dp,
-                specularRim = computeSpecularRim(g = g, isDark = isDark),
                 outerHairline = if (!isDark && useBackdropShader) Color.Black.copy(alpha = 0.08f) else null,
             )
         }
 
         private fun computeBodyFill(g: Float, isDark: Boolean, useBackdropShader: Boolean): Color {
-            val midAlpha = if (isDark) 0.70f else 0.58f
-            val fullAlpha = if (isDark) 0.56f else 0.70f
-            val minAlpha = if (isDark) 0.34f else 0.42f
-            val alpha = if (g <= 0.25f) {
-                1f + (midAlpha - 1f) * (g / 0.25f)
-            } else {
-                midAlpha + (fullAlpha - midAlpha) * ((g - 0.25f) / 0.75f)
-            }
+            // Monotonically clear out from opaque solid (g = 0) to crisp translucent glass (g = 1)
+            // so the AGSL lens refraction behind the surface stays clearly visible in both themes.
+            val targetMaxGlassAlpha = if (isDark) 0.28f else 0.30f
+            val alpha = 1f + (targetMaxGlassAlpha - 1f) * g
             val base = when {
-                isDark && useBackdropShader -> DarkGlassSurface
+                isDark && useBackdropShader -> DarkGlassBase
                 isDark -> DarkSolidSurface
-                useBackdropShader -> LightGlassSurface
+                useBackdropShader -> LightGlassBase
                 else -> LightSolidSurface
             }
-            return base.copy(alpha = alpha.coerceIn(minAlpha, 1f))
+            return base.copy(alpha = alpha.coerceIn(targetMaxGlassAlpha, 1f))
         }
 
-        private fun computeInnerGloss(g: Float, isDark: Boolean): Brush = if (isDark) {
+        private fun computeFallbackInnerGloss(g: Float, isDark: Boolean): Brush = if (isDark) {
             Brush.verticalGradient(
                 colorStops = arrayOf(
-                    0.0f to Color.White.copy(alpha = 0.14f * g),
-                    0.35f to Color.White.copy(alpha = 0.03f * g),
-                    1.0f to Color.Black.copy(alpha = 0.10f * g),
+                    0.0f to Color.White.copy(alpha = 0.06f * g),
+                    0.40f to Color.Transparent,
+                    1.0f to Color.Black.copy(alpha = 0.08f * g),
                 ),
             )
         } else {
             Brush.verticalGradient(
                 colorStops = arrayOf(
-                    0.0f to Color.White.copy(alpha = 0.26f * g),
-                    0.42f to Color.White.copy(alpha = 0.08f * g),
+                    0.0f to Color.White.copy(alpha = 0.14f * g),
+                    0.45f to Color.Transparent,
                     1.0f to Color.Black.copy(alpha = 0.03f * g),
                 ),
-            )
-        }
-
-        private fun computeSpecularRim(g: Float, isDark: Boolean): Brush = when {
-            g < SHADER_BYPASS_THRESHOLD -> {
-                val hairline = if (isDark) DarkHairline else LightHairline
-                Brush.linearGradient(colors = listOf(hairline, hairline))
-            }
-            isDark -> Brush.verticalGradient(
-                colors = listOf(Color.White.copy(alpha = 0.32f), Color.White.copy(alpha = 0.06f)),
-            )
-            else -> Brush.verticalGradient(
-                colors = listOf(Color.White.copy(alpha = 0.76f), Color.White.copy(alpha = 0.12f)),
             )
         }
     }

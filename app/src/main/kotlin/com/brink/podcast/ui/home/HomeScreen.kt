@@ -23,6 +23,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
@@ -30,7 +31,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
-import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.BookmarkBorder
 import androidx.compose.material.icons.rounded.Info
@@ -48,6 +48,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -84,6 +85,7 @@ import com.brink.podcast.ui.designsystem.theme.LocalBrinkColors
 import com.brink.podcast.ui.designsystem.theme.LocalIsDarkTheme
 import com.brink.podcast.ui.designsystem.theme.tabularTextStyle
 import dev.zacsweers.metrox.viewmodel.metroViewModel
+import kotlinx.coroutines.launch
 import java.util.Locale
 import kotlin.math.abs
 
@@ -128,10 +130,10 @@ internal fun HomeScreenContent(
     onRefresh: () -> Unit,
     onPlayEpisode: (Episode) -> Unit,
     onEnqueueNext: (String) -> Unit,
-    onToggleBookmark: (Episode) -> Unit = {},
     onDismissError: () -> Unit,
-    bottomContentPadding: PaddingValues = PaddingValues(bottom = 172.dp),
     modifier: Modifier = Modifier,
+    onToggleBookmark: (Episode) -> Unit = {},
+    bottomContentPadding: PaddingValues = PaddingValues(bottom = 172.dp),
 ) {
     val colors = LocalBrinkColors.current
     val isDark = LocalIsDarkTheme.current
@@ -175,13 +177,27 @@ internal fun HomeScreenContent(
             val heroPageSpacing = (maxWidth * 0.032f).coerceIn(12.dp, 16.dp)
             val heroArtworkHeight = minOf(heroCardWidth, maxHeight * 0.39f).coerceIn(220.dp, 360.dp)
             val continueCardWidth = (maxWidth * 0.68f).coerceIn(220.dp, 300.dp)
+            val listState = rememberLazyListState()
+            val coroutineScope = rememberCoroutineScope()
+
+            val scrollToEpisodesBelow: () -> Unit = {
+                val targetIndex = computeBelowEpisodesItemIndex(uiState)
+                if (targetIndex != null) {
+                    coroutineScope.launch {
+                        listState.animateScrollToItem(targetIndex)
+                    }
+                } else {
+                    onOpenUpNext()
+                }
+            }
 
             LazyColumn(
+                state = listState,
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(bottom = bottomContentPadding.calculateBottomPadding()),
             ) {
             item(key = "home_header") {
-                HomeTopBar(onAddFeed = onOpenSearch)
+                HomeTopBar()
             }
 
             uiState.errorMessage?.let { error ->
@@ -193,7 +209,7 @@ internal fun HomeScreenContent(
 
             if (uiState.upNextCards.isNotEmpty()) {
                 item(key = "up_next_header") {
-                    HomeUpNextHeader(onClick = onOpenUpNext)
+                    HomeUpNextHeader(onClick = scrollToEpisodesBelow)
                     Spacer(Modifier.height(10.dp))
                 }
 
@@ -307,18 +323,20 @@ internal fun HomeScreenContent(
                             ),
                             color = colors.textPrimary,
                         )
-                        Text(
-                            text = "See All",
-                            style = TextStyle(
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.SemiBold,
-                            ),
-                            color = colors.textSecondary,
+                        Box(
                             modifier = Modifier
-                                .clip(RoundedCornerShape(8.dp))
-                                .clickable(onClick = onOpenLibrary)
-                                .padding(horizontal = 6.dp, vertical = 4.dp),
-                        )
+                                .size(32.dp)
+                                .clip(CircleShape)
+                                .clickable(onClick = onOpenLibrary),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                                contentDescription = "See all latest releases",
+                                tint = colors.textSecondary,
+                                modifier = Modifier.size(22.dp),
+                            )
+                        }
                     }
                     Spacer(Modifier.height(4.dp))
                 }
@@ -385,19 +403,28 @@ private fun HomeCarouselPageIndicator(
     }
 }
 
+private fun computeBelowEpisodesItemIndex(uiState: HomeUiState): Int? {
+    var index = 1 // home_header
+    if (uiState.errorMessage != null) index += 1
+    index += if (uiState.upNextCards.isNotEmpty()) 2 else 1 // up_next_header + carousel, or home_empty
+    index += 1 // quick_stacks
+    if (uiState.continueListening.isNotEmpty()) {
+        val continueHeaderIndex = index
+        index += 2 // continue_header + continue_shelf
+        if (uiState.recentReleases.isEmpty()) return continueHeaderIndex
+    }
+    return if (uiState.recentReleases.isNotEmpty()) index else null
+}
+
 @Composable
-private fun HomeTopBar(onAddFeed: () -> Unit) {
+private fun HomeTopBar() {
     val colors = LocalBrinkColors.current
-    val isDark = LocalIsDarkTheme.current
-    val glassBg = if (isDark) Color.White.copy(alpha = 0.14f) else Color.White.copy(alpha = 0.86f)
-    val rimColor = if (isDark) Color.White.copy(alpha = 0.22f) else Color.Black.copy(alpha = 0.08f)
 
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .statusBarsPadding()
             .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 14.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
@@ -410,22 +437,6 @@ private fun HomeTopBar(onAddFeed: () -> Unit) {
             ),
             color = colors.textPrimary,
         )
-        Box(
-            modifier = Modifier
-                .size(34.dp)
-                .clip(CircleShape)
-                .background(glassBg)
-                .border(width = 0.75.dp, color = rimColor, shape = CircleShape)
-                .clickable(onClick = onAddFeed),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                imageVector = Icons.Rounded.Add,
-                contentDescription = "Discover podcasts",
-                tint = colors.textPrimary,
-                modifier = Modifier.size(19.dp),
-            )
-        }
     }
 }
 

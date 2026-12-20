@@ -143,6 +143,7 @@ internal fun LibraryScreenContent(
     onPlayEpisode: (Episode) -> Unit,
     onEnqueueNext: (String) -> Unit,
     onDismissError: () -> Unit,
+    modifier: Modifier = Modifier,
     onToggleBookmark: (Episode) -> Unit = {},
     onSelectPlaylist: (String?) -> Unit = {},
     onCreatePlaylist: (String) -> Unit = {},
@@ -153,7 +154,6 @@ internal fun LibraryScreenContent(
     onRemoveEpisodeFromPlaylist: (String, String) -> Unit = { _, _ -> },
     onPlayPlaylist: (List<Episode>) -> Unit = {},
     bottomContentPadding: PaddingValues = PaddingValues(bottom = 156.dp),
-    modifier: Modifier = Modifier,
 ) {
     val colors = LocalBrinkColors.current
     var showCreatePlaylistDialog by remember { mutableStateOf(false) }
