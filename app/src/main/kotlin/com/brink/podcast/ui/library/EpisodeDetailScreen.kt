@@ -1,6 +1,5 @@
 package com.brink.podcast.ui.library
 
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -16,7 +15,6 @@ import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -25,7 +23,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -43,12 +40,10 @@ import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.StarOutline
-import kotlinx.coroutines.delay
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import com.brink.podcast.ui.designsystem.liquid.LocalAdaptiveBottomScrimSetter
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -58,13 +53,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.CompositingStrategy
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -80,15 +70,17 @@ import com.brink.podcast.model.Bookmark
 import com.brink.podcast.model.Chapter
 import com.brink.podcast.ui.designsystem.components.EpisodeHeroArtwork
 import com.brink.podcast.ui.designsystem.components.SystemPlatformActions
-import com.brink.podcast.ui.designsystem.liquid.LiquidGlassDropdownMenu
-import com.brink.podcast.ui.designsystem.liquid.LiquidGlassMenuItem
 import com.brink.podcast.ui.designsystem.components.formatDuration
 import com.brink.podcast.ui.designsystem.components.formatEditorialDate
 import com.brink.podcast.ui.designsystem.components.formatEditorialDuration
 import com.brink.podcast.ui.designsystem.components.parseHtmlShowNotes
 import com.brink.podcast.ui.designsystem.components.rememberArtworkCanvasPalette
+import com.brink.podcast.ui.designsystem.liquid.LiquidGlassDropdownMenu
+import com.brink.podcast.ui.designsystem.liquid.LiquidGlassMenuItem
+import com.brink.podcast.ui.designsystem.liquid.LocalAdaptiveBottomScrimSetter
 import com.brink.podcast.ui.designsystem.theme.tabularTextStyle
 import dev.zacsweers.metrox.viewmodel.metroViewModel
+import kotlinx.coroutines.delay
 
 @Composable
 fun EpisodeDetailScreen(
@@ -173,15 +165,6 @@ internal fun EpisodeDetailContent(
         )
     }
     val isDarkHero = palette.heroTopEdgeColor.luminance() <= 0.42f
-    val bottomFeatherMask = remember {
-        Brush.verticalGradient(
-            0.0f to Color.Black,
-            0.68f to Color.Black,
-            0.84f to Color.Black.copy(alpha = 0.58f),
-            0.94f to Color.Black.copy(alpha = 0.16f),
-            1.0f to Color.Transparent,
-        )
-    }
 
     BoxWithConstraints(
         modifier = Modifier
@@ -207,13 +190,7 @@ internal fun EpisodeDetailContent(
                             seedId = episode.podcastId,
                             podcastTitle = episode.podcastTitle,
                             episodeTitle = episode.title,
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
-                                .drawWithContent {
-                                    drawContent()
-                                    drawRect(brush = bottomFeatherMask, blendMode = BlendMode.DstIn)
-                                },
+                            modifier = Modifier.fillMaxSize(),
                         )
                     }
                 }

@@ -4,6 +4,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionScope
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -12,12 +13,14 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -47,12 +50,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import android.os.Build
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.zIndex
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
@@ -62,8 +67,10 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.brink.podcast.model.Episode
 import com.brink.podcast.model.PlaybackSnapshot
@@ -72,24 +79,24 @@ import com.brink.podcast.ui.designsystem.components.AnimatedPlayPauseGlyph
 import com.brink.podcast.ui.designsystem.components.ArtworkCanvasPalette
 import com.brink.podcast.ui.designsystem.components.ArtworkImage
 import com.brink.podcast.ui.designsystem.components.SystemPlatformActions
-import com.brink.podcast.ui.designsystem.components.rememberArtworkCanvasPalette
 import com.brink.podcast.ui.designsystem.components.formatDuration
+import com.brink.podcast.ui.designsystem.components.formatEditorialDuration
+import com.brink.podcast.ui.designsystem.components.rememberArtworkCanvasPalette
 import com.brink.podcast.ui.designsystem.liquid.LiquidGlassCircleButton
-import com.brink.podcast.ui.designsystem.liquid.brinkPressScale
+import com.brink.podcast.ui.designsystem.liquid.LiquidGlassSurface
 import com.brink.podcast.ui.designsystem.liquid.NowPlayingArtworkBoundsTransform
 import com.brink.podcast.ui.designsystem.liquid.NowPlayingBoundsTransform
 import com.brink.podcast.ui.designsystem.liquid.NowPlayingEnterTransition
 import com.brink.podcast.ui.designsystem.liquid.NowPlayingExitTransition
 import com.brink.podcast.ui.designsystem.liquid.NowPlayingTransitionKeys
+import com.brink.podcast.ui.designsystem.liquid.brinkPressScale
 import com.brink.podcast.ui.designsystem.liquid.optionalSharedBounds
 import com.brink.podcast.ui.designsystem.liquid.optionalSharedElement
 import com.brink.podcast.ui.designsystem.liquid.optionalSkipToLookaheadSize
 import com.brink.podcast.ui.designsystem.liquid.rememberDynamicOverlayClip
 import com.brink.podcast.ui.designsystem.liquid.rememberTransitionCornerRadiusState
-import com.brink.podcast.ui.designsystem.theme.LocalBrinkColors
 import com.brink.podcast.ui.designsystem.theme.tabularTextStyle
 import com.kyant.backdrop.Backdrop
-import com.kyant.backdrop.backdrops.LayerBackdrop
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import dev.zacsweers.metrox.viewmodel.metroViewModel
@@ -155,6 +162,7 @@ internal fun NowPlayingSheetContent(
     sharedTransitionScope: SharedTransitionScope? = null,
     animatedVisibilityScope: AnimatedVisibilityScope? = null,
 ) {
+    val context = LocalContext.current
     val snapshot = uiState.snapshot
     val episode = snapshot.currentEpisode
     val isPlaying = snapshot.status == PlaybackStatus.Playing
@@ -168,6 +176,42 @@ internal fun NowPlayingSheetContent(
         label = "nowPlayingDragOffset",
     )
 
+    val isStageModalOpen = uiState.stageMode != NowPlayingStageMode.Artwork
+    val backdropScaleState = animateFloatAsState(
+        targetValue = if (isStageModalOpen) 0.94f else 1f,
+        animationSpec = spring(dampingRatio = 0.86f, stiffness = 380f),
+        label = "nowPlayingBackdropScale",
+    )
+    val backdropScrimAlphaState = animateFloatAsState(
+        targetValue = if (isStageModalOpen) 0.30f else 0f,
+        animationSpec = tween(durationMillis = 220),
+        label = "nowPlayingBackdropScrim",
+    )
+    val backdropCornerRadiusState = animateDpAsState(
+        targetValue = if (isStageModalOpen) 26.dp else 0.dp,
+        animationSpec = spring(dampingRatio = 0.88f, stiffness = 400f),
+        label = "nowPlayingBackdropCorner",
+    )
+    val backdropBlurRadiusState = animateDpAsState(
+        targetValue = if (isStageModalOpen) 24.dp else 0.dp,
+        animationSpec = tween(durationMillis = 240),
+        label = "nowPlayingBackdropBlur",
+    )
+
+    val palette = rememberArtworkCanvasPalette(
+        artworkUrl = episode?.effectiveArtworkUrl,
+        fallbackTitle = episode?.podcastTitle.orEmpty(),
+        seedId = episode?.podcastId ?: "default",
+        episodeTitle = episode?.title.orEmpty(),
+    )
+    val fullBleedBrush = remember(palette.topColor, palette.bottomColor) {
+        Brush.verticalGradient(
+            0.0f to palette.topColor,
+            0.56f to palette.topColor,
+            1.0f to palette.bottomColor,
+        )
+    }
+
     val backdrop = rememberLayerBackdrop()
     val containerCornerState = rememberTransitionCornerRadiusState(
         animatedVisibilityScope = animatedVisibilityScope,
@@ -176,6 +220,19 @@ internal fun NowPlayingSheetContent(
         label = "nowPlayingContainerCorner",
     )
     val containerOverlayClip = rememberDynamicOverlayClip { containerCornerState.value }
+
+    val modalEnter = remember {
+        slideInVertically(
+            animationSpec = spring(dampingRatio = 0.86f, stiffness = 360f),
+            initialOffsetY = { it },
+        ) + fadeIn(animationSpec = tween(durationMillis = 180))
+    }
+    val modalExit = remember {
+        slideOutVertically(
+            animationSpec = spring(dampingRatio = 0.92f, stiffness = 440f),
+            targetOffsetY = { it },
+        ) + fadeOut(animationSpec = tween(durationMillis = 150))
+    }
 
     Box(
         modifier = Modifier
@@ -212,55 +269,31 @@ internal fun NowPlayingSheetContent(
                 )
             },
     ) {
-        when (uiState.stageMode) {
-            NowPlayingStageMode.Chapters -> {
-                val chaptersBackdrop = rememberLayerBackdrop()
-                ChaptersModalView(
-                    backdrop = chaptersBackdrop,
-                    episode = episode,
-                    bookmarks = uiState.bookmarks,
-                    positionMs = snapshot.positionMs,
-                    onSeekTo = onSeekTo,
-                    onAddBookmark = onAddBookmark,
-                    onClose = { onSetStageMode(NowPlayingStageMode.Artwork) },
-                )
-            }
-
-            NowPlayingStageMode.UpNext -> {
-                val queueBackdrop = rememberLayerBackdrop()
-                UpNextModalView(
-                    backdrop = queueBackdrop,
-                    upNext = uiState.upNext,
-                    currentEpisodeId = episode?.id,
-                    onPlayEpisode = onPlayQueueEpisode,
-                    onRemoveEpisode = onRemoveQueueEpisode,
-                    onClose = { onSetStageMode(NowPlayingStageMode.Artwork) },
-                )
-            }
-
-            NowPlayingStageMode.Artwork -> {
-                val context = LocalContext.current
-                val palette = rememberArtworkCanvasPalette(
-                    artworkUrl = episode?.effectiveArtworkUrl,
-                    fallbackTitle = episode?.podcastTitle.orEmpty(),
-                    seedId = episode?.podcastId ?: "default",
-                    episodeTitle = episode?.title.orEmpty(),
-                )
-                val fullBleedBrush = remember(palette.topColor, palette.bottomColor) {
-                    Brush.verticalGradient(
-                        0.0f to palette.topColor,
-                        0.56f to palette.topColor,
-                        1.0f to palette.bottomColor,
-                    )
-                }
-
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .layerBackdrop(backdrop)
-                        .background(fullBleedBrush),
-                ) {
-                    NowPlayingArtworkStage(
+        // Live backdrop layer: stays mounted underneath Queue and Chapters sheets so LiquidGlassSurface
+        // refracts the real full-bleed artwork canvas and scales back with iOS 26 sheet depth.
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color.Black)
+                .layerBackdrop(backdrop),
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer {
+                        val s = backdropScaleState.value
+                        scaleX = s
+                        scaleY = s
+                        val cornerPx = backdropCornerRadiusState.value.toPx()
+                        if (cornerPx > 0.5f) {
+                            shape = RoundedCornerShape(cornerPx)
+                            clip = true
+                        }
+                    }
+                    .backdropBlurIfNeeded(backdropBlurRadiusState.value)
+                    .background(fullBleedBrush),
+            ) {
+                NowPlayingArtworkStage(
                     palette = palette,
                     uiState = uiState,
                     episode = episode,
@@ -302,26 +335,230 @@ internal fun NowPlayingSheetContent(
                             target
                         }
                     },
-                    )
+                )
+            }
+        }
+
+        // Subtle dim scrim above the scaled player when Queue or Chapters sheet is open
+        if (isStageModalOpen || backdropScrimAlphaState.value > 0.01f) {
+            val scrimInteractionSource = remember { MutableInteractionSource() }
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer { alpha = backdropScrimAlphaState.value }
+                    .background(Color.Black)
+                    .then(
+                        if (isStageModalOpen) {
+                            Modifier.clickable(
+                                interactionSource = scrimInteractionSource,
+                                indication = null,
+                                onClick = { onSetStageMode(NowPlayingStageMode.Artwork) },
+                            )
+                        } else {
+                            Modifier
+                        },
+                    ),
+            )
+        }
+
+        NowPlayingPopoverOverlay(
+            backdrop = backdrop,
+            activePopover = activePopover,
+            snapshot = snapshot,
+            onSelectSpeed = onSelectSpeed,
+            onToggleTrimSilence = onToggleTrimSilence,
+            onToggleVoiceBoost = onToggleVoiceBoost,
+            onSelectSleepTimer = { minutes ->
+                onSelectSleepTimer(minutes)
+                activePopover = ActiveNowPlayingPopover.None
+            },
+            onClose = { activePopover = ActiveNowPlayingPopover.None },
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .navigationBarsPadding()
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 84.dp),
+        )
+
+        AnimatedVisibility(
+            visible = uiState.stageMode == NowPlayingStageMode.Chapters,
+            enter = modalEnter,
+            exit = modalExit,
+            modifier = Modifier.fillMaxSize(),
+        ) {
+            ChaptersModalView(
+                backdrop = backdrop,
+                palette = palette,
+                episode = episode,
+                bookmarks = uiState.bookmarks,
+                positionMs = snapshot.positionMs,
+                onSeekTo = onSeekTo,
+                onAddBookmark = onAddBookmark,
+                onClose = { onSetStageMode(NowPlayingStageMode.Artwork) },
+            )
+        }
+
+        AnimatedVisibility(
+            visible = uiState.stageMode == NowPlayingStageMode.UpNext,
+            enter = modalEnter,
+            exit = modalExit,
+            modifier = Modifier.fillMaxSize(),
+        ) {
+            UpNextModalView(
+                backdrop = backdrop,
+                palette = palette,
+                upNext = uiState.upNext,
+                currentEpisodeId = episode?.id,
+                onPlayEpisode = onPlayQueueEpisode,
+                onRemoveEpisode = onRemoveQueueEpisode,
+                onClose = { onSetStageMode(NowPlayingStageMode.Artwork) },
+            )
+        }
+    }
+}
+
+@Composable
+private fun LiquidGlassPlayerModalSheet(
+    backdrop: Backdrop,
+    palette: ArtworkCanvasPalette,
+    title: String,
+    closeContentDescription: String,
+    onClose: () -> Unit,
+    subtitle: String? = null,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    val sheetShape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp)
+    val sheetTint = remember(palette.topColor, palette.isLightCanvas) {
+        val supportsBackdropShader = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+        lerp(
+            start = palette.topColor,
+            stop = Color(0xFF0A0D12),
+            fraction = if (palette.isLightCanvas) 0.58f else 0.42f,
+        ).copy(alpha = if (supportsBackdropShader) 0.80f else 0.91f)
+    }
+    val topSheenBrush = remember {
+        Brush.verticalGradient(
+            0.0f to Color.White.copy(alpha = 0.11f),
+            0.22f to Color.White.copy(alpha = 0.03f),
+            0.45f to Color.Transparent,
+        )
+    }
+    val rimBrush = remember {
+        Brush.verticalGradient(
+            colors = listOf(
+                Color.White.copy(alpha = 0.30f),
+                Color.White.copy(alpha = 0.08f),
+                Color.Transparent,
+            ),
+        )
+    }
+
+    var sheetDragAccumulated by remember { mutableFloatStateOf(0f) }
+    val sheetDragOffsetState = animateFloatAsState(
+        targetValue = (sheetDragAccumulated * 0.72f).coerceIn(0f, 360f),
+        animationSpec = spring(dampingRatio = 0.86f, stiffness = 480f),
+        label = "playerModalSheetDragOffset",
+    )
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .statusBarsPadding()
+            .padding(top = 18.dp)
+            .graphicsLayer { translationY = sheetDragOffsetState.value },
+    ) {
+        LiquidGlassSurface(
+            backdrop = backdrop,
+            shape = sheetShape,
+            tintOverride = sheetTint,
+            contentColor = Color.White,
+            modifier = Modifier
+                .fillMaxSize()
+                .border(width = 0.75.dp, brush = rimBrush, shape = sheetShape),
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(topSheenBrush),
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .navigationBarsPadding()
+                        .padding(horizontal = 16.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    // Draggable header zone (grabber + title/subtitle)
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .pointerInput(onClose) {
+                                detectVerticalDragGestures(
+                                    onDragStart = { sheetDragAccumulated = 0f },
+                                    onVerticalDrag = { _, dragAmount ->
+                                        sheetDragAccumulated = (sheetDragAccumulated + dragAmount).coerceAtLeast(0f)
+                                    },
+                                    onDragEnd = {
+                                        if (sheetDragAccumulated > 120f) {
+                                            onClose()
+                                        }
+                                        sheetDragAccumulated = 0f
+                                    },
+                                    onDragCancel = { sheetDragAccumulated = 0f },
+                                )
+                            }
+                            .padding(top = 10.dp, bottom = 14.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .width(38.dp)
+                                .height(4.dp)
+                                .clip(CircleShape)
+                                .background(Color.White.copy(alpha = 0.36f)),
+                        )
+                        Spacer(Modifier.height(12.dp))
+                        Text(
+                            text = title,
+                            style = TextStyle(
+                                fontSize = 18.sp,
+                                lineHeight = 22.sp,
+                                fontWeight = FontWeight.Bold,
+                                letterSpacing = (-0.2).sp,
+                            ),
+                            color = Color.White,
+                        )
+                        if (!subtitle.isNullOrBlank()) {
+                            Spacer(Modifier.height(2.dp))
+                            Text(
+                                text = subtitle,
+                                style = tabularTextStyle(
+                                    TextStyle(
+                                        fontSize = 12.5.sp,
+                                        lineHeight = 16.sp,
+                                        fontWeight = FontWeight.Medium,
+                                    ),
+                                ),
+                                color = Color.White.copy(alpha = 0.66f),
+                            )
+                        }
+                    }
+
+                    content()
                 }
 
-                NowPlayingPopoverOverlay(
+                LiquidGlassCircleButton(
                     backdrop = backdrop,
-                    activePopover = activePopover,
-                    snapshot = snapshot,
-                    onSelectSpeed = onSelectSpeed,
-                    onToggleTrimSilence = onToggleTrimSilence,
-                    onToggleVoiceBoost = onToggleVoiceBoost,
-                    onSelectSleepTimer = { minutes ->
-                        onSelectSleepTimer(minutes)
-                        activePopover = ActiveNowPlayingPopover.None
-                    },
-                    onClose = { activePopover = ActiveNowPlayingPopover.None },
+                    icon = Icons.Rounded.Close,
+                    contentDescription = closeContentDescription,
+                    tint = Color.White,
+                    tintSurfaceOverride = Color.White.copy(alpha = 0.16f),
+                    onClick = onClose,
+                    size = 36.dp,
+                    iconSize = 18.dp,
                     modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .navigationBarsPadding()
-                        .padding(horizontal = 20.dp)
-                        .padding(bottom = 84.dp),
+                        .align(Alignment.TopEnd)
+                        .padding(top = 18.dp, end = 16.dp),
                 )
             }
         }
@@ -330,7 +567,8 @@ internal fun NowPlayingSheetContent(
 
 @Composable
 private fun ChaptersModalView(
-    backdrop: LayerBackdrop,
+    backdrop: Backdrop,
+    palette: ArtworkCanvasPalette,
     episode: Episode?,
     bookmarks: List<com.brink.podcast.model.Bookmark>,
     positionMs: Long,
@@ -338,141 +576,58 @@ private fun ChaptersModalView(
     onAddBookmark: () -> Unit,
     onClose: () -> Unit,
 ) {
-    val colors = LocalBrinkColors.current
-
-    Box(modifier = Modifier.fillMaxSize()) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .layerBackdrop(backdrop)
-                .background(colors.bgSheet)
-                .statusBarsPadding()
-                .navigationBarsPadding()
-                .padding(horizontal = 16.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Spacer(Modifier.height(10.dp))
-            Box(
-                modifier = Modifier
-                    .width(36.dp)
-                    .height(4.dp)
-                    .clip(CircleShape)
-                    .background(colors.textTertiary.copy(alpha = 0.55f)),
-            )
-            Spacer(Modifier.height(10.dp))
-
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(40.dp),
-            ) {
-                Text(
-                    text = "Chapters",
-                    style = TextStyle(
-                        fontSize = 17.sp,
-                        lineHeight = 22.sp,
-                        fontWeight = FontWeight.SemiBold,
-                    ),
-                    color = colors.textPrimary,
-                    modifier = Modifier.align(Alignment.Center),
-                )
-            }
-
-            Spacer(Modifier.height(12.dp))
-
-            ChaptersAndBookmarksStage(
-                episode = episode,
-                chapters = episode?.chapters.orEmpty(),
-                bookmarks = bookmarks,
-                positionMs = positionMs,
-                onSeekTo = onSeekTo,
-                onAddBookmark = onAddBookmark,
-            )
-        }
-
-        LiquidGlassCircleButton(
-            backdrop = backdrop,
-            icon = Icons.Rounded.Close,
-            contentDescription = "Close chapters",
-            tint = colors.textPrimary,
-            onClick = onClose,
-            size = 36.dp,
-            iconSize = 18.dp,
-            modifier = Modifier
-                .align(Alignment.TopEnd)
-                .statusBarsPadding()
-                .padding(top = 26.dp, end = 16.dp),
+    LiquidGlassPlayerModalSheet(
+        backdrop = backdrop,
+        palette = palette,
+        title = "Chapters",
+        closeContentDescription = "Close chapters",
+        onClose = onClose,
+    ) {
+        ChaptersAndBookmarksStage(
+            episode = episode,
+            chapters = episode?.chapters.orEmpty(),
+            bookmarks = bookmarks,
+            positionMs = positionMs,
+            onSeekTo = onSeekTo,
+            onAddBookmark = onAddBookmark,
         )
     }
 }
 
 @Composable
 private fun UpNextModalView(
-    backdrop: LayerBackdrop,
+    backdrop: Backdrop,
+    palette: ArtworkCanvasPalette,
     upNext: List<com.brink.podcast.model.QueueEntry>,
     currentEpisodeId: String?,
     onPlayEpisode: (Episode) -> Unit,
     onRemoveEpisode: (String) -> Unit,
     onClose: () -> Unit,
 ) {
-    val colors = LocalBrinkColors.current
-    Box(modifier = Modifier.fillMaxSize()) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .layerBackdrop(backdrop)
-                .background(colors.bgSheet)
-                .statusBarsPadding()
-                .navigationBarsPadding()
-                .padding(horizontal = 16.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Spacer(Modifier.height(10.dp))
-            Box(
-                modifier = Modifier
-                    .width(36.dp)
-                    .height(4.dp)
-                    .clip(CircleShape)
-                    .background(colors.textTertiary.copy(alpha = 0.55f)),
-            )
-            Spacer(Modifier.height(10.dp))
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(40.dp),
-            ) {
-                Text(
-                    text = "Queue",
-                    style = TextStyle(
-                        fontSize = 17.sp,
-                        lineHeight = 22.sp,
-                        fontWeight = FontWeight.SemiBold,
-                    ),
-                    color = colors.textPrimary,
-                    modifier = Modifier.align(Alignment.Center),
-                )
-            }
-            Spacer(Modifier.height(12.dp))
-            UpNextStage(
-                upNext = upNext,
-                currentEpisodeId = currentEpisodeId,
-                onPlayEpisode = onPlayEpisode,
-                onRemoveEpisode = onRemoveEpisode,
-            )
+    val queueSubtitle = remember(upNext) {
+        if (upNext.isEmpty()) {
+            null
+        } else {
+            val countLabel = if (upNext.size == 1) "1 episode" else "${upNext.size} episodes"
+            val totalMs = upNext.sumOf { (it.episode.durationMs - it.episode.positionMs).coerceAtLeast(0L) }
+            val durationLabel = if (totalMs > 0L) formatEditorialDuration(totalMs) else ""
+            if (durationLabel.isNotBlank()) "$countLabel · $durationLabel" else countLabel
         }
+    }
 
-        LiquidGlassCircleButton(
-            backdrop = backdrop,
-            icon = Icons.Rounded.Close,
-            contentDescription = "Close queue",
-            tint = colors.textPrimary,
-            onClick = onClose,
-            size = 36.dp,
-            iconSize = 18.dp,
-            modifier = Modifier
-                .align(Alignment.TopEnd)
-                .statusBarsPadding()
-                .padding(top = 26.dp, end = 16.dp),
+    LiquidGlassPlayerModalSheet(
+        backdrop = backdrop,
+        palette = palette,
+        title = "Queue",
+        subtitle = queueSubtitle,
+        closeContentDescription = "Close queue",
+        onClose = onClose,
+    ) {
+        UpNextStage(
+            upNext = upNext,
+            currentEpisodeId = currentEpisodeId,
+            onPlayEpisode = onPlayEpisode,
+            onRemoveEpisode = onRemoveEpisode,
         )
     }
 }
@@ -504,7 +659,6 @@ private fun NowPlayingArtworkStage(
     val inkColor = if (palette.isLightCanvas) Color(0xFF111111) else Color.White
     val durationMs = snapshot.durationMs.coerceAtLeast(1L)
     val progress = (snapshot.positionMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f)
-    val remainingMs = (snapshot.durationMs - snapshot.positionMs).coerceAtLeast(0L)
 
     val artworkCornerState = rememberTransitionCornerRadiusState(
         animatedVisibilityScope = animatedVisibilityScope,
@@ -836,3 +990,6 @@ private fun NowPlayingPopoverOverlay(
         }
     }
 }
+
+private fun Modifier.backdropBlurIfNeeded(radius: Dp): Modifier =
+    if (radius > 0.5.dp) blur(radius) else this
