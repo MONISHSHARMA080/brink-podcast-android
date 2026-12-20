@@ -123,8 +123,14 @@ class PodcastDetailViewModel(
     ): PodcastDetailUiState {
         val effectiveFeedUrl = localPodcast?.feedUrl?.let(::normalizeFeedUrl) ?: meta.hints.feedUrl
         if (localPodcast != null) {
+            val hintArtwork = meta.hints.artworkUrlHint?.trim().orEmpty()
+            val effectivePodcast = if (localPodcast.artworkUrl.isBlank() && hintArtwork.isNotBlank()) {
+                localPodcast.copy(artworkUrl = hintArtwork)
+            } else {
+                localPodcast
+            }
             return PodcastDetailUiState(
-                podcast = localPodcast,
+                podcast = effectivePodcast,
                 episodes = localEpisodes,
                 isSubscribed = true,
                 isRefreshing = meta.isRefreshing,
@@ -137,7 +143,15 @@ class PodcastDetailViewModel(
         }
 
         val preview = meta.preview
-        val fallbackPodcast = preview.preview?.podcast ?: meta.hints.toPlaceholderPodcast(podcastId)
+        val hintArtwork = meta.hints.artworkUrlHint?.trim().orEmpty()
+        val previewPodcast = preview.preview?.podcast?.let { fetched ->
+            if (fetched.artworkUrl.isBlank() && hintArtwork.isNotBlank()) {
+                fetched.copy(artworkUrl = hintArtwork)
+            } else {
+                fetched
+            }
+        }
+        val fallbackPodcast = previewPodcast ?: meta.hints.toPlaceholderPodcast(podcastId)
         val fallbackEpisodes = preview.preview?.episodes.orEmpty()
 
         return PodcastDetailUiState(

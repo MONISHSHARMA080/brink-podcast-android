@@ -75,7 +75,11 @@ class DefaultPodcastRepository(
             runCatchingCancellable {
                 val parsed = networkDataSource.fetchFeed(normalizeFeedUrl(feedUrl))
                 val existingPodcast = podcastDao.getPodcast(parsed.podcast.id)
+                val mergedArtworkUrl = parsed.podcast.artworkUrl.ifBlank {
+                    existingPodcast?.artworkUrl.orEmpty()
+                }
                 val mergedPodcast = parsed.podcast.copy(
+                    artworkUrl = mergedArtworkUrl,
                     isSubscribed = true,
                     isStarred = existingPodcast?.isStarred ?: false,
                     customPlaybackSpeed = existingPodcast?.customPlaybackSpeed,
@@ -89,15 +93,18 @@ class DefaultPodcastRepository(
 
                 val mergedEpisodes = parsed.episodes.map { episode ->
                     val existing = existingEpisodes[episode.id]
+                    val effectivePodcastArtworkUrl = episode.podcastArtworkUrl.ifBlank { mergedArtworkUrl }
                     if (existing != null) {
                         episode.copy(
+                            podcastArtworkUrl = effectivePodcastArtworkUrl,
+                            artworkUrl = episode.artworkUrl.ifBlank { existing.artworkUrl },
                             localFilePath = existing.localFilePath,
                             positionMs = existing.positionMs,
                             isPlayed = existing.isPlayed,
                             isStarred = existing.isStarred,
                         )
                     } else {
-                        episode
+                        episode.copy(podcastArtworkUrl = effectivePodcastArtworkUrl)
                     }
                 }
 

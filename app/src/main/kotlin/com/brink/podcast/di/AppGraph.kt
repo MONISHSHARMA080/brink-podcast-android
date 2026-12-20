@@ -16,6 +16,7 @@ import dev.zacsweers.metrox.viewmodel.ManualViewModelAssistedFactory
 import dev.zacsweers.metrox.viewmodel.MetroViewModelFactory
 import dev.zacsweers.metrox.viewmodel.ViewModelAssistedFactory
 import dev.zacsweers.metrox.viewmodel.ViewModelGraph
+import io.ktor.client.HttpClient
 import kotlin.reflect.KClass
 
 @SingleIn(AppScope::class)
@@ -32,6 +33,7 @@ interface AppGraph : ViewModelGraph {
     val settingsRepository: SettingsRepository
     val playbackController: PodcastPlaybackController
     val sampleSeedData: SampleSeedData
+    val httpClient: HttpClient
 
     @Provides
     fun provideApplicationContext(application: Application): Context = application

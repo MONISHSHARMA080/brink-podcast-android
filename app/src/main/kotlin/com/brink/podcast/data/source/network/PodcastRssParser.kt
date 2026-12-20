@@ -52,8 +52,11 @@ class PodcastRssParser {
             .ifBlank { channel.directChildText("managingEditor") }
         val podcastDescription = channel.directChildText("description")
             .ifBlank { channel.directChildText("summary", ITUNES_NS) }
-        val podcastArtworkUrl = channel.directChildAttribute("image", "href", ITUNES_NS)
-            .ifBlank { channel.directChild("image")?.directChildText("url").orEmpty() }
+        val podcastArtworkUrl = sanitizeArtworkUrl(
+            channel.directChildAttribute("image", "href", ITUNES_NS)
+                .ifBlank { channel.directChildText("image", ITUNES_NS) }
+                .ifBlank { channel.directChild("image")?.directChildText("url").orEmpty() },
+        )
         val podcastCategory = channel.directChildAttribute("category", "text", ITUNES_NS)
             .ifBlank { channel.directChildText("category") }
 
@@ -99,7 +102,10 @@ class PodcastRssParser {
             .ifBlank { item.directChildText("encoded", CONTENT_NS) }
         val publishedEpochMs = parsePubDateEpochMs(item.directChildText("pubDate"))
         val durationMs = parseDurationMs(item.directChildText("duration", ITUNES_NS))
-        val artworkUrl = item.directChildAttribute("image", "href", ITUNES_NS)
+        val artworkUrl = sanitizeArtworkUrl(
+            item.directChildAttribute("image", "href", ITUNES_NS)
+                .ifBlank { item.directChildText("image", ITUNES_NS) },
+        )
         val seasonNumber = item.directChildText("season", ITUNES_NS).toIntOrNull()
         val episodeNumber = item.directChildText("episode", ITUNES_NS).toIntOrNull()
         val chapters = parsePodloveChapters(item)
@@ -223,6 +229,12 @@ class PodcastRssParser {
         private const val CONTENT_NS = "http://purl.org/rss/1.0/modules/content/"
         private const val DC_NS = "http://purl.org/dc/elements/1.1/"
         private const val PSC_NS = "http://podlove.org/simple-chapters"
+
+        internal fun sanitizeArtworkUrl(raw: String): String =
+            raw.replace("\r", "")
+                .replace("\n", "")
+                .replace("\t", "")
+                .trim()
 
         private val DATE_FORMATTERS: List<DateTimeFormatter> = listOf(
             DateTimeFormatter.RFC_1123_DATE_TIME,

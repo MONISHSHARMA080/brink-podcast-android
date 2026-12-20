@@ -253,6 +253,26 @@ class PodcastDetailViewModelTest {
         drainMain()
         assertEquals("Downloaded episode", viewModel.uiState.value.statusMessage)
     }
+
+    @Test
+    fun loadSubscribedPodcastWithBlankArtwork_fallsBackToArtworkUrlHint() {
+        val subscribedWithoutArt = podcastA.copy(artworkUrl = "", isSubscribed = true)
+        podcastRepo.upsertPodcast(subscribedWithoutArt)
+
+        viewModel.loadPodcast(
+            podcastId = idA,
+            feedUrl = feedUrlA,
+            titleHint = "Show A",
+            artworkUrlHint = "https://is1-ssl.mzstatic.com/image/thumb/600x600bb.jpg",
+        )
+        drainMain()
+
+        assertTrue(viewModel.uiState.value.isSubscribed)
+        assertEquals(
+            "https://is1-ssl.mzstatic.com/image/thumb/600x600bb.jpg",
+            viewModel.uiState.value.podcast?.artworkUrl,
+        )
+    }
 }
 
 private class FakePodcastRepository : PodcastRepository {
