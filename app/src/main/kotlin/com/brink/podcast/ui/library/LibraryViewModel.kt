@@ -46,6 +46,7 @@ data class LibraryUiState(
     val playlists: List<Playlist> = emptyList(),
     val selectedPlaylistId: String? = null,
     val selectedPlaylistEpisodes: List<Episode> = emptyList(),
+    val bookmarkedEpisodeIds: Set<String> = emptySet(),
     val quickCounts: LibraryQuickCounts = LibraryQuickCounts(),
     val selectedFilter: LibraryFilter = LibraryFilter.All,
     val layoutMode: LibraryLayoutMode = LibraryLayoutMode.List,
@@ -214,6 +215,12 @@ class LibraryViewModel(
         }
     }
 
+    fun toggleBookmark(episode: Episode) {
+        viewModelScope.launch {
+            episodeRepository.toggleBookmark(episode.id, episode.positionMs)
+        }
+    }
+
     fun dismissError() {
         errorMessage.value = null
     }
@@ -281,6 +288,7 @@ private fun buildLibraryUiState(
         playlists = playlists,
         selectedPlaylistId = selectedPlaylistId,
         selectedPlaylistEpisodes = selectedPlaylistEpisodes,
+        bookmarkedEpisodeIds = bookmarkedEpisodeIds,
         quickCounts = quickCounts,
         selectedFilter = filter,
         layoutMode = layout,

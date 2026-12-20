@@ -114,7 +114,24 @@ class EpisodeDetailViewModel(
         }
     }
 
-    fun addBookmark(title: String, note: String) {
+    fun toggleBookmark() {
+        val episode = uiState.value.episode ?: return
+        val currentSnapshot = playbackController.snapshot.value
+        val positionMs = if (currentSnapshot.currentEpisode?.id == episode.id) {
+            currentSnapshot.positionMs
+        } else {
+            episode.positionMs
+        }
+        viewModelScope.launch {
+            val added = episodeRepository.toggleBookmark(
+                episodeId = episode.id,
+                positionMs = positionMs,
+            )
+            statusMessage.value = if (added) "Bookmarked" else "Bookmark removed"
+        }
+    }
+
+    fun addQuickBookmark() {
         val episode = uiState.value.episode ?: return
         val currentSnapshot = playbackController.snapshot.value
         val positionMs = if (currentSnapshot.currentEpisode?.id == episode.id) {
@@ -126,10 +143,10 @@ class EpisodeDetailViewModel(
             episodeRepository.addBookmark(
                 episodeId = episode.id,
                 positionMs = positionMs,
-                title = title.ifBlank { "Bookmark" },
-                note = note.trim(),
+                title = episode.title.ifBlank { "Bookmark" },
+                note = "",
             )
-            statusMessage.value = "Bookmark saved"
+            statusMessage.value = "Bookmarked"
         }
     }
 

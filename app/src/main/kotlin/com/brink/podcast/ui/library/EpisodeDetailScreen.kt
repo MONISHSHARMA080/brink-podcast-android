@@ -32,7 +32,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
 import androidx.compose.material.icons.rounded.ArrowDownward
+import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.BookmarkAdd
+import androidx.compose.material.icons.rounded.BookmarkBorder
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.DownloadDone
@@ -41,12 +43,10 @@ import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.StarOutline
-import androidx.compose.material3.AlertDialog
+import kotlinx.coroutines.delay
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import com.brink.podcast.ui.designsystem.liquid.LocalAdaptiveBottomScrimSetter
 import androidx.compose.runtime.LaunchedEffect
@@ -113,8 +113,10 @@ fun EpisodeDetailScreen(
         onToggleDownload = viewModel::toggleDownload,
         onToggleStarred = viewModel::toggleStarred,
         onTogglePlayed = viewModel::togglePlayed,
-        onAddBookmark = viewModel::addBookmark,
+        onToggleBookmark = viewModel::toggleBookmark,
+        onAddQuickBookmark = viewModel::addQuickBookmark,
         onDeleteBookmark = viewModel::deleteBookmark,
+        onDismissStatus = viewModel::dismissStatus,
         bottomContentPadding = bottomContentPadding,
     )
 }
@@ -130,14 +132,22 @@ internal fun EpisodeDetailContent(
     onToggleDownload: () -> Unit,
     onToggleStarred: () -> Unit,
     onTogglePlayed: () -> Unit,
-    onAddBookmark: (String, String) -> Unit,
+    onToggleBookmark: () -> Unit,
+    onAddQuickBookmark: () -> Unit,
     onDeleteBookmark: (String) -> Unit,
+    onDismissStatus: () -> Unit = {},
     bottomContentPadding: PaddingValues = PaddingValues(bottom = 148.dp),
 ) {
     val context = LocalContext.current
     val episode = uiState.episode
-    var showAddBookmarkDialog by remember { mutableStateOf(false) }
     var showMoreMenu by remember { mutableStateOf(false) }
+
+    LaunchedEffect(uiState.statusMessage) {
+        if (uiState.statusMessage != null) {
+            delay(2_000L)
+            onDismissStatus()
+        }
+    }
 
     val palette = rememberArtworkCanvasPalette(
         artworkUrl = episode?.effectiveArtworkUrl,
@@ -168,16 +178,6 @@ internal fun EpisodeDetailContent(
             0.84f to Color.Black.copy(alpha = 0.58f),
             0.94f to Color.Black.copy(alpha = 0.16f),
             1.0f to Color.Transparent,
-        )
-    }
-
-    if (showAddBookmarkDialog) {
-        AddBookmarkDialog(
-            onDismiss = { showAddBookmarkDialog = false },
-            onSave = { title, note ->
-                onAddBookmark(title, note)
-                showAddBookmarkDialog = false
-            },
         )
     }
 
@@ -357,7 +357,7 @@ internal fun EpisodeDetailContent(
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(16.dp))
                                     .background(inkColor.copy(alpha = 0.12f))
-                                    .clickable { showAddBookmarkDialog = true }
+                                    .clickable(onClick = onAddQuickBookmark)
                                     .padding(horizontal = 12.dp, vertical = 6.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -399,6 +399,7 @@ internal fun EpisodeDetailContent(
             isDownloaded = episode?.isDownloaded == true,
             isStarred = episode?.isStarred == true,
             isPlayed = episode?.isPlayed == true,
+            isBookmarked = uiState.bookmarks.isNotEmpty(),
             showMoreMenu = showMoreMenu,
             onShowMoreMenuChange = { showMoreMenu = it },
             onBack = onBack,
@@ -408,9 +409,29 @@ internal fun EpisodeDetailContent(
             onToggleStarred = onToggleStarred,
             onTogglePlayed = onTogglePlayed,
             onShare = { episode?.let { SystemPlatformActions.shareEpisode(context, it) } },
-            onAddBookmark = { showAddBookmarkDialog = true },
+            onToggleBookmark = onToggleBookmark,
             modifier = Modifier.align(Alignment.TopCenter),
         )
+
+        uiState.statusMessage?.let { message ->
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = bottomContentPadding.calculateBottomPadding() + 12.dp)
+                    .clip(CircleShape)
+                    .background(Color.Black.copy(alpha = 0.78f))
+                    .padding(horizontal = 16.dp, vertical = 9.dp),
+            ) {
+                Text(
+                    text = message,
+                    style = TextStyle(
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    ),
+                    color = Color.White,
+                )
+            }
+        }
     }
 }
 
@@ -420,6 +441,7 @@ private fun EpisodeTopFloatingBar(
     isDownloaded: Boolean,
     isStarred: Boolean,
     isPlayed: Boolean,
+    isBookmarked: Boolean,
     showMoreMenu: Boolean,
     onShowMoreMenuChange: (Boolean) -> Unit,
     onBack: () -> Unit,
@@ -429,7 +451,7 @@ private fun EpisodeTopFloatingBar(
     onToggleStarred: () -> Unit,
     onTogglePlayed: () -> Unit,
     onShare: () -> Unit,
-    onAddBookmark: () -> Unit,
+    onToggleBookmark: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val controlFillColor = if (isDarkHero) {
@@ -555,11 +577,11 @@ private fun EpisodeTopFloatingBar(
                         },
                     )
                     LiquidGlassMenuItem(
-                        text = "Add Bookmark",
-                        icon = Icons.Rounded.BookmarkAdd,
+                        text = if (isBookmarked) "Remove Bookmark" else "Bookmark",
+                        icon = if (isBookmarked) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder,
                         onClick = {
                             onShowMoreMenuChange(false)
-                            onAddBookmark()
+                            onToggleBookmark()
                         },
                     )
                 }
@@ -688,46 +710,4 @@ private fun FullBleedBookmarkRow(
             )
         }
     }
-}
-
-@Composable
-private fun AddBookmarkDialog(
-    onDismiss: () -> Unit,
-    onSave: (String, String) -> Unit,
-) {
-    var title by remember { mutableStateOf("") }
-    var note by remember { mutableStateOf("") }
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Add Bookmark") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                OutlinedTextField(
-                    value = title,
-                    onValueChange = { title = it },
-                    label = { Text("Title") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                OutlinedTextField(
-                    value = note,
-                    onValueChange = { note = it },
-                    label = { Text("Note (optional)") },
-                    minLines = 2,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = { onSave(title, note) }) {
-                Text("Save")
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text("Cancel")
-            }
-        },
-    )
 }
