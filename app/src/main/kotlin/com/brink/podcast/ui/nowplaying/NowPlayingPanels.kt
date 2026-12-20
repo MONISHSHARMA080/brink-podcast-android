@@ -8,9 +8,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -35,8 +35,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -49,11 +47,11 @@ import com.brink.podcast.model.Episode
 import com.brink.podcast.model.QueueEntry
 import com.brink.podcast.ui.designsystem.components.ArtworkImage
 import com.brink.podcast.ui.designsystem.components.BrinkIosSwitch
+import com.brink.podcast.ui.designsystem.components.formatCapsuleMinutes
 import com.brink.podcast.ui.designsystem.components.formatChapterTimestamp
 import com.brink.podcast.ui.designsystem.components.formatDuration
 import com.brink.podcast.ui.designsystem.liquid.LiquidGlassSurface
 import com.brink.podcast.ui.designsystem.theme.LocalBrinkColors
-import com.brink.podcast.ui.designsystem.theme.LocalIsDarkTheme
 import com.brink.podcast.ui.designsystem.theme.tabularTextStyle
 import com.kyant.backdrop.Backdrop
 import java.util.Locale
@@ -61,6 +59,11 @@ import kotlin.math.abs
 
 private val SpeedPresets = listOf(0.75f, 1.0f, 1.25f, 1.5f, 1.75f, 2.0f)
 private val SleepTimerPresets = listOf<Int?>(null, 15, 30, 45, 60)
+
+private val SheetInkPrimary = Color.White
+private val SheetInkSecondary = Color.White.copy(alpha = 0.68f)
+private val SheetInkTertiary = Color.White.copy(alpha = 0.45f)
+private val SheetHairline = Color.White.copy(alpha = 0.14f)
 
 @Composable
 internal fun ChaptersAndBookmarksStage(
@@ -71,11 +74,11 @@ internal fun ChaptersAndBookmarksStage(
     onSeekTo: (Long) -> Unit,
     onAddBookmark: () -> Unit,
 ) {
-    val colors = LocalBrinkColors.current
     val episodeDurationMs = episode?.durationMs ?: 0L
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         item(key = "chapters_subheader") {
@@ -91,7 +94,7 @@ internal fun ChaptersAndBookmarksStage(
                 Text(
                     text = "No chapters in this episode.",
                     style = MaterialTheme.typography.bodyMedium,
-                    color = colors.textSecondary,
+                    color = SheetInkSecondary,
                     modifier = Modifier.padding(vertical = 12.dp),
                 )
             }
@@ -136,7 +139,7 @@ internal fun ChaptersAndBookmarksStage(
         item(key = "bookmarks_header") {
             Column {
                 Spacer(modifier = Modifier.height(16.dp))
-                HorizontalDivider(thickness = 0.5.dp, color = colors.hairline)
+                HorizontalDivider(thickness = 0.5.dp, color = SheetHairline)
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -151,12 +154,13 @@ internal fun ChaptersAndBookmarksStage(
                             lineHeight = 22.sp,
                             fontWeight = FontWeight.SemiBold,
                         ),
-                        color = colors.textPrimary,
+                        color = SheetInkPrimary,
                     )
                     Box(
                         modifier = Modifier
                             .clip(CircleShape)
-                            .background(colors.surfacePill)
+                            .background(Color.White.copy(alpha = 0.14f))
+                            .border(0.5.dp, Color.White.copy(alpha = 0.22f), CircleShape)
                             .clickable(onClick = onAddBookmark)
                             .padding(horizontal = 12.dp, vertical = 6.dp),
                     ) {
@@ -167,7 +171,7 @@ internal fun ChaptersAndBookmarksStage(
                                 lineHeight = 15.sp,
                                 fontWeight = FontWeight.SemiBold,
                             ),
-                            color = colors.textPrimary,
+                            color = SheetInkPrimary,
                         )
                     }
                 }
@@ -179,7 +183,7 @@ internal fun ChaptersAndBookmarksStage(
                 Text(
                     text = "Tap + Add to save a timestamped bookmark.",
                     style = MaterialTheme.typography.bodyMedium,
-                    color = colors.textSecondary,
+                    color = SheetInkSecondary,
                 )
             }
         } else {
@@ -199,7 +203,6 @@ private fun ChaptersSubheader(
     episodeTitle: String,
     chapterCount: Int,
 ) {
-    val colors = LocalBrinkColors.current
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -215,7 +218,7 @@ private fun ChaptersSubheader(
                     fontWeight = FontWeight.SemiBold,
                     letterSpacing = 0.8.sp,
                 ),
-                color = colors.textSecondary,
+                color = SheetInkSecondary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -228,7 +231,7 @@ private fun ChaptersSubheader(
                 fontWeight = FontWeight.Bold,
                 letterSpacing = (-0.2).sp,
             ),
-            color = colors.textPrimary,
+            color = SheetInkPrimary,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
         )
@@ -241,7 +244,7 @@ private fun ChaptersSubheader(
                     fontWeight = FontWeight.Normal,
                 ),
             ),
-            color = colors.textSecondary,
+            color = SheetInkSecondary,
         )
     }
 }
@@ -252,11 +255,7 @@ private fun ActiveChapterCapsule(
     progressFraction: Float,
     onClick: () -> Unit,
 ) {
-    val isDark = LocalIsDarkTheme.current
-    val colors = LocalBrinkColors.current
-    val shape = RoundedCornerShape(16.dp)
-    val cardFill = colors.surfaceElevated
-    val borderColor = if (isDark) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.06f)
+    val shape = RoundedCornerShape(18.dp)
     val clamped = progressFraction.coerceIn(0.04f, 1f)
 
     Row(
@@ -264,8 +263,8 @@ private fun ActiveChapterCapsule(
             .fillMaxWidth()
             .padding(vertical = 6.dp)
             .clip(shape)
-            .background(cardFill)
-            .border(width = 0.5.dp, color = borderColor, shape = shape)
+            .background(Color.White.copy(alpha = 0.16f))
+            .border(width = 0.75.dp, color = Color.White.copy(alpha = 0.28f), shape = shape)
             .clickable(onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -280,7 +279,7 @@ private fun ActiveChapterCapsule(
                     fontWeight = FontWeight.SemiBold,
                 ),
             ),
-            color = colors.textPrimary,
+            color = SheetInkPrimary,
             modifier = Modifier.width(56.dp),
         )
         Column(
@@ -294,7 +293,7 @@ private fun ActiveChapterCapsule(
                     lineHeight = 19.sp,
                     fontWeight = FontWeight.Bold,
                 ),
-                color = colors.textPrimary,
+                color = SheetInkPrimary,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -303,21 +302,21 @@ private fun ActiveChapterCapsule(
                     .fillMaxWidth()
                     .height(3.dp)
                     .clip(CircleShape)
-                    .background(colors.textPrimary.copy(alpha = 0.20f)),
+                    .background(Color.White.copy(alpha = 0.24f)),
             ) {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth(clamped)
                         .height(3.dp)
                         .clip(CircleShape)
-                        .background(colors.textPrimary),
+                        .background(Color.White),
                 )
             }
         }
         Icon(
             imageVector = Icons.Rounded.GraphicEq,
             contentDescription = "Current chapter",
-            tint = colors.textSecondary,
+            tint = SheetInkPrimary,
             modifier = Modifier.size(20.dp),
         )
     }
@@ -330,9 +329,8 @@ private fun InactiveChapterRow(
     isPlayed: Boolean,
     onClick: () -> Unit,
 ) {
-    val colors = LocalBrinkColors.current
-    val timestampColor = if (isPlayed) colors.textTertiary else colors.textSecondary
-    val titleColor = if (isPlayed) colors.textSecondary else colors.textPrimary
+    val timestampColor = if (isPlayed) SheetInkTertiary else SheetInkSecondary
+    val titleColor = if (isPlayed) SheetInkSecondary else SheetInkPrimary
 
     Row(
         modifier = Modifier
@@ -388,15 +386,15 @@ private fun BookmarkRow(
     bookmark: Bookmark,
     onClick: () -> Unit,
 ) {
-    val colors = LocalBrinkColors.current
-    val shape = RoundedCornerShape(14.dp)
+    val shape = RoundedCornerShape(16.dp)
 
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .padding(vertical = 4.dp)
             .clip(shape)
-            .background(colors.surfaceGrouped)
+            .background(Color.White.copy(alpha = 0.09f))
+            .border(0.5.dp, Color.White.copy(alpha = 0.14f), shape)
             .clickable(onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 12.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -410,7 +408,7 @@ private fun BookmarkRow(
                     lineHeight = 19.sp,
                     fontWeight = FontWeight.SemiBold,
                 ),
-                color = colors.textPrimary,
+                color = SheetInkPrimary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -418,7 +416,7 @@ private fun BookmarkRow(
                 Text(
                     text = bookmark.note,
                     style = TextStyle(fontSize = 12.sp, lineHeight = 16.sp),
-                    color = colors.textSecondary,
+                    color = SheetInkSecondary,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -434,7 +432,7 @@ private fun BookmarkRow(
                     fontWeight = FontWeight.Medium,
                 ),
             ),
-            color = colors.textSecondary,
+            color = SheetInkSecondary,
         )
     }
 }
@@ -456,75 +454,150 @@ internal fun UpNextStage(
     onPlayEpisode: (Episode) -> Unit,
     onRemoveEpisode: (String) -> Unit,
 ) {
-    val colors = LocalBrinkColors.current
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        contentPadding = PaddingValues(bottom = 24.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         if (upNext.isEmpty()) {
-            item {
-                Text(
-                    text = "Your Up Next queue is empty.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = colors.textSecondary,
-                )
-            }
-        } else {
-            itemsIndexed(upNext, key = { index, entry -> "${entry.queueOrder}_${entry.episode.id}_$index" }) { _, entry ->
-                val ep = entry.episode
-                val isCurrent = ep.id == currentEpisodeId
-                Surface(
-                    shape = RoundedCornerShape(14.dp),
-                    color = if (isCurrent) colors.surfaceElevated else colors.surfaceGrouped,
+            item(key = "queue_empty") {
+                Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(14.dp))
-                        .clickable { onPlayEpisode(ep) },
+                        .padding(vertical = 32.dp),
+                    contentAlignment = Alignment.Center,
                 ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        ArtworkImage(
-                            url = ep.effectiveArtworkUrl,
-                            seedId = ep.podcastId,
-                            podcastTitle = ep.podcastTitle,
-                            contentDescription = ep.title,
-                            modifier = Modifier
-                                .size(44.dp)
-                                .clip(RoundedCornerShape(9.dp)),
-                        )
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = ep.title,
-                                style = MaterialTheme.typography.titleSmall,
-                                color = colors.textPrimary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            Text(
-                                text = ep.podcastTitle,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = colors.textSecondary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                        IconButton(
-                            onClick = { onRemoveEpisode(ep.id) },
-                            modifier = Modifier.size(34.dp),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Close,
-                                contentDescription = "Remove from Up Next",
-                                tint = colors.textSecondary,
-                                modifier = Modifier.size(18.dp),
-                            )
-                        }
-                    }
+                    Text(
+                        text = "Your Up Next queue is empty.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = SheetInkSecondary,
+                    )
                 }
             }
+        } else {
+            itemsIndexed(
+                items = upNext,
+                key = { _, entry -> "${entry.queueOrder}_${entry.episode.id}" },
+            ) { _, entry ->
+                val ep = entry.episode
+                val isCurrent = ep.id == currentEpisodeId
+                QueueGlassRow(
+                    episode = ep,
+                    isCurrent = isCurrent,
+                    onPlay = { onPlayEpisode(ep) },
+                    onRemove = { onRemoveEpisode(ep.id) },
+                    modifier = Modifier.animateItem(),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun QueueGlassRow(
+    episode: Episode,
+    isCurrent: Boolean,
+    onPlay: () -> Unit,
+    onRemove: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val shape = RoundedCornerShape(if (isCurrent) 18.dp else 16.dp)
+    val fill = if (isCurrent) Color.White.copy(alpha = 0.18f) else Color.White.copy(alpha = 0.08f)
+    val borderColor = if (isCurrent) Color.White.copy(alpha = 0.30f) else Color.White.copy(alpha = 0.14f)
+    val borderWidth = if (isCurrent) 0.75.dp else 0.5.dp
+    val durationLabel = formatCapsuleMinutes((episode.durationMs - episode.positionMs).coerceAtLeast(0L))
+    val metadataLine = listOf(episode.podcastTitle, durationLabel)
+        .filter { it.isNotBlank() }
+        .joinToString(" · ")
+
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(fill)
+            .border(width = borderWidth, color = borderColor, shape = shape)
+            .clickable(onClick = onPlay)
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        ArtworkImage(
+            url = episode.effectiveArtworkUrl,
+            seedId = episode.podcastId,
+            podcastTitle = episode.podcastTitle,
+            contentDescription = episode.title,
+            modifier = Modifier
+                .size(48.dp)
+                .clip(RoundedCornerShape(10.dp)),
+        )
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            if (isCurrent) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.GraphicEq,
+                        contentDescription = null,
+                        tint = SheetInkPrimary,
+                        modifier = Modifier.size(13.dp),
+                    )
+                    Text(
+                        text = "NOW PLAYING",
+                        style = TextStyle(
+                            fontSize = 10.5.sp,
+                            lineHeight = 13.sp,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 0.7.sp,
+                        ),
+                        color = SheetInkPrimary.copy(alpha = 0.85f),
+                    )
+                }
+            }
+            Text(
+                text = episode.title,
+                style = TextStyle(
+                    fontSize = 15.sp,
+                    lineHeight = 19.sp,
+                    fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.SemiBold,
+                ),
+                color = SheetInkPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (metadataLine.isNotBlank()) {
+                Text(
+                    text = metadataLine,
+                    style = tabularTextStyle(
+                        TextStyle(
+                            fontSize = 12.5.sp,
+                            lineHeight = 16.sp,
+                            fontWeight = FontWeight.Normal,
+                        ),
+                    ),
+                    color = SheetInkSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        Box(
+            modifier = Modifier
+                .size(30.dp)
+                .clip(CircleShape)
+                .background(Color.White.copy(alpha = 0.10f))
+                .clickable(onClick = onRemove),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.Close,
+                contentDescription = "Remove from Up Next",
+                tint = SheetInkSecondary,
+                modifier = Modifier.size(16.dp),
+            )
         }
     }
 }
