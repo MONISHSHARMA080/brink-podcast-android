@@ -1,5 +1,12 @@
 package com.brink.podcast.ui.search
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -34,11 +41,15 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.TextStyle
@@ -49,6 +60,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.brink.podcast.ui.designsystem.theme.LocalBrinkColors
 import com.brink.podcast.ui.designsystem.theme.LocalIsDarkTheme
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 
 private val StaticSearchTitleStyle = TextStyle(
@@ -57,6 +69,14 @@ private val StaticSearchTitleStyle = TextStyle(
     fontWeight = FontWeight.Bold,
     letterSpacing = (-0.5).sp,
 )
+
+private val SearchPlaceholderHints = listOf(
+    "Search shows…",
+    "Search episodes…",
+    "Paste an RSS URL…",
+)
+private const val PLACEHOLDER_ROTATION_MS = 2_600L
+private const val PLACEHOLDER_ANIM_MS = 380
 
 /**
  * Calm, static Search header and single-line rounded search input.
@@ -88,6 +108,16 @@ internal fun StaticSearchHeader(
         snapshotFlow { textState.text.toString() }
             .distinctUntilChanged()
             .collect { latestOnQueryChange(it) }
+    }
+
+    var hintIndex by remember { mutableIntStateOf(0) }
+    val isQueryEmpty = textState.text.isEmpty()
+    LaunchedEffect(isQueryEmpty) {
+        if (!isQueryEmpty) return@LaunchedEffect
+        while (true) {
+            delay(PLACEHOLDER_ROTATION_MS)
+            hintIndex = (hintIndex + 1) % SearchPlaceholderHints.size
+        }
     }
 
     Column(
@@ -137,19 +167,36 @@ internal fun StaticSearchHeader(
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                 onKeyboardAction = { onSubmit() },
                 decorator = { innerTextField ->
-                    Box(contentAlignment = Alignment.CenterStart) {
-                        if (textState.text.isEmpty()) {
-                            Text(
-                                text = "Shows, episodes, or RSS URL",
-                                style = TextStyle(
-                                    fontSize = 15.sp,
-                                    lineHeight = 20.sp,
-                                    fontWeight = FontWeight.Normal,
-                                ),
-                                color = colors.textSecondary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
+                    Box(
+                        modifier = Modifier.clipToBounds(),
+                        contentAlignment = Alignment.CenterStart,
+                    ) {
+                        if (isQueryEmpty) {
+                            AnimatedContent(
+                                targetState = SearchPlaceholderHints[hintIndex],
+                                transitionSpec = {
+                                    (
+                                        slideInVertically(tween(PLACEHOLDER_ANIM_MS)) { it } +
+                                            fadeIn(tween(PLACEHOLDER_ANIM_MS))
+                                        ) togetherWith (
+                                        slideOutVertically(tween(PLACEHOLDER_ANIM_MS)) { -it } +
+                                            fadeOut(tween(PLACEHOLDER_ANIM_MS / 2))
+                                        )
+                                },
+                                label = "searchPlaceholderRotation",
+                            ) { placeholder ->
+                                Text(
+                                    text = placeholder,
+                                    style = TextStyle(
+                                        fontSize = 15.sp,
+                                        lineHeight = 20.sp,
+                                        fontWeight = FontWeight.Normal,
+                                    ),
+                                    color = colors.textSecondary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
                         }
                         innerTextField()
                     }

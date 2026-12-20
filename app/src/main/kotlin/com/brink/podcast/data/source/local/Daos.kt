@@ -156,8 +156,14 @@ interface BookmarkDao {
     @Upsert
     suspend fun upsertBookmark(bookmark: BookmarkEntity)
 
+    @Query("SELECT COUNT(*) FROM bookmarks WHERE episodeId = :episodeId")
+    suspend fun countBookmarksForEpisode(episodeId: String): Int
+
     @Query("DELETE FROM bookmarks WHERE id = :bookmarkId")
     suspend fun deleteBookmark(bookmarkId: String)
+
+    @Query("DELETE FROM bookmarks WHERE episodeId = :episodeId")
+    suspend fun deleteBookmarksForEpisode(episodeId: String)
 }
 
 @Dao

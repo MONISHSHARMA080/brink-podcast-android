@@ -43,6 +43,7 @@ interface EpisodeRepository {
     suspend fun downloadEpisode(episodeId: String): Result<String>
     suspend fun deleteDownload(episodeId: String)
     suspend fun addBookmark(episodeId: String, positionMs: Long, title: String, note: String = "")
+    suspend fun toggleBookmark(episodeId: String, positionMs: Long = 0L): Boolean = false
     suspend fun deleteBookmark(bookmarkId: String)
 }
 

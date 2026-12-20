@@ -22,6 +22,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
+import androidx.compose.material.icons.rounded.Bookmark
+import androidx.compose.material.icons.rounded.BookmarkBorder
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.DownloadForOffline
@@ -109,6 +111,8 @@ fun BrinkEpisodeCard(
     modifier: Modifier = Modifier,
     publishedLabel: String = formatEditorialDate(episode.publishedEpochMs),
     showBottomDivider: Boolean = true,
+    isBookmarked: Boolean = false,
+    onToggleBookmark: (() -> Unit)? = null,
     onToggleDownload: (() -> Unit)? = null,
     onToggleStar: (() -> Unit)? = null,
     onTogglePlayed: (() -> Unit)? = null,
@@ -165,9 +169,11 @@ fun BrinkEpisodeCard(
 
             EpisodeCardActionStrip(
                 episode = episode,
+                isBookmarked = isBookmarked,
                 onOpenEpisode = onOpenEpisode,
                 onPlay = onPlay,
                 onEnqueueNext = onEnqueueNext,
+                onToggleBookmark = onToggleBookmark,
                 onToggleDownload = onToggleDownload,
                 onToggleStar = onToggleStar,
                 onTogglePlayed = onTogglePlayed,
@@ -246,9 +252,11 @@ private fun EpisodeCardHeader(
 @Composable
 private fun EpisodeCardActionStrip(
     episode: Episode,
+    isBookmarked: Boolean,
     onOpenEpisode: () -> Unit,
     onPlay: () -> Unit,
     onEnqueueNext: () -> Unit,
+    onToggleBookmark: (() -> Unit)?,
     onToggleDownload: (() -> Unit)?,
     onToggleStar: (() -> Unit)?,
     onTogglePlayed: (() -> Unit)?,
@@ -276,8 +284,10 @@ private fun EpisodeCardActionStrip(
         Spacer(Modifier.weight(1f))
         EpisodeOverflowButton(
             episode = episode,
+            isBookmarked = isBookmarked,
             onOpenEpisode = onOpenEpisode,
             onEnqueueNext = onEnqueueNext,
+            onToggleBookmark = onToggleBookmark,
             onToggleDownload = onToggleDownload,
             onToggleStar = onToggleStar,
             onTogglePlayed = onTogglePlayed,
@@ -359,8 +369,10 @@ private fun EpisodePlayCapsule(
 @Composable
 private fun EpisodeOverflowButton(
     episode: Episode,
+    isBookmarked: Boolean,
     onOpenEpisode: () -> Unit,
     onEnqueueNext: () -> Unit,
+    onToggleBookmark: (() -> Unit)?,
     onToggleDownload: (() -> Unit)?,
     onToggleStar: (() -> Unit)?,
     onTogglePlayed: (() -> Unit)?,
@@ -400,6 +412,16 @@ private fun EpisodeOverflowButton(
                     onEnqueueNext()
                 },
             )
+            if (onToggleBookmark != null) {
+                LiquidGlassMenuItem(
+                    text = if (isBookmarked) "Remove Bookmark" else "Bookmark",
+                    icon = if (isBookmarked) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder,
+                    onClick = {
+                        expanded = false
+                        onToggleBookmark()
+                    },
+                )
+            }
             if (onAddToPlaylist != null) {
                 LiquidGlassMenuItem(
                     text = "Add to Playlist",

@@ -120,6 +120,27 @@ class DefaultEpisodeRepository(
         bookmarkDao.upsertBookmark(bookmark)
     }
 
+    override suspend fun toggleBookmark(episodeId: String, positionMs: Long): Boolean =
+        withContext(ioDispatcher) {
+            if (bookmarkDao.countBookmarksForEpisode(episodeId) > 0) {
+                bookmarkDao.deleteBookmarksForEpisode(episodeId)
+                false
+            } else {
+                val episodeTitle = episodeDao.getEpisode(episodeId)?.title?.trim().orEmpty()
+                bookmarkDao.upsertBookmark(
+                    BookmarkEntity(
+                        id = UUID.randomUUID().toString(),
+                        episodeId = episodeId,
+                        positionMs = positionMs.coerceAtLeast(0L),
+                        title = episodeTitle.ifBlank { "Bookmark" },
+                        note = "",
+                        createdEpochMs = System.currentTimeMillis(),
+                    ),
+                )
+                true
+            }
+        }
+
     override suspend fun deleteBookmark(bookmarkId: String) = withContext(ioDispatcher) {
         bookmarkDao.deleteBookmark(bookmarkId)
     }
