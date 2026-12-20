@@ -4,6 +4,9 @@ import android.app.Application
 import com.brink.podcast.data.source.local.BookmarkDao
 import com.brink.podcast.data.source.local.BookmarkEntity
 import com.brink.podcast.data.source.local.EpisodeDao
+import com.brink.podcast.data.source.local.EpisodeEntity
+import com.brink.podcast.data.source.local.PodcastDao
+import com.brink.podcast.data.source.local.PodcastEntity
 import com.brink.podcast.model.AppScope
 import com.brink.podcast.model.Bookmark
 import com.brink.podcast.model.Episode
@@ -25,6 +28,7 @@ import java.util.UUID
 @Inject
 class DefaultEpisodeRepository(
     private val application: Application,
+    private val podcastDao: PodcastDao,
     private val episodeDao: EpisodeDao,
     private val bookmarkDao: BookmarkDao,
     private val networkDataSource: PodcastNetworkDataSource,
@@ -140,6 +144,23 @@ class DefaultEpisodeRepository(
                 true
             }
         }
+
+    override suspend fun ensureEpisodeStored(episode: Episode) = withContext(ioDispatcher) {
+        if (episodeDao.getEpisode(episode.id) != null) return@withContext
+        if (podcastDao.getPodcast(episode.podcastId) == null) {
+            podcastDao.upsertPodcast(
+                PodcastEntity(
+                    id = episode.podcastId,
+                    feedUrl = "",
+                    title = episode.podcastTitle.ifBlank { "Podcast" },
+                    author = "",
+                    artworkUrl = episode.effectiveArtworkUrl,
+                    isSubscribed = false,
+                ),
+            )
+        }
+        episodeDao.upsertEpisode(EpisodeEntity.fromDomain(episode))
+    }
 
     override suspend fun deleteBookmark(bookmarkId: String) = withContext(ioDispatcher) {
         bookmarkDao.deleteBookmark(bookmarkId)
