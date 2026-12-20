@@ -682,12 +682,17 @@ internal fun SleepTimerPopover(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
+                val activeMinutes = remainingMs?.let { ((it + 59_999L) / 60_000L).toInt() }
                 SleepTimerPresets.forEach { minutes ->
                     val label = if (minutes == null) "Off" else "$minutes min"
-                    val isOffSelected = minutes == null && remainingMs == null
+                    val isSelected = if (minutes == null) {
+                        remainingMs == null
+                    } else {
+                        activeMinutes != null && activeMinutes in (minutes - 1)..minutes
+                    }
                     Surface(
                         shape = CircleShape,
-                        color = if (isOffSelected) colors.textPrimary else colors.surfacePill,
+                        color = if (isSelected) colors.textPrimary else colors.surfacePill,
                         modifier = Modifier
                             .clip(CircleShape)
                             .clickable { onSelectMinutes(minutes) },
@@ -695,7 +700,7 @@ internal fun SleepTimerPopover(
                         Text(
                             text = label,
                             style = MaterialTheme.typography.labelMedium,
-                            color = if (isOffSelected) colors.bgCanvas else colors.textPrimary,
+                            color = if (isSelected) colors.bgCanvas else colors.textPrimary,
                             modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
                         )
                     }

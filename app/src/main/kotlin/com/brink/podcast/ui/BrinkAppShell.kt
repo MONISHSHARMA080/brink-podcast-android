@@ -185,6 +185,13 @@ fun BrinkAppShell(
         nowPlayingExpanded = false
     }
 
+    androidx.compose.runtime.LaunchedEffect(nowPlayingExpanded) {
+        if (!nowPlayingExpanded) {
+            kotlinx.coroutines.delay(360L)
+            nowPlayingViewModel.setStageMode(NowPlayingStageMode.Artwork)
+        }
+    }
+
     val dockNestedScrollConnection = rememberDockNestedScrollConnection(
         getScrollAccumulator = { scrollAccumulator },
         setScrollAccumulator = { scrollAccumulator = it },
@@ -238,8 +245,7 @@ fun BrinkAppShell(
                                 navigateTo(BrinkRoute.EpisodeDetail(episodeId))
                             },
                             onOpenUpNext = {
-                                nowPlayingViewModel.setStageMode(NowPlayingStageMode.UpNext)
-                                nowPlayingExpanded = true
+                                selectTab(BrinkRoute.Library)
                             },
                             onOpenLibrary = { selectTab(BrinkRoute.Library) },
                             onOpenSearch = { selectTab(BrinkRoute.Search) },
@@ -331,7 +337,6 @@ fun BrinkAppShell(
                 },
                 onDismissNowPlaying = {
                     nowPlayingExpanded = false
-                    nowPlayingViewModel.setStageMode(NowPlayingStageMode.Artwork)
                 },
                 nowPlayingViewModel = nowPlayingViewModel,
                 onOpenPodcast = { podcastId ->
