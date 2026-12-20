@@ -25,14 +25,12 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.windowInsetsTopHeight
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.BlurOn
+import androidx.compose.material.icons.rounded.Contrast
 import androidx.compose.material.icons.rounded.FastForward
 import androidx.compose.material.icons.rounded.FastRewind
 import androidx.compose.material.icons.rounded.GraphicEq
-import androidx.compose.material.icons.rounded.Lock
-import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.RecordVoiceOver
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material3.Text
@@ -44,7 +42,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -65,14 +62,6 @@ import kotlin.math.roundToInt
 private val PlaybackSpeedOptions = listOf(1.0f, 1.1f, 1.2f, 1.5f, 2.0f)
 private val SkipBackwardOptions = listOf(10, 15, 30)
 private val SkipForwardOptions = listOf(15, 30, 45, 60)
-
-private val BadgeIndigo = Color(0xFF5856D6)
-private val BadgeOrange = Color(0xFFFF9500)
-private val BadgeBlue = Color(0xFF007AFF)
-private val BadgeCyan = Color(0xFF32ADE6)
-private val BadgeGreen = Color(0xFF34C759)
-private val BadgePurple = Color(0xFFAF52DE)
-private val BadgeTeal = Color(0xFF30B0C7)
 
 @Composable
 fun SettingsScreen(
@@ -109,7 +98,6 @@ internal fun SettingsScreenContent(
 ) {
     val colors = LocalBrinkColors.current
     var speedExpanded by rememberSaveable { mutableStateOf(false) }
-    var storageExpanded by rememberSaveable { mutableStateOf(false) }
 
     val topFadeBrush = remember(colors.bgCanvas) {
         Brush.verticalGradient(
@@ -173,13 +161,6 @@ internal fun SettingsScreenContent(
                     onSetVoiceBoost = onSetVoiceBoost,
                 )
             }
-
-            item(key = "privacy_section") {
-                PrivacySection(
-                    expanded = storageExpanded,
-                    onToggleExpanded = { storageExpanded = !storageExpanded },
-                )
-            }
         }
 
         Column(
@@ -226,10 +207,7 @@ private fun AppearanceSection(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                SettingsIconBadge(
-                    icon = Icons.Rounded.Palette,
-                    tint = BadgeIndigo,
-                )
+                SettingsLeadingIcon(icon = Icons.Rounded.Contrast)
                 Text(
                     text = "Theme",
                     style = TextStyle(
@@ -254,57 +232,36 @@ private fun AppearanceSection(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 14.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                SettingsIconBadge(
-                    icon = Icons.Rounded.AutoAwesome,
-                    tint = colors.accentBrink,
+                SettingsLeadingIcon(icon = Icons.Rounded.BlurOn)
+                Text(
+                    text = "Liquid Glass",
+                    style = TextStyle(
+                        fontSize = 15.sp,
+                        lineHeight = 20.sp,
+                        fontWeight = FontWeight.Medium,
+                    ),
+                    color = colors.textPrimary,
+                    modifier = Modifier.weight(1f),
                 )
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "Liquid Glass",
-                        style = TextStyle(
-                            fontSize = 15.sp,
-                            lineHeight = 20.sp,
+                Text(
+                    text = "$percentage%",
+                    style = tabularTextStyle(
+                        TextStyle(
+                            fontSize = 14.sp,
+                            lineHeight = 18.sp,
                             fontWeight = FontWeight.Medium,
                         ),
-                        color = colors.textPrimary,
-                    )
-                    Text(
-                        text = glassinessTierLabel(glassiness),
-                        style = TextStyle(
-                            fontSize = 12.sp,
-                            lineHeight = 15.sp,
-                        ),
-                        color = colors.textSecondary,
-                    )
-                }
-                Box(
-                    modifier = Modifier
-                        .clip(CircleShape)
-                        .background(colors.accentBrink.copy(alpha = 0.14f))
-                        .padding(horizontal = 10.dp, vertical = 4.dp),
-                ) {
-                    Text(
-                        text = "$percentage%",
-                        style = tabularTextStyle(
-                            TextStyle(
-                                fontSize = 13.sp,
-                                lineHeight = 16.sp,
-                                fontWeight = FontWeight.SemiBold,
-                            ),
-                        ),
-                        color = colors.accentBrink,
-                    )
-                }
+                    ),
+                    color = colors.textSecondary,
+                )
             }
-
-            LiveGlassPreviewBanner(glassiness = glassiness)
 
             LiquidGlassSlider(
                 value = glassiness,
@@ -338,7 +295,6 @@ private fun PlaybackSection(
         Column(modifier = Modifier.fillMaxWidth()) {
             SettingsBaseRow(
                 icon = Icons.Rounded.Speed,
-                badgeTint = BadgeOrange,
                 title = "Default Speed",
                 onClick = onToggleSpeedExpanded,
                 trailing = {
@@ -357,7 +313,7 @@ private fun PlaybackSection(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(start = 56.dp, end = 16.dp, bottom = 14.dp),
+                        .padding(start = 48.dp, end = 16.dp, bottom = 14.dp),
                 ) {
                     SettingsSlidingSegmentedControl(
                         options = PlaybackSpeedOptions,
@@ -374,7 +330,6 @@ private fun PlaybackSection(
 
         SettingsBaseRow(
             icon = Icons.Rounded.FastRewind,
-            badgeTint = BadgeBlue,
             title = "Skip Back",
             trailing = {
                 SettingsStepperPill(
@@ -403,7 +358,6 @@ private fun PlaybackSection(
 
         SettingsBaseRow(
             icon = Icons.Rounded.FastForward,
-            badgeTint = BadgeCyan,
             title = "Skip Forward",
             trailing = {
                 SettingsStepperPill(
@@ -432,7 +386,6 @@ private fun PlaybackSection(
 
         SettingsBaseRow(
             icon = Icons.Rounded.GraphicEq,
-            badgeTint = BadgeGreen,
             title = "Trim Silence",
             trailing = {
                 SettingsIosSwitch(
@@ -446,7 +399,6 @@ private fun PlaybackSection(
 
         SettingsBaseRow(
             icon = Icons.Rounded.RecordVoiceOver,
-            badgeTint = BadgePurple,
             title = "Voice Boost",
             trailing = {
                 SettingsIosSwitch(
@@ -459,50 +411,8 @@ private fun PlaybackSection(
 }
 
 @Composable
-private fun PrivacySection(
-    expanded: Boolean,
-    onToggleExpanded: () -> Unit,
-) {
-    val colors = LocalBrinkColors.current
-
-    SettingsSectionGroup(title = "PRIVACY & STORAGE") {
-        Column(modifier = Modifier.fillMaxWidth()) {
-            SettingsBaseRow(
-                icon = Icons.Rounded.Lock,
-                badgeTint = BadgeTeal,
-                title = "On-Device Storage",
-                onClick = onToggleExpanded,
-                trailing = {
-                    SettingsValuePill(
-                        label = "Local only",
-                        expanded = expanded,
-                    )
-                },
-            )
-            AnimatedVisibility(
-                visible = expanded,
-                enter = expandVertically(spring(dampingRatio = 0.85f, stiffness = 420f)) + fadeIn(),
-                exit = shrinkVertically(spring(dampingRatio = 0.85f, stiffness = 420f)) + fadeOut(),
-            ) {
-                Text(
-                    text = "Subscriptions, progress, queue, bookmarks, and preferences stay " +
-                        "exclusively in local Room and DataStore storage on this device.",
-                    style = TextStyle(
-                        fontSize = 13.sp,
-                        lineHeight = 18.sp,
-                    ),
-                    color = colors.textSecondary,
-                    modifier = Modifier.padding(start = 56.dp, end = 16.dp, bottom = 14.dp),
-                )
-            }
-        }
-    }
-}
-
-@Composable
 private fun SettingsBaseRow(
     icon: ImageVector,
-    badgeTint: Color,
     title: String,
     trailing: @Composable () -> Unit,
     onClick: (() -> Unit)? = null,
@@ -512,11 +422,11 @@ private fun SettingsBaseRow(
         Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 11.dp)
+            .padding(horizontal = 16.dp, vertical = 12.dp)
     } else {
         Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 11.dp)
+            .padding(horizontal = 16.dp, vertical = 12.dp)
     }
 
     Row(
@@ -524,7 +434,7 @@ private fun SettingsBaseRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        SettingsIconBadge(icon = icon, tint = badgeTint)
+        SettingsLeadingIcon(icon = icon)
         Text(
             text = title,
             style = TextStyle(
@@ -537,11 +447,4 @@ private fun SettingsBaseRow(
         )
         trailing()
     }
-}
-
-private fun glassinessTierLabel(glassiness: Float): String = when {
-    glassiness < 0.02f -> "Solid surface"
-    glassiness < 0.35f -> "Subtle tint"
-    glassiness < 0.75f -> "Balanced refraction"
-    else -> "Full optical lensing"
 }

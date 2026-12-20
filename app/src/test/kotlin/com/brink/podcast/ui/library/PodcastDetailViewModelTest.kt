@@ -311,7 +311,6 @@ private class FakePodcastRepository : PodcastRepository {
     }
 
     override suspend fun searchDirectory(query: String): Result<List<DirectoryPodcast>> = Result.success(emptyList())
-    override suspend fun importOpml(opmlXml: String): Result<Int> = Result.success(0)
 }
 
 private class FakeEpisodeRepository : EpisodeRepository {

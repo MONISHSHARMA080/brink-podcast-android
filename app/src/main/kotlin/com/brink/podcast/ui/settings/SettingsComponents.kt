@@ -1,6 +1,5 @@
 package com.brink.podcast.ui.settings
 
-import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -53,15 +52,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.brink.podcast.model.Episode
-import com.brink.podcast.model.PlaybackSnapshot
-import com.brink.podcast.model.PlaybackStatus
-import com.brink.podcast.ui.designsystem.liquid.LiquidMiniPlayer
 import com.brink.podcast.ui.designsystem.theme.LocalBrinkColors
 import com.brink.podcast.ui.designsystem.theme.LocalIsDarkTheme
 import com.brink.podcast.ui.designsystem.theme.tabularTextStyle
-import com.kyant.backdrop.backdrops.layerBackdrop
-import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 
 private val DarkSegmentHighlight = Brush.verticalGradient(
     colors = listOf(
@@ -109,32 +102,24 @@ internal fun SettingsSectionGroup(
 }
 
 @Composable
-internal fun SettingsIconBadge(
+internal fun SettingsLeadingIcon(
     icon: ImageVector,
-    tint: Color,
     modifier: Modifier = Modifier,
 ) {
-    Box(
-        modifier = modifier
-            .size(28.dp)
-            .clip(RoundedCornerShape(8.dp))
-            .background(tint),
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = Color.White,
-            modifier = Modifier.size(16.dp),
-        )
-    }
+    val colors = LocalBrinkColors.current
+    Icon(
+        imageVector = icon,
+        contentDescription = null,
+        tint = colors.textSecondary,
+        modifier = modifier.size(20.dp),
+    )
 }
 
 @Composable
 internal fun SettingsInsetDivider() {
     val colors = LocalBrinkColors.current
     HorizontalDivider(
-        modifier = Modifier.padding(start = 56.dp),
+        modifier = Modifier.padding(start = 48.dp),
         thickness = 0.5.dp,
         color = colors.hairline,
     )
@@ -397,94 +382,6 @@ internal fun SettingsValuePill(
             modifier = Modifier
                 .size(16.dp)
                 .rotate(rotation),
-        )
-    }
-}
-
-@OptIn(ExperimentalSharedTransitionApi::class)
-@Composable
-internal fun LiveGlassPreviewBanner(
-    glassiness: Float,
-    modifier: Modifier = Modifier,
-) {
-    val previewBackdrop = rememberLayerBackdrop()
-    val previewSnapshot = remember {
-        PlaybackSnapshot(
-            currentEpisode = Episode(
-                id = "preview-cadence",
-                podcastId = "cadence-studio",
-                podcastTitle = "Cadence Studio",
-                title = "Designing Calm Audio",
-                audioUrl = "",
-                durationMs = 2_400_000L,
-                positionMs = 960_000L,
-            ),
-            status = PlaybackStatus.Paused,
-            positionMs = 960_000L,
-            durationMs = 2_400_000L,
-        )
-    }
-
-    Box(
-        modifier = modifier
-            .fillMaxWidth()
-            .height(114.dp)
-            .clip(RoundedCornerShape(16.dp)),
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .layerBackdrop(previewBackdrop)
-                .background(
-                    Brush.linearGradient(
-                        colors = listOf(
-                            Color(0xFFFF5A26),
-                            Color(0xFFFFB340),
-                            Color(0xFF1A6B8A),
-                        ),
-                    ),
-                ),
-        ) {
-            Box(
-                modifier = Modifier
-                    .align(Alignment.TopStart)
-                    .size(120.dp)
-                    .background(
-                        Brush.radialGradient(
-                            colors = listOf(
-                                Color(0xFFFFB340).copy(alpha = 0.85f),
-                                Color(0xFFFF5A26).copy(alpha = 0.30f),
-                                Color.Transparent,
-                            ),
-                        ),
-                    ),
-            )
-            Box(
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .size(136.dp)
-                    .background(
-                        Brush.radialGradient(
-                            colors = listOf(
-                                Color(0xFF1A6B8A).copy(alpha = 0.90f),
-                                Color(0xFF1A6B8A).copy(alpha = 0.25f),
-                                Color.Transparent,
-                            ),
-                        ),
-                    ),
-            )
-        }
-
-        LiquidMiniPlayer(
-            backdrop = previewBackdrop,
-            snapshot = previewSnapshot,
-            glassinessOverride = glassiness,
-            onTogglePlayPause = {},
-            onSkipForward = {},
-            onOpenNowPlaying = {},
-            modifier = Modifier
-                .align(Alignment.Center)
-                .padding(horizontal = 12.dp),
         )
     }
 }
