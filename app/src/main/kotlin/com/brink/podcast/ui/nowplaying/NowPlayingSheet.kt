@@ -1,15 +1,26 @@
 package com.brink.podcast.ui.nowplaying
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.AnimatedVisibilityScope
+import androidx.compose.animation.EnterExitState
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionScope
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDp
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -87,6 +98,7 @@ import com.brink.podcast.ui.designsystem.liquid.NowPlayingExitTransition
 import com.brink.podcast.ui.designsystem.liquid.NowPlayingTransitionKeys
 import com.brink.podcast.ui.designsystem.liquid.optionalSharedBounds
 import com.brink.podcast.ui.designsystem.liquid.optionalSharedElement
+import com.brink.podcast.ui.designsystem.liquid.optionalSkipToLookaheadSize
 import com.brink.podcast.ui.designsystem.theme.LocalBrinkColors
 import com.brink.podcast.ui.designsystem.theme.tabularTextStyle
 import com.kyant.backdrop.Backdrop
@@ -125,6 +137,7 @@ fun NowPlayingSheet(
         onToggleVoiceBoost = viewModel::toggleVoiceBoost,
         onSelectSleepTimer = viewModel::setSleepTimer,
         onSetStageMode = viewModel::setStageMode,
+        onToggleFavorite = viewModel::toggleFavoriteEpisode,
         onAddBookmark = viewModel::addQuickBookmark,
         onPlayQueueEpisode = viewModel::playQueueEpisode,
         onRemoveQueueEpisode = viewModel::removeQueueEpisode,
@@ -148,6 +161,7 @@ internal fun NowPlayingSheetContent(
     onToggleVoiceBoost: () -> Unit = {},
     onSelectSleepTimer: (Int?) -> Unit = {},
     onSetStageMode: (NowPlayingStageMode) -> Unit = {},
+    onToggleFavorite: () -> Unit = {},
     onAddBookmark: () -> Unit = {},
     onPlayQueueEpisode: (Episode) -> Unit = {},
     onRemoveQueueEpisode: (String) -> Unit = {},
@@ -168,6 +182,20 @@ internal fun NowPlayingSheetContent(
     )
 
     val backdrop = rememberLayerBackdrop()
+    val containerCorner = if (animatedVisibilityScope != null) {
+        val animatedCorner by animatedVisibilityScope.transition.animateDp(
+            transitionSpec = { spring(dampingRatio = 0.88f, stiffness = 380f) },
+            label = "nowPlayingContainerCorner",
+        ) { state ->
+            when (state) {
+                EnterExitState.Visible -> 0.dp
+                EnterExitState.PreEnter, EnterExitState.PostExit -> 29.dp
+            }
+        }
+        animatedCorner
+    } else {
+        0.dp
+    }
 
     Box(
         modifier = Modifier
@@ -183,7 +211,7 @@ internal fun NowPlayingSheetContent(
                 placeholderSize = SharedTransitionScope.PlaceholderSize.ContentSize,
                 renderInOverlayDuringTransition = true,
                 zIndexInOverlay = 1f,
-                clipShape = null,
+                clipShape = RoundedCornerShape(containerCorner),
             )
             .graphicsLayer { translationY = dragOffsetY }
             .pointerInput(Unit) {
@@ -193,9 +221,11 @@ internal fun NowPlayingSheetContent(
                         dragDownAccumulated = (dragDownAccumulated + dragAmount).coerceAtLeast(0f)
                     },
                     onDragEnd = {
-                        val shouldDismiss = dragDownAccumulated > 140f
-                        dragDownAccumulated = 0f
-                        if (shouldDismiss) onDismiss()
+                        if (dragDownAccumulated > 140f) {
+                            onDismiss()
+                        } else {
+                            dragDownAccumulated = 0f
+                        }
                     },
                     onDragCancel = { dragDownAccumulated = 0f },
                 )
@@ -203,8 +233,9 @@ internal fun NowPlayingSheetContent(
     ) {
         when (uiState.stageMode) {
             NowPlayingStageMode.Chapters -> {
+                val chaptersBackdrop = rememberLayerBackdrop()
                 ChaptersModalView(
-                    backdrop = backdrop,
+                    backdrop = chaptersBackdrop,
                     episode = episode,
                     bookmarks = uiState.bookmarks,
                     positionMs = snapshot.positionMs,
@@ -215,8 +246,9 @@ internal fun NowPlayingSheetContent(
             }
 
             NowPlayingStageMode.UpNext -> {
+                val queueBackdrop = rememberLayerBackdrop()
                 UpNextModalView(
-                    backdrop = backdrop,
+                    backdrop = queueBackdrop,
                     upNext = uiState.upNext,
                     currentEpisodeId = episode?.id,
                     onPlayEpisode = onPlayQueueEpisode,
@@ -268,6 +300,7 @@ internal fun NowPlayingSheetContent(
                     onSeekTo = onSeekTo,
                     onSkipBackward = onSkipBackward,
                     onSkipForward = onSkipForward,
+                    onToggleFavorite = onToggleFavorite,
                     onAddBookmark = onAddBookmark,
                     onOpenChapters = {
                         activePopover = ActiveNowPlayingPopover.None
@@ -327,12 +360,13 @@ private fun ChaptersModalView(
 ) {
     val colors = LocalBrinkColors.current
 
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .layerBackdrop(backdrop)
-            .background(colors.bgSheet),
-    ) {
+    Box(modifier = Modifier.fillMaxSize()) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .layerBackdrop(backdrop)
+                .background(colors.bgSheet),
+        )
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -402,12 +436,13 @@ private fun UpNextModalView(
     onClose: () -> Unit,
 ) {
     val colors = LocalBrinkColors.current
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .layerBackdrop(backdrop)
-            .background(colors.bgSheet),
-    ) {
+    Box(modifier = Modifier.fillMaxSize()) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .layerBackdrop(backdrop)
+                .background(colors.bgSheet),
+        )
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -479,6 +514,7 @@ private fun NowPlayingArtworkStage(
     onSeekTo: (Long) -> Unit,
     onSkipBackward: () -> Unit,
     onSkipForward: () -> Unit,
+    onToggleFavorite: () -> Unit,
     onAddBookmark: () -> Unit,
     onOpenChapters: () -> Unit,
     onOpenQueue: () -> Unit,
@@ -491,7 +527,26 @@ private fun NowPlayingArtworkStage(
     val progress = (snapshot.positionMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f)
     val remainingMs = (snapshot.durationMs - snapshot.positionMs).coerceAtLeast(0L)
 
-    Box(modifier = Modifier.fillMaxSize()) {
+    val artworkCorner = if (animatedVisibilityScope != null) {
+        val animatedCorner by animatedVisibilityScope.transition.animateDp(
+            transitionSpec = { spring(dampingRatio = 0.88f, stiffness = 380f) },
+            label = "nowPlayingArtworkCorner",
+        ) { state ->
+            when (state) {
+                EnterExitState.Visible -> 0.dp
+                EnterExitState.PreEnter, EnterExitState.PostExit -> 12.dp
+            }
+        }
+        animatedCorner
+    } else {
+        0.dp
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .optionalSkipToLookaheadSize(sharedTransitionScope),
+    ) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -542,7 +597,7 @@ private fun NowPlayingArtworkStage(
                                 placeholderSize = SharedTransitionScope.PlaceholderSize.ContentSize,
                                 renderInOverlayDuringTransition = true,
                                 zIndexInOverlay = 2f,
-                                clipShape = RoundedCornerShape(0.dp),
+                                clipShape = RoundedCornerShape(artworkCorner),
                             ),
                     )
                     Box(
@@ -693,7 +748,7 @@ private fun NowPlayingArtworkStage(
                 inkColor = inkColor,
                 playbackSpeed = snapshot.playbackSpeed,
                 sleepActive = activePopover == ActiveNowPlayingPopover.SleepTimer || snapshot.sleepTimerRemainingMs != null,
-                onFavorite = onAddBookmark,
+                onFavorite = onToggleFavorite,
                 onToggleSpeed = { onTogglePopover(ActiveNowPlayingPopover.SpeedAndEffects) },
                 onBookmark = onAddBookmark,
                 onToggleSleep = { onTogglePopover(ActiveNowPlayingPopover.SleepTimer) },
@@ -713,6 +768,7 @@ private fun NowPlayingArtworkStage(
             onShareEpisode = onShareEpisode,
             modifier = Modifier
                 .align(Alignment.TopCenter)
+                .optionalOverlayTopBar(sharedTransitionScope, animatedVisibilityScope)
                 .zIndex(10f)
                 .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top)),
         )
@@ -726,9 +782,16 @@ private fun PlayPausePrimaryCircle(
     onClick: () -> Unit,
 ) {
     val label = if (isPlaying) "Pause" else "Play"
+    val scope = rememberCoroutineScope()
+    val pressScale = remember { Animatable(1f) }
+
     Box(
         modifier = Modifier
             .size(82.dp)
+            .graphicsLayer {
+                scaleX = pressScale.value
+                scaleY = pressScale.value
+            }
             .shadow(
                 elevation = 10.dp,
                 shape = CircleShape,
@@ -738,37 +801,66 @@ private fun PlayPausePrimaryCircle(
             .clip(CircleShape)
             .background(Color.White)
             .semantics { contentDescription = label }
-            .clickable(role = Role.Button, onClick = onClick),
+            .clickable(
+                role = Role.Button,
+                onClick = {
+                    onClick()
+                    scope.launch {
+                        pressScale.snapTo(0.88f)
+                        pressScale.animateTo(
+                            targetValue = 1f,
+                            animationSpec = spring(
+                                dampingRatio = Spring.DampingRatioMediumBouncy,
+                                stiffness = Spring.StiffnessMedium,
+                            ),
+                        )
+                    }
+                },
+            ),
         contentAlignment = Alignment.Center,
     ) {
-        if (isPlaying) {
-            Icon(
-                imageVector = Icons.Rounded.Pause,
-                contentDescription = null,
-                tint = accentColor,
-                modifier = Modifier.size(38.dp),
-            )
-        } else {
-            // Bold 38dp tall rounded Play triangle with 2.5dp optical start offset matching iOS Brink
-            Canvas(
-                modifier = Modifier
-                    .offset(x = 2.5.dp)
-                    .size(width = 34.dp, height = 38.dp),
-            ) {
-                val cornerStroke = 3.5.dp.toPx()
-                val inset = cornerStroke * 0.5f
-                val triangle = Path().apply {
-                    moveTo(inset, inset)
-                    lineTo(size.width - inset, size.height * 0.5f)
-                    lineTo(inset, size.height - inset)
-                    close()
-                }
-                drawPath(path = triangle, color = accentColor, style = Fill)
-                drawPath(
-                    path = triangle,
-                    color = accentColor,
-                    style = Stroke(width = cornerStroke, join = StrokeJoin.Round),
+        AnimatedContent(
+            targetState = isPlaying,
+            transitionSpec = {
+                (
+                    fadeIn(tween(durationMillis = 150)) +
+                        scaleIn(initialScale = 0.72f, animationSpec = spring(dampingRatio = 0.65f, stiffness = 460f))
+                    ) togetherWith (
+                    fadeOut(tween(durationMillis = 110)) +
+                        scaleOut(targetScale = 0.72f, animationSpec = tween(durationMillis = 110))
+                    )
+            },
+            label = "nowPlayingPlayPauseIcon",
+        ) { playing ->
+            if (playing) {
+                Icon(
+                    imageVector = Icons.Rounded.Pause,
+                    contentDescription = null,
+                    tint = accentColor,
+                    modifier = Modifier.size(38.dp),
                 )
+            } else {
+                // Bold 38dp tall rounded Play triangle with 2.5dp optical start offset matching iOS Brink
+                Canvas(
+                    modifier = Modifier
+                        .offset(x = 2.5.dp)
+                        .size(width = 34.dp, height = 38.dp),
+                ) {
+                    val cornerStroke = 3.5.dp.toPx()
+                    val inset = cornerStroke * 0.5f
+                    val triangle = Path().apply {
+                        moveTo(inset, inset)
+                        lineTo(size.width - inset, size.height * 0.5f)
+                        lineTo(inset, size.height - inset)
+                        close()
+                    }
+                    drawPath(path = triangle, color = accentColor, style = Fill)
+                    drawPath(
+                        path = triangle,
+                        color = accentColor,
+                        style = Stroke(width = cornerStroke, join = StrokeJoin.Round),
+                    )
+                }
             }
         }
     }
@@ -816,6 +908,25 @@ private fun NowPlayingPopoverOverlay(
             }
 
             ActiveNowPlayingPopover.None -> Unit
+        }
+    }
+}
+
+@OptIn(ExperimentalSharedTransitionApi::class)
+@Composable
+private fun Modifier.optionalOverlayTopBar(
+    sharedTransitionScope: SharedTransitionScope?,
+    animatedVisibilityScope: AnimatedVisibilityScope?,
+): Modifier {
+    if (sharedTransitionScope == null || animatedVisibilityScope == null) return this
+    return with(sharedTransitionScope) {
+        with(animatedVisibilityScope) {
+            this@optionalOverlayTopBar
+                .renderInSharedTransitionScopeOverlay(zIndexInOverlay = 3f)
+                .animateEnterExit(
+                    enter = fadeIn(tween(durationMillis = 180, delayMillis = 60)),
+                    exit = fadeOut(tween(durationMillis = 100)),
+                )
         }
     }
 }

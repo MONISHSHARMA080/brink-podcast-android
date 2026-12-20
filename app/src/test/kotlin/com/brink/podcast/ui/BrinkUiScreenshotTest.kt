@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material.icons.rounded.Search
@@ -26,6 +25,7 @@ import com.brink.podcast.model.Episode
 import com.brink.podcast.model.LibraryFilter
 import com.brink.podcast.model.PlaybackSnapshot
 import com.brink.podcast.model.PlaybackStatus
+import com.brink.podcast.model.Playlist
 import com.brink.podcast.model.Podcast
 import com.brink.podcast.model.QueueEntry
 import com.brink.podcast.model.ThemeMode
@@ -49,12 +49,9 @@ import com.brink.podcast.ui.library.ShowSettingsSheetContent
 import com.brink.podcast.ui.nowplaying.NowPlayingSheetContent
 import com.brink.podcast.ui.nowplaying.NowPlayingStageMode
 import com.brink.podcast.ui.nowplaying.NowPlayingUiState
-import com.brink.podcast.ui.search.SearchScope
 import com.brink.podcast.ui.search.SearchScreenContent
 import com.brink.podcast.ui.search.SearchUiState
 import com.brink.podcast.ui.settings.SettingsScreenContent
-import com.brink.podcast.ui.upnext.UpNextScreenContent
-import com.brink.podcast.ui.upnext.UpNextUiState
 import com.github.takahirom.roborazzi.captureRoboImage
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
@@ -250,26 +247,62 @@ class BrinkUiScreenshotTest {
     }
 
     @Test
-    fun captureUpNextDark() {
-        val sampleState = sampleUpNextState()
+    fun captureNowPlayingQueueDark() {
+        val episodes = sampleEpisodes()
+        val sampleState = NowPlayingUiState(
+            snapshot = samplePlaybackSnapshot(playbackSpeed = 1.2f),
+            upNext = listOf(
+                QueueEntry(episode = episodes[0], queueOrder = 0),
+                QueueEntry(episode = episodes[1], queueOrder = 1),
+                QueueEntry(episode = episodes[2], queueOrder = 2),
+            ),
+            stageMode = NowPlayingStageMode.UpNext,
+        )
         composeRule.setContent {
             BrinkTheme(themeMode = ThemeMode.Dark, glassiness = 0.65f) {
-                UpNextScreenContent(
+                NowPlayingSheetContent(
                     uiState = sampleState,
-                    onOpenEpisode = {},
-                    onOpenNowPlaying = {},
-                    onClearQueue = {},
-                    onPlayEpisode = {},
-                    onMoveUp = {},
-                    onMoveDown = {},
-                    onRemoveFromQueue = {},
-                    bottomContentPadding = PaddingValues(bottom = 64.dp),
+                    onDismiss = {},
                 )
             }
         }
         composeRule.waitForIdle()
         composeRule.activity.window.decorView.captureRoboImage(
-            filePath = "$SNAPSHOT_DIR/brink_upnext_dark.png",
+            filePath = "$SNAPSHOT_DIR/brink_player_queue_dark.png",
+        )
+    }
+
+    @Test
+    fun captureLibraryPlaylistsDark() {
+        val sampleState = sampleLibraryState().copy(
+            selectedFilter = LibraryFilter.Playlists,
+            playlists = listOf(
+                Playlist(id = "pl-1", name = "Morning Commute", episodeCount = 4),
+                Playlist(id = "pl-2", name = "Design Deep Dives", episodeCount = 7),
+            ),
+            quickCounts = sampleLibraryState().quickCounts.copy(playlists = 2),
+        )
+        composeRule.setContent {
+            BrinkTheme(themeMode = ThemeMode.Dark, glassiness = 0.65f) {
+                LibraryScreenContent(
+                    uiState = sampleState,
+                    onOpenPodcast = {},
+                    onOpenEpisode = {},
+                    onOpenSearch = {},
+                    onToggleQuickFilter = {},
+                    onResetFilter = {},
+                    onToggleLayout = {},
+                    onRefresh = {},
+                    onPlayEpisode = {},
+                    onEnqueueNext = {},
+                    onDismissError = {},
+                    bottomContentPadding = PaddingValues(bottom = 112.dp),
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.activity.window.decorView.captureRoboImage(
+            filePath = "$SNAPSHOT_DIR/brink_library_playlists_dark.png",
         )
     }
 
@@ -291,7 +324,7 @@ class BrinkUiScreenshotTest {
         composeRule.setContent {
             BrinkTheme(themeMode = ThemeMode.Dark, glassiness = 0.65f) {
                 SearchDirectoryWithFloatingDockPreview(
-                    searchState = SearchUiState(scope = SearchScope.Directory),
+                    searchState = SearchUiState(),
                 )
             }
         }
@@ -306,7 +339,7 @@ class BrinkUiScreenshotTest {
         composeRule.setContent {
             BrinkTheme(themeMode = ThemeMode.Light, glassiness = 0.65f) {
                 SearchDirectoryWithFloatingDockPreview(
-                    searchState = SearchUiState(scope = SearchScope.Directory),
+                    searchState = SearchUiState(),
                 )
             }
         }
@@ -391,8 +424,8 @@ private fun LibraryWithFloatingDockPreview(
     val snapshot = samplePlaybackSnapshot(playbackSpeed = 1.0f)
     val backdrop = rememberLayerBackdrop()
     val primaryTabs = listOf(
+        LiquidTabItem<BrinkRoute>(BrinkRoute.Home, "Home", Icons.Rounded.Home),
         LiquidTabItem<BrinkRoute>(BrinkRoute.Library, "Library", Icons.Rounded.LibraryMusic),
-        LiquidTabItem<BrinkRoute>(BrinkRoute.UpNext, "Up Next", Icons.AutoMirrored.Rounded.QueueMusic),
         LiquidTabItem<BrinkRoute>(BrinkRoute.Settings, "Settings", Icons.Rounded.Settings),
     )
     val searchTab = LiquidTabItem<BrinkRoute>(BrinkRoute.Search, "Search", Icons.Rounded.Search)
@@ -691,7 +724,6 @@ private fun sampleUnsubscribedPodcastDetailState(): PodcastDetailUiState = Podca
 private fun SearchDirectoryWithFloatingDockPreview(
     searchState: SearchUiState = SearchUiState(
         query = "design",
-        scope = SearchScope.Directory,
         subscribedPodcastIdsByFeedUrl = mapOf("https://feeds.simplecast.com/BqbsxVfO" to "podcast-99pi"),
         directoryResults = listOf(
             DirectoryPodcast(
@@ -720,8 +752,8 @@ private fun SearchDirectoryWithFloatingDockPreview(
 ) {
     val backdrop = rememberLayerBackdrop()
     val primaryTabs = listOf(
+        LiquidTabItem<BrinkRoute>(BrinkRoute.Home, "Home", Icons.Rounded.Home),
         LiquidTabItem<BrinkRoute>(BrinkRoute.Library, "Library", Icons.Rounded.LibraryMusic),
-        LiquidTabItem<BrinkRoute>(BrinkRoute.UpNext, "Up Next", Icons.AutoMirrored.Rounded.QueueMusic),
         LiquidTabItem<BrinkRoute>(BrinkRoute.Settings, "Settings", Icons.Rounded.Settings),
     )
     val searchTab = LiquidTabItem<BrinkRoute>(BrinkRoute.Search, "Search", Icons.Rounded.Search)
@@ -731,15 +763,12 @@ private fun SearchDirectoryWithFloatingDockPreview(
             SearchScreenContent(
                 uiState = searchState,
                 onQueryChange = {},
-                onSubmitDirectorySearch = {},
-                onSelectScope = {},
+                onSubmitQuery = {},
                 onOpenPodcast = {},
                 onOpenDirectoryPodcast = { _, _ -> },
                 onOpenEpisode = {},
                 onPlayEpisode = {},
                 onSubscribe = {},
-                onShowRssDialog = {},
-                onShowOpmlDialog = {},
                 onDismissBanner = {},
                 bottomContentPadding = PaddingValues(bottom = 112.dp),
                 modifier = Modifier
@@ -778,19 +807,7 @@ private fun SearchDirectoryWithFloatingDockPreview(
     }
 }
 
-private fun sampleUpNextState(): UpNextUiState {
-    val episodes = sampleEpisodes()
-    val entries = listOf(
-        QueueEntry(episode = episodes[1], queueOrder = 0),
-        QueueEntry(episode = episodes[2], queueOrder = 1),
-    )
-    return UpNextUiState(
-        entries = entries,
-        playbackSnapshot = samplePlaybackSnapshot(playbackSpeed = 1.2f),
-        effectiveSpeed = 1.2f,
-        totalRemainingMs = entries.sumOf { it.episode.remainingMs },
-    )
-}
+
 
 
 @OptIn(ExperimentalSharedTransitionApi::class)
@@ -807,7 +824,6 @@ private fun HomeWithFloatingDockPreview() {
     val primaryTabs = listOf(
         LiquidTabItem<BrinkRoute>(BrinkRoute.Home, "Home", Icons.Rounded.Home),
         LiquidTabItem<BrinkRoute>(BrinkRoute.Library, "Library", Icons.Rounded.LibraryMusic),
-        LiquidTabItem<BrinkRoute>(BrinkRoute.UpNext, "Up Next", Icons.AutoMirrored.Rounded.QueueMusic),
         LiquidTabItem<BrinkRoute>(BrinkRoute.Settings, "Settings", Icons.Rounded.Settings),
     )
     val searchTab = LiquidTabItem<BrinkRoute>(BrinkRoute.Search, "Search", Icons.Rounded.Search)
@@ -867,7 +883,6 @@ private fun PodcastDetailWithFloatingDockPreview() {
     val primaryTabs = listOf(
         LiquidTabItem<BrinkRoute>(BrinkRoute.Home, "Home", Icons.Rounded.Home),
         LiquidTabItem<BrinkRoute>(BrinkRoute.Library, "Library", Icons.Rounded.LibraryMusic),
-        LiquidTabItem<BrinkRoute>(BrinkRoute.UpNext, "Up Next", Icons.AutoMirrored.Rounded.QueueMusic),
         LiquidTabItem<BrinkRoute>(BrinkRoute.Settings, "Settings", Icons.Rounded.Settings),
     )
     val searchTab = LiquidTabItem<BrinkRoute>(BrinkRoute.Search, "Search", Icons.Rounded.Search)

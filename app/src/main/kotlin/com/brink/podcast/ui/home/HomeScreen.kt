@@ -190,7 +190,7 @@ internal fun HomeScreenContent(
             if (uiState.upNextCards.isNotEmpty()) {
                 item(key = "up_next_header") {
                     HomeUpNextHeader(onClick = onOpenUpNext)
-                    Spacer(Modifier.height(12.dp))
+                    Spacer(Modifier.height(10.dp))
                 }
 
                 item(key = "up_next_carousel") {
@@ -388,17 +388,17 @@ private fun HomeTopBar(onAddFeed: () -> Unit) {
         modifier = Modifier
             .fillMaxWidth()
             .statusBarsPadding()
-            .padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 6.dp),
+            .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 14.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
             text = "Home",
             style = TextStyle(
-                fontSize = 30.sp,
-                lineHeight = 36.sp,
+                fontSize = 32.sp,
+                lineHeight = 38.sp,
                 fontWeight = FontWeight.Bold,
-                letterSpacing = (-0.4).sp,
+                letterSpacing = (-0.5).sp,
             ),
             color = colors.textPrimary,
         )
@@ -424,43 +424,31 @@ private fun HomeTopBar(onAddFeed: () -> Unit) {
 @Composable
 private fun HomeUpNextHeader(onClick: () -> Unit) {
     val colors = LocalBrinkColors.current
-    Column(
+    Row(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp)
             .clip(RoundedCornerShape(10.dp))
             .clickable(onClick = onClick)
             .padding(vertical = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
     ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(2.dp),
-        ) {
-            Text(
-                text = "Up Next",
-                style = TextStyle(
-                    fontSize = 20.sp,
-                    lineHeight = 24.sp,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = (-0.2).sp,
-                ),
-                color = colors.textPrimary,
-            )
-            Icon(
-                imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-                contentDescription = null,
-                tint = colors.textSecondary,
-                modifier = Modifier.size(22.dp),
-            )
-        }
         Text(
-            text = "Your queue, plus latest picks.",
+            text = "Up Next",
             style = TextStyle(
-                fontSize = 13.sp,
-                lineHeight = 17.sp,
-                fontWeight = FontWeight.Normal,
+                fontSize = 18.sp,
+                lineHeight = 22.sp,
+                fontWeight = FontWeight.SemiBold,
+                letterSpacing = (-0.15).sp,
             ),
-            color = colors.textSecondary,
+            color = colors.textPrimary,
+        )
+        Icon(
+            imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+            contentDescription = null,
+            tint = colors.textSecondary,
+            modifier = Modifier.size(20.dp),
         )
     }
 }
@@ -889,7 +877,7 @@ private fun HomeEmptyCard(onOpenSearch: () -> Unit) {
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Text(
-                text = "Welcome to Cadence",
+                text = "Welcome to Brink",
                 style = MaterialTheme.typography.titleMedium,
                 color = colors.textPrimary,
             )

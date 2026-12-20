@@ -303,7 +303,9 @@ private fun RemoteArtworkOverlay(
     val request = remember(context, activeUrl) {
         ImageRequest.Builder(context)
             .data(activeUrl)
-            .crossfade(true)
+            .memoryCacheKey(activeUrl)
+            .placeholderMemoryCacheKey(activeUrl)
+            .crossfade(false)
             .build()
     }
 

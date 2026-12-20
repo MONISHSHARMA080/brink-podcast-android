@@ -5,16 +5,25 @@ package com.brink.podcast.ui.designsystem.liquid
 import android.os.Build
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibilityScope
+import androidx.compose.animation.EnterExitState
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDp
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.graphics.graphicsLayer
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -129,11 +138,11 @@ fun LiquidGlassSurface(
     val hoistedHighlight = remember(tokens.highlightWidth, tokens.highlightAlpha) {
         Highlight(
             width = tokens.highlightWidth,
-            blurRadius = 0.45.dp,
+            blurRadius = 0.25.dp,
             alpha = tokens.highlightAlpha,
             style = HighlightStyle.Default(
                 angle = 45f,
-                falloff = 1.6f,
+                falloff = 1.15f,
             ),
         )
     }
@@ -467,16 +476,16 @@ fun LiquidBottomChromeScrim(
         Brush.verticalGradient(
             colorStops = arrayOf(
                 0.0f to Color.Transparent,
-                0.42f to color.copy(alpha = 0.42f),
-                0.76f to color.copy(alpha = 0.82f),
-                1.0f to color.copy(alpha = 0.96f),
+                0.38f to color.copy(alpha = 0.45f),
+                0.76f to color.copy(alpha = 0.84f),
+                1.0f to color.copy(alpha = 0.94f),
             ),
         )
     }
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .height(116.dp)
+            .height(104.dp)
             .background(scrimBrush),
     )
 }
@@ -508,7 +517,6 @@ fun <T> LiquidBottomDock(
     val colors = LocalBrinkColors.current
     val activeTabItem = primaryTabs.firstOrNull { it.route == selectedRoute } ?: primaryTabs.first()
     val searchSlotEndPadding = 70.dp
-    val isTransitionActive = sharedTransitionScope?.isTransitionActive == true
 
     Box(modifier = modifier.fillMaxWidth()) {
         AnimatedContent(
@@ -539,7 +547,6 @@ fun <T> LiquidBottomDock(
                         onClick = onExpandDock,
                         size = 60.dp,
                         iconSize = 22.dp,
-                        bypassBackdrop = isTransitionActive,
                     )
 
                     if (hasActiveEpisode) {
@@ -583,7 +590,6 @@ fun <T> LiquidBottomDock(
                         primaryTabs = primaryTabs,
                         selectedRoute = selectedRoute,
                         onSelectRoute = onSelectRoute,
-                        bypassBackdrop = isTransitionActive,
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(end = searchSlotEndPadding),
@@ -600,7 +606,6 @@ fun <T> LiquidBottomDock(
             onClick = { onSelectRoute(searchTab.route) },
             size = 60.dp,
             iconSize = 22.dp,
-            bypassBackdrop = isTransitionActive,
             modifier = Modifier.align(Alignment.BottomEnd),
         )
     }
@@ -712,18 +717,43 @@ fun LiquidMiniPlayer(
     val currentOnSkipBackward by rememberUpdatedState(onSkipBackward)
     var dragAccumulated by remember { mutableFloatStateOf(0f) }
 
-    val shape = CircleShape
-    val artworkShape = RoundedCornerShape(12.dp)
+    val containerCorner = if (playerVisibilityScope != null) {
+        val animatedCorner by playerVisibilityScope.transition.animateDp(
+            transitionSpec = { spring(dampingRatio = 0.88f, stiffness = 380f) },
+            label = "miniPlayerContainerCorner",
+        ) { state ->
+            when (state) {
+                EnterExitState.Visible -> 29.dp
+                EnterExitState.PreEnter, EnterExitState.PostExit -> 0.dp
+            }
+        }
+        animatedCorner
+    } else {
+        29.dp
+    }
+    val artworkCorner = if (playerVisibilityScope != null) {
+        val animatedCorner by playerVisibilityScope.transition.animateDp(
+            transitionSpec = { spring(dampingRatio = 0.88f, stiffness = 380f) },
+            label = "miniPlayerArtworkCorner",
+        ) { state ->
+            when (state) {
+                EnterExitState.Visible -> 12.dp
+                EnterExitState.PreEnter, EnterExitState.PostExit -> 0.dp
+            }
+        }
+        animatedCorner
+    } else {
+        12.dp
+    }
+    val shape = RoundedCornerShape(containerCorner)
+    val artworkShape = RoundedCornerShape(artworkCorner)
     val subtitle = formatMiniPlayerSubtitle(episode = episode, snapshot = snapshot)
-
-    val isTransitionActive = sharedTransitionScope?.isTransitionActive == true
 
     LiquidGlassSurface(
         backdrop = backdrop,
         shape = shape,
         glassinessOverride = glassinessOverride,
         contentColor = colors.textPrimary,
-        bypassBackdrop = isTransitionActive,
         modifier = modifier
             .fillMaxWidth()
             .height(58.dp)
@@ -761,6 +791,7 @@ fun LiquidMiniPlayer(
             modifier = Modifier
                 .fillMaxWidth()
                 .fillMaxHeight()
+                .optionalSkipToLookaheadSize(sharedTransitionScope)
                 .padding(start = 10.dp, end = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -829,7 +860,7 @@ private fun formatMiniPlayerSubtitle(
     episode: Episode?,
     snapshot: PlaybackSnapshot,
 ): String {
-    if (episode == null) return "Cadence Podcast"
+    if (episode == null) return "Brink Podcast"
     val remainingMs = (snapshot.durationMs - snapshot.positionMs).coerceAtLeast(0L)
     return if (snapshot.durationMs > 0L) {
         "${episode.podcastTitle} · ${formatRemaining(remainingMs, snapshot.playbackSpeed)}"
@@ -846,20 +877,93 @@ private fun LiquidMiniPlayerControls(
     onSkipForward: () -> Unit,
 ) {
     val iconColor = LocalBrinkColors.current.textPrimary
+    val scope = rememberCoroutineScope()
+    val playScale = remember { Animatable(1f) }
+    val skipRotation = remember { Animatable(0f) }
+    val skipScale = remember { Animatable(1f) }
+
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(2.dp),
     ) {
-        IconButton(onClick = onTogglePlayPause, modifier = Modifier.size(36.dp)) {
-            Icon(
-                imageVector = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                contentDescription = if (isPlaying) "Pause" else "Play",
-                tint = iconColor,
-                modifier = Modifier.size(22.dp),
-            )
+        IconButton(
+            onClick = {
+                onTogglePlayPause()
+                scope.launch {
+                    playScale.snapTo(0.82f)
+                    playScale.animateTo(
+                        targetValue = 1f,
+                        animationSpec = spring(
+                            dampingRatio = Spring.DampingRatioMediumBouncy,
+                            stiffness = Spring.StiffnessMedium,
+                        ),
+                    )
+                }
+            },
+            modifier = Modifier
+                .size(36.dp)
+                .graphicsLayer {
+                    scaleX = playScale.value
+                    scaleY = playScale.value
+                },
+        ) {
+            AnimatedContent(
+                targetState = isPlaying,
+                transitionSpec = {
+                    (
+                        fadeIn(tween(durationMillis = 140)) +
+                            scaleIn(initialScale = 0.7f, animationSpec = spring(dampingRatio = 0.7f, stiffness = 460f))
+                        ) togetherWith (
+                        fadeOut(tween(durationMillis = 100)) +
+                            scaleOut(targetScale = 0.7f, animationSpec = tween(durationMillis = 100))
+                        )
+                },
+                label = "miniPlayerPlayPauseIcon",
+            ) { playing ->
+                Icon(
+                    imageVector = if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                    contentDescription = if (playing) "Pause" else "Play",
+                    tint = iconColor,
+                    modifier = Modifier.size(22.dp),
+                )
+            }
         }
         if (!compact) {
-            IconButton(onClick = onSkipForward, modifier = Modifier.size(36.dp)) {
+            IconButton(
+                onClick = {
+                    onSkipForward()
+                    scope.launch {
+                        skipScale.snapTo(0.84f)
+                        skipScale.animateTo(
+                            targetValue = 1f,
+                            animationSpec = spring(
+                                dampingRatio = Spring.DampingRatioMediumBouncy,
+                                stiffness = Spring.StiffnessMedium,
+                            ),
+                        )
+                    }
+                    scope.launch {
+                        skipRotation.animateTo(
+                            targetValue = 38f,
+                            animationSpec = tween(durationMillis = 85, easing = FastOutSlowInEasing),
+                        )
+                        skipRotation.animateTo(
+                            targetValue = 0f,
+                            animationSpec = spring(
+                                dampingRatio = 0.58f,
+                                stiffness = Spring.StiffnessMediumLow,
+                            ),
+                        )
+                    }
+                },
+                modifier = Modifier
+                    .size(36.dp)
+                    .graphicsLayer {
+                        scaleX = skipScale.value
+                        scaleY = skipScale.value
+                        rotationZ = skipRotation.value
+                    },
+            ) {
                 Icon(
                     imageVector = Icons.Rounded.Forward30,
                     contentDescription = "Skip forward 30 seconds",
