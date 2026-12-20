@@ -1,5 +1,6 @@
 package com.brink.podcast.ui.library
 
+import com.brink.podcast.ui.designsystem.theme.LocalBrinkColors
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -378,11 +379,12 @@ private fun SubscribedCheckCircleButton(
     enabled: Boolean,
     isLoading: Boolean,
 ) {
+    val colors = LocalBrinkColors.current
     Box(
         modifier = Modifier
             .size(44.dp)
             .clip(CircleShape)
-            .background(Color(0xFF34C759))
+            .background(colors.accentSwitchOn)
             .clickable(enabled = enabled, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {

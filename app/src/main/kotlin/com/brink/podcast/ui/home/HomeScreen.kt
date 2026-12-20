@@ -728,7 +728,7 @@ private fun HomeStackCard(
     val colors = LocalBrinkColors.current
     val isDark = LocalIsDarkTheme.current
     val shape = RoundedCornerShape(20.dp)
-    val containerColor = if (isDark) Color(0xFF1C1C1E) else Color.White
+    val containerColor = colors.surfaceGrouped
     val borderColor = if (isDark) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.06f)
 
     Surface(
@@ -797,9 +797,8 @@ private fun ContinueListeningCard(
     onPlay: () -> Unit,
 ) {
     val colors = LocalBrinkColors.current
-    val isDark = LocalIsDarkTheme.current
     val shape = RoundedCornerShape(18.dp)
-    val remainingLabel = formatCapsuleMinutes(ms = episode.remainingMs)
+    val remainingLabel = remember(episode.remainingMs) { formatCapsuleMinutes(ms = episode.remainingMs) }
 
     Surface(
         modifier = Modifier
@@ -807,7 +806,7 @@ private fun ContinueListeningCard(
             .clip(shape)
             .clickable(onClick = onOpenEpisode),
         shape = shape,
-        color = if (isDark) Color(0xFF1C1C1E) else Color.White,
+        color = colors.surfaceGrouped,
         border = BorderStroke(0.5.dp, colors.hairline),
     ) {
         Column(
