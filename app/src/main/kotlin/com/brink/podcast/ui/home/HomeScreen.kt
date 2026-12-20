@@ -49,10 +49,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -75,6 +78,7 @@ import com.brink.podcast.ui.designsystem.theme.LocalIsDarkTheme
 import com.brink.podcast.ui.designsystem.theme.tabularTextStyle
 import dev.zacsweers.metrox.viewmodel.metroViewModel
 import java.util.Locale
+import kotlin.math.abs
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -187,6 +191,10 @@ internal fun HomeScreenContent(
                         val episode = uiState.upNextCards[page]
                         HomeHeroEpisodeCard(
                             episode = episode,
+                            pageOffsetProvider = {
+                                ((pagerState.currentPage - page) + pagerState.currentPageOffsetFraction)
+                                    .coerceIn(-1f, 1f)
+                            },
                             onOpenEpisode = { onOpenEpisode(episode.id) },
                             onOpenPodcast = { onOpenPodcast(episode.podcastId) },
                             onPlay = { onPlayEpisode(episode) },
@@ -413,6 +421,7 @@ private fun HomeUpNextHeader(onClick: () -> Unit) {
 @Composable
 private fun HomeHeroEpisodeCard(
     episode: Episode,
+    pageOffsetProvider: () -> Float,
     onOpenEpisode: () -> Unit,
     onOpenPodcast: () -> Unit,
     onPlay: () -> Unit,
@@ -426,7 +435,9 @@ private fun HomeHeroEpisodeCard(
         seedId = episode.podcastId,
         episodeTitle = episode.title,
     )
-    val cardInk = if (palette.isLightCanvas) Color(0xFF111111) else Color.White
+    val cardBackground = palette.heroBottomEdgeColor
+    val isLightCard = cardBackground.luminance() > 0.50f
+    val cardInk = if (isLightCard) Color(0xFF111111) else Color.White
     val cardShape = RoundedCornerShape(26.dp)
     val isResume = episode.positionMs > 0L && !episode.isPlayed
     val durationLabel = formatCapsuleMinutes(
@@ -435,18 +446,19 @@ private fun HomeHeroEpisodeCard(
     val pillLabel = if (isResume) "$durationLabel left" else durationLabel
     val dateLabel = remember(episode.publishedEpochMs) { formatEditorialDate(episode.publishedEpochMs) }
 
-    val dissolveBrush = remember(palette.topColor, palette.bottomColor) {
-        Brush.verticalGradient(
-            0.0f to Color.Transparent,
-            0.52f to Color.Transparent,
-            0.78f to palette.topColor.copy(alpha = 0.92f),
-            1.0f to palette.bottomColor,
-        )
-    }
-
     Box(
         modifier = Modifier
             .fillMaxWidth()
+            .graphicsLayer {
+                val offset = pageOffsetProvider()
+                val absOffset = abs(offset)
+                val cardScale = 1f - (0.065f * absOffset)
+                scaleX = cardScale
+                scaleY = cardScale
+                alpha = 1f - (0.16f * absOffset)
+                rotationY = offset * -4.5f
+                cameraDistance = 14f * density
+            }
             .shadow(
                 elevation = 16.dp,
                 shape = cardShape,
@@ -454,35 +466,45 @@ private fun HomeHeroEpisodeCard(
                 spotColor = Color.Black.copy(alpha = 0.45f),
             )
             .clip(cardShape)
-            .background(palette.bottomColor)
+            .background(cardBackground)
             .border(0.75.dp, Color.White.copy(alpha = 0.14f), cardShape)
             .clickable(onClick = onOpenEpisode),
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
+            // Crisp, unobscured square artwork with horizontal parallax depth while swiping (zero fade/blur)
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .aspectRatio(1.08f),
+                    .aspectRatio(1f)
+                    .clipToBounds(),
             ) {
                 ArtworkImage(
                     url = episode.effectiveArtworkUrl,
                     seedId = episode.podcastId,
                     podcastTitle = episode.podcastTitle,
                     contentDescription = episode.title,
-                    modifier = Modifier.fillMaxSize(),
-                )
-                Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .background(dissolveBrush),
+                        .graphicsLayer {
+                            val offset = pageOffsetProvider()
+                            val absOffset = abs(offset)
+                            val overscan = 1f + (0.16f * absOffset)
+                            scaleX = overscan
+                            scaleY = overscan
+                            translationX = -offset * size.width * 0.075f
+                        },
                 )
             }
 
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(palette.bottomColor)
-                    .padding(start = 18.dp, end = 18.dp, top = 4.dp, bottom = 16.dp),
+                    .background(cardBackground)
+                    .graphicsLayer {
+                        val offset = pageOffsetProvider()
+                        translationX = offset * size.width * 0.04f
+                    }
+                    .padding(start = 18.dp, end = 18.dp, top = 14.dp, bottom = 16.dp),
             ) {
                 Text(
                     text = episode.podcastTitle.uppercase(Locale.getDefault()),
