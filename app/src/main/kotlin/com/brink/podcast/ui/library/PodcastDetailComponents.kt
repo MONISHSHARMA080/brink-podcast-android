@@ -52,7 +52,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
@@ -79,7 +79,7 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
-private const val LIGHT_CANVAS_LUMINANCE_THRESHOLD = 0.52f
+private const val LIGHT_CANVAS_LUMINANCE_THRESHOLD = 0.50f
 private val LightCanvasInk = Color(0xFF111111)
 
 internal data class PodcastDetailTheme(
@@ -133,142 +133,114 @@ internal fun PodcastHeroHeader(
 ) {
     var showOverflowMenu by remember { mutableStateOf(false) }
 
-    val topFeatherBrush = remember(theme.canvasTop) {
-        Brush.verticalGradient(
-            0.0f to theme.canvasTop,
-            0.42f to theme.canvasTop.copy(alpha = 0.62f),
-            1.0f to Color.Transparent,
-        )
-    }
-    val bottomDissolveBrush = remember(theme.canvasTop) {
-        Brush.verticalGradient(
-            0.0f to Color.Transparent,
-            0.42f to theme.canvasTop.copy(alpha = 0.45f),
-            0.78f to theme.canvasTop.copy(alpha = 0.94f),
-            1.0f to theme.canvasTop,
-        )
-    }
-
     Column(
         modifier = Modifier.fillMaxWidth(),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        // Full-bleed color backdrop behind status bar/cutout; focal artwork inset cleanly below safe top
-        Box(
+        // Top bar sits cleanly inside safe top insets above the artwork on the full-bleed tinted canvas
+        Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(theme.canvasTop),
+                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top))
+                .padding(horizontal = 16.dp, vertical = 10.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top))
-                    .height(340.dp),
-            ) {
-                ArtworkImage(
-                    url = podcast?.artworkUrl.orEmpty(),
-                    seedId = podcast?.id ?: "podcast",
-                    podcastTitle = podcast?.title.orEmpty(),
-                    contentDescription = podcast?.title,
-                    modifier = Modifier.fillMaxSize(),
-                )
-
-                // Soft top-edge feather dissolving artwork seamlessly into the full-bleed canvasTop backdrop
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(48.dp)
-                        .align(Alignment.TopCenter)
-                        .background(topFeatherBrush),
-                )
-
-                // Seamless bottom gradient reaching 100% opaque canvas color cleanly above the title
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(176.dp)
-                        .align(Alignment.BottomCenter)
-                        .background(bottomDissolveBrush),
-                )
-            }
-
-            // Top bar: left ‹ Back, right ↑ Share + ⋯ Menu
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .align(Alignment.TopCenter)
-                    .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top))
-                    .padding(horizontal = 16.dp, vertical = 10.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
+            HeroGlassCircleButton(
+                icon = Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
+                contentDescription = "Back",
+                onClick = onBack,
+                size = 36.dp,
+                iconSize = 22.dp,
+                isLightCanvas = theme.isLightCanvas,
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 HeroGlassCircleButton(
-                    icon = Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
-                    contentDescription = "Back",
-                    onClick = onBack,
+                    icon = Icons.Rounded.IosShare,
+                    contentDescription = "Share podcast",
+                    onClick = onSharePodcast,
+                    enabled = podcast != null,
                     size = 36.dp,
-                    iconSize = 22.dp,
+                    iconSize = 18.dp,
+                    isLightCanvas = theme.isLightCanvas,
                 )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Box {
                     HeroGlassCircleButton(
-                        icon = Icons.Rounded.IosShare,
-                        contentDescription = "Share podcast",
-                        onClick = onSharePodcast,
+                        icon = Icons.Rounded.MoreHoriz,
+                        contentDescription = "Show actions",
+                        onClick = { showOverflowMenu = true },
                         enabled = podcast != null,
                         size = 36.dp,
                         iconSize = 18.dp,
+                        isLightCanvas = theme.isLightCanvas,
                     )
-                    Box {
-                        HeroGlassCircleButton(
-                            icon = Icons.Rounded.MoreHoriz,
-                            contentDescription = "Show actions",
-                            onClick = { showOverflowMenu = true },
-                            enabled = podcast != null,
-                            size = 36.dp,
-                            iconSize = 18.dp,
+                    LiquidGlassDropdownMenu(
+                        expanded = showOverflowMenu,
+                        onDismissRequest = { showOverflowMenu = false },
+                    ) {
+                        LiquidGlassMenuItem(
+                            text = if (isRefreshing) "Refreshing..." else "Refresh Episodes",
+                            icon = Icons.Rounded.Refresh,
+                            enabled = !isRefreshing,
+                            onClick = {
+                                showOverflowMenu = false
+                                onRefresh()
+                            },
                         )
-                        LiquidGlassDropdownMenu(
-                            expanded = showOverflowMenu,
-                            onDismissRequest = { showOverflowMenu = false },
-                        ) {
+                        if (isSubscribed) {
                             LiquidGlassMenuItem(
-                                text = if (isRefreshing) "Refreshing..." else "Refresh Episodes",
-                                icon = Icons.Rounded.Refresh,
-                                enabled = !isRefreshing,
+                                text = if (podcast?.isStarred == true) "Remove Star" else "Star Show",
+                                icon = if (podcast?.isStarred == true) {
+                                    Icons.Rounded.Star
+                                } else {
+                                    Icons.Rounded.StarOutline
+                                },
                                 onClick = {
                                     showOverflowMenu = false
-                                    onRefresh()
+                                    onToggleStarred()
                                 },
                             )
-                            if (isSubscribed) {
-                                LiquidGlassMenuItem(
-                                    text = if (podcast?.isStarred == true) "Remove Star" else "Star Show",
-                                    icon = if (podcast?.isStarred == true) {
-                                        Icons.Rounded.Star
-                                    } else {
-                                        Icons.Rounded.StarOutline
-                                    },
-                                    onClick = {
-                                        showOverflowMenu = false
-                                        onToggleStarred()
-                                    },
-                                )
-                                LiquidGlassMenuDivider()
-                                LiquidGlassMenuItem(
-                                    text = "Unfollow Show",
-                                    icon = Icons.Rounded.RemoveCircleOutline,
-                                    destructive = true,
-                                    onClick = {
-                                        showOverflowMenu = false
-                                        onUnsubscribe()
-                                    },
-                                )
-                            }
+                            LiquidGlassMenuDivider()
+                            LiquidGlassMenuItem(
+                                text = "Unfollow Show",
+                                icon = Icons.Rounded.RemoveCircleOutline,
+                                destructive = true,
+                                onClick = {
+                                    showOverflowMenu = false
+                                    onUnsubscribe()
+                                },
+                            )
                         }
                     }
                 }
             }
         }
+
+        Spacer(Modifier.height(10.dp))
+
+        // Crisp, unobscured centered square artwork card matching iOS Brink reference
+        val artworkShape = RoundedCornerShape(20.dp)
+        Box(
+            modifier = Modifier
+                .size(216.dp)
+                .shadow(
+                    elevation = 14.dp,
+                    shape = artworkShape,
+                    ambientColor = Color.Black.copy(alpha = 0.28f),
+                    spotColor = Color.Black.copy(alpha = 0.28f),
+                )
+                .clip(artworkShape),
+        ) {
+            ArtworkImage(
+                url = podcast?.artworkUrl.orEmpty(),
+                seedId = podcast?.id ?: "podcast",
+                podcastTitle = podcast?.title.orEmpty(),
+                contentDescription = podcast?.title,
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+
+        Spacer(Modifier.height(20.dp))
 
         // Title and subtitle sit on 100% opaque show-tinted canvas for guaranteed contrast
         Column(
@@ -567,13 +539,24 @@ internal fun HeroGlassCircleButton(
     iconSize: Dp,
     enabled: Boolean = true,
     iconTint: Color = Color.White,
+    isLightCanvas: Boolean = false,
 ) {
+    val containerColor = if (isLightCanvas) {
+        Color.Black.copy(alpha = 0.22f)
+    } else {
+        Color.Black.copy(alpha = 0.28f)
+    }
+    val borderColor = if (isLightCanvas) {
+        Color.White.copy(alpha = 0.28f)
+    } else {
+        Color.White.copy(alpha = 0.16f)
+    }
     Box(
         modifier = Modifier
             .size(size)
             .clip(CircleShape)
-            .background(Color.Black.copy(alpha = 0.28f))
-            .border(0.75.dp, Color.White.copy(alpha = 0.16f), CircleShape)
+            .background(containerColor)
+            .border(0.75.dp, borderColor, CircleShape)
             .clickable(enabled = enabled, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {

@@ -60,7 +60,6 @@ import androidx.compose.ui.graphics.drawscope.Fill
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -81,6 +80,10 @@ import com.brink.podcast.ui.designsystem.components.SystemPlatformActions
 import com.brink.podcast.ui.designsystem.components.rememberArtworkCanvasPalette
 import com.brink.podcast.ui.designsystem.components.formatDuration
 import com.brink.podcast.ui.designsystem.liquid.LiquidGlassCircleButton
+import com.brink.podcast.ui.designsystem.liquid.NowPlayingArtworkBoundsTransform
+import com.brink.podcast.ui.designsystem.liquid.NowPlayingBoundsTransform
+import com.brink.podcast.ui.designsystem.liquid.NowPlayingEnterTransition
+import com.brink.podcast.ui.designsystem.liquid.NowPlayingExitTransition
 import com.brink.podcast.ui.designsystem.liquid.NowPlayingTransitionKeys
 import com.brink.podcast.ui.designsystem.liquid.optionalSharedBounds
 import com.brink.podcast.ui.designsystem.liquid.optionalSharedElement
@@ -165,7 +168,6 @@ internal fun NowPlayingSheetContent(
     )
 
     val backdrop = rememberLayerBackdrop()
-    val sheetClipShape = RoundedCornerShape(26.dp)
 
     Box(
         modifier = Modifier
@@ -174,9 +176,14 @@ internal fun NowPlayingSheetContent(
                 key = NowPlayingTransitionKeys.PlayerContainer,
                 sharedTransitionScope = sharedTransitionScope,
                 animatedVisibilityScope = animatedVisibilityScope,
-                resizeMode = SharedTransitionScope.ResizeMode.scaleToBounds(ContentScale.Crop, Alignment.Center),
+                boundsTransform = NowPlayingBoundsTransform,
+                enter = NowPlayingEnterTransition,
+                exit = NowPlayingExitTransition,
+                resizeMode = SharedTransitionScope.ResizeMode.RemeasureToBounds,
+                placeholderSize = SharedTransitionScope.PlaceholderSize.ContentSize,
+                renderInOverlayDuringTransition = true,
                 zIndexInOverlay = 1f,
-                clipShape = sheetClipShape,
+                clipShape = null,
             )
             .graphicsLayer { translationY = dragOffsetY }
             .pointerInput(Unit) {
@@ -531,6 +538,9 @@ private fun NowPlayingArtworkStage(
                                 key = NowPlayingTransitionKeys.Artwork,
                                 sharedTransitionScope = sharedTransitionScope,
                                 animatedVisibilityScope = animatedVisibilityScope,
+                                boundsTransform = NowPlayingArtworkBoundsTransform,
+                                placeholderSize = SharedTransitionScope.PlaceholderSize.ContentSize,
+                                renderInOverlayDuringTransition = true,
                                 zIndexInOverlay = 2f,
                                 clipShape = RoundedCornerShape(0.dp),
                             ),

@@ -61,7 +61,6 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
@@ -124,11 +123,7 @@ fun LiquidGlassSurface(
         LiquidGlassTokens.from(glassiness = effectiveGlassiness, isDark = isDark)
     }
     val fillColor = tintOverride ?: tokens.bodyFill
-    val fallbackFillColor = tintOverride ?: if (isDark) {
-        Color(0xFF1C1C1E).copy(alpha = 0.98f)
-    } else {
-        Color(0xFFF8F8FA).copy(alpha = 0.98f)
-    }
+    val fallbackFillColor = tintOverride ?: tokens.fallbackBodyFill
 
     val hoistedHighlight = remember(tokens.highlightWidth, tokens.highlightAlpha) {
         Highlight(
@@ -191,6 +186,7 @@ fun LiquidGlassSurface(
             fallbackFillColor = fallbackFillColor,
             fallbackRim = hoistedFallbackRim,
             isDark = isDark,
+            includeShadow = !bypassBackdrop,
         )
     }
 
@@ -243,8 +239,9 @@ private fun Modifier.buildFallbackGlassModifier(
     fallbackFillColor: Color,
     fallbackRim: Brush,
     isDark: Boolean,
+    includeShadow: Boolean = true,
 ): Modifier {
-    val fallbackShadow = if (tokens.glassiness > 0f) {
+    val fallbackShadow = if (includeShadow && tokens.glassiness > 0f) {
         Modifier.shadow(
             elevation = 8.dp,
             shape = shape,
@@ -734,7 +731,7 @@ fun LiquidMiniPlayer(
                 boundsTransform = NowPlayingBoundsTransform,
                 enter = MiniPlayerEnterTransition,
                 exit = MiniPlayerExitTransition,
-                resizeMode = SharedTransitionScope.ResizeMode.scaleToBounds(ContentScale.Crop, Alignment.Center),
+                resizeMode = SharedTransitionScope.ResizeMode.RemeasureToBounds,
                 placeholderSize = SharedTransitionScope.PlaceholderSize.ContentSize,
                 renderInOverlayDuringTransition = true,
                 zIndexInOverlay = 1f,
