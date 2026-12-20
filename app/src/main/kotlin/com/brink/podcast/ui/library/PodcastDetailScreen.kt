@@ -79,12 +79,12 @@ private enum class ShowEpisodeFilter(val label: String) {
 @Composable
 fun PodcastDetailScreen(
     podcastId: String,
+    onBack: () -> Unit,
+    onOpenEpisode: (String) -> Unit,
     feedUrl: String? = null,
     titleHint: String? = null,
     authorHint: String? = null,
     artworkUrlHint: String? = null,
-    onBack: () -> Unit,
-    onOpenEpisode: (String) -> Unit,
     bottomContentPadding: PaddingValues = PaddingValues(bottom = 172.dp),
     viewModel: PodcastDetailViewModel = metroViewModel(key = "podcast_detail_$podcastId"),
 ) {
@@ -154,6 +154,7 @@ internal fun PodcastDetailContent(
     onPlayEpisode: (Episode) -> Unit,
     onEnqueueNext: (String) -> Unit,
     onToggleDownload: (Episode) -> Unit,
+    modifier: Modifier = Modifier,
     onToggleBookmark: (Episode) -> Unit = {},
     onToggleSubscription: () -> Unit = {},
     onRetryPreview: () -> Unit = {},
@@ -161,7 +162,6 @@ internal fun PodcastDetailContent(
     onShareEpisode: (Episode) -> Unit = {},
     onOpenShowSettings: () -> Unit = {},
     bottomContentPadding: PaddingValues = PaddingValues(bottom = 172.dp),
-    modifier: Modifier = Modifier,
 ) {
     val podcast = uiState.podcast
     val latestEpisode = uiState.episodes.firstOrNull()

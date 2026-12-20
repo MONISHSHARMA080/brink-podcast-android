@@ -56,12 +56,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.graphics.BlendMode
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.CompositingStrategy
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -147,22 +142,12 @@ internal fun PodcastHeroHeader(
     heroHeight: Dp? = null,
 ) {
     var showOverflowMenu by remember { mutableStateOf(false) }
-    val bottomFeatherMask = remember {
-        Brush.verticalGradient(
-            0.0f to Color.Black,
-            0.70f to Color.Black,
-            0.85f to Color.Black.copy(alpha = 0.58f),
-            0.95f to Color.Black.copy(alpha = 0.16f),
-            1.0f to Color.Transparent,
-        )
-    }
 
     Column(
         modifier = Modifier.fillMaxWidth(),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        // Full-bleed edge-to-edge artwork starting at y = 0 behind status bar and floating glass controls,
-        // seamlessly dissolving along the lower edge into the show canvas without blurring the artwork.
+        // Crisp full-bleed edge-to-edge artwork with zero bottom fade/blur so cover typography stays sharp.
         val heroBoxModifier = if (heroHeight != null) {
             Modifier.fillMaxWidth().height(heroHeight)
         } else {
@@ -174,13 +159,7 @@ internal fun PodcastHeroHeader(
                 seedId = podcast?.id ?: "podcast",
                 podcastTitle = podcast?.title.orEmpty(),
                 contentDescription = podcast?.title,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
-                    .drawWithContent {
-                        drawContent()
-                        drawRect(brush = bottomFeatherMask, blendMode = BlendMode.DstIn)
-                    },
+                modifier = Modifier.fillMaxSize(),
             )
 
             Row(
@@ -260,32 +239,18 @@ internal fun PodcastHeroHeader(
             }
         }
 
-        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(12.dp))
 
-        // Title and subtitle sit on 100% opaque show-tinted canvas for guaranteed contrast
+        // Full-bleed artwork carries the show identity (matching Brink iOS Scamtown reference);
+        // keep only a subtle publisher/author line above the primary action row.
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 20.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Text(
-                text = podcast?.title ?: "Loading show...",
-                style = TextStyle(
-                    fontSize = 24.sp,
-                    lineHeight = 29.sp,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = (-0.2).sp,
-                ),
-                color = theme.inkPrimary,
-                textAlign = TextAlign.Center,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-
             val subtitle = podcast?.author?.takeIf { it.isNotBlank() }
             if (subtitle != null) {
-                Spacer(Modifier.height(3.dp))
                 Text(
                     text = subtitle,
                     style = TextStyle(
@@ -293,14 +258,13 @@ internal fun PodcastHeroHeader(
                         lineHeight = 18.sp,
                         fontWeight = FontWeight.Medium,
                     ),
-                    color = theme.inkPrimary.copy(alpha = 0.72f),
+                    color = theme.inkPrimary.copy(alpha = 0.76f),
                     textAlign = TextAlign.Center,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
+                Spacer(Modifier.height(10.dp))
             }
-
-            Spacer(Modifier.height(12.dp))
 
             PodcastActionRow(
                 theme = theme,
@@ -715,12 +679,12 @@ internal fun BorderlessPodcastEpisodeRow(
     podcastArtworkUrl: String,
     theme: PodcastDetailTheme,
     showDivider: Boolean,
-    isBookmarked: Boolean = false,
     onOpenEpisode: () -> Unit,
     onPlay: () -> Unit,
     onEnqueueNext: () -> Unit,
-    onToggleBookmark: (() -> Unit)? = null,
     onToggleDownload: () -> Unit,
+    isBookmarked: Boolean = false,
+    onToggleBookmark: (() -> Unit)? = null,
     onShareEpisode: () -> Unit,
 ) {
     var showMenu by remember { mutableStateOf(false) }
