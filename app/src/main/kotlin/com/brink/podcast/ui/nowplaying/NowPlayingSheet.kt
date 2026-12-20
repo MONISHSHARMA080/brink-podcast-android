@@ -19,15 +19,22 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.ui.zIndex
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -53,6 +60,7 @@ import androidx.compose.ui.graphics.drawscope.Fill
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -166,7 +174,7 @@ internal fun NowPlayingSheetContent(
                 key = NowPlayingTransitionKeys.PlayerContainer,
                 sharedTransitionScope = sharedTransitionScope,
                 animatedVisibilityScope = animatedVisibilityScope,
-                resizeMode = SharedTransitionScope.ResizeMode.RemeasureToBounds,
+                resizeMode = SharedTransitionScope.ResizeMode.scaleToBounds(ContentScale.Crop, Alignment.Center),
                 zIndexInOverlay = 1f,
                 clipShape = sheetClipShape,
             )
@@ -218,11 +226,13 @@ internal fun NowPlayingSheetContent(
                     seedId = episode?.podcastId ?: "default",
                     episodeTitle = episode?.title.orEmpty(),
                 )
-                val fullBleedBrush = Brush.verticalGradient(
-                    0.0f to palette.topColor,
-                    0.56f to palette.topColor,
-                    1.0f to palette.bottomColor,
-                )
+                val fullBleedBrush = remember(palette.topColor, palette.bottomColor) {
+                    Brush.verticalGradient(
+                        0.0f to palette.topColor,
+                        0.56f to palette.topColor,
+                        1.0f to palette.bottomColor,
+                    )
+                }
 
                 Box(
                     modifier = Modifier
@@ -439,7 +449,7 @@ private fun UpNextModalView(
                 upNext = upNext,
                 currentEpisodeId = currentEpisodeId,
                 onPlayEpisode = onPlayEpisode,
-                onRemoveEpisode = onRemoveQueueEpisode,
+                onRemoveEpisode = onRemoveEpisode,
             )
         }
     }
@@ -481,40 +491,65 @@ private fun NowPlayingArtworkStage(
                 .navigationBarsPadding(),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            // Top full-bleed artwork container filling remaining ~54% height with smooth bottom dissolve
+            // Full-bleed color backdrop behind status bar/cutout; focal 1:1 square artwork framed cleanly below top bar
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f),
+                contentAlignment = Alignment.Center,
             ) {
-                ArtworkImage(
-                    url = episode?.effectiveArtworkUrl.orEmpty(),
-                    seedId = episode?.podcastId ?: "default",
-                    podcastTitle = episode?.podcastTitle.orEmpty(),
-                    contentDescription = episode?.title,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .optionalSharedElement(
-                            key = NowPlayingTransitionKeys.Artwork,
-                            sharedTransitionScope = sharedTransitionScope,
-                            animatedVisibilityScope = animatedVisibilityScope,
-                            zIndexInOverlay = 2f,
-                            clipShape = RoundedCornerShape(0.dp),
-                        ),
-                )
+                val topFeatherBrush = remember(palette.topColor) {
+                    Brush.verticalGradient(
+                        0.0f to palette.topColor,
+                        0.45f to palette.topColor.copy(alpha = 0.52f),
+                        1.0f to Color.Transparent,
+                    )
+                }
+                val bottomDissolveBrush = remember(palette.topColor) {
+                    Brush.verticalGradient(
+                        0.0f to Color.Transparent,
+                        0.45f to palette.topColor.copy(alpha = 0.35f),
+                        0.78f to palette.topColor.copy(alpha = 0.80f),
+                        1.0f to palette.topColor,
+                    )
+                }
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(88.dp)
-                        .align(Alignment.BottomCenter)
-                        .background(
-                            Brush.verticalGradient(
-                                0.0f to Color.Transparent,
-                                0.55f to palette.topColor.copy(alpha = 0.62f),
-                                1.0f to palette.topColor,
+                        .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top))
+                        .padding(top = 56.dp, bottom = 8.dp)
+                        .aspectRatio(1f),
+                ) {
+                    ArtworkImage(
+                        url = episode?.effectiveArtworkUrl.orEmpty(),
+                        seedId = episode?.podcastId ?: "default",
+                        podcastTitle = episode?.podcastTitle.orEmpty(),
+                        contentDescription = episode?.title,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .optionalSharedElement(
+                                key = NowPlayingTransitionKeys.Artwork,
+                                sharedTransitionScope = sharedTransitionScope,
+                                animatedVisibilityScope = animatedVisibilityScope,
+                                zIndexInOverlay = 2f,
+                                clipShape = RoundedCornerShape(0.dp),
                             ),
-                        ),
-                )
+                    )
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(56.dp)
+                            .align(Alignment.TopCenter)
+                            .background(topFeatherBrush),
+                    )
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(96.dp)
+                            .align(Alignment.BottomCenter)
+                            .background(bottomDissolveBrush),
+                    )
+                }
             }
 
             // Editorial title block: show link -> 6dp -> 2-line title
@@ -527,7 +562,7 @@ private fun NowPlayingArtworkStage(
                 Text(
                     text = "${episode?.podcastTitle ?: "Brink Podcast"} ›",
                     style = TextStyle(
-                        fontSize = 13.sp,
+                        fontSize = 13.5.sp,
                         lineHeight = 17.sp,
                         fontWeight = FontWeight.Medium,
                     ),
@@ -556,13 +591,13 @@ private fun NowPlayingArtworkStage(
                 )
             }
 
-            Spacer(modifier = Modifier.height(18.dp))
+            Spacer(modifier = Modifier.height(14.dp))
 
-            // Flat scrubber -> 8dp -> tabular timestamps
+            // Flat 6dp capsule scrubber -> 6dp -> tabular timestamps (20dp horizontal inset)
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 22.dp),
+                    .padding(horizontal = 20.dp),
             ) {
                 BrinkFlatScrubber(
                     progress = progress,
@@ -573,7 +608,7 @@ private fun NowPlayingArtworkStage(
                         }
                     },
                 )
-                Spacer(modifier = Modifier.height(8.dp))
+                Spacer(modifier = Modifier.height(4.dp))
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -582,30 +617,30 @@ private fun NowPlayingArtworkStage(
                         text = formatDuration(snapshot.positionMs),
                         style = tabularTextStyle(
                             TextStyle(
-                                fontSize = 11.sp,
+                                fontSize = 11.5.sp,
                                 lineHeight = 14.sp,
                                 fontWeight = FontWeight.Medium,
                             ),
                         ),
-                        color = inkColor.copy(alpha = 0.58f),
+                        color = inkColor.copy(alpha = 0.62f),
                     )
                     Text(
                         text = "-${formatDuration(remainingMs)}",
                         style = tabularTextStyle(
                             TextStyle(
-                                fontSize = 11.sp,
+                                fontSize = 11.5.sp,
                                 lineHeight = 14.sp,
                                 fontWeight = FontWeight.Medium,
                             ),
                         ),
-                        color = inkColor.copy(alpha = 0.58f),
+                        color = inkColor.copy(alpha = 0.62f),
                     )
                 }
             }
 
-            Spacer(modifier = Modifier.height(24.dp))
+            Spacer(modifier = Modifier.height(22.dp))
 
-            // Transport row: 50dp frosted skip-15 <- 26dp -> 76dp white Play circle <- 26dp -> 50dp frosted skip-30
+            // Transport row: 54dp frosted skip-15 <- 26dp -> 82dp white Play circle <- 26dp -> 54dp frosted skip-30
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(26.dp, Alignment.CenterHorizontally),
@@ -634,9 +669,9 @@ private fun NowPlayingArtworkStage(
                 )
             }
 
-            Spacer(modifier = Modifier.height(28.dp))
+            Spacer(modifier = Modifier.height(26.dp))
 
-            // Compact bottom utility row (38dp height, SpaceBetween, 20dp horizontal & bottom padding)
+            // Compact bottom utility row (42dp height, SpaceBetween, 20dp horizontal & 18dp bottom padding)
             NowPlayingBottomActionRow(
                 isLightCanvas = palette.isLightCanvas,
                 inkColor = inkColor,
@@ -650,7 +685,7 @@ private fun NowPlayingArtworkStage(
             )
         }
 
-        // Top floating translucent control bar overlaid cleanly over the full-bleed artwork
+        // Top floating translucent control bar overlaid cleanly above the full-bleed artwork (zIndex 10f)
         NowPlayingTopBar(
             isLightCanvas = palette.isLightCanvas,
             inkColor = inkColor,
@@ -662,7 +697,8 @@ private fun NowPlayingArtworkStage(
             onShareEpisode = onShareEpisode,
             modifier = Modifier
                 .align(Alignment.TopCenter)
-                .statusBarsPadding(),
+                .zIndex(10f)
+                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top)),
         )
     }
 }
@@ -676,9 +712,9 @@ private fun PlayPausePrimaryCircle(
     val label = if (isPlaying) "Pause" else "Play"
     Box(
         modifier = Modifier
-            .size(76.dp)
+            .size(82.dp)
             .shadow(
-                elevation = 8.dp,
+                elevation = 10.dp,
                 shape = CircleShape,
                 ambientColor = Color.Black.copy(alpha = 0.14f),
                 spotColor = Color.Black.copy(alpha = 0.22f),
@@ -694,16 +730,16 @@ private fun PlayPausePrimaryCircle(
                 imageVector = Icons.Rounded.Pause,
                 contentDescription = null,
                 tint = accentColor,
-                modifier = Modifier.size(36.dp),
+                modifier = Modifier.size(38.dp),
             )
         } else {
-            // Bold 34dp tall rounded Play triangle with 2.5dp optical start offset (~45% of 76dp circle)
+            // Bold 38dp tall rounded Play triangle with 2.5dp optical start offset matching iOS Brink
             Canvas(
                 modifier = Modifier
                     .offset(x = 2.5.dp)
-                    .size(width = 30.dp, height = 34.dp),
+                    .size(width = 34.dp, height = 38.dp),
             ) {
-                val cornerStroke = 3.2.dp.toPx()
+                val cornerStroke = 3.5.dp.toPx()
                 val inset = cornerStroke * 0.5f
                 val triangle = Path().apply {
                     moveTo(inset, inset)

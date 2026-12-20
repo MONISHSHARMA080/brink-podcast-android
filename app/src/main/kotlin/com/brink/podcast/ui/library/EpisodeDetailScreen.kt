@@ -10,14 +10,18 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -141,12 +145,11 @@ internal fun EpisodeDetailContent(
         )
     }
     val isDarkHero = inkColor == Color.White
-    val heroTopScrimBrush = remember {
+    val heroTopFeatherBrush = remember(palette.topColor) {
         Brush.verticalGradient(
-            colors = listOf(
-                Color.Black.copy(alpha = 0.18f),
-                Color.Transparent,
-            ),
+            0.0f to palette.topColor,
+            0.42f to palette.topColor.copy(alpha = 0.62f),
+            1.0f to Color.Transparent,
         )
     }
     val heroBottomDissolveBrush = remember(palette.topColor) {
@@ -183,7 +186,8 @@ internal fun EpisodeDetailContent(
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(410.dp),
+                            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top))
+                            .height(390.dp),
                     ) {
                         EpisodeHeroArtwork(
                             url = episode.effectiveArtworkUrl,
@@ -195,9 +199,9 @@ internal fun EpisodeDetailContent(
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(56.dp)
+                                .height(48.dp)
                                 .align(Alignment.TopCenter)
-                                .background(heroTopScrimBrush),
+                                .background(heroTopFeatherBrush),
                         )
                         Box(
                             modifier = Modifier
@@ -460,7 +464,7 @@ private fun EpisodeTopFloatingBar(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .statusBarsPadding()
+            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top))
             .padding(top = 12.dp, start = 16.dp, end = 16.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,

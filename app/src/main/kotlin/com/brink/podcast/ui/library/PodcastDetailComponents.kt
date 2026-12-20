@@ -9,13 +9,17 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -129,9 +133,10 @@ internal fun PodcastHeroHeader(
 ) {
     var showOverflowMenu by remember { mutableStateOf(false) }
 
-    val topScrimBrush = remember {
+    val topFeatherBrush = remember(theme.canvasTop) {
         Brush.verticalGradient(
-            0.0f to Color.Black.copy(alpha = 0.22f),
+            0.0f to theme.canvasTop,
+            0.42f to theme.canvasTop.copy(alpha = 0.62f),
             1.0f to Color.Transparent,
         )
     }
@@ -148,43 +153,51 @@ internal fun PodcastHeroHeader(
         modifier = Modifier.fillMaxWidth(),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
+        // Full-bleed color backdrop behind status bar/cutout; focal artwork inset cleanly below safe top
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(340.dp),
+                .background(theme.canvasTop),
         ) {
-            ArtworkImage(
-                url = podcast?.artworkUrl.orEmpty(),
-                seedId = podcast?.id ?: "podcast",
-                podcastTitle = podcast?.title.orEmpty(),
-                contentDescription = podcast?.title,
-                modifier = Modifier.fillMaxSize(),
-            )
-
-            // Subtle 72.dp top protection scrim for status bar and floating glass buttons
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(72.dp)
-                    .align(Alignment.TopCenter)
-                    .background(topScrimBrush),
-            )
+                    .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top))
+                    .height(340.dp),
+            ) {
+                ArtworkImage(
+                    url = podcast?.artworkUrl.orEmpty(),
+                    seedId = podcast?.id ?: "podcast",
+                    podcastTitle = podcast?.title.orEmpty(),
+                    contentDescription = podcast?.title,
+                    modifier = Modifier.fillMaxSize(),
+                )
 
-            // Seamless bottom gradient reaching 100% opaque canvas color cleanly above the title
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(176.dp)
-                    .align(Alignment.BottomCenter)
-                    .background(bottomDissolveBrush),
-            )
+                // Soft top-edge feather dissolving artwork seamlessly into the full-bleed canvasTop backdrop
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
+                        .align(Alignment.TopCenter)
+                        .background(topFeatherBrush),
+                )
+
+                // Seamless bottom gradient reaching 100% opaque canvas color cleanly above the title
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(176.dp)
+                        .align(Alignment.BottomCenter)
+                        .background(bottomDissolveBrush),
+                )
+            }
 
             // Top bar: left ‹ Back, right ↑ Share + ⋯ Menu
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .align(Alignment.TopCenter)
-                    .statusBarsPadding()
+                    .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top))
                     .padding(horizontal = 16.dp, vertical = 10.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
