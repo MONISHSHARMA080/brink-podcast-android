@@ -5,6 +5,8 @@ import androidx.lifecycle.viewModelScope
 import com.brink.podcast.data.repository.EpisodeRepository
 import com.brink.podcast.data.repository.PodcastRepository
 import com.brink.podcast.model.AppScope
+import com.brink.podcast.model.ChartCountry
+import com.brink.podcast.model.ChartPodcast
 import com.brink.podcast.model.DirectoryPodcast
 import com.brink.podcast.model.Episode
 import com.brink.podcast.model.Podcast
@@ -21,6 +23,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import java.util.Locale
 
 data class SearchUiState(
     val query: String = "",
@@ -33,6 +36,11 @@ data class SearchUiState(
     val isSubmittingFeed: Boolean = false,
     val statusMessage: String? = null,
     val errorMessage: String? = null,
+    val selectedCountry: ChartCountry = ChartCountry.INDIA,
+    val topPodcasts: List<ChartPodcast> = emptyList(),
+    val isLoadingTopPodcasts: Boolean = false,
+    val topPodcastsError: String? = null,
+    val resolvingAppleId: String? = null,
 ) {
     val isRssUrlQuery: Boolean
         get() {
@@ -57,8 +65,14 @@ class SearchViewModel(
     private val isSubmittingFeed = MutableStateFlow(false)
     private val statusMessage = MutableStateFlow<String?>(null)
     private val errorMessage = MutableStateFlow<String?>(null)
+    private val selectedCountry = MutableStateFlow(ChartCountry.fromCountryCode(Locale.getDefault().country))
+    private val topPodcasts = MutableStateFlow<List<ChartPodcast>>(emptyList())
+    private val isLoadingTopPodcasts = MutableStateFlow(false)
+    private val topPodcastsError = MutableStateFlow<String?>(null)
+    private val resolvingAppleId = MutableStateFlow<String?>(null)
 
     private var directorySearchJob: Job? = null
+    private var topChartJob: Job? = null
 
     private val libraryFlow = combine(
         podcastRepository.observePodcasts(),
@@ -68,6 +82,16 @@ class SearchViewModel(
         Triple(podcasts, episodes, bookmarks.asSequence().map { it.episodeId }.toSet())
     }
 
+    private val topChartsFlow = combine(
+        selectedCountry,
+        topPodcasts,
+        isLoadingTopPodcasts,
+        topPodcastsError,
+        resolvingAppleId,
+    ) { country, charts, loading, chartErr, resolving ->
+        TopChartsSnapshot(country, charts, loading, chartErr, resolving)
+    }
+
     val uiState: StateFlow<SearchUiState> = combine(
         query,
         libraryFlow,
@@ -75,7 +99,8 @@ class SearchViewModel(
         combine(isSearchingDirectory, isSubmittingFeed, statusMessage, errorMessage) { s, sub, msg, err ->
             SearchStatusSnapshot(s, sub, msg, err)
         },
-    ) { currentQuery, (podcasts, episodes, bookmarkedIds), directory, status ->
+        topChartsFlow,
+    ) { currentQuery, (podcasts, episodes, bookmarkedIds), directory, status, charts ->
         val trimmed = currentQuery.trim()
         val matchingPodcasts = if (trimmed.isEmpty()) {
             emptyList()
@@ -108,12 +133,69 @@ class SearchViewModel(
             isSubmittingFeed = status.isSubmittingFeed,
             statusMessage = status.statusMessage,
             errorMessage = status.errorMessage,
+            selectedCountry = charts.selectedCountry,
+            topPodcasts = charts.topPodcasts,
+            isLoadingTopPodcasts = charts.isLoadingTopPodcasts,
+            topPodcastsError = charts.topPodcastsError,
+            resolvingAppleId = charts.resolvingAppleId,
         )
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000),
         initialValue = SearchUiState(),
     )
+
+    init {
+        loadTopPodcasts(selectedCountry.value)
+    }
+
+    fun selectCountry(country: ChartCountry) {
+        if (selectedCountry.value == country && topPodcasts.value.isNotEmpty()) return
+        selectedCountry.value = country
+        loadTopPodcasts(country)
+    }
+
+    fun retryTopPodcasts() {
+        loadTopPodcasts(selectedCountry.value)
+    }
+
+    fun resolveChartPodcast(
+        item: ChartPodcast,
+        onResolved: (DirectoryPodcast, String?) -> Unit,
+    ) {
+        if (resolvingAppleId.value != null) return
+        viewModelScope.launch {
+            resolvingAppleId.value = item.appleId
+            errorMessage.value = null
+            podcastRepository.lookupPodcastById(item.appleId)
+                .onSuccess { directoryPodcast ->
+                    val localId = uiState.value.subscribedPodcastIdsByFeedUrl[
+                        normalizeFeedUrl(directoryPodcast.feedUrl),
+                    ]
+                    onResolved(directoryPodcast, localId)
+                }
+                .onFailure { error ->
+                    errorMessage.value = error.message ?: "Could not open ${item.title}"
+                }
+            resolvingAppleId.value = null
+        }
+    }
+
+    private fun loadTopPodcasts(country: ChartCountry) {
+        topChartJob?.cancel()
+        topChartJob = viewModelScope.launch {
+            isLoadingTopPodcasts.value = true
+            topPodcastsError.value = null
+            podcastRepository.fetchTopPodcasts(countryCode = country.code, limit = 25)
+                .onSuccess { charts ->
+                    topPodcasts.value = charts
+                }
+                .onFailure { error ->
+                    topPodcastsError.value = error.message ?: "Unable to load charts"
+                }
+            isLoadingTopPodcasts.value = false
+        }
+    }
 
     fun updateQuery(newQuery: String) {
         query.value = newQuery
@@ -207,4 +289,12 @@ private data class SearchStatusSnapshot(
     val isSubmittingFeed: Boolean,
     val statusMessage: String?,
     val errorMessage: String?,
+)
+
+private data class TopChartsSnapshot(
+    val selectedCountry: ChartCountry,
+    val topPodcasts: List<ChartPodcast>,
+    val isLoadingTopPodcasts: Boolean,
+    val topPodcastsError: String?,
+    val resolvingAppleId: String?,
 )
