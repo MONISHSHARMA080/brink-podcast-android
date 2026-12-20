@@ -33,9 +33,15 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.graphics.graphicsLayer
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -498,7 +504,6 @@ internal fun SkipTransportControl(
     } else {
         "Skip backward $seconds seconds"
     }
-    // iOS Brink reference: soft lighter translucent disc with hairline rim
     val discFill = if (isLightCanvas) {
         Color.White.copy(alpha = 0.24f)
     } else {
@@ -510,17 +515,58 @@ internal fun SkipTransportControl(
         Color.White.copy(alpha = 0.12f)
     }
 
+    val scope = rememberCoroutineScope()
+    val arcRotation = remember { Animatable(0f) }
+    val buttonScale = remember { Animatable(1f) }
+
     Box(
         modifier = Modifier
             .size(54.dp)
+            .graphicsLayer {
+                scaleX = buttonScale.value
+                scaleY = buttonScale.value
+            }
             .clip(CircleShape)
             .background(discFill)
             .border(0.5.dp, discRim, CircleShape)
             .semantics { contentDescription = description }
-            .clickable(role = Role.Button, onClick = onClick),
+            .clickable(
+                role = Role.Button,
+                onClick = {
+                    onClick()
+                    scope.launch {
+                        buttonScale.snapTo(0.86f)
+                        buttonScale.animateTo(
+                            targetValue = 1f,
+                            animationSpec = spring(
+                                dampingRatio = Spring.DampingRatioMediumBouncy,
+                                stiffness = Spring.StiffnessMedium,
+                            ),
+                        )
+                    }
+                    scope.launch {
+                        val kickAngle = if (isForward) 44f else -44f
+                        arcRotation.animateTo(
+                            targetValue = kickAngle,
+                            animationSpec = tween(durationMillis = 90, easing = FastOutSlowInEasing),
+                        )
+                        arcRotation.animateTo(
+                            targetValue = 0f,
+                            animationSpec = spring(
+                                dampingRatio = 0.58f,
+                                stiffness = Spring.StiffnessMediumLow,
+                            ),
+                        )
+                    }
+                },
+            ),
         contentAlignment = Alignment.Center,
     ) {
-        Canvas(modifier = Modifier.size(38.dp)) {
+        Canvas(
+            modifier = Modifier
+                .size(38.dp)
+                .graphicsLayer { rotationZ = arcRotation.value },
+        ) {
             val strokePx = 1.6.dp.toPx()
             val inset = strokePx * 2.4f
             val arcSize = Size(size.width - inset * 2f, size.height - inset * 2f)

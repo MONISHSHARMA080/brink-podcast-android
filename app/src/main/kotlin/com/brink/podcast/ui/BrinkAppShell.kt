@@ -23,7 +23,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material.icons.rounded.Search
@@ -73,9 +72,11 @@ import com.brink.podcast.ui.library.EpisodeDetailScreen
 import com.brink.podcast.ui.library.LibraryScreen
 import com.brink.podcast.ui.library.PodcastDetailScreen
 import com.brink.podcast.ui.nowplaying.NowPlayingSheet
+import com.brink.podcast.ui.nowplaying.NowPlayingStageMode
+import com.brink.podcast.ui.nowplaying.NowPlayingViewModel
+import dev.zacsweers.metrox.viewmodel.metroViewModel
 import com.brink.podcast.ui.search.SearchScreen
 import com.brink.podcast.ui.settings.SettingsScreen
-import com.brink.podcast.ui.upnext.UpNextScreen
 import com.kyant.backdrop.backdrops.LayerBackdrop
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
@@ -90,11 +91,6 @@ private val PrimaryDockTabs: List<LiquidTabItem<BrinkRoute>> = listOf(
         route = BrinkRoute.Library,
         label = "Library",
         icon = Icons.Rounded.LibraryMusic,
-    ),
-    LiquidTabItem(
-        route = BrinkRoute.UpNext,
-        label = "Up Next",
-        icon = Icons.AutoMirrored.Rounded.QueueMusic,
     ),
     LiquidTabItem(
         route = BrinkRoute.Settings,
@@ -112,7 +108,6 @@ private val SearchDockTab = LiquidTabItem<BrinkRoute>(
 private enum class TopLevelTab(val route: BrinkRoute) {
     Home(BrinkRoute.Home),
     Library(BrinkRoute.Library),
-    UpNext(BrinkRoute.UpNext),
     Settings(BrinkRoute.Settings),
     Search(BrinkRoute.Search),
     ;
@@ -130,10 +125,10 @@ fun BrinkAppShell(
     userSettings: UserSettings,
 ) {
     val playbackSnapshot by playbackController.snapshot.collectAsStateWithLifecycle()
+    val nowPlayingViewModel: NowPlayingViewModel = metroViewModel()
 
     val homeBackStack = rememberNavBackStack(BrinkRoute.Home)
     val libraryBackStack = rememberNavBackStack(BrinkRoute.Library)
-    val upNextBackStack = rememberNavBackStack(BrinkRoute.UpNext)
     val settingsBackStack = rememberNavBackStack(BrinkRoute.Settings)
     val searchBackStack = rememberNavBackStack(BrinkRoute.Search)
 
@@ -147,7 +142,6 @@ fun BrinkAppShell(
     val activeBackStack: NavBackStack<NavKey> = when (selectedTabKey) {
         TopLevelTab.Home -> homeBackStack
         TopLevelTab.Library -> libraryBackStack
-        TopLevelTab.UpNext -> upNextBackStack
         TopLevelTab.Settings -> settingsBackStack
         TopLevelTab.Search -> searchBackStack
     }
@@ -251,7 +245,10 @@ fun BrinkAppShell(
                             onOpenEpisode = { episodeId ->
                                 navigateTo(BrinkRoute.EpisodeDetail(episodeId))
                             },
-                            onOpenUpNext = { selectTab(BrinkRoute.UpNext) },
+                            onOpenUpNext = {
+                                nowPlayingViewModel.setStageMode(NowPlayingStageMode.UpNext)
+                                nowPlayingExpanded = true
+                            },
                             onOpenLibrary = { selectTab(BrinkRoute.Library) },
                             onOpenSearch = { selectTab(BrinkRoute.Search) },
                             bottomContentPadding = bottomPadding,
@@ -267,16 +264,6 @@ fun BrinkAppShell(
                                 navigateTo(BrinkRoute.EpisodeDetail(episodeId))
                             },
                             onOpenSearch = { selectTab(BrinkRoute.Search) },
-                            bottomContentPadding = bottomPadding,
-                        )
-                    }
-
-                    entry<BrinkRoute.UpNext> {
-                        UpNextScreen(
-                            onOpenEpisode = { episodeId ->
-                                navigateTo(BrinkRoute.EpisodeDetail(episodeId))
-                            },
-                            onOpenNowPlaying = { nowPlayingExpanded = true },
                             bottomContentPadding = bottomPadding,
                         )
                     }
@@ -346,8 +333,15 @@ fun BrinkAppShell(
                 onSkipBackward = {
                     playbackController.skipBackward(userSettings.skipBackwardSeconds)
                 },
-                onExpandNowPlaying = { nowPlayingExpanded = true },
-                onDismissNowPlaying = { nowPlayingExpanded = false },
+                onExpandNowPlaying = {
+                    nowPlayingViewModel.setStageMode(NowPlayingStageMode.Artwork)
+                    nowPlayingExpanded = true
+                },
+                onDismissNowPlaying = {
+                    nowPlayingExpanded = false
+                    nowPlayingViewModel.setStageMode(NowPlayingStageMode.Artwork)
+                },
+                nowPlayingViewModel = nowPlayingViewModel,
                 onOpenPodcast = { podcastId ->
                     nowPlayingExpanded = false
                     navigateTo(BrinkRoute.PodcastDetail(podcastId))
@@ -377,7 +371,9 @@ private fun BrinkBottomChromeAndPlayerOverlay(
     onExpandNowPlaying: () -> Unit,
     onDismissNowPlaying: () -> Unit,
     onOpenPodcast: (String) -> Unit,
+    nowPlayingViewModel: NowPlayingViewModel,
 ) {
+
     AnimatedContent(
         targetState = nowPlayingExpanded,
         transitionSpec = {
@@ -386,14 +382,14 @@ private fun BrinkBottomChromeAndPlayerOverlay(
                     targetContentEnter = NowPlayingEnterTransition,
                     initialContentExit = MiniPlayerExitTransition,
                     targetContentZIndex = 1f,
-                    sizeTransform = SizeTransform(clip = false),
+                    sizeTransform = null,
                 )
             } else {
                 ContentTransform(
                     targetContentEnter = MiniPlayerEnterTransition,
                     initialContentExit = NowPlayingExitTransition,
                     targetContentZIndex = 0f,
-                    sizeTransform = SizeTransform(clip = false),
+                    sizeTransform = null,
                 )
             }
         },
@@ -434,6 +430,7 @@ private fun BrinkBottomChromeAndPlayerOverlay(
                 onOpenPodcast = onOpenPodcast,
                 sharedTransitionScope = sharedTransitionScope,
                 animatedVisibilityScope = this@AnimatedContent,
+                viewModel = nowPlayingViewModel,
             )
         }
     }

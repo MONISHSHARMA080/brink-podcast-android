@@ -471,7 +471,7 @@ internal fun UpNextStage(
                 )
             }
         } else {
-            items(upNext, key = { it.episode.id }) { entry ->
+            itemsIndexed(upNext, key = { index, entry -> "${entry.queueOrder}_${entry.episode.id}_$index" }) { _, entry ->
                 val ep = entry.episode
                 val isCurrent = ep.id == currentEpisodeId
                 Surface(
