@@ -21,12 +21,7 @@ android {
         applicationId = "com.brink.podcast"
         minSdk = 28
         targetSdk = 36
-        val resolvedVersionCode = (
-            providers.gradleProperty("VERSION_CODE").orNull
-                ?: providers.environmentVariable("VERSION_CODE").orNull
-                ?: providers.environmentVariable("GITHUB_RUN_NUMBER").orNull
-            )?.toIntOrNull()?.coerceAtLeast(3) ?: 48
-        versionCode = resolvedVersionCode
+        versionCode = 48
         versionName = "1.0.1"
     }
 
@@ -109,6 +104,20 @@ android {
         warningsAsErrors = true
         abortOnError = true
         checkReleaseBuilds = true
+    }
+}
+
+androidComponents {
+    val releaseVersionCode = providers.gradleProperty("VERSION_CODE")
+        .orElse(providers.environmentVariable("VERSION_CODE"))
+        .orElse(providers.environmentVariable("GITHUB_RUN_NUMBER"))
+        .map { it.toIntOrNull()?.coerceAtLeast(3) ?: 48 }
+        .orElse(48)
+
+    onVariants(selector().withBuildType("release")) { variant ->
+        variant.outputs.forEach { output ->
+            output.versionCode.set(releaseVersionCode)
+        }
     }
 }
 
