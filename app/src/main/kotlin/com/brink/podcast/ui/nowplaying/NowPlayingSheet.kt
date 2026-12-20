@@ -90,6 +90,7 @@ import com.brink.podcast.ui.designsystem.liquid.NowPlayingEnterTransition
 import com.brink.podcast.ui.designsystem.liquid.NowPlayingExitTransition
 import com.brink.podcast.ui.designsystem.liquid.NowPlayingTransitionKeys
 import com.brink.podcast.ui.designsystem.liquid.brinkPressScale
+import com.brink.podcast.ui.designsystem.liquid.isPlayerSharedTransitionActive
 import com.brink.podcast.ui.designsystem.liquid.optionalSharedBounds
 import com.brink.podcast.ui.designsystem.liquid.optionalSharedElement
 import com.brink.podcast.ui.designsystem.liquid.optionalSkipToLookaheadSize
@@ -97,6 +98,7 @@ import com.brink.podcast.ui.designsystem.liquid.rememberDynamicOverlayClip
 import com.brink.podcast.ui.designsystem.liquid.rememberTransitionCornerRadiusState
 import com.brink.podcast.ui.designsystem.theme.tabularTextStyle
 import com.kyant.backdrop.Backdrop
+import com.kyant.backdrop.backdrops.LayerBackdrop
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import dev.zacsweers.metrox.viewmodel.metroViewModel
@@ -269,13 +271,19 @@ internal fun NowPlayingSheetContent(
                 )
             },
     ) {
-        // Live backdrop layer: stays mounted underneath Queue and Chapters sheets so LiquidGlassSurface
-        // refracts the real full-bleed artwork canvas and scales back with iOS 26 sheet depth.
+        val isSharedTransitionActive = isPlayerSharedTransitionActive(
+            sharedTransitionScope = sharedTransitionScope,
+            animatedVisibilityScope = animatedVisibilityScope,
+        )
+        val showModalBackdropStage = isStageModalOpen || backdropScrimAlphaState.value > 0.01f
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Color.Black)
-                .layerBackdrop(backdrop),
+                .nowPlayingStageBackdrop(
+                    backdrop = backdrop,
+                    showModalBackdropStage = showModalBackdropStage,
+                    isSharedTransitionActive = isSharedTransitionActive,
+                ),
         ) {
             Box(
                 modifier = Modifier
@@ -339,25 +347,11 @@ internal fun NowPlayingSheetContent(
             }
         }
 
-        // Subtle dim scrim above the scaled player when Queue or Chapters sheet is open
-        if (isStageModalOpen || backdropScrimAlphaState.value > 0.01f) {
-            val scrimInteractionSource = remember { MutableInteractionSource() }
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .graphicsLayer { alpha = backdropScrimAlphaState.value }
-                    .background(Color.Black)
-                    .then(
-                        if (isStageModalOpen) {
-                            Modifier.clickable(
-                                interactionSource = scrimInteractionSource,
-                                indication = null,
-                                onClick = { onSetStageMode(NowPlayingStageMode.Artwork) },
-                            )
-                        } else {
-                            Modifier
-                        },
-                    ),
+        if (showModalBackdropStage) {
+            NowPlayingModalBackdropScrim(
+                alphaProvider = { backdropScrimAlphaState.value },
+                dismissible = isStageModalOpen,
+                onDismiss = { onSetStageMode(NowPlayingStageMode.Artwork) },
             )
         }
 
@@ -957,3 +951,37 @@ private fun NowPlayingPopoverOverlay(
 
 private fun Modifier.backdropBlurIfNeeded(radius: Dp): Modifier =
     if (radius > 0.5.dp) blur(radius) else this
+
+private fun Modifier.nowPlayingStageBackdrop(
+    backdrop: LayerBackdrop,
+    showModalBackdropStage: Boolean,
+    isSharedTransitionActive: Boolean,
+): Modifier {
+    val withStageBg = if (showModalBackdropStage) background(Color.Black) else this
+    return if (isSharedTransitionActive) withStageBg else withStageBg.layerBackdrop(backdrop)
+}
+
+@Composable
+private fun NowPlayingModalBackdropScrim(
+    alphaProvider: () -> Float,
+    dismissible: Boolean,
+    onDismiss: () -> Unit,
+) {
+    val scrimInteractionSource = remember { MutableInteractionSource() }
+    val dismissModifier = if (dismissible) {
+        Modifier.clickable(
+            interactionSource = scrimInteractionSource,
+            indication = null,
+            onClick = onDismiss,
+        )
+    } else {
+        Modifier
+    }
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .graphicsLayer { alpha = alphaProvider() }
+            .background(Color.Black)
+            .then(dismissModifier),
+    )
+}
