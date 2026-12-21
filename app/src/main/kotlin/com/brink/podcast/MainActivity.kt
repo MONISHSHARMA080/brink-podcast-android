@@ -13,17 +13,17 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.graphics.toArgb
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.brink.podcast.model.ThemeMode
 import com.brink.podcast.model.UserSettings
 import com.brink.podcast.ui.BrinkAppShell
 import com.brink.podcast.ui.designsystem.theme.BrinkTheme
 import com.brink.podcast.ui.designsystem.theme.DarkBrinkColors
 import com.brink.podcast.ui.designsystem.theme.LightBrinkColors
+import com.brink.podcast.ui.designsystem.theme.isDark
 import dev.zacsweers.metrox.viewmodel.LocalMetroViewModelFactory
 
 class MainActivity : ComponentActivity() {
@@ -34,7 +34,6 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
         requestNotificationPermissionIfNeeded()
 
         val appGraph = (application as BrinkPodcastApplication).appGraph
@@ -44,17 +43,11 @@ class MainActivity : ComponentActivity() {
                 .observeSettings()
                 .collectAsStateWithLifecycle(initialValue = UserSettings())
 
-            val systemInDark = isSystemInDarkTheme()
-            val isDark = when (settings.themeMode) {
-                ThemeMode.System -> systemInDark
-                ThemeMode.Light -> false
-                ThemeMode.Dark -> true
-            }
+            val isDark = settings.themeMode.isDark(isSystemInDarkTheme())
 
-            SideEffect {
+            DisposableEffect(isDark) {
                 val windowBgColor = (if (isDark) DarkBrinkColors.bgCanvas else LightBrinkColors.bgCanvas).toArgb()
                 window.setBackgroundDrawable(ColorDrawable(windowBgColor))
-                window.decorView.setBackgroundColor(windowBgColor)
                 val barStyle = if (isDark) {
                     SystemBarStyle.dark(AndroidColor.TRANSPARENT)
                 } else {
@@ -64,6 +57,7 @@ class MainActivity : ComponentActivity() {
                     statusBarStyle = barStyle,
                     navigationBarStyle = barStyle,
                 )
+                onDispose {}
             }
 
             CompositionLocalProvider(

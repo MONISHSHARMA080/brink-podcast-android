@@ -18,7 +18,7 @@ import io.ktor.http.HttpHeaders
 import io.ktor.serialization.kotlinx.json.json
 import kotlinx.serialization.json.Json
 
-internal val NetworkJson: Json = Json {
+private val NetworkJson: Json = Json {
     ignoreUnknownKeys = true
     isLenient = true
     coerceInputValues = true
@@ -33,6 +33,7 @@ object NetworkProviders {
     @SingleIn(AppScope::class)
     @Provides
     fun provideHttpClient(): HttpClient = HttpClient(OkHttp) {
+        expectSuccess = true
         install(DefaultRequest) {
             header(HttpHeaders.UserAgent, DEFAULT_USER_AGENT)
         }

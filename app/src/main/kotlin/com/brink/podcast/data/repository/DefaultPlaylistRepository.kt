@@ -9,10 +9,11 @@ import com.brink.podcast.model.Playlist
 import dev.zacsweers.metro.ContributesBinding
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.withContext
 import java.util.UUID
 
@@ -52,12 +53,12 @@ class DefaultPlaylistRepository(
                 coverArtworkUrls = artworkUrls,
             )
         }
-    }
+    }.flowOn(ioDispatcher)
 
     override fun observeEpisodesForPlaylist(playlistId: String): Flow<List<Episode>> =
-        playlistDao.observeEpisodesForPlaylist(playlistId).map { list ->
-            list.map { it.toDomain() }
-        }
+        playlistDao.observeEpisodesForPlaylist(playlistId)
+            .map { list -> list.map { it.toDomain() } }
+            .flowOn(ioDispatcher)
 
     override suspend fun createPlaylist(name: String): Playlist = withContext(ioDispatcher) {
         val trimmed = name.trim().ifBlank { "Untitled Playlist" }

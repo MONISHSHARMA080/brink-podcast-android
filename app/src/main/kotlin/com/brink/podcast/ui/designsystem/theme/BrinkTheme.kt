@@ -177,17 +177,19 @@ val BrinkTypography = Typography(
 
 fun tabularTextStyle(base: TextStyle): TextStyle = base.copy(fontFeatureSettings = "tnum")
 
+fun ThemeMode.isDark(systemInDark: Boolean): Boolean = when (this) {
+    ThemeMode.System -> systemInDark
+    ThemeMode.Light -> false
+    ThemeMode.Dark -> true
+}
+
 @Composable
 fun BrinkTheme(
     themeMode: ThemeMode = ThemeMode.System,
     glassiness: Float = UserSettings.DEFAULT_GLASSINESS,
     content: @Composable () -> Unit,
 ) {
-    val isDark = when (themeMode) {
-        ThemeMode.System -> isSystemInDarkTheme()
-        ThemeMode.Light -> false
-        ThemeMode.Dark -> true
-    }
+    val isDark = themeMode.isDark(isSystemInDarkTheme())
     val clampedGlassiness = glassiness.coerceIn(0f, 1f)
     val colorScheme = if (isDark) BrinkDarkColorScheme else BrinkLightColorScheme
     val brinkColors = if (isDark) DarkBrinkColors else LightBrinkColors
@@ -199,24 +201,6 @@ fun BrinkTheme(
     ) {
         MaterialTheme(
             colorScheme = colorScheme,
-            typography = BrinkTypography,
-            content = content,
-        )
-    }
-}
-
-@Composable
-fun BrinkDarkSurfaceTheme(
-    glassiness: Float = LocalLiquidGlassLevel.current,
-    content: @Composable () -> Unit,
-) {
-    CompositionLocalProvider(
-        LocalIsDarkTheme provides true,
-        LocalLiquidGlassLevel provides glassiness.coerceIn(0f, 1f),
-        LocalBrinkColors provides DarkBrinkColors,
-    ) {
-        MaterialTheme(
-            colorScheme = BrinkDarkColorScheme,
             typography = BrinkTypography,
             content = content,
         )

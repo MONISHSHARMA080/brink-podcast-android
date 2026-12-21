@@ -13,7 +13,7 @@ import com.brink.podcast.di.AppGraph
 import dev.zacsweers.metro.createGraphFactory
 
 class BrinkPodcastApplication : Application(), SingletonImageLoader.Factory {
-    val appGraph: AppGraph by lazy(LazyThreadSafetyMode.NONE) {
+    val appGraph: AppGraph by lazy {
         createGraphFactory<AppGraph.Factory>().create(this)
     }
 

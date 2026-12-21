@@ -6,6 +6,7 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
@@ -18,10 +19,12 @@ import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
+import java.io.IOException
 
 internal val Context.brinkSettingsDataStore: DataStore<Preferences> by preferencesDataStore(
     name = "brink_settings",
@@ -38,8 +41,17 @@ class DefaultSettingsRepository(
     private val dataStore: DataStore<Preferences>
         get() = application.brinkSettingsDataStore
 
+    private fun preferencesFlow(): Flow<Preferences> =
+        dataStore.data.catch { error ->
+            if (error is IOException) {
+                emit(emptyPreferences())
+            } else {
+                throw error
+            }
+        }
+
     override fun observeSettings(): Flow<UserSettings> =
-        dataStore.data
+        preferencesFlow()
             .map { prefs ->
                 UserSettings(
                     glassiness = (prefs[KEY_LIQUID_GLASS_LEVEL] ?: UserSettings.DEFAULT_GLASSINESS)
@@ -59,63 +71,69 @@ class DefaultSettingsRepository(
             }
             .flowOn(ioDispatcher)
 
-    override suspend fun setGlassiness(value: Float) = withContext(ioDispatcher) {
-        dataStore.edit { prefs ->
-            prefs[KEY_LIQUID_GLASS_LEVEL] = value.coerceIn(0.0f, 1.0f)
+    override suspend fun setGlassiness(value: Float) {
+        withContext(ioDispatcher) {
+            dataStore.edit { prefs ->
+                prefs[KEY_LIQUID_GLASS_LEVEL] = value.coerceIn(0.0f, 1.0f)
+            }
         }
-        Unit
     }
 
-    override suspend fun setThemeMode(mode: ThemeMode) = withContext(ioDispatcher) {
-        dataStore.edit { prefs ->
-            prefs[KEY_THEME_MODE] = mode.name
+    override suspend fun setThemeMode(mode: ThemeMode) {
+        withContext(ioDispatcher) {
+            dataStore.edit { prefs ->
+                prefs[KEY_THEME_MODE] = mode.name
+            }
         }
-        Unit
     }
 
-    override suspend fun setDefaultPlaybackSpeed(speed: Float) = withContext(ioDispatcher) {
-        dataStore.edit { prefs ->
-            prefs[KEY_DEFAULT_PLAYBACK_SPEED] = speed.coerceIn(0.5f, 3.0f)
+    override suspend fun setDefaultPlaybackSpeed(speed: Float) {
+        withContext(ioDispatcher) {
+            dataStore.edit { prefs ->
+                prefs[KEY_DEFAULT_PLAYBACK_SPEED] = speed.coerceIn(0.5f, 3.0f)
+            }
         }
-        Unit
     }
 
-    override suspend fun setSkipIntervals(backwardSeconds: Int, forwardSeconds: Int) =
+    override suspend fun setSkipIntervals(backwardSeconds: Int, forwardSeconds: Int) {
         withContext(ioDispatcher) {
             dataStore.edit { prefs ->
                 prefs[KEY_SKIP_BACKWARD_SECONDS] = backwardSeconds.coerceIn(5, 120)
                 prefs[KEY_SKIP_FORWARD_SECONDS] = forwardSeconds.coerceIn(5, 120)
             }
-            Unit
         }
-
-    override suspend fun setTrimSilence(enabled: Boolean) = withContext(ioDispatcher) {
-        dataStore.edit { prefs ->
-            prefs[KEY_TRIM_SILENCE] = enabled
-        }
-        Unit
     }
 
-    override suspend fun setVoiceBoost(enabled: Boolean) = withContext(ioDispatcher) {
-        dataStore.edit { prefs ->
-            prefs[KEY_VOICE_BOOST] = enabled
+    override suspend fun setTrimSilence(enabled: Boolean) {
+        withContext(ioDispatcher) {
+            dataStore.edit { prefs ->
+                prefs[KEY_TRIM_SILENCE] = enabled
+            }
         }
-        Unit
+    }
+
+    override suspend fun setVoiceBoost(enabled: Boolean) {
+        withContext(ioDispatcher) {
+            dataStore.edit { prefs ->
+                prefs[KEY_VOICE_BOOST] = enabled
+            }
+        }
     }
 
     override suspend fun getLastPlayedEpisodeId(): String? = withContext(ioDispatcher) {
-        dataStore.data.firstOrNull()?.get(KEY_LAST_PLAYED_EPISODE_ID)
+        preferencesFlow().firstOrNull()?.get(KEY_LAST_PLAYED_EPISODE_ID)
     }
 
-    override suspend fun setLastPlayedEpisodeId(episodeId: String?) = withContext(ioDispatcher) {
-        dataStore.edit { prefs ->
-            if (episodeId.isNullOrBlank()) {
-                prefs.remove(KEY_LAST_PLAYED_EPISODE_ID)
-            } else {
-                prefs[KEY_LAST_PLAYED_EPISODE_ID] = episodeId
+    override suspend fun setLastPlayedEpisodeId(episodeId: String?) {
+        withContext(ioDispatcher) {
+            dataStore.edit { prefs ->
+                if (episodeId.isNullOrBlank()) {
+                    prefs.remove(KEY_LAST_PLAYED_EPISODE_ID)
+                } else {
+                    prefs[KEY_LAST_PLAYED_EPISODE_ID] = episodeId
+                }
             }
         }
-        Unit
     }
 
     companion object {
