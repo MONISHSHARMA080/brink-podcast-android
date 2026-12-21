@@ -11,6 +11,10 @@ import com.brink.podcast.model.QueueEntry
 import com.brink.podcast.model.ThemeMode
 import com.brink.podcast.model.UserSettings
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+
+private val emptyDownloadingEpisodeIds: StateFlow<Set<String>> = MutableStateFlow(emptySet())
 
 interface PodcastRepository {
     fun observePodcasts(): Flow<List<Podcast>>
@@ -37,6 +41,8 @@ interface PodcastRepository {
 }
 
 interface EpisodeRepository {
+    val downloadingEpisodeIds: StateFlow<Set<String>>
+        get() = emptyDownloadingEpisodeIds
     fun observeEpisodesForPodcast(podcastId: String): Flow<List<Episode>>
     fun observeAllEpisodes(): Flow<List<Episode>>
     fun observeEpisode(episodeId: String): Flow<Episode?>

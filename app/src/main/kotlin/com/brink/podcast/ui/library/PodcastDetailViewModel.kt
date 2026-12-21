@@ -24,12 +24,15 @@ import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 data class PodcastDetailUiState(
     val podcast: Podcast? = null,
     val episodes: List<Episode> = emptyList(),
     val bookmarkedEpisodeIds: Set<String> = emptySet(),
+    val downloadingEpisodeIds: Set<String> = emptySet(),
+    val downloadFailureTicks: Map<String, Int> = emptyMap(),
     val isSubscribed: Boolean = false,
     val isRefreshing: Boolean = false,
     val isLoadingPreview: Boolean = false,
@@ -37,6 +40,7 @@ data class PodcastDetailUiState(
     val previewError: String? = null,
     val feedUrl: String? = null,
     val statusMessage: String? = null,
+    val statusIsError: Boolean = false,
 )
 
 private data class PreviewState(
@@ -69,7 +73,8 @@ class PodcastDetailViewModel(
     private val previewState = MutableStateFlow(PreviewState())
     private val isRefreshing = MutableStateFlow(false)
     private val isUpdatingSubscription = MutableStateFlow(false)
-    private val statusMessage = MutableStateFlow<String?>(null)
+    private val downloadFailureTicks = MutableStateFlow<Map<String, Int>>(emptyMap())
+    private val statusBanner = StatusBannerController(viewModelScope)
 
     private var refreshJob: Job? = null
     private var previewJob: Job? = null
@@ -78,33 +83,41 @@ class PodcastDetailViewModel(
     val uiState: StateFlow<PodcastDetailUiState> = activePodcastId
         .filterNotNull()
         .flatMapLatest { podcastId ->
-            val localFlow = combine(
+            val baseStateFlow = combine(
                 podcastRepository.observePodcast(podcastId),
                 episodeRepository.observeEpisodesForPodcast(podcastId),
                 episodeRepository.observeAllBookmarks(),
-            ) { localPodcast, localEpisodes, bookmarks ->
-                Triple(
-                    localPodcast,
-                    localEpisodes,
-                    bookmarks.asSequence().map { it.episodeId }.toSet(),
+                episodeRepository.downloadingEpisodeIds,
+                downloadFailureTicks,
+            ) { localPodcast, localEpisodes, bookmarks, downloadingIds, failureTicks ->
+                PodcastDetailUiState(
+                    podcast = localPodcast,
+                    episodes = localEpisodes,
+                    bookmarkedEpisodeIds = bookmarks.mapTo(mutableSetOf()) { it.episodeId },
+                    downloadingEpisodeIds = downloadingIds,
+                    downloadFailureTicks = failureTicks,
+                    isSubscribed = localPodcast != null,
                 )
             }
-            val metaFlow = combine(
+            combine(
+                baseStateFlow,
                 hints,
                 previewState,
                 isRefreshing,
                 isUpdatingSubscription,
-                statusMessage,
-            ) { currentHints, preview, refreshing, updatingSub, message ->
-                MetaState(currentHints, preview, refreshing, updatingSub, message)
-            }
-            combine(localFlow, metaFlow) { (localPodcast, localEpisodes, bookmarkedIds), meta ->
-                buildUiState(
+            ) { base, currentHints, preview, refreshing, updatingSub ->
+                mergePreviewAndMeta(
+                    base = base,
                     podcastId = podcastId,
-                    localPodcast = localPodcast,
-                    localEpisodes = localEpisodes,
-                    bookmarkedEpisodeIds = bookmarkedIds,
-                    meta = meta,
+                    currentHints = currentHints,
+                    preview = preview,
+                    refreshing = refreshing,
+                    updatingSub = updatingSub,
+                )
+            }.combine(statusBanner.state) { state, status ->
+                state.copy(
+                    statusMessage = status?.text,
+                    statusIsError = status?.isError ?: false,
                 )
             }
         }
@@ -114,45 +127,34 @@ class PodcastDetailViewModel(
             initialValue = PodcastDetailUiState(),
         )
 
-    private data class MetaState(
-        val hints: PodcastHints,
-        val preview: PreviewState,
-        val isRefreshing: Boolean,
-        val isUpdatingSubscription: Boolean,
-        val statusMessage: String?,
-    )
-
-    private fun buildUiState(
+    private fun mergePreviewAndMeta(
+        base: PodcastDetailUiState,
         podcastId: String,
-        localPodcast: Podcast?,
-        localEpisodes: List<Episode>,
-        bookmarkedEpisodeIds: Set<String>,
-        meta: MetaState,
+        currentHints: PodcastHints,
+        preview: PreviewState,
+        refreshing: Boolean,
+        updatingSub: Boolean,
     ): PodcastDetailUiState {
-        val effectiveFeedUrl = localPodcast?.feedUrl?.let(::normalizeFeedUrl) ?: meta.hints.feedUrl
+        val localPodcast = base.podcast
+        val effectiveFeedUrl = localPodcast?.feedUrl?.let(::normalizeFeedUrl) ?: currentHints.feedUrl
+        val hintArtwork = currentHints.artworkUrlHint?.trim().orEmpty()
         if (localPodcast != null) {
-            val hintArtwork = meta.hints.artworkUrlHint?.trim().orEmpty()
             val effectivePodcast = if (localPodcast.artworkUrl.isBlank() && hintArtwork.isNotBlank()) {
                 localPodcast.copy(artworkUrl = hintArtwork)
             } else {
                 localPodcast
             }
-            return PodcastDetailUiState(
+            return base.copy(
                 podcast = effectivePodcast,
-                episodes = localEpisodes,
-                bookmarkedEpisodeIds = bookmarkedEpisodeIds,
                 isSubscribed = true,
-                isRefreshing = meta.isRefreshing,
+                isRefreshing = refreshing,
                 isLoadingPreview = false,
-                isUpdatingSubscription = meta.isUpdatingSubscription,
+                isUpdatingSubscription = updatingSub,
                 previewError = null,
                 feedUrl = effectiveFeedUrl,
-                statusMessage = meta.statusMessage,
             )
         }
 
-        val preview = meta.preview
-        val hintArtwork = meta.hints.artworkUrlHint?.trim().orEmpty()
         val previewPodcast = preview.preview?.podcast?.let { fetched ->
             if (fetched.artworkUrl.isBlank() && hintArtwork.isNotBlank()) {
                 fetched.copy(artworkUrl = hintArtwork)
@@ -160,20 +162,15 @@ class PodcastDetailViewModel(
                 fetched
             }
         }
-        val fallbackPodcast = previewPodcast ?: meta.hints.toPlaceholderPodcast(podcastId)
-        val fallbackEpisodes = preview.preview?.episodes.orEmpty()
-
-        return PodcastDetailUiState(
-            podcast = fallbackPodcast,
-            episodes = fallbackEpisodes,
-            bookmarkedEpisodeIds = bookmarkedEpisodeIds,
+        return base.copy(
+            podcast = previewPodcast ?: currentHints.toPlaceholderPodcast(podcastId),
+            episodes = preview.preview?.episodes.orEmpty(),
             isSubscribed = false,
-            isRefreshing = meta.isRefreshing,
+            isRefreshing = refreshing,
             isLoadingPreview = preview.isLoading,
-            isUpdatingSubscription = meta.isUpdatingSubscription,
+            isUpdatingSubscription = updatingSub,
             previewError = preview.error,
             feedUrl = effectiveFeedUrl,
-            statusMessage = meta.statusMessage,
         )
     }
 
@@ -207,7 +204,7 @@ class PodcastDetailViewModel(
             previewTriggerJob = null
             isRefreshing.value = false
             isUpdatingSubscription.value = false
-            statusMessage.value = null
+            statusBanner.dismiss()
             previewState.value = PreviewState()
             hints.value = PodcastHints(
                 feedUrl = normalizedFeedUrl,
@@ -287,7 +284,7 @@ class PodcastDetailViewModel(
         }
         val targetFeedUrl = current.feedUrl ?: hints.value.feedUrl ?: current.podcast?.feedUrl
         if (targetFeedUrl.isNullOrBlank()) {
-            statusMessage.value = "Missing RSS feed URL"
+            statusBanner.show("Missing RSS feed URL", isError = true)
             return false
         }
         previewJob?.cancel()
@@ -296,7 +293,7 @@ class PodcastDetailViewModel(
         return result.fold(
             onSuccess = { true },
             onFailure = { error ->
-                statusMessage.value = error.message ?: "Could not follow show"
+                statusBanner.show(error.message ?: "Could not follow show", isError = true)
                 false
             },
         )
@@ -317,15 +314,15 @@ class PodcastDetailViewModel(
                     previewJob = null
                     val targetFeedUrl = current.feedUrl ?: hints.value.feedUrl ?: current.podcast?.feedUrl
                     if (targetFeedUrl.isNullOrBlank()) {
-                        statusMessage.value = "Missing RSS feed URL"
+                        statusBanner.show("Missing RSS feed URL", isError = true)
                         return@launch
                     }
                     podcastRepository.subscribeByFeedUrl(normalizeFeedUrl(targetFeedUrl))
                         .onSuccess { subscribed ->
-                            statusMessage.value = "Following ${subscribed.title}"
+                            statusBanner.show("Following ${subscribed.title}")
                         }
                         .onFailure { error ->
-                            statusMessage.value = error.message ?: "Could not follow show"
+                            statusBanner.show(error.message ?: "Could not follow show", isError = true)
                         }
                 }
             } finally {
@@ -351,7 +348,7 @@ class PodcastDetailViewModel(
             )
         }
         podcastRepository.unsubscribe(podcastId)
-        statusMessage.value = "Unfollowed ${savedPodcast?.title ?: "show"}"
+        statusBanner.show("Unfollowed ${savedPodcast?.title ?: "show"}")
     }
 
     fun refresh() {
@@ -366,8 +363,8 @@ class PodcastDetailViewModel(
             isRefreshing.value = true
             try {
                 podcastRepository.refreshPodcast(podcastId)
-                    .onSuccess { statusMessage.value = "Episodes refreshed" }
-                    .onFailure { statusMessage.value = it.message ?: "Feed refresh failed" }
+                    .onSuccess { statusBanner.show("Episodes refreshed") }
+                    .onFailure { statusBanner.show(it.message ?: "Feed refresh failed", isError = true) }
             } finally {
                 isRefreshing.value = false
             }
@@ -386,7 +383,7 @@ class PodcastDetailViewModel(
         viewModelScope.launch {
             episodeRepository.ensureEpisodeStored(episode)
             val added = episodeRepository.toggleBookmark(episode.id, episode.positionMs)
-            statusMessage.value = if (added) "Bookmarked" else "Bookmark removed"
+            statusBanner.show(if (added) "Bookmarked" else "Bookmark removed")
         }
     }
 
@@ -434,23 +431,40 @@ class PodcastDetailViewModel(
         viewModelScope.launch {
             if (!ensureSubscribedForEpisodeAction()) return@launch
             queueRepository.enqueueNext(episodeId)
-            statusMessage.value = "Added to Up Next"
+            statusBanner.show("Added to Up Next")
         }
     }
 
     fun toggleDownload(episode: Episode) {
+        if (episode.isDownloaded) {
+            viewModelScope.launch {
+                if (!ensureSubscribedForEpisodeAction()) return@launch
+                episodeRepository.deleteDownload(episode.id)
+                statusBanner.show("Removed download")
+            }
+            return
+        }
+        if (episode.id in episodeRepository.downloadingEpisodeIds.value) return
+
         viewModelScope.launch {
             if (!ensureSubscribedForEpisodeAction()) return@launch
-            if (episode.isDownloaded) {
-                episodeRepository.deleteDownload(episode.id)
-                statusMessage.value = "Removed download"
-            } else {
-                episodeRepository.downloadEpisode(episode.id)
-                    .onSuccess { statusMessage.value = "Downloaded episode" }
-                    .onFailure { error ->
-                        statusMessage.value = error.message ?: "Download failed"
+            if (episode.id in episodeRepository.downloadingEpisodeIds.value) return@launch
+            statusBanner.show("Downloading episode…", autoDismiss = false)
+            episodeRepository.downloadEpisode(episode.id)
+                .onSuccess {
+                    if (episodeRepository.downloadingEpisodeIds.value.isEmpty()) {
+                        statusBanner.show("Downloaded episode")
+                    } else {
+                        statusBanner.show("Downloading episode…", autoDismiss = false)
                     }
-            }
+                }
+                .onFailure { error ->
+                    downloadFailureTicks.update { current ->
+                        current + (episode.id to ((current[episode.id] ?: 0) + 1))
+                    }
+                    val reason = error.message?.takeIf { it.isNotBlank() } ?: "Couldn't download episode"
+                    statusBanner.show(reason, isError = true)
+                }
         }
     }
 
@@ -462,6 +476,6 @@ class PodcastDetailViewModel(
     }
 
     fun dismissStatus() {
-        statusMessage.value = null
+        statusBanner.dismiss()
     }
 }

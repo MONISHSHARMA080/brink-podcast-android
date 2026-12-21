@@ -17,7 +17,6 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.graphics.graphicsLayer
@@ -107,6 +106,13 @@ data class LiquidTabItem<T>(
     val icon: ImageVector,
 )
 
+private val NoShadow = Shadow(
+    radius = 0.dp,
+    offset = DpOffset.Zero,
+    color = Color.Transparent,
+    alpha = 0f,
+)
+
 @Composable
 fun LiquidGlassSurface(
     backdrop: Backdrop,
@@ -116,6 +122,8 @@ fun LiquidGlassSurface(
     tintOverride: Color? = null,
     contentColor: Color = LocalBrinkColors.current.textPrimary,
     bypassBackdrop: Boolean = false,
+    includeShadow: Boolean = true,
+    blurRadiusOverride: Dp? = null,
     content: @Composable BoxScope.() -> Unit,
 ) {
     val isDark = LocalIsDarkTheme.current
@@ -125,6 +133,7 @@ fun LiquidGlassSurface(
     }
     val fillColor = tintOverride ?: tokens.bodyFill
     val fallbackFillColor = tintOverride ?: tokens.fallbackBodyFill
+    val effectiveBlurRadius = blurRadiusOverride ?: tokens.blurRadius
 
     val hoistedHighlight = remember(tokens.highlightWidth, tokens.highlightAlpha) {
         Highlight(
@@ -137,13 +146,17 @@ fun LiquidGlassSurface(
             ),
         )
     }
-    val hoistedShadow = remember(tokens.glassiness, isDark) {
-        Shadow(
-            radius = (18f * tokens.glassiness).dp,
-            offset = DpOffset(0.dp, 6.dp),
-            color = Color.Black.copy(alpha = if (isDark) 0.24f else 0.12f),
-            alpha = tokens.glassiness,
-        )
+    val hoistedShadow = remember(tokens.glassiness, isDark, includeShadow) {
+        if (includeShadow) {
+            Shadow(
+                radius = (16f * tokens.glassiness).dp,
+                offset = DpOffset(0.dp, 5.dp),
+                color = Color.Black.copy(alpha = if (isDark) 0.22f else 0.10f),
+                alpha = tokens.glassiness,
+            )
+        } else {
+            NoShadow
+        }
     }
     val hoistedInnerShadow = remember(tokens.innerShadowRadius, tokens.innerShadowColor, tokens.innerShadowAlpha) {
         InnerShadow(
@@ -154,14 +167,15 @@ fun LiquidGlassSurface(
         )
     }
 
-    val hoistedFallbackRim = remember(isDark) {
+    val hoistedFallbackRim = remember(isDark, tokens.glassiness) {
+        val g = tokens.glassiness.coerceIn(0f, 1f)
         if (isDark) {
             Brush.verticalGradient(
-                colors = listOf(Color.White.copy(alpha = 0.18f), Color.White.copy(alpha = 0.05f)),
+                colors = listOf(Color.White.copy(alpha = 0.18f * g), Color.White.copy(alpha = 0.05f * g)),
             )
         } else {
             Brush.verticalGradient(
-                colors = listOf(Color.White.copy(alpha = 0.45f), Color.Black.copy(alpha = 0.08f)),
+                colors = listOf(Color.White.copy(alpha = 0.45f * g), Color.Black.copy(alpha = 0.08f * g)),
             )
         }
     }
@@ -175,6 +189,7 @@ fun LiquidGlassSurface(
             backdrop = backdrop,
             shape = shape,
             tokens = tokens,
+            blurRadius = effectiveBlurRadius,
             fillColor = fillColor,
             highlight = hoistedHighlight,
             shadow = hoistedShadow,
@@ -187,7 +202,7 @@ fun LiquidGlassSurface(
             fallbackFillColor = fallbackFillColor,
             fallbackRim = hoistedFallbackRim,
             isDark = isDark,
-            includeShadow = !bypassBackdrop,
+            includeShadow = !bypassBackdrop && includeShadow,
         )
     }
 
@@ -202,6 +217,7 @@ private fun Modifier.buildBackdropShaderModifier(
     backdrop: Backdrop,
     shape: Shape,
     tokens: LiquidGlassTokens,
+    blurRadius: Dp,
     fillColor: Color,
     highlight: Highlight,
     shadow: Shadow,
@@ -213,8 +229,8 @@ private fun Modifier.buildBackdropShaderModifier(
         if (tokens.vibrancyEnabled) {
             vibrancy()
         }
-        if (tokens.blurRadius > 0.dp) {
-            blur(tokens.blurRadius.toPx())
+        if (blurRadius > 0.dp) {
+            blur(blurRadius.toPx())
         }
         if (tokens.refractionHeight > 0.dp && tokens.refractionAmount > 0.dp) {
             lens(
@@ -251,6 +267,11 @@ private fun Modifier.buildFallbackGlassModifier(
     } else {
         Modifier
     }
+    val rimModifier = if (LiquidGlassTokens.isShaderActive(tokens.glassiness)) {
+        Modifier.border(width = 1.dp, brush = fallbackRim, shape = shape)
+    } else {
+        Modifier
+    }
     val outerHairlineModifier = tokens.outerHairline?.let { hairlineColor ->
         Modifier.border(width = 0.5.dp, color = hairlineColor, shape = shape)
     } ?: Modifier
@@ -260,7 +281,7 @@ private fun Modifier.buildFallbackGlassModifier(
         .clip(shape)
         .background(fallbackFillColor)
         .background(tokens.innerGloss)
-        .border(width = 1.dp, brush = fallbackRim, shape = shape)
+        .then(rimModifier)
         .then(outerHairlineModifier)
 }
 

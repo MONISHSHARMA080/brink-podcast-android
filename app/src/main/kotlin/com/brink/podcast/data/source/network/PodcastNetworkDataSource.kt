@@ -6,14 +6,24 @@ import com.brink.podcast.model.DirectoryPodcast
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
 import io.ktor.client.HttpClient
+import io.ktor.client.plugins.HttpTimeoutConfig
+import io.ktor.client.plugins.timeout
 import io.ktor.client.request.get
 import io.ktor.client.request.parameter
 import io.ktor.client.request.prepareGet
+import io.ktor.client.statement.HttpResponse
 import io.ktor.client.statement.bodyAsChannel
 import io.ktor.client.statement.bodyAsText
+import io.ktor.http.contentType
+import io.ktor.http.isSuccess
+import io.ktor.utils.io.ByteReadChannel
 import io.ktor.utils.io.readAvailable
 import kotlinx.serialization.Serializable
 import java.io.File
+import java.io.IOException
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
+import java.util.Locale
 
 @SingleIn(AppScope::class)
 @Inject
@@ -98,35 +108,104 @@ class PodcastNetworkDataSource(
     }
 
     suspend fun downloadFile(url: String, destination: File) {
+        val validatedUrl = validateDownloadUrl(url)
         destination.parentFile?.mkdirs()
         val tempFile = File(destination.parentFile, "${destination.name}.part")
         var succeeded = false
         try {
-            httpClient.prepareGet(url).execute { response ->
-                val channel = response.bodyAsChannel()
-                tempFile.outputStream().use { output ->
-                    val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
-                    while (!channel.isClosedForRead) {
-                        val bytesRead = channel.readAvailable(buffer, 0, buffer.size)
-                        if (bytesRead > 0) {
-                            output.write(buffer, 0, bytesRead)
-                        } else if (bytesRead < 0) {
-                            break
-                        }
-                    }
-                    output.flush()
+            val bytesWritten = httpClient.prepareGet(validatedUrl) {
+                timeout {
+                    requestTimeoutMillis = HttpTimeoutConfig.INFINITE_TIMEOUT_MS
                 }
+            }.execute { response ->
+                validateDownloadResponse(response)
+                streamToFile(channel = response.bodyAsChannel(), target = tempFile)
             }
-            if (destination.exists()) destination.delete()
-            if (!tempFile.renameTo(destination)) {
-                tempFile.copyTo(destination, overwrite = true)
+            if (bytesWritten <= 0L) {
                 tempFile.delete()
+                throw IOException("Downloaded file was empty")
             }
+            commitDownloadedFile(tempFile = tempFile, destination = destination)
             succeeded = true
         } finally {
             if (!succeeded) {
                 tempFile.delete()
             }
+        }
+    }
+
+    private fun validateDownloadResponse(response: HttpResponse) {
+        if (!response.status.isSuccess()) {
+            throw IOException("Download failed (HTTP ${response.status.value})")
+        }
+        val mimeType = response.contentType()?.let {
+            "${it.contentType}/${it.contentSubtype}".lowercase(Locale.ROOT)
+        }
+        if (mimeType != null && mimeType in REJECTED_DOWNLOAD_MIME_TYPES) {
+            throw IOException("Audio file unavailable")
+        }
+    }
+
+    private fun validateDownloadUrl(url: String): String {
+        val trimmed = url.trim()
+        val hasHttpScheme = trimmed.startsWith("http://", ignoreCase = true) ||
+            trimmed.startsWith("https://", ignoreCase = true)
+        if (trimmed.isBlank() || !hasHttpScheme) {
+            throw IllegalArgumentException("Invalid download URL")
+        }
+        return trimmed
+    }
+
+    private suspend fun streamToFile(channel: ByteReadChannel, target: File): Long {
+        var totalBytes = 0L
+        target.outputStream().use { output ->
+            val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+            while (!channel.isClosedForRead) {
+                val bytesRead = channel.readAvailable(buffer, 0, buffer.size)
+                if (bytesRead > 0) {
+                    output.write(buffer, 0, bytesRead)
+                    totalBytes += bytesRead
+                } else if (bytesRead < 0) {
+                    break
+                }
+            }
+            output.flush()
+        }
+        return totalBytes
+    }
+
+    private fun commitDownloadedFile(tempFile: File, destination: File) {
+        if (tempFile.renameTo(destination)) return
+        val moveError = try {
+            Files.move(
+                tempFile.toPath(),
+                destination.toPath(),
+                StandardCopyOption.REPLACE_EXISTING,
+            )
+            return
+        } catch (error: IOException) {
+            error
+        }
+        val backupFile = File(destination.parentFile, "${destination.name}.bak")
+        val hadExisting = destination.exists()
+        try {
+            if (hadExisting) {
+                Files.copy(destination.toPath(), backupFile.toPath(), StandardCopyOption.REPLACE_EXISTING)
+            }
+            tempFile.copyTo(destination, overwrite = true)
+            tempFile.delete()
+            backupFile.delete()
+        } catch (copyError: IOException) {
+            if (hadExisting && backupFile.exists()) {
+                runCatching {
+                    backupFile.copyTo(destination, overwrite = true)
+                    backupFile.delete()
+                }.onFailure { restoreError ->
+                    copyError.addSuppressed(restoreError)
+                }
+            }
+            copyError.addSuppressed(moveError)
+            throw copyError
         }
     }
 
@@ -136,6 +215,14 @@ class PodcastNetworkDataSource(
         private const val APPLE_TOP_PODCASTS_URL =
             "https://rss.marketingtools.apple.com/api/v2/%s/podcasts/top/%d/podcasts.json"
         private const val DEFAULT_BUFFER_SIZE = 16 * 1024
+        private val REJECTED_DOWNLOAD_MIME_TYPES = setOf(
+            "text/html",
+            "text/xml",
+            "text/plain",
+            "application/xml",
+            "application/rss+xml",
+            "application/json",
+        )
     }
 }
 

@@ -1,5 +1,6 @@
 package com.brink.podcast.ui.library
 
+import android.os.Build
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -20,6 +21,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -28,18 +30,18 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
-import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.BookmarkAdd
 import androidx.compose.material.icons.rounded.BookmarkBorder
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.DeleteOutline
-import androidx.compose.material.icons.rounded.DownloadDone
+import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.StarOutline
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
@@ -55,6 +57,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -69,6 +72,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.brink.podcast.model.Bookmark
 import com.brink.podcast.model.Chapter
 import com.brink.podcast.ui.designsystem.components.EpisodeHeroArtwork
+import com.brink.podcast.ui.designsystem.components.LiquidDownloadButton
 import com.brink.podcast.ui.designsystem.components.SystemPlatformActions
 import com.brink.podcast.ui.designsystem.components.formatDuration
 import com.brink.podcast.ui.designsystem.components.formatEditorialDate
@@ -77,10 +81,19 @@ import com.brink.podcast.ui.designsystem.components.parseHtmlShowNotes
 import com.brink.podcast.ui.designsystem.components.rememberArtworkCanvasPalette
 import com.brink.podcast.ui.designsystem.liquid.LiquidGlassDropdownMenu
 import com.brink.podcast.ui.designsystem.liquid.LiquidGlassMenuItem
+import com.brink.podcast.ui.designsystem.liquid.LiquidGlassSurface
+import com.brink.podcast.ui.designsystem.liquid.LiquidGlassTokens
 import com.brink.podcast.ui.designsystem.liquid.LocalAdaptiveBottomScrimSetter
+import com.brink.podcast.ui.designsystem.theme.BrinkDestructive
+import com.brink.podcast.ui.designsystem.theme.DarkBrinkColors
+import com.brink.podcast.ui.designsystem.theme.LightBrinkColors
+import com.brink.podcast.ui.designsystem.theme.LocalBrinkColors
+import com.brink.podcast.ui.designsystem.theme.LocalLiquidGlassLevel
 import com.brink.podcast.ui.designsystem.theme.tabularTextStyle
+import com.kyant.backdrop.Backdrop
+import com.kyant.backdrop.backdrops.layerBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import dev.zacsweers.metrox.viewmodel.metroViewModel
-import kotlinx.coroutines.delay
 
 @Composable
 fun EpisodeDetailScreen(
@@ -135,14 +148,6 @@ internal fun EpisodeDetailContent(
     val episode = uiState.episode
     var showMoreMenu by remember { mutableStateOf(false) }
 
-    val currentOnDismissStatus by rememberUpdatedState(onDismissStatus)
-    LaunchedEffect(uiState.statusMessage) {
-        if (uiState.statusMessage != null) {
-            delay(2_000L)
-            currentOnDismissStatus()
-        }
-    }
-
     val palette = rememberArtworkCanvasPalette(
         artworkUrl = episode?.effectiveArtworkUrl,
         fallbackTitle = episode?.podcastTitle.orEmpty(),
@@ -156,6 +161,13 @@ internal fun EpisodeDetailContent(
     LaunchedEffect(canvasBottom) {
         setBottomScrimColor(canvasBottom)
     }
+    val canvasTopState = rememberUpdatedState(canvasTop)
+    val contentBackdrop = rememberLayerBackdrop(
+        onDraw = {
+            drawRect(canvasTopState.value)
+            drawContent()
+        },
+    )
     val inkColor = if (isLightCanvas) Color(0xFF111111) else Color.White
     val fullBleedBrush = remember(canvasTop, canvasBottom) {
         Brush.verticalGradient(
@@ -173,7 +185,9 @@ internal fun EpisodeDetailContent(
     ) {
         val adaptiveHeroHeight = minOf(maxWidth * 0.94f, maxHeight * 0.45f).coerceIn(260.dp, 460.dp)
         LazyColumn(
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier
+                .fillMaxSize()
+                .layerBackdrop(contentBackdrop),
             contentPadding = PaddingValues(
                 bottom = bottomContentPadding.calculateBottomPadding(),
             ),
@@ -374,8 +388,11 @@ internal fun EpisodeDetailContent(
         }
 
         EpisodeTopFloatingBar(
+            backdrop = contentBackdrop,
             isDarkHero = isDarkHero,
             isDownloaded = episode?.isDownloaded == true,
+            isDownloading = uiState.isDownloading,
+            failureTick = uiState.downloadFailureTick,
             isStarred = episode?.isStarred == true,
             isPlayed = episode?.isPlayed == true,
             isBookmarked = uiState.bookmarks.isNotEmpty(),
@@ -393,31 +410,110 @@ internal fun EpisodeDetailContent(
         )
 
         uiState.statusMessage?.let { message ->
-            Box(
+            EpisodeStatusPill(
+                message = message,
+                isError = uiState.statusIsError,
+                isDownloading = uiState.isDownloading,
+                isLightCanvas = isLightCanvas,
+                inkColor = inkColor,
+                backdrop = contentBackdrop,
+                onDismiss = onDismissStatus,
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
-                    .padding(bottom = bottomContentPadding.calculateBottomPadding() + 12.dp)
-                    .clip(CircleShape)
-                    .background(Color.Black.copy(alpha = 0.78f))
-                    .padding(horizontal = 16.dp, vertical = 9.dp),
-            ) {
-                Text(
-                    text = message,
-                    style = TextStyle(
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.SemiBold,
-                    ),
-                    color = Color.White,
-                )
+                    .padding(horizontal = 20.dp)
+                    .padding(bottom = bottomContentPadding.calculateBottomPadding() + 12.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun EpisodeStatusPill(
+    message: String,
+    isError: Boolean,
+    isDownloading: Boolean,
+    isLightCanvas: Boolean,
+    inkColor: Color,
+    backdrop: Backdrop,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = LocalBrinkColors.current
+    val glassiness = LocalLiquidGlassLevel.current.coerceIn(0f, 1f)
+    val useShaderAlpha = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+        LiquidGlassTokens.isShaderActive(glassiness)
+    val basePillColor = if (isLightCanvas) LightBrinkColors.surfaceElevated else DarkBrinkColors.surfaceElevated
+    val surfaceAlpha = when {
+        useShaderAlpha && isLightCanvas -> 0.56f
+        useShaderAlpha -> 0.62f
+        else -> 0.94f
+    }
+    val pillTint = if (isError) {
+        lerp(
+            basePillColor.copy(alpha = surfaceAlpha),
+            BrinkDestructive.copy(alpha = if (useShaderAlpha) 0.86f else 0.96f),
+            if (useShaderAlpha) 0.28f else 0.22f,
+        )
+    } else {
+        basePillColor.copy(alpha = surfaceAlpha)
+    }
+    val borderColor = if (isError) BrinkDestructive.copy(alpha = 0.44f) else inkColor.copy(alpha = 0.12f)
+
+    LiquidGlassSurface(
+        backdrop = backdrop,
+        shape = CircleShape,
+        tintOverride = pillTint,
+        contentColor = inkColor,
+        modifier = modifier.widthIn(max = 320.dp),
+    ) {
+        Row(
+            modifier = Modifier
+                .clip(CircleShape)
+                .border(width = 0.75.dp, color = borderColor, shape = CircleShape)
+                .clickable(onClick = onDismiss)
+                .padding(horizontal = 16.dp, vertical = 9.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            when {
+                isError -> {
+                    Icon(
+                        imageVector = Icons.Rounded.ErrorOutline,
+                        contentDescription = null,
+                        tint = BrinkDestructive,
+                        modifier = Modifier.size(16.dp),
+                    )
+                }
+
+                isDownloading -> {
+                    CircularProgressIndicator(
+                        color = colors.accentBrink,
+                        strokeWidth = 1.8.dp,
+                        modifier = Modifier.size(14.dp),
+                    )
+                }
             }
+            Text(
+                text = message,
+                style = TextStyle(
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold,
+                ),
+                color = inkColor,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
     }
 }
 
 @Composable
 private fun EpisodeTopFloatingBar(
+    backdrop: Backdrop,
     isDarkHero: Boolean,
     isDownloaded: Boolean,
+    isDownloading: Boolean,
+    failureTick: Int,
     isStarred: Boolean,
     isPlayed: Boolean,
     isBookmarked: Boolean,
@@ -447,12 +543,7 @@ private fun EpisodeTopFloatingBar(
                 ),
             )
         } else {
-            Brush.verticalGradient(
-                listOf(
-                    Color.White.copy(alpha = 0.30f),
-                    Color.White.copy(alpha = 0.30f),
-                ),
-            )
+            SolidColor(Color.White.copy(alpha = 0.30f))
         }
     }
 
@@ -484,38 +575,27 @@ private fun EpisodeTopFloatingBar(
                 onClick = onPlayEpisode,
             )
 
+            LiquidDownloadButton(
+                isDownloaded = isDownloaded,
+                isDownloading = isDownloading,
+                onClick = onToggleDownload,
+                backdrop = backdrop,
+                failureTick = failureTick,
+                size = 40.dp,
+                iconSize = 20.dp,
+                idleTint = Color.White,
+                fillColor = controlFillColor,
+                borderBrush = controlBorderBrush,
+            )
+
             Box {
-                Row(
-                    modifier = Modifier
-                        .height(40.dp)
-                        .clip(CircleShape)
-                        .background(controlFillColor)
-                        .border(1.dp, controlBorderBrush, CircleShape)
-                        .padding(horizontal = 14.dp),
-                    horizontalArrangement = Arrangement.spacedBy(18.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(
-                        imageVector = if (isDownloaded) {
-                            Icons.Rounded.DownloadDone
-                        } else {
-                            Icons.Rounded.ArrowDownward
-                        },
-                        contentDescription = "Download episode",
-                        tint = Color.White,
-                        modifier = Modifier
-                            .size(20.dp)
-                            .clickable(role = Role.Button, onClick = onToggleDownload),
-                    )
-                    Icon(
-                        imageVector = Icons.Rounded.MoreHoriz,
-                        contentDescription = "More episode options",
-                        tint = Color.White,
-                        modifier = Modifier
-                            .size(20.dp)
-                            .clickable(role = Role.Button, onClick = { onShowMoreMenuChange(true) }),
-                    )
-                }
+                EpisodeTopCircleButton(
+                    icon = Icons.Rounded.MoreHoriz,
+                    contentDescription = "More episode options",
+                    fillColor = controlFillColor,
+                    borderBrush = controlBorderBrush,
+                    onClick = { onShowMoreMenuChange(true) },
+                )
 
                 LiquidGlassDropdownMenu(
                     expanded = showMoreMenu,

@@ -6,6 +6,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.brink.podcast.ui.designsystem.theme.BrinkDarkFallbackGlassSurface
+import com.brink.podcast.ui.designsystem.theme.BrinkDarkGlassBase
+import com.brink.podcast.ui.designsystem.theme.BrinkLightFallbackGlassSurface
+import com.brink.podcast.ui.designsystem.theme.BrinkLightGlassBase
+import com.brink.podcast.ui.designsystem.theme.DarkBrinkColors
+import com.brink.podcast.ui.designsystem.theme.LightBrinkColors
 
 @Immutable
 data class LiquidGlassTokens(
@@ -29,20 +35,22 @@ data class LiquidGlassTokens(
     val outerHairline: Color?,
 ) {
     companion object {
-        private const val SHADER_BYPASS_THRESHOLD = 0.02f
+        internal const val SHADER_BYPASS_THRESHOLD = 0.02f
         private const val VIBRANCY_THRESHOLD = 0.15f
-        private const val CHROMATIC_ABERRATION_THRESHOLD = 0.45f
+        private const val CHROMATIC_ABERRATION_THRESHOLD = 0.60f
 
-        private val DarkSolidSurface = Color(0xFF1C1C1E)
-        private val DarkGlassBase = Color(0xFF141416)
-        private val DarkFallbackGlassSurface = Color(0xFF18181B).copy(alpha = 0.78f)
-        private val LightSolidSurface = Color(0xFFFFFFFF)
-        private val LightGlassBase = Color(0xFFFAFAFC)
-        private val LightFallbackGlassSurface = Color(0xFFF5F5F7).copy(alpha = 0.84f)
+        private val DarkSolidSurface = DarkBrinkColors.surfaceGrouped
+        private val DarkGlassBase = BrinkDarkGlassBase
+        private val DarkFallbackGlassSurface = BrinkDarkFallbackGlassSurface.copy(alpha = 0.78f)
+        private val LightSolidSurface = LightBrinkColors.surfaceGrouped
+        private val LightGlassBase = BrinkLightGlassBase
+        private val LightFallbackGlassSurface = BrinkLightFallbackGlassSurface.copy(alpha = 0.84f)
+
+        fun isShaderActive(glassiness: Float): Boolean = glassiness >= SHADER_BYPASS_THRESHOLD
 
         fun from(glassiness: Float, isDark: Boolean): LiquidGlassTokens {
             val g = if (glassiness.isNaN()) 0f else glassiness.coerceIn(0f, 1f)
-            val useBackdropShader = g >= SHADER_BYPASS_THRESHOLD
+            val useBackdropShader = isShaderActive(g)
             val fallbackBodyFill = if (isDark) {
                 lerp(DarkSolidSurface, DarkFallbackGlassSurface, g)
             } else {
@@ -53,11 +61,11 @@ data class LiquidGlassTokens(
                 glassiness = g,
                 useBackdropShader = useBackdropShader,
                 blurRadius = (4.5f * g).dp,
-                refractionHeight = (22f * g).dp,
+                refractionHeight = (18f * g).dp,
                 refractionAmount = (30f * g).dp,
                 chromaticAberration = g >= CHROMATIC_ABERRATION_THRESHOLD,
                 vibrancyEnabled = g >= VIBRANCY_THRESHOLD,
-                shadowElevation = (14f * g).dp,
+                shadowElevation = (12f * g).dp,
                 bodyFill = computeBodyFill(g = g, isDark = isDark, useBackdropShader = useBackdropShader),
                 fallbackBodyFill = fallbackBodyFill,
                 innerGloss = computeFallbackInnerGloss(g = g, isDark = isDark),

@@ -20,6 +20,11 @@ val BrinkAccent = Color(0xFFFF5A26)
 val BrinkSwitchOn = Color(0xFF34C759)
 val BrinkHeart = Color(0xFFFF375F)
 val BrinkDestructive = Color(0xFFFF453A)
+val BrinkLightCanvasInk = Color(0xFF111111)
+val BrinkDarkGlassBase = Color(0xFF222226)
+val BrinkDarkFallbackGlassSurface = Color(0xFF1E1E22)
+val BrinkLightGlassBase = Color(0xFFFAFAFC)
+val BrinkLightFallbackGlassSurface = Color(0xFFF5F5F7)
 
 @Immutable
 data class BrinkColors(

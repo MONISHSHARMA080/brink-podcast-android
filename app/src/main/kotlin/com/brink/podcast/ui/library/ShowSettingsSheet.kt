@@ -1,6 +1,7 @@
 package com.brink.podcast.ui.library
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -10,13 +11,9 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -25,21 +22,62 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.brink.podcast.model.Podcast
 import com.brink.podcast.ui.designsystem.components.BrinkIosSegmentedControl
+import com.brink.podcast.ui.designsystem.liquid.LiquidGlassTokens
 import com.brink.podcast.ui.designsystem.theme.LocalBrinkColors
+import com.brink.podcast.ui.designsystem.theme.LocalIsDarkTheme
+import com.brink.podcast.ui.designsystem.theme.LocalLiquidGlassLevel
 import kotlin.math.abs
 
 private val ShowSpeedCycle: List<Float?> = listOf(null, 1.0f, 1.2f, 1.5f, 1.8f, 2.0f)
 private val ShowBoolCycle: List<Boolean?> = listOf(null, true, false)
 private val ShowSkipOptions: List<Int> = listOf(0, 15, 30, 60, 90)
+
+@Immutable
+private data class ShowSettingsChromeColors(
+    val cardFill: Color,
+    val cardBorder: Color,
+    val rowDividerColor: Color,
+)
+
+@Composable
+private fun rememberShowSettingsChromeColors(): ShowSettingsChromeColors {
+    val colors = LocalBrinkColors.current
+    val isDark = LocalIsDarkTheme.current
+    val glassiness = LocalLiquidGlassLevel.current.coerceIn(0f, 1f)
+    val useGlassCards = LiquidGlassTokens.isShaderActive(glassiness)
+    return remember(useGlassCards, isDark, colors.surfaceGrouped, colors.hairline) {
+        when {
+            !useGlassCards -> ShowSettingsChromeColors(
+                cardFill = colors.surfaceGrouped,
+                cardBorder = Color.Transparent,
+                rowDividerColor = colors.hairline,
+            )
+            isDark -> ShowSettingsChromeColors(
+                cardFill = Color.White.copy(alpha = 0.08f),
+                cardBorder = Color.White.copy(alpha = 0.12f),
+                rowDividerColor = Color.White.copy(alpha = 0.12f),
+            )
+            else -> ShowSettingsChromeColors(
+                cardFill = Color.White.copy(alpha = 0.62f),
+                cardBorder = Color.Black.copy(alpha = 0.07f),
+                rowDividerColor = Color.Black.copy(alpha = 0.08f),
+            )
+        }
+    }
+}
 
 @Composable
 internal fun ShowSettingsSheetContent(
@@ -51,81 +89,31 @@ internal fun ShowSettingsSheetContent(
         introSkipSeconds: Int,
         outroSkipSeconds: Int,
     ) -> Unit,
-    onDone: () -> Unit,
     modifier: Modifier = Modifier,
+    bottomContentPadding: Dp = 0.dp,
 ) {
     val colors = LocalBrinkColors.current
+    val chrome = rememberShowSettingsChromeColors()
+    val cardShape = RoundedCornerShape(18.dp)
 
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(colors.bgSheet)
-            .statusBarsPadding()
-            .navigationBarsPadding()
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 16.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Spacer(Modifier.height(10.dp))
-
-        Box(
-            modifier = Modifier
-                .width(36.dp)
-                .height(4.dp)
-                .clip(CircleShape)
-                .background(colors.textTertiary.copy(alpha = 0.55f)),
-        )
-
-        Spacer(Modifier.height(10.dp))
-
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(36.dp),
-        ) {
-            Text(
-                text = "Show Settings",
-                style = TextStyle(
-                    fontSize = 17.sp,
-                    lineHeight = 22.sp,
-                    fontWeight = FontWeight.SemiBold,
-                ),
-                color = colors.textPrimary,
-                modifier = Modifier.align(Alignment.Center),
-            )
-            Box(
-                modifier = Modifier
-                    .align(Alignment.CenterEnd)
-                    .height(32.dp)
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(colors.surfacePill)
-                    .clickable(onClick = onDone)
-                    .padding(horizontal = 16.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    text = "Done",
-                    style = TextStyle(
-                        fontSize = 14.sp,
-                        lineHeight = 18.sp,
-                        fontWeight = FontWeight.SemiBold,
-                    ),
-                    color = colors.textPrimary,
-                )
-            }
-        }
-
-        Spacer(Modifier.height(20.dp))
+        Spacer(Modifier.height(8.dp))
 
         ShowSettingsSectionTitle(title = "Playback Overrides")
         Spacer(Modifier.height(8.dp))
 
-        val rowDividerColor = colors.hairline
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(16.dp))
-                .background(colors.surfaceGrouped),
+                .clip(cardShape)
+                .background(chrome.cardFill)
+                .border(width = 0.5.dp, color = chrome.cardBorder, shape = cardShape),
         ) {
             ShowOverridePickerRow(
                 label = "Playback Speed",
@@ -144,7 +132,7 @@ internal fun ShowSettingsSheetContent(
             HorizontalDivider(
                 modifier = Modifier.padding(horizontal = 16.dp),
                 thickness = 0.5.dp,
-                color = rowDividerColor,
+                color = chrome.rowDividerColor,
             )
             ShowOverridePickerRow(
                 label = "Trim Silence",
@@ -163,7 +151,7 @@ internal fun ShowSettingsSheetContent(
             HorizontalDivider(
                 modifier = Modifier.padding(horizontal = 16.dp),
                 thickness = 0.5.dp,
-                color = rowDividerColor,
+                color = chrome.rowDividerColor,
             )
             ShowOverridePickerRow(
                 label = "Voice Boost",
@@ -189,7 +177,7 @@ internal fun ShowSettingsSheetContent(
                 lineHeight = 16.sp,
                 fontWeight = FontWeight.Normal,
             ),
-            color = colors.textSecondary,
+            color = colors.textPrimary.copy(alpha = 0.64f),
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 4.dp),
@@ -203,8 +191,9 @@ internal fun ShowSettingsSheetContent(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(16.dp))
-                .background(colors.surfaceGrouped)
+                .clip(cardShape)
+                .background(chrome.cardFill)
+                .border(width = 0.5.dp, color = chrome.cardBorder, shape = cardShape)
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
@@ -237,7 +226,7 @@ internal fun ShowSettingsSheetContent(
 
             HorizontalDivider(
                 thickness = 0.5.dp,
-                color = colors.hairline,
+                color = chrome.rowDividerColor,
             )
 
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -274,8 +263,9 @@ internal fun ShowSettingsSheetContent(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(50.dp)
-                .clip(RoundedCornerShape(16.dp))
-                .background(colors.surfaceGrouped)
+                .clip(cardShape)
+                .background(chrome.cardFill)
+                .border(width = 0.5.dp, color = chrome.cardBorder, shape = cardShape)
                 .clickable {
                     onUpdateShowSettings(null, null, null, 0, 0)
                 },
@@ -292,7 +282,7 @@ internal fun ShowSettingsSheetContent(
             )
         }
 
-        Spacer(Modifier.height(28.dp))
+        Spacer(Modifier.height(bottomContentPadding + 28.dp))
     }
 }
 
@@ -306,7 +296,7 @@ private fun ShowSettingsSectionTitle(title: String) {
             lineHeight = 18.sp,
             fontWeight = FontWeight.SemiBold,
         ),
-        color = colors.textSecondary,
+        color = colors.textPrimary.copy(alpha = 0.66f),
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 4.dp),
@@ -348,12 +338,12 @@ private fun ShowOverridePickerRow(
                     lineHeight = 18.sp,
                     fontWeight = FontWeight.Medium,
                 ),
-                color = colors.textSecondary,
+                color = colors.textPrimary.copy(alpha = 0.66f),
             )
             Icon(
                 imageVector = Icons.Rounded.UnfoldMore,
                 contentDescription = null,
-                tint = colors.textSecondary,
+                tint = colors.textPrimary.copy(alpha = 0.66f),
                 modifier = Modifier.size(16.dp),
             )
         }
@@ -362,12 +352,11 @@ private fun ShowOverridePickerRow(
 
 private fun formatSpeedOverride(speed: Float?): String {
     if (speed == null) return "Use global setting"
-    val formatted = if (abs(speed - speed.toInt()) < 0.01f) {
+    return if (abs(speed - speed.toInt()) < 0.01f) {
         "${speed.toInt()}.0×"
     } else {
         "${speed}×"
     }
-    return formatted
 }
 
 private fun formatBooleanOverride(value: Boolean?): String = when (value) {

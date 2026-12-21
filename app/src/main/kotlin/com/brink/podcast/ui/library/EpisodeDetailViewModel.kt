@@ -19,12 +19,16 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 data class EpisodeDetailUiState(
     val episode: Episode? = null,
     val bookmarks: List<Bookmark> = emptyList(),
+    val isDownloading: Boolean = false,
+    val downloadFailureTick: Int = 0,
     val statusMessage: String? = null,
+    val statusIsError: Boolean = false,
 )
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -38,7 +42,8 @@ class EpisodeDetailViewModel(
 ) : ViewModel() {
 
     private val activeEpisodeId = MutableStateFlow<String?>(null)
-    private val statusMessage = MutableStateFlow<String?>(null)
+    private val downloadFailureTicks = MutableStateFlow<Map<String, Int>>(emptyMap())
+    private val statusBanner = StatusBannerController(viewModelScope)
 
     val uiState: StateFlow<EpisodeDetailUiState> = activeEpisodeId
         .filterNotNull()
@@ -46,12 +51,17 @@ class EpisodeDetailViewModel(
             combine(
                 episodeRepository.observeEpisode(episodeId),
                 episodeRepository.observeBookmarks(episodeId),
-                statusMessage,
-            ) { episode, bookmarks, message ->
+                episodeRepository.downloadingEpisodeIds,
+                downloadFailureTicks,
+                statusBanner.state,
+            ) { episode, bookmarks, downloadingIds, failureTicks, status ->
                 EpisodeDetailUiState(
                     episode = episode,
                     bookmarks = bookmarks,
-                    statusMessage = message,
+                    isDownloading = episodeId in downloadingIds,
+                    downloadFailureTick = failureTicks[episodeId] ?: 0,
+                    statusMessage = status?.text,
+                    statusIsError = status?.isError ?: false,
                 )
             }
         }
@@ -64,7 +74,7 @@ class EpisodeDetailViewModel(
     fun loadEpisode(episodeId: String) {
         if (activeEpisodeId.value != episodeId) {
             activeEpisodeId.value = episodeId
-            statusMessage.value = null
+            statusBanner.dismiss()
         }
     }
 
@@ -83,20 +93,38 @@ class EpisodeDetailViewModel(
         val episodeId = activeEpisodeId.value ?: return
         viewModelScope.launch {
             queueRepository.enqueueNext(episodeId)
-            statusMessage.value = "Queued next"
+            statusBanner.show("Queued next")
         }
     }
 
     fun toggleDownload() {
         val episode = uiState.value.episode ?: return
-        viewModelScope.launch {
-            if (episode.isDownloaded) {
+        if (episode.isDownloaded) {
+            viewModelScope.launch {
                 episodeRepository.deleteDownload(episode.id)
-                statusMessage.value = "Download deleted"
-            } else {
-                episodeRepository.downloadEpisode(episode.id)
-                statusMessage.value = "Downloading episode"
+                statusBanner.show("Download deleted")
             }
+            return
+        }
+        if (episode.id in episodeRepository.downloadingEpisodeIds.value) return
+
+        statusBanner.show("Downloading episode…", autoDismiss = false)
+        viewModelScope.launch {
+            episodeRepository.downloadEpisode(episode.id)
+                .onSuccess {
+                    if (activeEpisodeId.value == episode.id) {
+                        statusBanner.show("Episode downloaded")
+                    }
+                }
+                .onFailure { error ->
+                    downloadFailureTicks.update { current ->
+                        current + (episode.id to ((current[episode.id] ?: 0) + 1))
+                    }
+                    if (activeEpisodeId.value == episode.id) {
+                        val reason = error.message?.takeIf { it.isNotBlank() } ?: "Couldn't download episode"
+                        statusBanner.show(reason, isError = true)
+                    }
+                }
         }
     }
 
@@ -127,7 +155,7 @@ class EpisodeDetailViewModel(
                 episodeId = episode.id,
                 positionMs = positionMs,
             )
-            statusMessage.value = if (added) "Bookmarked" else "Bookmark removed"
+            statusBanner.show(if (added) "Bookmarked" else "Bookmark removed")
         }
     }
 
@@ -146,7 +174,7 @@ class EpisodeDetailViewModel(
                 title = episode.title.ifBlank { "Bookmark" },
                 note = "",
             )
-            statusMessage.value = "Bookmarked"
+            statusBanner.show("Bookmarked")
         }
     }
 
@@ -157,6 +185,6 @@ class EpisodeDetailViewModel(
     }
 
     fun dismissStatus() {
-        statusMessage.value = null
+        statusBanner.dismiss()
     }
 }
