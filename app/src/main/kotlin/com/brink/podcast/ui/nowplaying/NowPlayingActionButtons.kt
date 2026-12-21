@@ -132,6 +132,7 @@ private fun FavoriteActionButton(
         animationLabelPrefix = "favorite",
         onClick = onClick,
         modifier = Modifier.size(42.dp),
+        invertSurfaceWhenActive = false,
     ) { contentTint, iconScale ->
         AnimatedContent(
             targetState = isFavorite,
@@ -219,6 +220,7 @@ private fun MonochromeGlassToggle(
     animationLabelPrefix: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    invertSurfaceWhenActive: Boolean = true,
     content: @Composable (contentTint: Color, iconScaleModifier: Modifier) -> Unit,
 ) {
     val glassiness = LocalLiquidGlassLevel.current.coerceIn(0f, 1f)
@@ -240,29 +242,30 @@ private fun MonochromeGlassToggle(
         )
     }
 
+    val surfaceActive = isActive && invertSurfaceWhenActive
     val containerColor by animateColorAsState(
-        targetValue = if (isActive) monochromeActiveFill(isLightCanvas, glassiness) else pillFill,
+        targetValue = if (surfaceActive) monochromeActiveFill(isLightCanvas, glassiness) else pillFill,
         animationSpec = tween(durationMillis = 200),
         label = "${animationLabelPrefix}PillFill",
     )
     val rimTopColor by animateColorAsState(
-        targetValue = monochromeRimTopColor(isActive, isLightCanvas, shaderActive, glassiness),
+        targetValue = monochromeRimTopColor(surfaceActive, isLightCanvas, shaderActive, glassiness),
         animationSpec = tween(durationMillis = 200),
         label = "${animationLabelPrefix}RimTopColor",
     )
     val rimBottomColor by animateColorAsState(
-        targetValue = monochromeRimBottomColor(isActive, isLightCanvas, shaderActive, glassiness),
+        targetValue = monochromeRimBottomColor(surfaceActive, isLightCanvas, shaderActive, glassiness),
         animationSpec = tween(durationMillis = 200),
         label = "${animationLabelPrefix}RimBottomColor",
     )
     val rimBrush = remember(rimTopColor, rimBottomColor) {
         Brush.verticalGradient(colors = listOf(rimTopColor, rimBottomColor))
     }
-    val glossBrush = remember(isActive, isLightCanvas, glassiness, shaderActive) {
-        monochromeGlassGlossBrush(isActive, isLightCanvas, glassiness, shaderActive)
+    val glossBrush = remember(surfaceActive, isLightCanvas, glassiness, shaderActive) {
+        monochromeGlassGlossBrush(surfaceActive, isLightCanvas, glassiness, shaderActive)
     }
     val contentTint by animateColorAsState(
-        targetValue = if (isActive) monochromeActiveContentColor(isLightCanvas) else inkColor,
+        targetValue = if (surfaceActive) monochromeActiveContentColor(isLightCanvas) else inkColor,
         animationSpec = tween(durationMillis = 200),
         label = "${animationLabelPrefix}ContentTint",
     )

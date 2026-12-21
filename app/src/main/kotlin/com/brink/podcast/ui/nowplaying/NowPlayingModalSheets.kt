@@ -24,6 +24,7 @@ internal fun ChaptersModalView(
     onSeekTo: (Long) -> Unit,
     onAddBookmark: () -> Unit,
     onClose: () -> Unit,
+    visible: Boolean = true,
 ) {
     val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     LiquidGlassModalSheet(
@@ -32,6 +33,7 @@ internal fun ChaptersModalView(
         isLightArtwork = palette.isLightCanvas,
         title = "Chapters",
         onDismiss = onClose,
+        visible = visible,
         headerTrailing = {
             LiquidSheetCloseButton(
                 contentDescription = "Close chapters",
@@ -63,6 +65,7 @@ internal fun UpNextModalView(
     onRemoveEpisode: (String) -> Unit,
     onClearUpNext: () -> Unit,
     onClose: () -> Unit,
+    visible: Boolean = true,
 ) {
     val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val queueSubtitle = remember(upNext) {
@@ -83,6 +86,8 @@ internal fun UpNextModalView(
         title = "Queue",
         subtitle = queueSubtitle,
         onDismiss = onClose,
+        visible = visible,
+        heightFraction = 0.56f,
         headerTrailing = {
             LiquidSheetCloseButton(
                 contentDescription = "Close queue",

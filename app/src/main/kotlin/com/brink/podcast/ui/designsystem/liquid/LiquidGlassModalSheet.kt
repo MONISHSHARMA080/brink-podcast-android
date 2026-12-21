@@ -3,6 +3,7 @@ package com.brink.podcast.ui.designsystem.liquid
 import android.os.Build
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -20,6 +21,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -35,19 +37,26 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
@@ -55,6 +64,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.brink.podcast.ui.designsystem.theme.LocalBrinkColors
@@ -64,14 +74,17 @@ import com.brink.podcast.ui.designsystem.theme.tabularTextStyle
 import com.kyant.backdrop.Backdrop
 import com.kyant.backdrop.backdrops.LayerBackdrop
 import com.kyant.backdrop.backdrops.layerBackdrop
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 
 val LiquidSheetEnter: EnterTransition = slideInVertically(
-    animationSpec = spring(dampingRatio = 0.86f, stiffness = 360f),
+    animationSpec = spring(dampingRatio = 0.84f, stiffness = 360f),
     initialOffsetY = { it },
 ) + fadeIn(animationSpec = tween(durationMillis = 180))
 
 val LiquidSheetExit: ExitTransition = slideOutVertically(
-    animationSpec = spring(dampingRatio = 0.92f, stiffness = 440f),
+    animationSpec = spring(dampingRatio = 0.92f, stiffness = 420f),
     targetOffsetY = { it },
 ) + fadeOut(animationSpec = tween(durationMillis = 150))
 
@@ -185,9 +198,11 @@ fun LiquidGlassModalSheet(
     title: String,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
+    visible: Boolean = true,
     subtitle: String? = null,
     topPadding: Dp = 18.dp,
     contentHorizontalPadding: Dp = 16.dp,
+    heightFraction: Float? = null,
     headerTrailing: @Composable () -> Unit = {},
     content: @Composable ColumnScope.() -> Unit,
 ) {
@@ -195,8 +210,10 @@ fun LiquidGlassModalSheet(
     val isDark = LocalIsDarkTheme.current
     val colors = LocalBrinkColors.current
     val density = LocalDensity.current
-    val dismissThresholdPx = with(density) { 100.dp.toPx() }
-    val maxDragOffsetPx = with(density) { 280.dp.toPx() }
+    val scope = rememberCoroutineScope()
+    val dismissThresholdPx = with(density) { 96.dp.toPx() }
+    val dismissVelocityPxPerSec = with(density) { 800.dp.toPx() }
+    val maxDragOffsetPx = with(density) { 420.dp.toPx() }
     val latestOnDismiss by rememberUpdatedState(onDismiss)
     val sheetShape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp)
     val swallowInteractionSource = remember { MutableInteractionSource() }
@@ -227,128 +244,292 @@ fun LiquidGlassModalSheet(
     val handleColor = colors.textPrimary.copy(alpha = if (isDark) 0.34f else 0.22f)
     val blurRadius = if (LiquidGlassTokens.isShaderActive(glassiness)) (16f * glassiness).dp else 0.dp
 
-    var dragAccumulated by remember { mutableFloatStateOf(0f) }
-    val dragOffsetState = animateFloatAsState(
-        targetValue = (dragAccumulated * 0.72f).coerceIn(0f, maxDragOffsetPx),
-        animationSpec = spring(dampingRatio = 0.86f, stiffness = 480f),
-        label = "liquidModalSheetDragOffset",
-    )
-
-    Box(
-        modifier = modifier
+    val dragState = remember(
+        scope,
+        maxDragOffsetPx,
+        dismissThresholdPx,
+        dismissVelocityPxPerSec,
+    ) {
+        ModalSheetDragState(
+            scope = scope,
+            maxDragOffsetPx = maxDragOffsetPx,
+            dismissThresholdPx = dismissThresholdPx,
+            dismissVelocityPxPerSec = dismissVelocityPxPerSec,
+            onDismiss = { latestOnDismiss() },
+        )
+    }
+    LaunchedEffect(visible) {
+        if (visible) dragState.recoverOnOpen()
+    }
+    val nestedScrollConnection = remember(dragState) {
+        createModalSheetNestedScrollConnection(dragState)
+    }
+    val sheetBoundsModifier = if (heightFraction != null) {
+        Modifier
+            .fillMaxWidth()
+            .fillMaxHeight(heightFraction.coerceIn(0.1f, 1f))
+    } else {
+        Modifier
             .fillMaxSize()
             .statusBarsPadding()
             .padding(top = topPadding)
-            .graphicsLayer { translationY = dragOffsetState.value },
+    }
+
+    Box(
+        modifier = modifier.fillMaxSize(),
+        contentAlignment = Alignment.BottomCenter,
     ) {
-        LiquidGlassSurface(
-            backdrop = backdrop,
-            shape = sheetShape,
-            tintOverride = sheetTint,
-            contentColor = colors.textPrimary,
-            includeShadow = false,
-            blurRadiusOverride = blurRadius,
-            modifier = Modifier
-                .fillMaxSize()
-                .border(width = 0.75.dp, brush = rimBrush, shape = sheetShape),
+        Box(
+            modifier = sheetBoundsModifier
+                .graphicsLayer { translationY = dragState.offsetPx },
         ) {
-            Column(
+            LiquidGlassSurface(
+                backdrop = backdrop,
+                shape = sheetShape,
+                tintOverride = sheetTint,
+                contentColor = colors.textPrimary,
+                includeShadow = false,
+                blurRadiusOverride = blurRadius,
                 modifier = Modifier
                     .fillMaxSize()
-                    .clip(sheetShape)
-                    .background(topSheenBrush)
-                    .clickable(
-                        interactionSource = swallowInteractionSource,
-                        indication = null,
-                        onClick = {},
-                    ),
-                horizontalAlignment = Alignment.CenterHorizontally,
+                    .border(width = 0.75.dp, brush = rimBrush, shape = sheetShape),
             ) {
                 Column(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .pointerInput(dismissThresholdPx) {
-                            detectVerticalDragGestures(
-                                onDragStart = { dragAccumulated = 0f },
-                                onVerticalDrag = { _, dragAmount ->
-                                    dragAccumulated = (dragAccumulated + dragAmount).coerceAtLeast(0f)
-                                },
-                                onDragEnd = {
-                                    val shouldDismiss = dragAccumulated > dismissThresholdPx
-                                    dragAccumulated = 0f
-                                    if (shouldDismiss) {
-                                        latestOnDismiss()
-                                    }
-                                },
-                                onDragCancel = { dragAccumulated = 0f },
-                            )
-                        }
-                        .padding(horizontal = 16.dp)
-                        .padding(top = 10.dp, bottom = 12.dp),
+                        .fillMaxSize()
+                        .clip(sheetShape)
+                        .background(topSheenBrush)
+                        .clickable(
+                            interactionSource = swallowInteractionSource,
+                            indication = null,
+                            onClick = {},
+                        ),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    Box(
+                    Column(
                         modifier = Modifier
-                            .width(38.dp)
-                            .height(4.dp)
-                            .clip(CircleShape)
-                            .background(handleColor),
-                    )
-                    Spacer(Modifier.height(10.dp))
-                    Box(modifier = Modifier.fillMaxWidth()) {
-                        Column(
+                            .fillMaxWidth()
+                            .pointerInput(dragState) {
+                                val velocityTracker = VelocityTracker()
+                                var trackedY = 0f
+                                var seeded = false
+                                detectVerticalDragGestures(
+                                    onDragStart = {
+                                        velocityTracker.resetTracking()
+                                        trackedY = 0f
+                                        seeded = false
+                                        dragState.beginGesture()
+                                    },
+                                    onVerticalDrag = { change, dragAmount ->
+                                        if (!seeded && change.previousUptimeMillis < change.uptimeMillis) {
+                                            velocityTracker.addPosition(change.previousUptimeMillis, Offset.Zero)
+                                        }
+                                        seeded = true
+                                        trackedY += dragAmount
+                                        velocityTracker.addPosition(change.uptimeMillis, Offset(0f, trackedY))
+                                        dragState.dragBy(dragAmount)
+                                    },
+                                    onDragEnd = {
+                                        dragState.release(velocityTracker.calculateVelocity().y)
+                                    },
+                                    onDragCancel = {
+                                        velocityTracker.resetTracking()
+                                        dragState.cancel()
+                                    },
+                                )
+                            }
+                            .padding(horizontal = 16.dp)
+                            .padding(top = 10.dp, bottom = 12.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        Box(
                             modifier = Modifier
-                                .align(Alignment.Center)
-                                .padding(horizontal = 76.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                        ) {
-                            Text(
-                                text = title,
-                                style = TextStyle(
-                                    fontSize = 18.sp,
-                                    lineHeight = 22.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    letterSpacing = (-0.2).sp,
-                                ),
-                                color = colors.textPrimary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                textAlign = TextAlign.Center,
-                            )
-                            if (!subtitle.isNullOrBlank()) {
-                                Spacer(Modifier.height(2.dp))
+                                .width(38.dp)
+                                .height(4.dp)
+                                .clip(CircleShape)
+                                .background(handleColor),
+                        )
+                        Spacer(Modifier.height(10.dp))
+                        Box(modifier = Modifier.fillMaxWidth()) {
+                            Column(
+                                modifier = Modifier
+                                    .align(Alignment.Center)
+                                    .padding(horizontal = 76.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                            ) {
                                 Text(
-                                    text = subtitle,
-                                    style = tabularTextStyle(
-                                        TextStyle(
-                                            fontSize = 12.5.sp,
-                                            lineHeight = 16.sp,
-                                            fontWeight = FontWeight.Medium,
-                                        ),
+                                    text = title,
+                                    style = TextStyle(
+                                        fontSize = 18.sp,
+                                        lineHeight = 22.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        letterSpacing = (-0.2).sp,
                                     ),
-                                    color = colors.textPrimary.copy(alpha = 0.66f),
+                                    color = colors.textPrimary,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                     textAlign = TextAlign.Center,
                                 )
+                                if (!subtitle.isNullOrBlank()) {
+                                    Spacer(Modifier.height(2.dp))
+                                    Text(
+                                        text = subtitle,
+                                        style = tabularTextStyle(
+                                            TextStyle(
+                                                fontSize = 12.5.sp,
+                                                lineHeight = 16.sp,
+                                                fontWeight = FontWeight.Medium,
+                                            ),
+                                        ),
+                                        color = colors.textPrimary.copy(alpha = 0.66f),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        textAlign = TextAlign.Center,
+                                    )
+                                }
+                            }
+                            Box(modifier = Modifier.align(Alignment.CenterEnd)) {
+                                headerTrailing()
                             }
                         }
-                        Box(modifier = Modifier.align(Alignment.CenterEnd)) {
-                            headerTrailing()
-                        }
                     }
-                }
 
-                Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth()
-                        .padding(horizontal = contentHorizontalPadding),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    content = content,
-                )
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                            .nestedScroll(nestedScrollConnection)
+                            .padding(horizontal = contentHorizontalPadding),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        content = content,
+                    )
+                }
             }
         }
+    }
+}
+
+private class ModalSheetDragState(
+    private val scope: CoroutineScope,
+    private val maxDragOffsetPx: Float,
+    private val dismissThresholdPx: Float,
+    private val dismissVelocityPxPerSec: Float,
+    private val onDismiss: () -> Unit,
+) {
+    var offsetPx by mutableFloatStateOf(0f)
+        private set
+    private var settleJob: Job? = null
+    private var isDismissing = false
+
+    val isDragged: Boolean
+        get() = offsetPx > 0f && !isDismissing
+
+    fun recoverOnOpen() {
+        isDismissing = false
+        if (offsetPx > 0f) {
+            animateBackToRest(0f)
+        }
+    }
+
+    fun beginGesture() {
+        settleJob?.cancel()
+        settleJob = null
+        if (isDismissing) {
+            isDismissing = false
+            offsetPx = 0f
+        }
+    }
+
+    fun consumePreScroll(availableY: Float): Float {
+        if (offsetPx <= 0f || isDismissing) return 0f
+        val consumedDelta = applyDelta(availableY)
+        return if (availableY > 0f) availableY else consumedDelta
+    }
+
+    fun consumePostScroll(availableY: Float): Float {
+        if (availableY <= 0f || isDismissing) return 0f
+        applyDelta(availableY)
+        return availableY
+    }
+
+    fun dragBy(deltaY: Float) {
+        if (isDismissing) return
+        applyDelta(deltaY)
+    }
+
+    fun release(velocityY: Float) {
+        if (isDismissing) return
+        val currentOffset = offsetPx
+        val draggedPastThreshold = currentOffset > dismissThresholdPx && velocityY >= -dismissVelocityPxPerSec
+        val flungDownWhileDragged = currentOffset > 0f && velocityY > dismissVelocityPxPerSec
+        if (draggedPastThreshold || flungDownWhileDragged) {
+            isDismissing = true
+            settleJob?.cancel()
+            settleJob = null
+            onDismiss()
+        } else {
+            animateBackToRest(velocityY)
+        }
+    }
+
+    fun cancel() {
+        if (!isDismissing && offsetPx > 0f) {
+            animateBackToRest(0f)
+        }
+    }
+
+    private fun applyDelta(deltaY: Float): Float {
+        settleJob?.cancel()
+        settleJob = null
+        val previous = offsetPx
+        val updated = (previous + deltaY).coerceIn(0f, maxDragOffsetPx)
+        offsetPx = updated
+        return updated - previous
+    }
+
+    private fun animateBackToRest(initialVelocity: Float) {
+        settleJob?.cancel()
+        val start = offsetPx
+        if (start <= 0f) {
+            offsetPx = 0f
+            return
+        }
+        settleJob = scope.launch {
+            animate(
+                initialValue = start,
+                targetValue = 0f,
+                initialVelocity = initialVelocity,
+                animationSpec = spring(dampingRatio = 0.88f, stiffness = 460f),
+            ) { value, _ ->
+                offsetPx = value.coerceAtLeast(0f)
+            }
+        }
+    }
+}
+
+private fun createModalSheetNestedScrollConnection(
+    dragState: ModalSheetDragState,
+): NestedScrollConnection = object : NestedScrollConnection {
+    override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+        if (source != NestedScrollSource.UserInput) return Offset.Zero
+        val consumedY = dragState.consumePreScroll(available.y)
+        return if (consumedY != 0f) Offset(0f, consumedY) else Offset.Zero
+    }
+
+    override fun onPostScroll(
+        consumed: Offset,
+        available: Offset,
+        source: NestedScrollSource,
+    ): Offset {
+        if (source != NestedScrollSource.UserInput) return Offset.Zero
+        val consumedY = dragState.consumePostScroll(available.y)
+        return if (consumedY != 0f) Offset(0f, consumedY) else Offset.Zero
+    }
+
+    override suspend fun onPreFling(available: Velocity): Velocity {
+        if (!dragState.isDragged) return Velocity.Zero
+        dragState.release(available.y)
+        return available
     }
 }
 

@@ -242,6 +242,7 @@ fun PodcastDetailScreen(
                     isLightArtwork = palette.isLightCanvas,
                     title = "Show Settings",
                     onDismiss = { showSettingsSheet = false },
+                    visible = showOverlay,
                     topPadding = 24.dp,
                     contentHorizontalPadding = 0.dp,
                     headerTrailing = {

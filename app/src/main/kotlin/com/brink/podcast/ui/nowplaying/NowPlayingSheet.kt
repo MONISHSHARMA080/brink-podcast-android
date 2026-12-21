@@ -188,14 +188,16 @@ internal fun NowPlayingSheetContent(
 
     val glassiness = LocalLiquidGlassLevel.current.coerceIn(0f, 1f)
     val isStageModalOpen = uiState.stageMode != NowPlayingStageMode.Artwork
+    val isUpNextOpen = uiState.stageMode == NowPlayingStageMode.UpNext
+    val stageBackdrop = stageBackdropSpec(isUpNextOpen)
     val backdropMotion = rememberLiquidSheetBackdropMotion(
         visible = isStageModalOpen,
         glassiness = glassiness,
         isDark = false,
-        targetScale = 0.94f,
-        darkScrimAlpha = 0.16f,
-        lightScrimAlpha = 0.16f,
-        maxBlurRadius = 24.dp,
+        targetScale = stageBackdrop.targetScale,
+        darkScrimAlpha = stageBackdrop.scrimAlpha,
+        lightScrimAlpha = stageBackdrop.scrimAlpha,
+        maxBlurRadius = stageBackdrop.maxBlurRadius,
     )
 
     val palette = rememberArtworkCanvasPalette(
@@ -244,33 +246,23 @@ internal fun NowPlayingSheetContent(
                 overlayClip = containerOverlayClip,
             )
             .graphicsLayer { translationY = dragOffsetYState.value }
-            .pointerInput(uiState.stageMode) {
-                if (uiState.stageMode != NowPlayingStageMode.Artwork) return@pointerInput
-                detectVerticalDragGestures(
-                    onDragStart = { dragDownAccumulated = 0f },
-                    onVerticalDrag = { _, dragAmount ->
-                        dragDownAccumulated = (dragDownAccumulated + dragAmount).coerceAtLeast(0f)
-                    },
-                    onDragEnd = {
-                        val shouldDismiss = dragDownAccumulated > 140f
-                        if (shouldDismiss) {
-                            onDismiss()
-                        } else {
-                            dragDownAccumulated = 0f
-                        }
-                    },
-                    onDragCancel = { dragDownAccumulated = 0f },
-                )
-            },
+            .nowPlayingDismissDrag(
+                enabled = uiState.stageMode == NowPlayingStageMode.Artwork,
+                onDragOffsetChange = { dragDownAccumulated = it },
+                onDismiss = onDismiss,
+            ),
     ) {
         val isSharedTransitionActive = isPlayerSharedTransitionActive(
             sharedTransitionScope = sharedTransitionScope,
             animatedVisibilityScope = animatedVisibilityScope,
         )
         val showModalBackdropStage = isStageModalOpen || backdropMotion.scrimAlpha > 0.01f
-        val needsBackdropCapture = showModalBackdropStage ||
-            activePopover != ActiveNowPlayingPopover.None ||
-            uiState.downloadErrorMessage != null
+        val captureLayer = shouldCaptureNowPlayingBackdrop(
+            showModalBackdropStage = showModalBackdropStage,
+            activePopover = activePopover,
+            downloadErrorMessage = uiState.downloadErrorMessage,
+            isSharedTransitionActive = isSharedTransitionActive,
+        )
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -278,7 +270,7 @@ internal fun NowPlayingSheetContent(
                     active = showModalBackdropStage,
                     backdropBrush = backdropBrush,
                     backdrop = backdrop,
-                    captureLayer = needsBackdropCapture && !isSharedTransitionActive,
+                    captureLayer = captureLayer,
                 ),
         ) {
             Box(
@@ -347,11 +339,7 @@ internal fun NowPlayingSheetContent(
                         episode?.let { SystemPlatformActions.shareEpisode(context, it) }
                     },
                     onTogglePopover = { target ->
-                        activePopover = if (activePopover == target) {
-                            ActiveNowPlayingPopover.None
-                        } else {
-                            target
-                        }
+                        activePopover = activePopover.toggled(target)
                     },
                 )
             }
@@ -405,6 +393,7 @@ internal fun NowPlayingSheetContent(
                 onSeekTo = onSeekTo,
                 onAddBookmark = onAddBookmark,
                 onClose = { onSetStageMode(NowPlayingStageMode.Artwork) },
+                visible = uiState.stageMode == NowPlayingStageMode.Chapters,
             )
         }
 
@@ -425,6 +414,7 @@ internal fun NowPlayingSheetContent(
                 onRemoveEpisode = onRemoveQueueEpisode,
                 onClearUpNext = onClearUpNext,
                 onClose = { onSetStageMode(NowPlayingStageMode.Artwork) },
+                visible = uiState.stageMode == NowPlayingStageMode.UpNext,
             )
         }
     }
@@ -806,3 +796,63 @@ private fun NowPlayingPopoverOverlay(
 
 private fun Modifier.backdropBlurIfNeeded(radius: Dp): Modifier =
     if (radius > 0.5.dp) blur(radius) else this
+
+private data class StageBackdropSpec(
+    val targetScale: Float,
+    val scrimAlpha: Float,
+    val maxBlurRadius: Dp,
+)
+
+private fun stageBackdropSpec(isUpNextOpen: Boolean): StageBackdropSpec =
+    if (isUpNextOpen) {
+        StageBackdropSpec(targetScale = 0.97f, scrimAlpha = 0.14f, maxBlurRadius = 8.dp)
+    } else {
+        StageBackdropSpec(targetScale = 0.94f, scrimAlpha = 0.16f, maxBlurRadius = 24.dp)
+    }
+
+private fun shouldCaptureNowPlayingBackdrop(
+    showModalBackdropStage: Boolean,
+    activePopover: ActiveNowPlayingPopover,
+    downloadErrorMessage: String?,
+    isSharedTransitionActive: Boolean,
+): Boolean = !isSharedTransitionActive && (
+    showModalBackdropStage ||
+        activePopover != ActiveNowPlayingPopover.None ||
+        downloadErrorMessage != null
+    )
+
+private fun ActiveNowPlayingPopover.toggled(
+    target: ActiveNowPlayingPopover,
+): ActiveNowPlayingPopover =
+    if (this == target) ActiveNowPlayingPopover.None else target
+
+private fun Modifier.nowPlayingDismissDrag(
+    enabled: Boolean,
+    onDragOffsetChange: (Float) -> Unit,
+    onDismiss: () -> Unit,
+): Modifier = pointerInput(enabled) {
+    if (!enabled) return@pointerInput
+    var accumulated = 0f
+    detectVerticalDragGestures(
+        onDragStart = {
+            accumulated = 0f
+            onDragOffsetChange(0f)
+        },
+        onVerticalDrag = { _, dragAmount ->
+            accumulated = (accumulated + dragAmount).coerceAtLeast(0f)
+            onDragOffsetChange(accumulated)
+        },
+        onDragEnd = {
+            if (accumulated > 140f) {
+                onDismiss()
+            } else {
+                accumulated = 0f
+                onDragOffsetChange(0f)
+            }
+        },
+        onDragCancel = {
+            accumulated = 0f
+            onDragOffsetChange(0f)
+        },
+    )
+}
