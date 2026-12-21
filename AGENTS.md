@@ -2,8 +2,8 @@
 
 ## 1. Mandatory Post-Feature Gates
 Every change must pass these gates before finalizing:
-1. **Build & Static Analysis**: `./gradlew :app:detekt :app:assembleDebug --no-daemon` — 0 compile errors, 0 Detekt findings (`config/detekt/detekt.yml`).
-2. **Code Quality Review**: Keep files modular (~1,000-line ceiling), avoid duplicate controls, hardcoded theme hex colors, single-use wrapper bloat, and eager lists inside `LazyColumn`.
+1. **Build, Guardrails & Static Analysis**: `scripts/check-ui-guardrails.sh` and `./gradlew :app:detekt :app:lintDebug :app:assembleDebug --no-daemon` — 0 compile errors, 0 Detekt findings (`config/detekt/detekt.yml`), 0 Android Lint errors, and 0 file-ceiling violations.
+2. **Code Quality & Compose Runtime Review**: Keep files modular (~1,000-line ceiling), avoid duplicate controls, hardcoded theme hex colors, single-use wrapper bloat, eager lists inside `LazyColumn`, and Compose/transition runtime smells (`compose-runtime-review`, `liquid-glass-hig`, `thermo-nuclear-code-quality-review`).
 3. **Testing Policy**: Do **not** write or run unit tests or Roborazzi screenshot tests automatically (locally or in CI) unless the user explicitly asks. Keep existing test files intact in `app/src/test/` without deleting them.
 
 ## 2. Single-`:app` Layered Architecture (`com.brink.podcast`)
@@ -23,23 +23,19 @@ Exact `android/architecture-samples` (`todoapp`) layering inside `:app`:
 - **Networking & Images**: Ktor 3 (OkHttp) + Coil 3 (`coil-network-ktor3`). No Retrofit.
 - **Storage & Playback**: Room (KSP) + DataStore Preferences + Media3 (`ExoPlayer` + `MediaSessionService`) + Navigation 3.
 - **Local-First**: Zero cloud lock-in, zero analytics/telemetry, direct RSS feed import.
-- **UI & Liquid Glass**: `io.github.kyant0:backdrop` (`LocalLiquidGlassLevel` via Settings **Glassiness** slider `0.0f..1.0f`, bypass `drawBackdrop` below `0.02f`, floating chrome only). Standard Apple Podcasts floating mini-player morphing into expandable `NowPlayingSheet`.
+- **UI & Liquid Glass**: `io.github.kyant0:backdrop` (`LocalLiquidGlassLevel` via Settings **Glassiness** slider `0.0f..1.0f`, bypass `drawBackdrop` below `0.02f`, floating chrome only). Standard Apple Podcasts floating mini-player morphing into expandable `NowPlayingSheet`. Preserve transition/shader lifecycle invariants: never toggle `bypassBackdrop` or swap to `RectangleShape` mid-transition, never double-blur a `LayerBackdrop`, and gate offscreen backdrop capture when occluded or `< 0.02f` / API < 33.
 - **Edge-to-Edge & Adaptive UI**: Always account for `WindowInsets` (status bars & navigation bars) and use width-adaptive layouts rather than hardcoded column counts or device-specific padding constants.
 
 ## 4. Project Skills (`.agents/skills/`)
 Load and follow as applicable (see `.agents/pstack-models.md` for model budgets):
 - `android-layered-arch`
 - `liquid-glass-hig`
+- `compose-runtime-review`
 - `thermo-nuclear-code-quality-review`
-- `poteto-mode`
+- `visual-design-review`
+- `tdd`
 - `interrogate`
 - `blast-radius`
-- `setup-pstack`
-- `principle-model-the-domain`
-- `principle-subtract-before-you-add`
-- `principle-boundary-discipline`
-- `principle-type-system-discipline`
-- `principle-prove-it-works`
 
 ## 5. UI & Testing Rules
 - Preserve the existing `NowPlayingSheet` / `NowPlayingControls` player layout unless explicitly asked to redesign it.

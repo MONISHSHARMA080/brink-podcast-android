@@ -64,11 +64,14 @@ exceptions:
     active: true
 
 Compose:
+  ComposableNestingDepth:
+    active: true
+    composableNestingDepthThreshold: 6
   ComposableParamOrder:
     active: true
   CompositionLocalAllowlist:
     active: true
-    allowedCompositionLocals: LocalAdaptiveBottomScrimSetter,LocalBrinkColors,LocalIsDarkTheme,LocalLiquidGlassLevel
+    allowedCompositionLocals: LocalBrinkColors,LocalIsDarkTheme,LocalLiquidGlassLevel
   LambdaParameterInRestartableEffect:
     active: true
   ModifierClickableOrder:

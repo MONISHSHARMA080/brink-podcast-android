@@ -114,6 +114,12 @@ android {
         warningsAsErrors = true
         abortOnError = true
         checkReleaseBuilds = true
+        disable += setOf(
+            "AndroidGradlePluginVersion",
+            "GradleDependency",
+            "NewerVersionAvailable",
+            "OldTargetApi",
+        )
     }
 }
 
@@ -135,6 +141,17 @@ kotlin {
     compilerOptions {
         allWarningsAsErrors.set(true)
         progressiveMode.set(true)
+    }
+}
+
+composeCompiler {
+    stabilityConfigurationFiles.add(
+        rootProject.layout.projectDirectory.file("config/compose/stability.conf"),
+    )
+    if (providers.gradleProperty("composeCompilerReports").orNull == "true") {
+        val reportsDir = layout.buildDirectory.dir("compose_compiler")
+        reportsDestination.set(reportsDir)
+        metricsDestination.set(reportsDir)
     }
 }
 

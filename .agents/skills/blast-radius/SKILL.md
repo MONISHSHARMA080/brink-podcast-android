@@ -28,23 +28,25 @@ For each fact the change's safety depends on, get it as far down this list as is
 
 Step 4 is usually one small script that imports the same library the app ships and calls the exact function you're worried about.
 
+**Static Compose / AGSL / Transition Invariant Exception:** When reviewing Compose rendering, AGSL `drawBackdrop` shaders, or `SharedTransitionLayout` morphs (see `compose-runtime-review` and `liquid-glass-hig`), static invariant violations (such as toggling `bypassBackdrop` or swapping to `RectangleShape` mid-transition, stacking `Modifier.blur` on a `LayerBackdrop`, applying `CompositingStrategy.Offscreen` to scrolling lists, reading animation/gesture state in composition, or using `BoxWithConstraints` inside list rows) **MUST still be reported as confirmed static risks with exact `file:line` citations** — never silently dropped just because no on-device GPU test harness exists. Mark their proof level honestly as Step 2/3 (static code/library verification).
+
 ## Steps
 
 1. Read the change. The diff, the symbols it adds, changes, and deletes, and what it now does differently, including the part the diff doesn't spell out. Pull the PR and its commits.
 2. Find the one fact it's safe because of. Most changes that look risky are safe because of a single fact, like "this call only drops already-dead cache entries and does nothing else". Find that fact. If it holds, most risky cases are cleared at once. Spend your time here, not on a long list of maybes.
-3. Look where grep stops. Read the source of the library you call, and check its pinned version and any local patch. Work out when things run: microtasks, unmount and teardown, Solid versus React. Follow what a symbol search misses: the JSON an API returns, a DB column, a wire format, another language reading the same bytes, a feature flag, code three hops downstream.
-4. Be honest about each risk. Give it a real chance of happening and a real cost if it does. Keep the risks you confirmed. List the ones you checked and cleared separately. Cite a real `file:line`, a search that finds nothing is still an answer, and never make up a caller or an API.
-5. Prove the one fact. Write a script or test that runs the real code, run it, and paste what happened.
-6. For a big or wide change, run it as an `arena`. Ask more than one model the same question and merge the answers. Different models catch different real bugs.
+3. Look where grep stops. Read the source of the library you call, and check its pinned version and any local patch. Work out when things run: composition vs layout/draw phases, `SharedTransitionLayout` lookahead/approach passes, coroutine dispatchers, lifecycle teardown. Follow what a symbol search misses: the JSON an API returns, a DB column, a wire format, another language reading the same bytes, a feature flag, code three hops downstream.
+4. Be honest about each risk. Give it a real chance of happening and a real cost if it does. Keep the risks you confirmed (including static Compose/AGSL/transition invariant violations). List the ones you checked and cleared separately. Cite a real `file:line`, a search that finds nothing is still an answer, and never make up a caller or an API.
+5. Prove the one fact. Write a script or check that exercises the real code when feasible, run it, and paste what happened; if it requires on-device GPU hardware, prove it statically down to library source and state clearly where verification stopped.
+6. For a big or wide change, run multiple independent review passes (or spawn separate reviewer subagents) with the same prompt and merge the answers. Independent passes catch different real bugs.
 
 ## What to hand back
 
 - **What it does.** What changed, including the part that isn't obvious.
 - **The one fact it's safe because of.** State it, say which step you got it to, and show the proof. If you couldn't prove it, write unproven.
-- **Risks.** Each names how it breaks, the `file:line`, how likely and how bad, and how to check. Paste the proof for the ones that matter.
+- **Risks.** Each names how it breaks, the `file:line`, how likely and how bad, and how to check. Paste the proof (or static invariant citation) for the ones that matter.
 - **Cleared.** What you checked and why it's fine.
-- **Before you merge.** The cheapest test or repro that catches the real bug, including the script you wrote.
+- **Before you merge.** The cheapest check or repro that catches the real bug, including any script you wrote.
 
-Write it through `unslop`, cite real code, and strip anything private before it goes anywhere public.
+Keep the writeup crisp, concrete, and free of filler, cite real code, and strip anything private before it goes anywhere public.
 
 **Reply:** the writeup above, with the one safety fact either proven or marked unproven.
