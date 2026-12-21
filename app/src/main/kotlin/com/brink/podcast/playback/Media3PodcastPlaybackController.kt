@@ -62,7 +62,10 @@ class Media3PodcastPlaybackController(
     private val _snapshot = MutableStateFlow(PlaybackSnapshot())
     override val snapshot: StateFlow<PlaybackSnapshot> = _snapshot.asStateFlow()
 
-    private val exoPlayer: ExoPlayer = ExoPlayer.Builder(context.applicationContext)
+    private val exoPlayer: ExoPlayer = ExoPlayer.Builder(
+        context.applicationContext,
+        createAudioOnlyRenderersFactory(context.applicationContext),
+    )
         .setLooper(Looper.getMainLooper())
         .setAudioAttributes(
             AudioAttributes.Builder()

@@ -1,6 +1,7 @@
 package com.brink.podcast.playback
 
 import android.app.PendingIntent
+import android.content.Context
 import android.content.Intent
 import androidx.annotation.OptIn
 import androidx.media3.common.AudioAttributes
@@ -8,6 +9,10 @@ import androidx.media3.common.C
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.Renderer
+import androidx.media3.exoplayer.RenderersFactory
+import androidx.media3.exoplayer.audio.MediaCodecAudioRenderer
+import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
 import com.brink.podcast.MainActivity
@@ -18,6 +23,19 @@ internal object PlaybackPlayerBridge {
 }
 
 @OptIn(UnstableApi::class)
+internal fun createAudioOnlyRenderersFactory(context: Context): RenderersFactory =
+    RenderersFactory { handler, _, audioListener, _, _ ->
+        arrayOf<Renderer>(
+            MediaCodecAudioRenderer(
+                context,
+                MediaCodecSelector.DEFAULT,
+                handler,
+                audioListener,
+            ),
+        )
+    }
+
+@OptIn(UnstableApi::class)
 class PodcastPlaybackService : MediaSessionService() {
 
     private var mediaSession: MediaSession? = null
@@ -25,7 +43,10 @@ class PodcastPlaybackService : MediaSessionService() {
 
     override fun onCreate() {
         super.onCreate()
-        val player: Player = PlaybackPlayerBridge.sharedPlayer ?: ExoPlayer.Builder(this)
+        val player: Player = PlaybackPlayerBridge.sharedPlayer ?: ExoPlayer.Builder(
+            this,
+            createAudioOnlyRenderersFactory(applicationContext),
+        )
             .setAudioAttributes(
                 AudioAttributes.Builder()
                     .setUsage(C.USAGE_MEDIA)
