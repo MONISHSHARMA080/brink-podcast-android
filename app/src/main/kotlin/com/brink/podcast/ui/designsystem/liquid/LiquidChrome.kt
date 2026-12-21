@@ -713,10 +713,7 @@ fun LiquidMiniPlayer(
     val artworkShape = RoundedCornerShape(12.dp)
     val subtitle = formatMiniPlayerSubtitle(episode = episode, snapshot = snapshot)
 
-    val isTransitionActive = isPlayerSharedTransitionActive(
-        sharedTransitionScope = sharedTransitionScope,
-        animatedVisibilityScope = playerVisibilityScope,
-    )
+    val isTransitionActive = sharedTransitionScope?.isTransitionActive == true
     LiquidGlassSurface(
         backdrop = backdrop,
         shape = shape,

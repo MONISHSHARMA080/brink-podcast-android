@@ -23,35 +23,21 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.DeleteOutline
-import androidx.compose.material.icons.rounded.DragHandle
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.SwipeToDismissBox
-import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithCache
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.BlendMode
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.CompositingStrategy
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -65,7 +51,6 @@ import com.brink.podcast.ui.designsystem.components.formatCapsuleMinutes
 import com.brink.podcast.ui.designsystem.components.formatChapterTimestamp
 import com.brink.podcast.ui.designsystem.components.formatDuration
 import com.brink.podcast.ui.designsystem.liquid.LiquidGlassSurface
-import com.brink.podcast.ui.designsystem.theme.BrinkDestructive
 import com.brink.podcast.ui.designsystem.theme.LocalBrinkColors
 import com.brink.podcast.ui.designsystem.theme.tabularTextStyle
 import com.kyant.backdrop.Backdrop
@@ -92,10 +77,8 @@ internal fun ChaptersAndBookmarksStage(
     val episodeDurationMs = episode?.durationMs ?: 0L
 
     LazyColumn(
-        modifier = Modifier
-            .fillMaxSize()
-            .topScrollDissolve(),
-        contentPadding = PaddingValues(top = 8.dp, bottom = 24.dp),
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         item(key = "chapters_subheader") {
@@ -470,149 +453,59 @@ internal fun UpNextStage(
     currentEpisodeId: String?,
     onPlayEpisode: (Episode) -> Unit,
     onRemoveEpisode: (String) -> Unit,
-    currentPositionMs: Long = 0L,
-    currentDurationMs: Long = 0L,
-    onClearUpNext: () -> Unit = {},
 ) {
-    val currentEntry = remember(upNext, currentEpisodeId) {
-        upNext.firstOrNull { it.episode.id == currentEpisodeId }
-    }
-    val upcomingEntries = remember(upNext, currentEpisodeId) {
-        upNext.filterNot { it.episode.id == currentEpisodeId }
-    }
-
     LazyColumn(
-        modifier = Modifier
-            .fillMaxSize()
-            .topScrollDissolve(),
-        contentPadding = PaddingValues(top = 8.dp, bottom = 28.dp),
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(bottom = 24.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         if (upNext.isEmpty()) {
             item(key = "queue_empty") {
-                QueueEmptyState()
-            }
-        } else {
-            if (currentEntry != null) {
-                item(key = "queue_current_${currentEntry.episode.id}") {
-                    val effectiveDuration = currentDurationMs.takeIf { it > 0L }
-                        ?: currentEntry.episode.durationMs
-                    val effectivePosition = if (currentDurationMs > 0L) {
-                        currentPositionMs
-                    } else {
-                        currentEntry.episode.positionMs
-                    }
-                    val progress = if (effectiveDuration > 0L) {
-                        (effectivePosition.toFloat() / effectiveDuration.toFloat()).coerceIn(0.03f, 1f)
-                    } else {
-                        0f
-                    }
-                    ActiveQueueCapsule(
-                        episode = currentEntry.episode,
-                        remainingMs = (effectiveDuration - effectivePosition).coerceAtLeast(0L),
-                        progressFraction = progress,
-                        onPlay = { onPlayEpisode(currentEntry.episode) },
-                        modifier = Modifier.animateItem(),
-                    )
-                }
-            }
-
-            if (upcomingEntries.isNotEmpty()) {
-                item(key = "queue_up_next_header") {
-                    UpNextSectionHeader(
-                        count = upcomingEntries.size,
-                        onClear = onClearUpNext,
-                        modifier = Modifier.padding(
-                            top = if (currentEntry != null) 20.dp else 4.dp,
-                            bottom = 8.dp,
-                        ),
-                    )
-                }
-
-                itemsIndexed(
-                    items = upcomingEntries,
-                    key = { _, entry -> "${entry.queueOrder}_${entry.episode.id}" },
-                ) { index, entry ->
-                    val ep = entry.episode
-                    SwipeableUpNextRow(
-                        episode = ep,
-                        showDivider = index < upcomingEntries.lastIndex,
-                        onPlay = { onPlayEpisode(ep) },
-                        onRemove = { onRemoveEpisode(ep.id) },
-                        modifier = Modifier.animateItem(),
-                    )
-                }
-            } else {
-                item(key = "queue_up_next_empty") {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 32.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
                     Text(
-                        text = "Queue episodes from Home or Library to line them up next.",
+                        text = "Your Up Next queue is empty.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = SheetInkSecondary,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 20.dp, vertical = 28.dp),
                     )
                 }
+            }
+        } else {
+            itemsIndexed(
+                items = upNext,
+                key = { _, entry -> "${entry.queueOrder}_${entry.episode.id}" },
+            ) { _, entry ->
+                val ep = entry.episode
+                val isCurrent = ep.id == currentEpisodeId
+                QueueGlassRow(
+                    episode = ep,
+                    isCurrent = isCurrent,
+                    onPlay = { onPlayEpisode(ep) },
+                    onRemove = { onRemoveEpisode(ep.id) },
+                    modifier = Modifier.animateItem(),
+                )
             }
         }
     }
 }
 
 @Composable
-private fun QueueEmptyState() {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 24.dp, vertical = 44.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        Box(
-            modifier = Modifier
-                .size(54.dp)
-                .clip(CircleShape)
-                .background(Color.White.copy(alpha = 0.10f))
-                .border(0.5.dp, Color.White.copy(alpha = 0.18f), CircleShape),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                imageVector = Icons.AutoMirrored.Rounded.QueueMusic,
-                contentDescription = null,
-                tint = SheetInkSecondary,
-                modifier = Modifier.size(26.dp),
-            )
-        }
-        Text(
-            text = "Your queue is empty",
-            style = TextStyle(
-                fontSize = 16.sp,
-                lineHeight = 20.sp,
-                fontWeight = FontWeight.SemiBold,
-            ),
-            color = SheetInkPrimary,
-        )
-        Text(
-            text = "Use Play Next on any episode to build your Up Next list.",
-            style = TextStyle(
-                fontSize = 13.5.sp,
-                lineHeight = 18.sp,
-            ),
-            color = SheetInkSecondary,
-            textAlign = TextAlign.Center,
-        )
-    }
-}
-
-@Composable
-private fun ActiveQueueCapsule(
+private fun QueueGlassRow(
     episode: Episode,
-    remainingMs: Long,
-    progressFraction: Float,
+    isCurrent: Boolean,
     onPlay: () -> Unit,
+    onRemove: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val shape = RoundedCornerShape(20.dp)
-    val durationLabel = formatCapsuleMinutes(remainingMs)
+    val shape = RoundedCornerShape(if (isCurrent) 18.dp else 16.dp)
+    val fill = if (isCurrent) Color.White.copy(alpha = 0.18f) else Color.White.copy(alpha = 0.08f)
+    val borderColor = if (isCurrent) Color.White.copy(alpha = 0.30f) else Color.White.copy(alpha = 0.14f)
+    val borderWidth = if (isCurrent) 0.75.dp else 0.5.dp
+    val durationLabel = formatCapsuleMinutes((episode.durationMs - episode.positionMs).coerceAtLeast(0L))
     val metadataLine = listOf(episode.podcastTitle, durationLabel)
         .filter { it.isNotBlank() }
         .joinToString(" · ")
@@ -621,10 +514,10 @@ private fun ActiveQueueCapsule(
         modifier = modifier
             .fillMaxWidth()
             .clip(shape)
-            .background(Color.White.copy(alpha = 0.16f))
-            .border(width = 0.75.dp, color = Color.White.copy(alpha = 0.28f), shape = shape)
+            .background(fill)
+            .border(width = borderWidth, color = borderColor, shape = shape)
             .clickable(onClick = onPlay)
-            .padding(horizontal = 14.dp, vertical = 13.dp),
+            .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -634,40 +527,42 @@ private fun ActiveQueueCapsule(
             podcastTitle = episode.podcastTitle,
             contentDescription = episode.title,
             modifier = Modifier
-                .size(52.dp)
-                .clip(RoundedCornerShape(12.dp)),
+                .size(48.dp)
+                .clip(RoundedCornerShape(10.dp)),
         )
         Column(
             modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(3.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.GraphicEq,
-                    contentDescription = null,
-                    tint = SheetInkPrimary,
-                    modifier = Modifier.size(13.dp),
-                )
-                Text(
-                    text = "NOW PLAYING",
-                    style = TextStyle(
-                        fontSize = 10.5.sp,
-                        lineHeight = 13.sp,
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = 0.75.sp,
-                    ),
-                    color = SheetInkPrimary.copy(alpha = 0.86f),
-                )
+            if (isCurrent) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.GraphicEq,
+                        contentDescription = null,
+                        tint = SheetInkPrimary,
+                        modifier = Modifier.size(13.dp),
+                    )
+                    Text(
+                        text = "NOW PLAYING",
+                        style = TextStyle(
+                            fontSize = 10.5.sp,
+                            lineHeight = 13.sp,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 0.7.sp,
+                        ),
+                        color = SheetInkPrimary.copy(alpha = 0.85f),
+                    )
+                }
             }
             Text(
                 text = episode.title,
                 style = TextStyle(
                     fontSize = 15.sp,
                     lineHeight = 19.sp,
-                    fontWeight = FontWeight.Bold,
+                    fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.SemiBold,
                 ),
                 color = SheetInkPrimary,
                 maxLines = 1,
@@ -688,220 +583,24 @@ private fun ActiveQueueCapsule(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            if (progressFraction > 0f) {
-                Spacer(modifier = Modifier.height(3.dp))
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(3.dp)
-                        .clip(CircleShape)
-                        .background(Color.White.copy(alpha = 0.22f)),
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth(progressFraction)
-                            .height(3.dp)
-                            .clip(CircleShape)
-                            .background(Color.White),
-                    )
-                }
-            }
         }
-    }
-}
-
-@Composable
-private fun UpNextSectionHeader(
-    count: Int,
-    onClear: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(horizontal = 4.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            text = "UP NEXT · $count",
-            style = TextStyle(
-                fontSize = 11.5.sp,
-                lineHeight = 14.sp,
-                fontWeight = FontWeight.SemiBold,
-                letterSpacing = 0.85.sp,
-            ),
-            color = SheetInkSecondary,
-        )
         Box(
             modifier = Modifier
+                .size(30.dp)
                 .clip(CircleShape)
-                .background(Color.White.copy(alpha = 0.12f))
-                .border(0.5.dp, Color.White.copy(alpha = 0.22f), CircleShape)
-                .clickable(onClick = onClear)
-                .padding(horizontal = 12.dp, vertical = 5.dp),
+                .background(Color.White.copy(alpha = 0.10f))
+                .clickable(onClick = onRemove),
+            contentAlignment = Alignment.Center,
         ) {
-            Text(
-                text = "Clear",
-                style = TextStyle(
-                    fontSize = 12.sp,
-                    lineHeight = 15.sp,
-                    fontWeight = FontWeight.SemiBold,
-                ),
-                color = SheetInkPrimary,
+            Icon(
+                imageVector = Icons.Rounded.Close,
+                contentDescription = "Remove from Up Next",
+                tint = SheetInkSecondary,
+                modifier = Modifier.size(16.dp),
             )
         }
     }
 }
-
-@Composable
-private fun SwipeableUpNextRow(
-    episode: Episode,
-    showDivider: Boolean,
-    onPlay: () -> Unit,
-    onRemove: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val dismissState = rememberSwipeToDismissBoxState()
-    val durationLabel = formatCapsuleMinutes((episode.durationMs - episode.positionMs).coerceAtLeast(0L))
-    val metadataLine = listOf(episode.podcastTitle, durationLabel)
-        .filter { it.isNotBlank() }
-        .joinToString(" · ")
-
-    Column(modifier = modifier.fillMaxWidth()) {
-        SwipeToDismissBox(
-            state = dismissState,
-            enableDismissFromStartToEnd = false,
-            enableDismissFromEndToStart = true,
-            onDismiss = { direction ->
-                if (direction == SwipeToDismissBoxValue.EndToStart) {
-                    onRemove()
-                }
-            },
-            backgroundContent = {
-                if (dismissState.dismissDirection == SwipeToDismissBoxValue.EndToStart) {
-                    val revealAlpha = (dismissState.progress * 2.4f).coerceIn(0f, 1f)
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(vertical = 3.dp)
-                            .graphicsLayer { alpha = revealAlpha }
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(BrinkDestructive.copy(alpha = 0.88f))
-                            .padding(horizontal = 18.dp),
-                        contentAlignment = Alignment.CenterEnd,
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.DeleteOutline,
-                                contentDescription = "Remove from Up Next",
-                                tint = Color.White,
-                                modifier = Modifier.size(18.dp),
-                            )
-                            Text(
-                                text = "Remove",
-                                style = TextStyle(
-                                    fontSize = 13.sp,
-                                    lineHeight = 16.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                ),
-                                color = Color.White,
-                            )
-                        }
-                    }
-                }
-            },
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(14.dp))
-                    .clickable(onClick = onPlay)
-                    .padding(horizontal = 4.dp, vertical = 11.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                ArtworkImage(
-                    url = episode.effectiveArtworkUrl,
-                    seedId = episode.podcastId,
-                    podcastTitle = episode.podcastTitle,
-                    contentDescription = episode.title,
-                    modifier = Modifier
-                        .size(48.dp)
-                        .clip(RoundedCornerShape(10.dp)),
-                )
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(2.dp),
-                ) {
-                    Text(
-                        text = episode.title,
-                        style = TextStyle(
-                            fontSize = 15.sp,
-                            lineHeight = 19.sp,
-                            fontWeight = FontWeight.SemiBold,
-                        ),
-                        color = SheetInkPrimary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    if (metadataLine.isNotBlank()) {
-                        Text(
-                            text = metadataLine,
-                            style = tabularTextStyle(
-                                TextStyle(
-                                    fontSize = 12.5.sp,
-                                    lineHeight = 16.sp,
-                                    fontWeight = FontWeight.Normal,
-                                ),
-                            ),
-                            color = SheetInkSecondary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                }
-                Icon(
-                    imageVector = Icons.Rounded.DragHandle,
-                    contentDescription = null,
-                    tint = SheetInkTertiary,
-                    modifier = Modifier.size(20.dp),
-                )
-            }
-        }
-        if (showDivider) {
-            HorizontalDivider(
-                thickness = 0.5.dp,
-                color = SheetHairline,
-                modifier = Modifier.padding(start = 64.dp),
-            )
-        }
-    }
-}
-
-private fun Modifier.topScrollDissolve(): Modifier = this
-    .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
-    .drawWithCache {
-        val fadeHeight = 18.dp.toPx().coerceAtMost(size.height)
-        val topFadeBrush = Brush.verticalGradient(
-            colors = listOf(Color.Transparent, Color.Black),
-            startY = 0f,
-            endY = fadeHeight,
-        )
-        onDrawWithContent {
-            drawContent()
-            if (fadeHeight > 0f) {
-                drawRect(
-                    brush = topFadeBrush,
-                    size = Size(size.width, fadeHeight),
-                    blendMode = BlendMode.DstIn,
-                )
-            }
-        }
-    }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable

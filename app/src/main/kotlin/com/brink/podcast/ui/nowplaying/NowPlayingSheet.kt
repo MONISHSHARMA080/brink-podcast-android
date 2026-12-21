@@ -90,16 +90,13 @@ import com.brink.podcast.ui.designsystem.liquid.NowPlayingEnterTransition
 import com.brink.podcast.ui.designsystem.liquid.NowPlayingExitTransition
 import com.brink.podcast.ui.designsystem.liquid.NowPlayingTransitionKeys
 import com.brink.podcast.ui.designsystem.liquid.brinkPressScale
-import com.brink.podcast.ui.designsystem.liquid.isPlayerSharedTransitionActive
 import com.brink.podcast.ui.designsystem.liquid.optionalSharedBounds
 import com.brink.podcast.ui.designsystem.liquid.optionalSharedElement
 import com.brink.podcast.ui.designsystem.liquid.optionalSkipToLookaheadSize
 import com.brink.podcast.ui.designsystem.liquid.rememberDynamicOverlayClip
 import com.brink.podcast.ui.designsystem.liquid.rememberTransitionCornerRadiusState
-import com.brink.podcast.ui.designsystem.theme.LocalLiquidGlassLevel
 import com.brink.podcast.ui.designsystem.theme.tabularTextStyle
 import com.kyant.backdrop.Backdrop
-import com.kyant.backdrop.backdrops.LayerBackdrop
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import dev.zacsweers.metrox.viewmodel.metroViewModel
@@ -135,12 +132,9 @@ fun NowPlayingSheet(
         onSelectSleepTimer = viewModel::setSleepTimer,
         onSetStageMode = viewModel::setStageMode,
         onToggleFavorite = viewModel::toggleFavoriteEpisode,
-        onToggleBookmark = viewModel::toggleQuickBookmark,
         onAddBookmark = viewModel::addQuickBookmark,
         onPlayQueueEpisode = viewModel::playQueueEpisode,
         onRemoveQueueEpisode = viewModel::removeQueueEpisode,
-        onClearUpNext = viewModel::clearUpNext,
-        onDismissActionFeedback = viewModel::dismissActionFeedback,
         sharedTransitionScope = sharedTransitionScope,
         animatedVisibilityScope = animatedVisibilityScope,
     )
@@ -162,12 +156,9 @@ internal fun NowPlayingSheetContent(
     onSelectSleepTimer: (Int?) -> Unit = {},
     onSetStageMode: (NowPlayingStageMode) -> Unit = {},
     onToggleFavorite: () -> Unit = {},
-    onToggleBookmark: () -> Unit = {},
     onAddBookmark: () -> Unit = {},
     onPlayQueueEpisode: (Episode) -> Unit = {},
     onRemoveQueueEpisode: (String) -> Unit = {},
-    onClearUpNext: () -> Unit = {},
-    onDismissActionFeedback: () -> Unit = {},
     sharedTransitionScope: SharedTransitionScope? = null,
     animatedVisibilityScope: AnimatedVisibilityScope? = null,
 ) {
@@ -278,19 +269,11 @@ internal fun NowPlayingSheetContent(
                 )
             },
     ) {
-        val isSharedTransitionActive = isPlayerSharedTransitionActive(
-            sharedTransitionScope = sharedTransitionScope,
-            animatedVisibilityScope = animatedVisibilityScope,
-        )
-        val showModalBackdropStage = isStageModalOpen || backdropScrimAlphaState.value > 0.01f
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .nowPlayingStageBackdrop(
-                    backdrop = backdrop,
-                    showModalBackdropStage = showModalBackdropStage,
-                    isSharedTransitionActive = isSharedTransitionActive,
-                ),
+                .background(Color.Black)
+                .layerBackdrop(backdrop),
         ) {
             Box(
                 modifier = Modifier
@@ -328,7 +311,7 @@ internal fun NowPlayingSheetContent(
                     onSkipBackward = onSkipBackward,
                     onSkipForward = onSkipForward,
                     onToggleFavorite = onToggleFavorite,
-                    onToggleBookmark = onToggleBookmark,
+                    onAddBookmark = onAddBookmark,
                     onOpenChapters = {
                         activePopover = ActiveNowPlayingPopover.None
                         onSetStageMode(NowPlayingStageMode.Chapters)
@@ -354,11 +337,24 @@ internal fun NowPlayingSheetContent(
             }
         }
 
-        if (showModalBackdropStage) {
-            NowPlayingModalBackdropScrim(
-                alphaProvider = { backdropScrimAlphaState.value },
-                dismissible = isStageModalOpen,
-                onDismiss = { onSetStageMode(NowPlayingStageMode.Artwork) },
+        if (isStageModalOpen || backdropScrimAlphaState.value > 0.01f) {
+            val scrimInteractionSource = remember { MutableInteractionSource() }
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer { alpha = backdropScrimAlphaState.value }
+                    .background(Color.Black)
+                    .then(
+                        if (isStageModalOpen) {
+                            Modifier.clickable(
+                                interactionSource = scrimInteractionSource,
+                                indication = null,
+                                onClick = { onSetStageMode(NowPlayingStageMode.Artwork) },
+                            )
+                        } else {
+                            Modifier
+                        },
+                    ),
             )
         }
 
@@ -379,16 +375,6 @@ internal fun NowPlayingSheetContent(
                 .navigationBarsPadding()
                 .padding(horizontal = 20.dp)
                 .padding(bottom = 84.dp),
-        )
-
-        NowPlayingActionFeedbackOverlay(
-            backdrop = backdrop,
-            feedback = uiState.actionFeedback,
-            onOpenBookmarks = {
-                activePopover = ActiveNowPlayingPopover.None
-                onSetStageMode(NowPlayingStageMode.Chapters)
-            },
-            onDismiss = onDismissActionFeedback,
         )
 
         AnimatedVisibility(
@@ -420,11 +406,8 @@ internal fun NowPlayingSheetContent(
                 palette = palette,
                 upNext = uiState.upNext,
                 currentEpisodeId = episode?.id,
-                currentPositionMs = snapshot.positionMs,
-                currentDurationMs = snapshot.durationMs,
                 onPlayEpisode = onPlayQueueEpisode,
                 onRemoveEpisode = onRemoveQueueEpisode,
-                onClearUpNext = onClearUpNext,
                 onClose = { onSetStageMode(NowPlayingStageMode.Artwork) },
             )
         }
@@ -441,31 +424,27 @@ private fun LiquidGlassPlayerModalSheet(
     subtitle: String? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val glassiness = LocalLiquidGlassLevel.current.coerceIn(0f, 1f)
     val sheetShape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp)
-    val sheetTint = remember(palette.topColor, palette.isLightCanvas, glassiness) {
+    val sheetTint = remember(palette.topColor, palette.isLightCanvas) {
         val supportsBackdropShader = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
-        val glassAlpha = if (supportsBackdropShader) 0.72f else 0.88f
-        val effectiveAlpha = 0.98f + (glassAlpha - 0.98f) * glassiness
         lerp(
             start = palette.topColor,
             stop = Color(0xFF0A0D12),
             fraction = if (palette.isLightCanvas) 0.58f else 0.42f,
-        ).copy(alpha = effectiveAlpha)
+        ).copy(alpha = if (supportsBackdropShader) 0.80f else 0.91f)
     }
-    val sheenStrength = 0.35f + 0.65f * glassiness
-    val topSheenBrush = remember(sheenStrength) {
+    val topSheenBrush = remember {
         Brush.verticalGradient(
-            0.0f to Color.White.copy(alpha = 0.12f * sheenStrength),
-            0.22f to Color.White.copy(alpha = 0.03f * sheenStrength),
+            0.0f to Color.White.copy(alpha = 0.11f),
+            0.22f to Color.White.copy(alpha = 0.03f),
             0.45f to Color.Transparent,
         )
     }
-    val rimBrush = remember(sheenStrength) {
+    val rimBrush = remember {
         Brush.verticalGradient(
             colors = listOf(
-                Color.White.copy(alpha = 0.32f * sheenStrength),
-                Color.White.copy(alpha = 0.09f * sheenStrength),
+                Color.White.copy(alpha = 0.30f),
+                Color.White.copy(alpha = 0.08f),
                 Color.Transparent,
             ),
         )
@@ -617,11 +596,8 @@ private fun UpNextModalView(
     palette: ArtworkCanvasPalette,
     upNext: List<com.brink.podcast.model.QueueEntry>,
     currentEpisodeId: String?,
-    currentPositionMs: Long,
-    currentDurationMs: Long,
     onPlayEpisode: (Episode) -> Unit,
     onRemoveEpisode: (String) -> Unit,
-    onClearUpNext: () -> Unit,
     onClose: () -> Unit,
 ) {
     val queueSubtitle = remember(upNext) {
@@ -646,11 +622,8 @@ private fun UpNextModalView(
         UpNextStage(
             upNext = upNext,
             currentEpisodeId = currentEpisodeId,
-            currentPositionMs = currentPositionMs,
-            currentDurationMs = currentDurationMs,
             onPlayEpisode = onPlayEpisode,
             onRemoveEpisode = onRemoveEpisode,
-            onClearUpNext = onClearUpNext,
         )
     }
 }
@@ -672,7 +645,7 @@ private fun NowPlayingArtworkStage(
     onSkipBackward: () -> Unit,
     onSkipForward: () -> Unit,
     onToggleFavorite: () -> Unit,
-    onToggleBookmark: () -> Unit,
+    onAddBookmark: () -> Unit,
     onOpenChapters: () -> Unit,
     onOpenQueue: () -> Unit,
     onOpenAudioOutput: () -> Unit,
@@ -864,11 +837,9 @@ private fun NowPlayingArtworkStage(
                 playbackSpeed = snapshot.playbackSpeed,
                 onFavorite = onToggleFavorite,
                 onToggleSpeed = { onTogglePopover(ActiveNowPlayingPopover.SpeedAndEffects) },
-                onBookmark = onToggleBookmark,
+                onBookmark = onAddBookmark,
                 onOpenQueue = onOpenQueue,
                 onOpenChapters = onOpenChapters,
-                isFavorite = uiState.isFavorite,
-                isBookmarked = uiState.isBookmarked,
             )
         }
 
@@ -976,37 +947,3 @@ private fun NowPlayingPopoverOverlay(
 
 private fun Modifier.backdropBlurIfNeeded(radius: Dp): Modifier =
     if (radius > 0.5.dp) blur(radius) else this
-
-private fun Modifier.nowPlayingStageBackdrop(
-    backdrop: LayerBackdrop,
-    showModalBackdropStage: Boolean,
-    isSharedTransitionActive: Boolean,
-): Modifier {
-    val withStageBg = if (showModalBackdropStage) background(Color.Black) else this
-    return if (isSharedTransitionActive) withStageBg else withStageBg.layerBackdrop(backdrop)
-}
-
-@Composable
-private fun NowPlayingModalBackdropScrim(
-    alphaProvider: () -> Float,
-    dismissible: Boolean,
-    onDismiss: () -> Unit,
-) {
-    val scrimInteractionSource = remember { MutableInteractionSource() }
-    val dismissModifier = if (dismissible) {
-        Modifier.clickable(
-            interactionSource = scrimInteractionSource,
-            indication = null,
-            onClick = onDismiss,
-        )
-    } else {
-        Modifier
-    }
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .graphicsLayer { alpha = alphaProvider() }
-            .background(Color.Black)
-            .then(dismissModifier),
-    )
-}
