@@ -57,6 +57,9 @@ class SettingsViewModel(
         glassinessSaveJob = viewModelScope.launch {
             delay(GLASSINESS_SAVE_DEBOUNCE_MS)
             settingsRepository.setGlassiness(clamped)
+            if (pendingGlassiness.value == clamped) {
+                pendingGlassiness.value = null
+            }
         }
     }
 
@@ -96,6 +99,6 @@ class SettingsViewModel(
     }
 
     private companion object {
-        const val GLASSINESS_SAVE_DEBOUNCE_MS = 40L
+        const val GLASSINESS_SAVE_DEBOUNCE_MS = 150L
     }
 }

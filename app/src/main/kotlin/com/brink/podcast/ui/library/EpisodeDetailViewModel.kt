@@ -94,8 +94,10 @@ class EpisodeDetailViewModel(
                 episodeRepository.deleteDownload(episode.id)
                 statusMessage.value = "Download deleted"
             } else {
-                episodeRepository.downloadEpisode(episode.id)
                 statusMessage.value = "Downloading episode"
+                episodeRepository.downloadEpisode(episode.id)
+                    .onSuccess { statusMessage.value = "Episode downloaded" }
+                    .onFailure { statusMessage.value = it.message ?: "Download failed" }
             }
         }
     }
@@ -116,12 +118,7 @@ class EpisodeDetailViewModel(
 
     fun toggleBookmark() {
         val episode = uiState.value.episode ?: return
-        val currentSnapshot = playbackController.snapshot.value
-        val positionMs = if (currentSnapshot.currentEpisode?.id == episode.id) {
-            currentSnapshot.positionMs
-        } else {
-            episode.positionMs
-        }
+        val positionMs = resolveActivePositionMs(episode)
         viewModelScope.launch {
             val added = episodeRepository.toggleBookmark(
                 episodeId = episode.id,
@@ -133,12 +130,7 @@ class EpisodeDetailViewModel(
 
     fun addQuickBookmark() {
         val episode = uiState.value.episode ?: return
-        val currentSnapshot = playbackController.snapshot.value
-        val positionMs = if (currentSnapshot.currentEpisode?.id == episode.id) {
-            currentSnapshot.positionMs
-        } else {
-            episode.positionMs
-        }
+        val positionMs = resolveActivePositionMs(episode)
         viewModelScope.launch {
             episodeRepository.addBookmark(
                 episodeId = episode.id,
@@ -158,5 +150,14 @@ class EpisodeDetailViewModel(
 
     fun dismissStatus() {
         statusMessage.value = null
+    }
+
+    private fun resolveActivePositionMs(episode: Episode): Long {
+        val currentSnapshot = playbackController.snapshot.value
+        return if (currentSnapshot.currentEpisode?.id == episode.id) {
+            currentSnapshot.positionMs
+        } else {
+            episode.positionMs
+        }
     }
 }

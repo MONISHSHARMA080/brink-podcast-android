@@ -8,7 +8,6 @@ import com.brink.podcast.data.repository.QueueRepository
 import com.brink.podcast.model.AppScope
 import com.brink.podcast.model.Bookmark
 import com.brink.podcast.model.Episode
-import com.brink.podcast.model.Podcast
 import com.brink.podcast.model.QueueEntry
 import com.brink.podcast.playback.PodcastPlaybackController
 import dev.zacsweers.metro.ContributesIntoMap
@@ -25,7 +24,6 @@ data class HomeUiState(
     val upNextCards: List<Episode> = emptyList(),
     val continueListening: List<Episode> = emptyList(),
     val recentReleases: List<Episode> = emptyList(),
-    val followedShows: List<Podcast> = emptyList(),
     val bookmarkedEpisodeIds: Set<String> = emptySet(),
     val isRefreshing: Boolean = false,
     val errorMessage: String? = null,
@@ -47,10 +45,9 @@ class HomeViewModel(
     private val homeData = combine(
         queueRepository.observeQueue(),
         episodeRepository.observeAllEpisodes(),
-        podcastRepository.observePodcasts(),
         episodeRepository.observeAllBookmarks(),
-    ) { queue, episodes, podcasts, bookmarks ->
-        HomeDataSnapshot(queue = queue, episodes = episodes, podcasts = podcasts, bookmarks = bookmarks)
+    ) { queue, episodes, bookmarks ->
+        HomeDataSnapshot(queue = queue, episodes = episodes, bookmarks = bookmarks)
     }
 
     val uiState: StateFlow<HomeUiState> = combine(
@@ -61,7 +58,6 @@ class HomeViewModel(
         buildHomeUiState(
             queue = data.queue,
             allEpisodes = data.episodes,
-            podcasts = data.podcasts,
             bookmarks = data.bookmarks,
             refreshing = refreshing,
             error = error,
@@ -77,9 +73,12 @@ class HomeViewModel(
         viewModelScope.launch {
             isRefreshing.value = true
             errorMessage.value = null
-            podcastRepository.refreshAllPodcasts()
-                .onFailure { errorMessage.value = it.message ?: "Unable to refresh feeds" }
-            isRefreshing.value = false
+            try {
+                podcastRepository.refreshAllPodcasts()
+                    .onFailure { errorMessage.value = it.message ?: "Unable to refresh feeds" }
+            } finally {
+                isRefreshing.value = false
+            }
         }
     }
 
@@ -107,25 +106,19 @@ class HomeViewModel(
 private data class HomeDataSnapshot(
     val queue: List<QueueEntry>,
     val episodes: List<Episode>,
-    val podcasts: List<Podcast>,
     val bookmarks: List<Bookmark>,
 )
 
 private fun buildHomeUiState(
     queue: List<QueueEntry>,
     allEpisodes: List<Episode>,
-    podcasts: List<Podcast>,
     bookmarks: List<Bookmark>,
     refreshing: Boolean,
     error: String?,
 ): HomeUiState {
-    val inProgress = allEpisodes
-        .filter { !it.isPlayed && it.positionMs > 0L }
-        .sortedByDescending { it.publishedEpochMs }
-
-    val unplayedLatest = allEpisodes
-        .filter { !it.isPlayed }
-        .sortedByDescending { it.publishedEpochMs }
+    val sortedByRecency = allEpisodes.sortedByDescending { it.publishedEpochMs }
+    val unplayedLatest = sortedByRecency.filter { !it.isPlayed }
+    val inProgress = unplayedLatest.filter { it.positionMs > 0L }
 
     val upNextCards = buildList {
         val seen = HashSet<String>()
@@ -139,7 +132,7 @@ private fun buildHomeUiState(
             if (size < MAX_HERO_CARDS && seen.add(episode.id)) add(episode)
         }
         if (isEmpty()) {
-            allEpisodes.take(MAX_HERO_CARDS).forEach { episode ->
+            sortedByRecency.take(MAX_HERO_CARDS).forEach { episode ->
                 if (seen.add(episode.id)) add(episode)
             }
         }
@@ -148,8 +141,7 @@ private fun buildHomeUiState(
     return HomeUiState(
         upNextCards = upNextCards,
         continueListening = inProgress.take(8),
-        recentReleases = allEpisodes.sortedByDescending { it.publishedEpochMs }.take(10),
-        followedShows = podcasts.take(12),
+        recentReleases = sortedByRecency.take(10),
         bookmarkedEpisodeIds = bookmarks.asSequence().map { it.episodeId }.toSet(),
         isRefreshing = refreshing,
         errorMessage = error,

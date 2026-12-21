@@ -27,9 +27,7 @@ fun formatChapterTimestamp(ms: Long): String {
 }
 
 fun formatRemaining(ms: Long, speed: Float = 1f): String {
-    val safeSpeed = speed.coerceAtLeast(0.25f)
-    val adjustedMs = (ms.coerceAtLeast(0L) / safeSpeed).roundToLong()
-    val totalSeconds = (adjustedMs / 1_000L).coerceAtLeast(0L)
+    val totalSeconds = adjustedRemainingSeconds(ms, speed)
     if (totalSeconds <= 0L) return "Done"
     if (totalSeconds < 60L) return "${totalSeconds}s left"
 
@@ -44,9 +42,7 @@ fun formatRemaining(ms: Long, speed: Float = 1f): String {
 }
 
 fun formatCapsuleMinutes(ms: Long, speed: Float = 1f): String {
-    val safeSpeed = speed.coerceAtLeast(0.25f)
-    val adjustedMs = (ms.coerceAtLeast(0L) / safeSpeed).roundToLong()
-    val totalSeconds = (adjustedMs / 1_000L).coerceAtLeast(0L)
+    val totalSeconds = adjustedRemainingSeconds(ms, speed)
     if (totalSeconds <= 0L) return "Done"
     if (totalSeconds < 60L) return "${totalSeconds}s"
 
@@ -60,23 +56,6 @@ fun formatCapsuleMinutes(ms: Long, speed: Float = 1f): String {
     }
 }
 
-fun formatHeroRemaining(ms: Long, speed: Float = 1f): String {
-    val safeSpeed = speed.coerceAtLeast(0.25f)
-    val adjustedMs = (ms.coerceAtLeast(0L) / safeSpeed).roundToLong()
-    val totalSeconds = (adjustedMs / 1_000L).coerceAtLeast(0L)
-    if (totalSeconds <= 0L) return "Play again"
-    if (totalSeconds < 60L) return "${totalSeconds}s left"
-
-    val totalMinutes = (totalSeconds + 30L) / 60L
-    val hours = totalMinutes / 60L
-    val minutes = totalMinutes % 60L
-    return when {
-        hours > 0L && minutes > 0L -> "${hours}h ${minutes}m left"
-        hours > 0L -> "${hours}h left"
-        else -> "$minutes min left"
-    }
-}
-
 fun formatEditorialDuration(ms: Long): String {
     val totalMinutes = ((ms.coerceAtLeast(0L) / 1_000L) + 30L) / 60L
     val hours = totalMinutes / 60L
@@ -87,6 +66,12 @@ fun formatEditorialDuration(ms: Long): String {
         minutes > 0L -> "$minutes min"
         else -> "1 min"
     }
+}
+
+private fun adjustedRemainingSeconds(ms: Long, speed: Float): Long {
+    val safeSpeed = speed.coerceAtLeast(0.25f)
+    val adjustedMs = (ms.coerceAtLeast(0L) / safeSpeed).roundToLong()
+    return (adjustedMs / 1_000L).coerceAtLeast(0L)
 }
 
 private val EditorialDateFormatter: DateTimeFormatter =

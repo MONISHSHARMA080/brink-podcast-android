@@ -26,17 +26,12 @@ object SystemPlatformActions {
                 append(episode.audioUrl)
             }
         }
-        val sendIntent = Intent(Intent.ACTION_SEND).apply {
-            type = "text/plain"
-            putExtra(Intent.EXTRA_SUBJECT, episode.title)
-            putExtra(Intent.EXTRA_TEXT, body)
-        }
-        val chooser = Intent.createChooser(sendIntent, "Share Episode").apply {
-            if (context !is Activity) {
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            }
-        }
-        val _ = runCatching { context.startActivity(chooser) }
+        sharePlainText(
+            context = context,
+            subject = episode.title,
+            body = body,
+            chooserTitle = "Share Episode",
+        )
     }
 
     fun sharePodcast(context: Context, podcast: Podcast) {
@@ -48,39 +43,41 @@ object SystemPlatformActions {
                 append(podcast.feedUrl)
             }
         }
-        val sendIntent = Intent(Intent.ACTION_SEND).apply {
-            type = "text/plain"
-            putExtra(Intent.EXTRA_SUBJECT, podcast.title)
-            putExtra(Intent.EXTRA_TEXT, body)
-        }
-        val chooser = Intent.createChooser(sendIntent, "Share Podcast").apply {
-            if (context !is Activity) {
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            }
-        }
-        val _ = runCatching { context.startActivity(chooser) }
+        sharePlainText(
+            context = context,
+            subject = podcast.title,
+            body = body,
+            chooserTitle = "Share Podcast",
+        )
     }
 
     fun openAudioOutputSwitcher(context: Context) {
-        val launchedDialog = runCatching {
-            val dialogIntent = Intent(ACTION_LAUNCH_MEDIA_OUTPUT_DIALOG).apply {
-                putExtra(EXTRA_PACKAGE_NAME, context.packageName)
-                if (context !is Activity) {
-                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                }
-            }
-            context.startActivity(dialogIntent)
-        }.isSuccess
-
-        if (!launchedDialog) {
-            val _ = runCatching {
-                val fallbackIntent = Intent(Settings.ACTION_BLUETOOTH_SETTINGS).apply {
-                    if (context !is Activity) {
-                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                    }
-                }
-                context.startActivity(fallbackIntent)
-            }
+        val dialogIntent = Intent(ACTION_LAUNCH_MEDIA_OUTPUT_DIALOG).apply {
+            putExtra(EXTRA_PACKAGE_NAME, context.packageName)
         }
+        if (!startActivitySafely(context, dialogIntent)) {
+            startActivitySafely(context, Intent(Settings.ACTION_BLUETOOTH_SETTINGS))
+        }
+    }
+
+    private fun sharePlainText(
+        context: Context,
+        subject: String,
+        body: String,
+        chooserTitle: String,
+    ) {
+        val sendIntent = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_SUBJECT, subject)
+            putExtra(Intent.EXTRA_TEXT, body)
+        }
+        startActivitySafely(context, Intent.createChooser(sendIntent, chooserTitle))
+    }
+
+    private fun startActivitySafely(context: Context, intent: Intent): Boolean {
+        if (context !is Activity) {
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        return runCatching { context.startActivity(intent) }.isSuccess
     }
 }

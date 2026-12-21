@@ -4,13 +4,13 @@ import com.brink.podcast.data.source.local.EpisodeDao
 import com.brink.podcast.data.source.local.EpisodeEntity
 import com.brink.podcast.data.source.local.PodcastDao
 import com.brink.podcast.data.source.local.PodcastEntity
+import com.brink.podcast.data.source.network.PodcastNetworkDataSource
 import com.brink.podcast.model.AppScope
 import com.brink.podcast.model.ChartPodcast
 import com.brink.podcast.model.DirectoryPodcast
 import com.brink.podcast.model.Podcast
 import com.brink.podcast.model.PodcastPreview
 import com.brink.podcast.model.normalizeFeedUrl
-import com.brink.podcast.data.source.network.PodcastNetworkDataSource
 import dev.zacsweers.metro.ContributesBinding
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
@@ -22,8 +22,8 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
-import javax.xml.XMLConstants
 
 @Suppress("TooGenericExceptionCaught")
 internal inline fun <R> runCatchingCancellable(block: () -> R): Result<R> =
@@ -190,9 +190,13 @@ class DefaultPodcastRepository(
     override suspend fun fetchTopPodcasts(countryCode: String, limit: Int): Result<List<ChartPodcast>> =
         withContext(ioDispatcher) {
             runCatchingCancellable {
-                val key = "${countryCode.trim().lowercase()}_$limit"
+                val normalizedCountry = countryCode.trim().lowercase(Locale.US).ifBlank { "us" }
+                val key = "${normalizedCountry}_$limit"
                 topChartsCache[key]?.let { return@runCatchingCancellable it }
-                val fetched = networkDataSource.fetchTopPodcasts(countryCode = countryCode, limit = limit)
+                val fetched = networkDataSource.fetchTopPodcasts(
+                    countryCode = normalizedCountry,
+                    limit = limit,
+                )
                 if (fetched.isNotEmpty()) {
                     topChartsCache[key] = fetched
                 }

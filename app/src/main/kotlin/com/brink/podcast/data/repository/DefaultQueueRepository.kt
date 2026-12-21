@@ -33,44 +33,24 @@ class DefaultQueueRepository(
             .map { rows -> rows.map { it.toDomain() } }
             .flowOn(ioDispatcher)
 
-    override suspend fun enqueueNext(episodeId: String) = withContext(ioDispatcher) {
-        mutex.withLock {
-            val current = queueDao.getQueueItems()
-                .map { it.episodeId }
-                .filterNot { it == episodeId }
-            val updated = listOf(episodeId) + current
-            queueDao.replaceQueue(updated.toQueueEntities())
-        }
+    override suspend fun enqueueNext(episodeId: String) = mutateQueue { current ->
+        listOf(episodeId) + current.filterNot { it == episodeId }
     }
 
-    override suspend fun enqueueLast(episodeId: String) = withContext(ioDispatcher) {
-        mutex.withLock {
-            val current = queueDao.getQueueItems()
-                .map { it.episodeId }
-                .filterNot { it == episodeId }
-            val updated = current + episodeId
-            queueDao.replaceQueue(updated.toQueueEntities())
-        }
+    override suspend fun enqueueLast(episodeId: String) = mutateQueue { current ->
+        current.filterNot { it == episodeId } + episodeId
     }
 
-    override suspend fun removeFromQueue(episodeId: String) = withContext(ioDispatcher) {
-        mutex.withLock {
-            val updated = queueDao.getQueueItems()
-                .map { it.episodeId }
-                .filterNot { it == episodeId }
-            queueDao.replaceQueue(updated.toQueueEntities())
-        }
+    override suspend fun removeFromQueue(episodeId: String) = mutateQueue { current ->
+        current.filterNot { it == episodeId }
     }
 
-    override suspend fun moveQueueItem(fromIndex: Int, toIndex: Int) = withContext(ioDispatcher) {
-        mutex.withLock {
-            val current = queueDao.getQueueItems().map { it.episodeId }.toMutableList()
-            if (fromIndex !in current.indices || toIndex !in current.indices || fromIndex == toIndex) {
-                return@withLock
-            }
-            val item = current.removeAt(fromIndex)
-            current.add(toIndex, item)
-            queueDao.replaceQueue(current.toQueueEntities())
+    override suspend fun moveQueueItem(fromIndex: Int, toIndex: Int) = mutateQueue { current ->
+        if (fromIndex !in current.indices || toIndex !in current.indices || fromIndex == toIndex) {
+            return@mutateQueue null
+        }
+        current.toMutableList().apply {
+            add(toIndex, removeAt(fromIndex))
         }
     }
 
@@ -79,6 +59,15 @@ class DefaultQueueRepository(
             queueDao.clearQueue()
         }
     }
+
+    private suspend inline fun mutateQueue(crossinline transform: (List<String>) -> List<String>?) =
+        withContext(ioDispatcher) {
+            mutex.withLock {
+                val current = queueDao.getQueueItems().map { it.episodeId }
+                val updated = transform(current) ?: return@withLock
+                queueDao.replaceQueue(updated.toQueueEntities())
+            }
+        }
 
     private fun List<String>.toQueueEntities(): List<QueueItemEntity> =
         mapIndexed { index, id -> QueueItemEntity(episodeId = id, queueOrder = index) }

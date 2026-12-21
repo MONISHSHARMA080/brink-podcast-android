@@ -7,10 +7,10 @@ import com.brink.podcast.data.source.local.EpisodeDao
 import com.brink.podcast.data.source.local.EpisodeEntity
 import com.brink.podcast.data.source.local.PodcastDao
 import com.brink.podcast.data.source.local.PodcastEntity
+import com.brink.podcast.data.source.network.PodcastNetworkDataSource
 import com.brink.podcast.model.AppScope
 import com.brink.podcast.model.Bookmark
 import com.brink.podcast.model.Episode
-import com.brink.podcast.data.source.network.PodcastNetworkDataSource
 import dev.zacsweers.metro.ContributesBinding
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
@@ -88,13 +88,18 @@ class DefaultEpisodeRepository(
             runCatchingCancellable {
                 val episode = episodeDao.getEpisode(episodeId)
                     ?: error("Episode not found: $episodeId")
-                val episodesDir = File(application.filesDir, "episodes")
+                val episodesDir = File(application.filesDir, EPISODES_DIR)
                 val destination = File(episodesDir, "${episode.id}.mp3")
                 networkDataSource.downloadFile(url = episode.audioUrl, destination = destination)
-                episodeDao.updateLocalFilePath(
-                    episodeId = episodeId,
-                    localFilePath = destination.absolutePath,
-                )
+                try {
+                    episodeDao.updateLocalFilePath(
+                        episodeId = episodeId,
+                        localFilePath = destination.absolutePath,
+                    )
+                } catch (e: Throwable) {
+                    val _ = runCatching { destination.delete() }
+                    throw e
+                }
                 destination.absolutePath
             }
         }
@@ -113,15 +118,14 @@ class DefaultEpisodeRepository(
         title: String,
         note: String,
     ) = withContext(ioDispatcher) {
-        val bookmark = BookmarkEntity(
-            id = UUID.randomUUID().toString(),
-            episodeId = episodeId,
-            positionMs = positionMs.coerceAtLeast(0L),
-            title = title.trim().ifBlank { "Bookmark" },
-            note = note.trim(),
-            createdEpochMs = System.currentTimeMillis(),
+        bookmarkDao.upsertBookmark(
+            buildBookmarkEntity(
+                episodeId = episodeId,
+                positionMs = positionMs,
+                title = title,
+                note = note,
+            ),
         )
-        bookmarkDao.upsertBookmark(bookmark)
     }
 
     override suspend fun toggleBookmark(episodeId: String, positionMs: Long): Boolean =
@@ -130,15 +134,13 @@ class DefaultEpisodeRepository(
                 bookmarkDao.deleteBookmarksForEpisode(episodeId)
                 false
             } else {
-                val episodeTitle = episodeDao.getEpisode(episodeId)?.title?.trim().orEmpty()
+                val episodeTitle = episodeDao.getEpisode(episodeId)?.title.orEmpty()
                 bookmarkDao.upsertBookmark(
-                    BookmarkEntity(
-                        id = UUID.randomUUID().toString(),
+                    buildBookmarkEntity(
                         episodeId = episodeId,
-                        positionMs = positionMs.coerceAtLeast(0L),
-                        title = episodeTitle.ifBlank { "Bookmark" },
+                        positionMs = positionMs,
+                        title = episodeTitle,
                         note = "",
-                        createdEpochMs = System.currentTimeMillis(),
                     ),
                 )
                 true
@@ -164,5 +166,23 @@ class DefaultEpisodeRepository(
 
     override suspend fun deleteBookmark(bookmarkId: String) = withContext(ioDispatcher) {
         bookmarkDao.deleteBookmark(bookmarkId)
+    }
+
+    private fun buildBookmarkEntity(
+        episodeId: String,
+        positionMs: Long,
+        title: String,
+        note: String,
+    ): BookmarkEntity = BookmarkEntity(
+        id = UUID.randomUUID().toString(),
+        episodeId = episodeId,
+        positionMs = positionMs.coerceAtLeast(0L),
+        title = title.trim().ifBlank { "Bookmark" },
+        note = note.trim(),
+        createdEpochMs = System.currentTimeMillis(),
+    )
+
+    private companion object {
+        const val EPISODES_DIR = "episodes"
     }
 }
