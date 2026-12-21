@@ -26,10 +26,14 @@ fun formatChapterTimestamp(ms: Long): String {
     return "$hours:${minutes.toString().padStart(2, '0')}:${seconds.toString().padStart(2, '0')}"
 }
 
-fun formatRemaining(ms: Long, speed: Float = 1f): String {
+private fun adjustedRemainingSeconds(ms: Long, speed: Float): Long {
     val safeSpeed = speed.coerceAtLeast(0.25f)
     val adjustedMs = (ms.coerceAtLeast(0L) / safeSpeed).roundToLong()
-    val totalSeconds = (adjustedMs / 1_000L).coerceAtLeast(0L)
+    return (adjustedMs / 1_000L).coerceAtLeast(0L)
+}
+
+fun formatRemaining(ms: Long, speed: Float = 1f): String {
+    val totalSeconds = adjustedRemainingSeconds(ms, speed)
     if (totalSeconds <= 0L) return "Done"
     if (totalSeconds < 60L) return "${totalSeconds}s left"
 
@@ -44,9 +48,7 @@ fun formatRemaining(ms: Long, speed: Float = 1f): String {
 }
 
 fun formatCapsuleMinutes(ms: Long, speed: Float = 1f): String {
-    val safeSpeed = speed.coerceAtLeast(0.25f)
-    val adjustedMs = (ms.coerceAtLeast(0L) / safeSpeed).roundToLong()
-    val totalSeconds = (adjustedMs / 1_000L).coerceAtLeast(0L)
+    val totalSeconds = adjustedRemainingSeconds(ms, speed)
     if (totalSeconds <= 0L) return "Done"
     if (totalSeconds < 60L) return "${totalSeconds}s"
 
@@ -57,23 +59,6 @@ fun formatCapsuleMinutes(ms: Long, speed: Float = 1f): String {
         hours > 0L && minutes > 0L -> "${hours}h ${minutes}m"
         hours > 0L -> "${hours}h"
         else -> "$minutes min"
-    }
-}
-
-fun formatHeroRemaining(ms: Long, speed: Float = 1f): String {
-    val safeSpeed = speed.coerceAtLeast(0.25f)
-    val adjustedMs = (ms.coerceAtLeast(0L) / safeSpeed).roundToLong()
-    val totalSeconds = (adjustedMs / 1_000L).coerceAtLeast(0L)
-    if (totalSeconds <= 0L) return "Play again"
-    if (totalSeconds < 60L) return "${totalSeconds}s left"
-
-    val totalMinutes = (totalSeconds + 30L) / 60L
-    val hours = totalMinutes / 60L
-    val minutes = totalMinutes % 60L
-    return when {
-        hours > 0L && minutes > 0L -> "${hours}h ${minutes}m left"
-        hours > 0L -> "${hours}h left"
-        else -> "$minutes min left"
     }
 }
 

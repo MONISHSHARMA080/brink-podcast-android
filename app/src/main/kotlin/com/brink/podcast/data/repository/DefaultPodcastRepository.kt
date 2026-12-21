@@ -23,7 +23,6 @@ import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
-import javax.xml.XMLConstants
 
 @Suppress("TooGenericExceptionCaught")
 internal inline fun <R> runCatchingCancellable(block: () -> R): Result<R> =

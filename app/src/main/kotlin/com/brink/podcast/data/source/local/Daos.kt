@@ -129,9 +129,6 @@ interface QueueDao {
     @Upsert
     suspend fun upsertQueueItems(items: List<QueueItemEntity>)
 
-    @Query("DELETE FROM queue_items WHERE episodeId = :episodeId")
-    suspend fun deleteByEpisodeId(episodeId: String)
-
     @Query("DELETE FROM queue_items")
     suspend fun clearQueue()
 

@@ -204,21 +204,3 @@ fun BrinkTheme(
         )
     }
 }
-
-@Composable
-fun BrinkDarkSurfaceTheme(
-    glassiness: Float = LocalLiquidGlassLevel.current,
-    content: @Composable () -> Unit,
-) {
-    CompositionLocalProvider(
-        LocalIsDarkTheme provides true,
-        LocalLiquidGlassLevel provides glassiness.coerceIn(0f, 1f),
-        LocalBrinkColors provides DarkBrinkColors,
-    ) {
-        MaterialTheme(
-            colorScheme = BrinkDarkColorScheme,
-            typography = BrinkTypography,
-            content = content,
-        )
-    }
-}

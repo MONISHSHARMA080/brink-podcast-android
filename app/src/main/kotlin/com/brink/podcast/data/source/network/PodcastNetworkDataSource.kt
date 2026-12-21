@@ -38,18 +38,7 @@ class PodcastNetworkDataSource(
         }.bodyAsText()
 
         val response = NetworkJson.decodeFromString<ItunesSearchResponse>(rawJson)
-        return response.results.mapNotNull { item ->
-            val feedUrl = item.feedUrl?.trim().orEmpty()
-            if (feedUrl.isBlank()) return@mapNotNull null
-            DirectoryPodcast(
-                feedUrl = feedUrl,
-                title = item.collectionName.orEmpty().ifBlank { item.trackName.orEmpty() },
-                author = item.artistName.orEmpty(),
-                artworkUrl = item.artworkUrl600.orEmpty().ifBlank { item.artworkUrl100.orEmpty() },
-                category = item.primaryGenreName.orEmpty(),
-                episodeCount = item.trackCount ?: 0,
-            )
-        }
+        return response.results.mapNotNull { it.toDirectoryPodcastOrNull() }
     }
 
     suspend fun fetchTopPodcasts(countryCode: String, limit: Int = 25): List<ChartPodcast> {
@@ -84,17 +73,7 @@ class PodcastNetworkDataSource(
             parameter("entity", "podcast")
         }.bodyAsText()
         val response = NetworkJson.decodeFromString<ItunesSearchResponse>(rawJson)
-        val item = response.results.firstOrNull { !it.feedUrl.isNullOrBlank() } ?: return null
-        val feedUrl = item.feedUrl?.trim().orEmpty()
-        if (feedUrl.isBlank()) return null
-        return DirectoryPodcast(
-            feedUrl = feedUrl,
-            title = item.collectionName.orEmpty().ifBlank { item.trackName.orEmpty() },
-            author = item.artistName.orEmpty(),
-            artworkUrl = item.artworkUrl600.orEmpty().ifBlank { item.artworkUrl100.orEmpty() },
-            category = item.primaryGenreName.orEmpty(),
-            episodeCount = item.trackCount ?: 0,
-        )
+        return response.results.firstNotNullOfOrNull { it.toDirectoryPodcastOrNull() }
     }
 
     suspend fun downloadFile(url: String, destination: File) {
@@ -155,7 +134,20 @@ private data class ItunesPodcastDto(
     val artworkUrl100: String? = null,
     val primaryGenreName: String? = null,
     val trackCount: Int? = null,
-)
+) {
+    fun toDirectoryPodcastOrNull(): DirectoryPodcast? {
+        val normalizedFeedUrl = feedUrl?.trim().orEmpty()
+        if (normalizedFeedUrl.isBlank()) return null
+        return DirectoryPodcast(
+            feedUrl = normalizedFeedUrl,
+            title = collectionName.orEmpty().ifBlank { trackName.orEmpty() },
+            author = artistName.orEmpty(),
+            artworkUrl = artworkUrl600.orEmpty().ifBlank { artworkUrl100.orEmpty() },
+            category = primaryGenreName.orEmpty(),
+            episodeCount = trackCount ?: 0,
+        )
+    }
+}
 
 @Serializable
 private data class AppleChartResponse(
