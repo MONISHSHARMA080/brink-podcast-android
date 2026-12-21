@@ -3,6 +3,7 @@ package com.brink.podcast.ui
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
@@ -34,6 +35,7 @@ import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -125,7 +127,10 @@ fun BrinkAppShell(
     playbackController: PodcastPlaybackController,
     userSettings: UserSettings,
 ) {
-    val playbackSnapshot by playbackController.snapshot.collectAsStateWithLifecycle()
+    val playbackSnapshotState = playbackController.snapshot.collectAsStateWithLifecycle()
+    val hasNowPlaying by remember {
+        derivedStateOf { playbackSnapshotState.value.currentEpisode != null }
+    }
     val nowPlayingViewModel: NowPlayingViewModel = metroViewModel()
 
     val homeBackStack = rememberNavBackStack(BrinkRoute.Home)
@@ -206,7 +211,7 @@ fun BrinkAppShell(
         },
     )
     val bottomPadding = rememberBottomDockPadding(
-        hasNowPlaying = playbackSnapshot.currentEpisode != null,
+        hasNowPlaying = hasNowPlaying,
         dockMinimized = dockMinimized,
     )
     val showBottomScrim = shouldShowBottomScrim(activeBackStack.lastOrNull())
@@ -327,7 +332,7 @@ fun BrinkAppShell(
                     nowPlayingExpanded = nowPlayingExpanded,
                     dockMinimized = dockMinimized,
                     selectedTab = selectedTab,
-                    playbackSnapshot = playbackSnapshot,
+                    playbackSnapshotProvider = { playbackSnapshotState.value },
                     onSelectTab = ::selectTab,
                     onExpandDock = ::expandDock,
                     onTogglePlayPause = playbackController::togglePlayPause,
@@ -369,7 +374,7 @@ private fun BrinkBottomChromeAndPlayerOverlay(
     nowPlayingExpanded: Boolean,
     dockMinimized: Boolean,
     selectedTab: BrinkRoute,
-    playbackSnapshot: PlaybackSnapshot,
+    playbackSnapshotProvider: () -> PlaybackSnapshot,
     onSelectTab: (BrinkRoute) -> Unit,
     onExpandDock: () -> Unit,
     onTogglePlayPause: () -> Unit,
@@ -412,14 +417,12 @@ private fun BrinkBottomChromeAndPlayerOverlay(
                 if (showBottomScrim) {
                     LiquidBottomChromeScrim(color = bottomScrimColor)
                 }
-                LiquidBottomDock(
-                    backdrop = contentBackdrop,
-                    minimized = dockMinimized,
-                    primaryTabs = PrimaryDockTabs,
-                    searchTab = SearchDockTab,
-                    selectedRoute = selectedTab,
-                    snapshot = playbackSnapshot,
-                    onSelectRoute = onSelectTab,
+                BrinkBottomDockSlot(
+                    contentBackdrop = contentBackdrop,
+                    dockMinimized = dockMinimized,
+                    selectedTab = selectedTab,
+                    playbackSnapshotProvider = playbackSnapshotProvider,
+                    onSelectTab = onSelectTab,
                     onExpandDock = onExpandDock,
                     onTogglePlayPause = onTogglePlayPause,
                     onSkipForward = onSkipForward,
@@ -427,9 +430,6 @@ private fun BrinkBottomChromeAndPlayerOverlay(
                     onOpenNowPlaying = onExpandNowPlaying,
                     sharedTransitionScope = sharedTransitionScope,
                     playerVisibilityScope = this@AnimatedContent,
-                    modifier = Modifier
-                        .navigationBarsPadding()
-                        .padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
                 )
             }
         } else {
@@ -443,6 +443,43 @@ private fun BrinkBottomChromeAndPlayerOverlay(
             )
         }
     }
+}
+
+@OptIn(ExperimentalSharedTransitionApi::class)
+@Composable
+private fun BrinkBottomDockSlot(
+    contentBackdrop: LayerBackdrop,
+    dockMinimized: Boolean,
+    selectedTab: BrinkRoute,
+    playbackSnapshotProvider: () -> PlaybackSnapshot,
+    onSelectTab: (BrinkRoute) -> Unit,
+    onExpandDock: () -> Unit,
+    onTogglePlayPause: () -> Unit,
+    onSkipForward: () -> Unit,
+    onSkipBackward: () -> Unit,
+    onOpenNowPlaying: () -> Unit,
+    sharedTransitionScope: SharedTransitionScope,
+    playerVisibilityScope: AnimatedVisibilityScope,
+) {
+    LiquidBottomDock(
+        backdrop = contentBackdrop,
+        minimized = dockMinimized,
+        primaryTabs = PrimaryDockTabs,
+        searchTab = SearchDockTab,
+        selectedRoute = selectedTab,
+        snapshot = playbackSnapshotProvider(),
+        onSelectRoute = onSelectTab,
+        onExpandDock = onExpandDock,
+        onTogglePlayPause = onTogglePlayPause,
+        onSkipForward = onSkipForward,
+        onSkipBackward = onSkipBackward,
+        onOpenNowPlaying = onOpenNowPlaying,
+        sharedTransitionScope = sharedTransitionScope,
+        playerVisibilityScope = playerVisibilityScope,
+        modifier = Modifier
+            .navigationBarsPadding()
+            .padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
+    )
 }
 
 @Composable

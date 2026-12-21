@@ -40,6 +40,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -50,7 +51,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -87,9 +90,9 @@ import com.brink.podcast.ui.designsystem.liquid.liquidSheetBackdropStage
 import com.brink.podcast.ui.designsystem.liquid.optionalSharedBounds
 import com.brink.podcast.ui.designsystem.liquid.optionalSharedElement
 import com.brink.podcast.ui.designsystem.liquid.optionalSkipToLookaheadSize
-import com.brink.podcast.ui.designsystem.liquid.rememberDynamicOverlayClip
+import com.brink.podcast.ui.designsystem.liquid.rememberArtworkCornerOverlayClip
+import com.brink.podcast.ui.designsystem.liquid.rememberContainerPillOverlayClip
 import com.brink.podcast.ui.designsystem.liquid.rememberLiquidSheetBackdropMotion
-import com.brink.podcast.ui.designsystem.liquid.rememberTransitionCornerRadiusState
 import com.brink.podcast.ui.designsystem.theme.BrinkLightCanvasInk
 import com.brink.podcast.ui.designsystem.theme.LocalLiquidGlassLevel
 import com.brink.podcast.ui.designsystem.theme.tabularTextStyle
@@ -214,13 +217,12 @@ internal fun NowPlayingSheetContent(
     }
 
     val backdrop = rememberLayerBackdrop()
-    val containerCornerState = rememberTransitionCornerRadiusState(
-        animatedVisibilityScope = animatedVisibilityScope,
-        visibleRadius = 0.dp,
-        hiddenRadius = 29.dp,
-        label = "nowPlayingContainerCorner",
-    )
-    val containerOverlayClip = rememberDynamicOverlayClip { containerCornerState.value }
+    val windowHeightPx = LocalWindowInfo.current.containerSize.height
+    val containerOverlayClip = rememberContainerPillOverlayClip(windowHeightPx = windowHeightPx)
+    val currentPositionMsState = rememberUpdatedState(snapshot.positionMs)
+    val positionMsProvider = remember(currentPositionMsState) {
+        { currentPositionMsState.value }
+    }
 
     Box(
         modifier = Modifier
@@ -232,7 +234,10 @@ internal fun NowPlayingSheetContent(
                 boundsTransform = NowPlayingBoundsTransform,
                 enter = NowPlayingEnterTransition,
                 exit = NowPlayingExitTransition,
-                resizeMode = SharedTransitionScope.ResizeMode.RemeasureToBounds,
+                resizeMode = SharedTransitionScope.ResizeMode.scaleToBounds(
+                    contentScale = ContentScale.Crop,
+                    alignment = Alignment.TopCenter,
+                ),
                 placeholderSize = SharedTransitionScope.PlaceholderSize.ContentSize,
                 renderInOverlayDuringTransition = true,
                 zIndexInOverlay = 1f,
@@ -248,9 +253,10 @@ internal fun NowPlayingSheetContent(
                     },
                     onDragEnd = {
                         val shouldDismiss = dragDownAccumulated > 140f
-                        dragDownAccumulated = 0f
                         if (shouldDismiss) {
                             onDismiss()
+                        } else {
+                            dragDownAccumulated = 0f
                         }
                     },
                     onDragCancel = { dragDownAccumulated = 0f },
@@ -262,6 +268,9 @@ internal fun NowPlayingSheetContent(
             animatedVisibilityScope = animatedVisibilityScope,
         )
         val showModalBackdropStage = isStageModalOpen || backdropMotion.scrimAlpha > 0.01f
+        val needsBackdropCapture = showModalBackdropStage ||
+            activePopover != ActiveNowPlayingPopover.None ||
+            uiState.downloadErrorMessage != null
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -269,7 +278,7 @@ internal fun NowPlayingSheetContent(
                     active = showModalBackdropStage,
                     backdropBrush = backdropBrush,
                     backdrop = backdrop,
-                    captureLayer = !isSharedTransitionActive,
+                    captureLayer = needsBackdropCapture && !isSharedTransitionActive,
                 ),
         ) {
             Box(
@@ -290,10 +299,17 @@ internal fun NowPlayingSheetContent(
             ) {
                 NowPlayingArtworkStage(
                     palette = palette,
-                    uiState = uiState,
                     episode = episode,
-                    snapshot = snapshot,
+                    durationMs = snapshot.durationMs,
+                    sleepTimerRemainingMs = snapshot.sleepTimerRemainingMs,
+                    positionMsProvider = positionMsProvider,
                     isPlaying = isPlaying,
+                    isFavorite = uiState.isFavorite,
+                    isBookmarked = uiState.isBookmarked,
+                    isDownloaded = uiState.isDownloaded,
+                    isDownloading = uiState.isDownloading,
+                    skipBackwardSeconds = uiState.skipBackwardSeconds,
+                    skipForwardSeconds = uiState.skipForwardSeconds,
                     sharedTransitionScope = sharedTransitionScope,
                     animatedVisibilityScope = animatedVisibilityScope,
                     onDismiss = onDismiss,
@@ -418,10 +434,17 @@ internal fun NowPlayingSheetContent(
 @Composable
 private fun NowPlayingArtworkStage(
     palette: ArtworkCanvasPalette,
-    uiState: NowPlayingUiState,
     episode: Episode?,
-    snapshot: PlaybackSnapshot,
+    durationMs: Long,
+    sleepTimerRemainingMs: Long?,
+    positionMsProvider: () -> Long,
     isPlaying: Boolean,
+    isFavorite: Boolean,
+    isBookmarked: Boolean,
+    isDownloaded: Boolean,
+    isDownloading: Boolean,
+    skipBackwardSeconds: Int,
+    skipForwardSeconds: Int,
     sharedTransitionScope: SharedTransitionScope?,
     animatedVisibilityScope: AnimatedVisibilityScope?,
     onDismiss: () -> Unit,
@@ -449,20 +472,10 @@ private fun NowPlayingArtworkStage(
     )
     val topInkColor = if (isLightTopCanvas) BrinkLightCanvasInk else Color.White
     val inkColor = if (isLightBottomCanvas) BrinkLightCanvasInk else Color.White
-    val durationMs = snapshot.durationMs.coerceAtLeast(1L)
-    val progress = (snapshot.positionMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f)
     val isSharedTransitionActive = isPlayerSharedTransitionActive(
         sharedTransitionScope = sharedTransitionScope,
         animatedVisibilityScope = animatedVisibilityScope,
     )
-
-    val artworkCornerState = rememberTransitionCornerRadiusState(
-        animatedVisibilityScope = animatedVisibilityScope,
-        visibleRadius = 0.dp,
-        hiddenRadius = 12.dp,
-        label = "nowPlayingArtworkCorner",
-    )
-    val artworkOverlayClip = rememberDynamicOverlayClip { artworkCornerState.value }
 
     BoxWithConstraints(
         modifier = Modifier
@@ -499,6 +512,10 @@ private fun NowPlayingArtworkStage(
                 modifier = Modifier.size(artworkSize),
                 contentAlignment = Alignment.Center,
             ) {
+                val artworkOverlayClip = rememberArtworkCornerOverlayClip(
+                    expandedWidth = artworkSize,
+                    expandedRadius = if (isFullBleedWidth) 0.dp else 20.dp,
+                )
                 val artworkShapeModifier = if (isFullBleedWidth) {
                     Modifier.seamlessArtworkVerticalFeather(enabled = !isSharedTransitionActive)
                 } else {
@@ -511,7 +528,6 @@ private fun NowPlayingArtworkStage(
                     contentDescription = episode?.title,
                     modifier = Modifier
                         .fillMaxSize()
-                        .then(artworkShapeModifier)
                         .optionalSharedElement(
                             key = NowPlayingTransitionKeys.Artwork,
                             sharedTransitionScope = sharedTransitionScope,
@@ -521,7 +537,8 @@ private fun NowPlayingArtworkStage(
                             renderInOverlayDuringTransition = true,
                             zIndexInOverlay = 2f,
                             overlayClip = artworkOverlayClip,
-                        ),
+                        )
+                        .then(artworkShapeModifier),
                 )
             }
 
@@ -567,55 +584,13 @@ private fun NowPlayingArtworkStage(
 
             Spacer(modifier = Modifier.height(16.dp))
 
-            var scrubbingFraction by remember(episode?.id) { mutableStateOf<Float?>(null) }
-            val displayedPositionMs = scrubbingFraction?.let { frac ->
-                (frac * snapshot.durationMs).toLong().coerceIn(0L, snapshot.durationMs.coerceAtLeast(0L))
-            } ?: snapshot.positionMs
-            val displayedRemainingMs = (snapshot.durationMs - displayedPositionMs).coerceAtLeast(0L)
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 20.dp),
-            ) {
-                BrinkFlatScrubber(
-                    progress = progress,
-                    inkColor = inkColor,
-                    onSeekFraction = { fraction ->
-                        if (snapshot.durationMs > 0L) {
-                            onSeekTo((fraction * snapshot.durationMs).toLong())
-                        }
-                    },
-                    onScrubbingFractionChange = { scrubbingFraction = it },
-                )
-                Spacer(modifier = Modifier.height(2.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Text(
-                        text = formatDuration(displayedPositionMs),
-                        style = tabularTextStyle(
-                            TextStyle(
-                                fontSize = 11.5.sp,
-                                lineHeight = 14.sp,
-                                fontWeight = FontWeight.Medium,
-                            ),
-                        ),
-                        color = inkColor.copy(alpha = 0.62f),
-                    )
-                    Text(
-                        text = "-${formatDuration(displayedRemainingMs)}",
-                        style = tabularTextStyle(
-                            TextStyle(
-                                fontSize = 11.5.sp,
-                                lineHeight = 14.sp,
-                                fontWeight = FontWeight.Medium,
-                            ),
-                        ),
-                        color = inkColor.copy(alpha = 0.62f),
-                    )
-                }
-            }
+            NowPlayingScrubberSection(
+                episodeId = episode?.id,
+                durationMs = durationMs,
+                positionMsProvider = positionMsProvider,
+                inkColor = inkColor,
+                onSeekTo = onSeekTo,
+            )
 
             Spacer(modifier = Modifier.height(18.dp))
 
@@ -625,7 +600,7 @@ private fun NowPlayingArtworkStage(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 SkipTransportControl(
-                    seconds = uiState.skipBackwardSeconds,
+                    seconds = skipBackwardSeconds,
                     isForward = false,
                     isLightCanvas = isLightBottomCanvas,
                     inkColor = inkColor,
@@ -639,7 +614,7 @@ private fun NowPlayingArtworkStage(
                 )
 
                 SkipTransportControl(
-                    seconds = uiState.skipForwardSeconds,
+                    seconds = skipForwardSeconds,
                     isForward = true,
                     isLightCanvas = isLightBottomCanvas,
                     inkColor = inkColor,
@@ -655,8 +630,8 @@ private fun NowPlayingArtworkStage(
                 onFavorite = onToggleFavorite,
                 onBookmark = onToggleBookmark,
                 onOpenQueue = onOpenQueue,
-                isFavorite = uiState.isFavorite,
-                isBookmarked = uiState.isBookmarked,
+                isFavorite = isFavorite,
+                isBookmarked = isBookmarked,
             )
         }
 
@@ -664,7 +639,7 @@ private fun NowPlayingArtworkStage(
             isLightCanvas = isLightTopCanvas,
             inkColor = topInkColor,
             topCanvasLuminance = topButtonLuminance,
-            sleepTimerRemainingMs = snapshot.sleepTimerRemainingMs,
+            sleepTimerRemainingMs = sleepTimerRemainingMs,
             onDismiss = onDismiss,
             onOpenEpisodeDetails = onOpenEpisodeDetails,
             onOpenChapters = onOpenChapters,
@@ -672,14 +647,76 @@ private fun NowPlayingArtworkStage(
             onOpenSleepTimer = { onTogglePopover(ActiveNowPlayingPopover.SleepTimer) },
             onOpenOptions = { onTogglePopover(ActiveNowPlayingPopover.SpeedAndEffects) },
             onShareEpisode = onShareEpisode,
-            isDownloaded = uiState.isDownloaded,
-            isDownloading = uiState.isDownloading,
+            isDownloaded = isDownloaded,
+            isDownloading = isDownloading,
             onToggleDownload = onToggleDownload,
             modifier = Modifier
                 .align(Alignment.TopCenter)
                 .zIndex(10f)
                 .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top)),
         )
+    }
+}
+
+@Composable
+private fun NowPlayingScrubberSection(
+    episodeId: String?,
+    durationMs: Long,
+    positionMsProvider: () -> Long,
+    inkColor: Color,
+    onSeekTo: (Long) -> Unit,
+) {
+    val positionMs = positionMsProvider()
+    val safeDurationMs = durationMs.coerceAtLeast(1L)
+    val progress = (positionMs.toFloat() / safeDurationMs.toFloat()).coerceIn(0f, 1f)
+    var scrubbingFraction by remember(episodeId) { mutableStateOf<Float?>(null) }
+    val displayedPositionMs = scrubbingFraction?.let { frac ->
+        (frac * durationMs).toLong().coerceIn(0L, durationMs.coerceAtLeast(0L))
+    } ?: positionMs
+    val displayedRemainingMs = (durationMs - displayedPositionMs).coerceAtLeast(0L)
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 20.dp),
+    ) {
+        BrinkFlatScrubber(
+            progress = progress,
+            inkColor = inkColor,
+            onSeekFraction = { fraction ->
+                if (durationMs > 0L) {
+                    onSeekTo((fraction * durationMs).toLong())
+                }
+            },
+            onScrubbingFractionChange = { scrubbingFraction = it },
+        )
+        Spacer(modifier = Modifier.height(2.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Text(
+                text = formatDuration(displayedPositionMs),
+                style = tabularTextStyle(
+                    TextStyle(
+                        fontSize = 11.5.sp,
+                        lineHeight = 14.sp,
+                        fontWeight = FontWeight.Medium,
+                    ),
+                ),
+                color = inkColor.copy(alpha = 0.62f),
+            )
+            Text(
+                text = "-${formatDuration(displayedRemainingMs)}",
+                style = tabularTextStyle(
+                    TextStyle(
+                        fontSize = 11.5.sp,
+                        lineHeight = 14.sp,
+                        fontWeight = FontWeight.Medium,
+                    ),
+                ),
+                color = inkColor.copy(alpha = 0.62f),
+            )
+        }
     }
 }
 

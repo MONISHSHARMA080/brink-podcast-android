@@ -213,8 +213,79 @@ fun rememberDynamicOverlayClip(radiusProvider: () -> Dp): SharedTransitionScope.
                 layoutDirection: LayoutDirection,
                 density: Density,
             ): Path {
+                val maxRadiusPx = minOf(bounds.width, bounds.height) * 0.5f
                 val radiusPx = with(density) { radiusProvider().coerceAtLeast(0.dp).toPx() }
-                clipPath.reset()
+                    .coerceAtMost(maxRadiusPx)
+                clipPath.rewind()
+                clipPath.addRoundRect(RoundRect(bounds, CornerRadius(radiusPx, radiusPx)))
+                return clipPath
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalSharedTransitionApi::class)
+@Composable
+fun rememberContainerPillOverlayClip(
+    windowHeightPx: Int,
+    pillHeight: Dp = 58.dp,
+    pillRadius: Dp = 29.dp,
+): SharedTransitionScope.OverlayClip {
+    return remember(windowHeightPx, pillHeight, pillRadius) {
+        val clipPath = Path()
+        object : SharedTransitionScope.OverlayClip {
+            override fun getClipPath(
+                sharedContentState: SharedTransitionScope.SharedContentState,
+                bounds: Rect,
+                layoutDirection: LayoutDirection,
+                density: Density,
+            ): Path {
+                val pillHeightPx = with(density) { pillHeight.toPx() }.coerceAtLeast(1f)
+                val pillRadiusPx = with(density) { pillRadius.toPx() }.coerceAtLeast(0f)
+                val fullHeightPx = windowHeightPx.toFloat()
+                    .takeIf { it > pillHeightPx + 1f }
+                    ?: (pillHeightPx * 10f)
+                val collapseFraction = ((fullHeightPx - bounds.height) / (fullHeightPx - pillHeightPx))
+                    .coerceIn(0f, 1f)
+                val smoothFraction = collapseFraction * collapseFraction * (3f - 2f * collapseFraction)
+                val maxRadiusPx = minOf(bounds.width, bounds.height) * 0.5f
+                val radiusPx = (pillRadiusPx * smoothFraction).coerceAtMost(maxRadiusPx)
+                clipPath.rewind()
+                clipPath.addRoundRect(RoundRect(bounds, CornerRadius(radiusPx, radiusPx)))
+                return clipPath
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalSharedTransitionApi::class)
+@Composable
+fun rememberArtworkCornerOverlayClip(
+    expandedWidth: Dp,
+    expandedRadius: Dp,
+    collapsedWidth: Dp = 40.dp,
+    collapsedRadius: Dp = 12.dp,
+): SharedTransitionScope.OverlayClip {
+    return remember(expandedWidth, expandedRadius, collapsedWidth, collapsedRadius) {
+        val clipPath = Path()
+        object : SharedTransitionScope.OverlayClip {
+            override fun getClipPath(
+                sharedContentState: SharedTransitionScope.SharedContentState,
+                bounds: Rect,
+                layoutDirection: LayoutDirection,
+                density: Density,
+            ): Path {
+                val collapsedWidthPx = with(density) { collapsedWidth.toPx() }.coerceAtLeast(1f)
+                val expandedWidthPx = with(density) { expandedWidth.toPx() }
+                    .coerceAtLeast(collapsedWidthPx + 1f)
+                val collapsedRadiusPx = with(density) { collapsedRadius.toPx() }.coerceAtLeast(0f)
+                val expandedRadiusPx = with(density) { expandedRadius.toPx() }.coerceAtLeast(0f)
+                val expandFraction = ((bounds.width - collapsedWidthPx) / (expandedWidthPx - collapsedWidthPx))
+                    .coerceIn(0f, 1f)
+                val maxRadiusPx = minOf(bounds.width, bounds.height) * 0.5f
+                val radiusPx = (collapsedRadiusPx + (expandedRadiusPx - collapsedRadiusPx) * expandFraction)
+                    .coerceIn(0f, maxRadiusPx)
+                clipPath.rewind()
                 clipPath.addRoundRect(RoundRect(bounds, CornerRadius(radiusPx, radiusPx)))
                 return clipPath
             }

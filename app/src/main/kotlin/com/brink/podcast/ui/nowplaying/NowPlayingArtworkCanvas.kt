@@ -42,7 +42,9 @@ internal fun NowPlayingSeamlessBackdropCanvas(
     val hasVaryingBottomStops = bottomStops.any { it != bottomUnified }
 
     Spacer(
-        modifier = modifier.drawWithCache {
+        modifier = modifier
+            .graphicsLayer()
+            .drawWithCache {
             val width = size.width
             val height = size.height
             val artTopPx = artworkTop.toPx().coerceIn(0f, height)
