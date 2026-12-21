@@ -52,15 +52,20 @@ import com.brink.podcast.ui.nowplaying.NowPlayingUiState
 import com.brink.podcast.ui.search.SearchScreenContent
 import com.brink.podcast.ui.search.SearchUiState
 import com.brink.podcast.ui.settings.SettingsScreenContent
+import coil3.SingletonImageLoader
+import coil3.request.ImageRequest
+import coil3.request.allowHardware
 import com.github.takahirom.roborazzi.captureRoboImage
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
+import kotlinx.coroutines.runBlocking
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import java.io.File
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -125,6 +130,76 @@ class BrinkUiScreenshotTest {
         composeRule.activity.window.decorView.captureRoboImage(
             filePath = "$SNAPSHOT_DIR/brink_now_playing_dark.png",
         )
+    }
+
+    @OptIn(ExperimentalSharedTransitionApi::class)
+    @Test
+    fun captureNowPlayingJensenHuangPlaying() {
+        val artworkUri = stageAndPreloadTestArtwork("artwork/decoder_jensen_huang.jpg")
+        val sampleState = sampleDecoderNowPlayingState(
+            artworkUrl = artworkUri,
+            status = PlaybackStatus.Playing,
+        )
+        composeRule.setContent {
+            BrinkTheme(themeMode = ThemeMode.Dark, glassiness = 0.65f) {
+                NowPlayingSheetContent(
+                    uiState = sampleState,
+                    onDismiss = {},
+                )
+            }
+        }
+        settleAsyncArtworkAndPalette()
+        composeRule.activity.window.decorView.captureRoboImage(
+            filePath = "$SNAPSHOT_DIR/brink_now_playing_jensen_huang.png",
+        )
+    }
+
+    @OptIn(ExperimentalSharedTransitionApi::class)
+    @Test
+    fun captureNowPlayingUnhedgedPlaying() {
+        val artworkUri = stageAndPreloadTestArtwork("artwork/unhedged_ft.jpg")
+        val sampleState = sampleUnhedgedNowPlayingState(artworkUrl = artworkUri)
+        composeRule.setContent {
+            BrinkTheme(themeMode = ThemeMode.Dark, glassiness = 0.65f) {
+                NowPlayingSheetContent(
+                    uiState = sampleState,
+                    onDismiss = {},
+                )
+            }
+        }
+        settleAsyncArtworkAndPalette()
+        composeRule.activity.window.decorView.captureRoboImage(
+            filePath = "$SNAPSHOT_DIR/brink_now_playing_unhedged.png",
+        )
+    }
+
+    private fun stageAndPreloadTestArtwork(resourcePath: String): String {
+        val bytes = checkNotNull(javaClass.classLoader?.getResourceAsStream(resourcePath)) {
+            "Missing test artwork resource: $resourcePath"
+        }.use { it.readBytes() }
+        val fileName = resourcePath.substringAfterLast('/')
+        val cachedFile = File(composeRule.activity.cacheDir, fileName)
+        cachedFile.writeBytes(bytes)
+        val fileUri = cachedFile.toURI().toString()
+        runBlocking {
+            val loader = SingletonImageLoader.get(composeRule.activity)
+            val request = ImageRequest.Builder(composeRule.activity)
+                .data(fileUri)
+                .memoryCacheKey(fileUri)
+                .allowHardware(false)
+                .build()
+            loader.execute(request)
+        }
+        return fileUri
+    }
+
+    private fun settleAsyncArtworkAndPalette() {
+        repeat(6) {
+            composeRule.waitForIdle()
+            Thread.sleep(150L)
+            composeRule.mainClock.advanceTimeBy(250L)
+            composeRule.waitForIdle()
+        }
     }
 
     @Test
@@ -539,7 +614,10 @@ private fun sampleHeroEpisode(): Episode = Episode(
     ),
 )
 
-private fun sampleDecoderNowPlayingState(): NowPlayingUiState {
+private fun sampleDecoderNowPlayingState(
+    artworkUrl: String = "",
+    status: PlaybackStatus = PlaybackStatus.Paused,
+): NowPlayingUiState {
     val decoderEpisode = Episode(
         id = "ep-decoder-jensen",
         podcastId = "podcast-decoder",
@@ -547,6 +625,7 @@ private fun sampleDecoderNowPlayingState(): NowPlayingUiState {
         title = "Jensen Huang is out. What did China want from him?",
         description = "Nilay Patel unpacks export controls, AI compute demand, and what comes next.",
         audioUrl = "https://example.com/decoder-jensen.mp3",
+        artworkUrl = artworkUrl,
         durationMs = 1_824_000L,
         positionMs = 959_000L,
         isPlayed = false,
@@ -555,10 +634,40 @@ private fun sampleDecoderNowPlayingState(): NowPlayingUiState {
     return NowPlayingUiState(
         snapshot = PlaybackSnapshot(
             currentEpisode = decoderEpisode,
-            status = PlaybackStatus.Paused,
+            status = status,
             positionMs = 959_000L,
             durationMs = 1_824_000L,
             playbackSpeed = 2.0f,
+            trimSilenceEnabled = false,
+            voiceBoostEnabled = false,
+        ),
+        stageMode = NowPlayingStageMode.Artwork,
+        skipBackwardSeconds = 15,
+        skipForwardSeconds = 30,
+    )
+}
+
+private fun sampleUnhedgedNowPlayingState(artworkUrl: String): NowPlayingUiState {
+    val unhedgedEpisode = Episode(
+        id = "ep-ft-unhedged-robots",
+        podcastId = "podcast-ft-unhedged",
+        podcastTitle = "Unhedged",
+        title = "Do dead robots bounce?",
+        description = "Rob Armstrong and Katie Martin unpack markets, rates, and equity volatility.",
+        audioUrl = "https://example.com/ft-unhedged-robots.mp3",
+        artworkUrl = artworkUrl,
+        durationMs = 1_255_000L,
+        positionMs = 522_000L,
+        isPlayed = false,
+        isStarred = false,
+    )
+    return NowPlayingUiState(
+        snapshot = PlaybackSnapshot(
+            currentEpisode = unhedgedEpisode,
+            status = PlaybackStatus.Playing,
+            positionMs = 522_000L,
+            durationMs = 1_255_000L,
+            playbackSpeed = 1.2f,
             trimSilenceEnabled = false,
             voiceBoostEnabled = false,
         ),

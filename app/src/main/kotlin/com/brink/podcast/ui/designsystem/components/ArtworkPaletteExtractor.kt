@@ -26,7 +26,8 @@ import kotlin.math.abs
 
 private const val PALETTE_CACHE_MAX_ENTRIES = 64
 private const val SAMPLE_SIZE_PX = 64
-private const val LUMINANCE_LIGHT_THRESHOLD = 0.42f
+private const val PLAY_ACCENT_DARK_CANVAS_MAX_LUMINANCE = 0.32f
+private const val PLAY_ACCENT_TARGET_MAX_LUMINANCE = 0.28f
 private const val COLOR_ANIMATION_MS = 380
 private const val HUE_BUCKET_COUNT = 18
 private const val NEUTRAL_BUCKET_COUNT = 4
@@ -34,6 +35,7 @@ private const val CHROMATIC_SATURATION_THRESHOLD = 0.20f
 private const val CHROMATIC_VALUE_THRESHOLD = 0.14f
 private const val MIN_CHROMATIC_BORDER_RATIO = 0.14
 private const val EDGE_BAND_ROWS = 2
+private const val EDGE_STOP_COUNT = 5
 
 private object ArtworkPaletteCache {
     private val cache = LruCache<String, ArtworkCanvasPalette>(PALETTE_CACHE_MAX_ENTRIES)
@@ -129,17 +131,30 @@ private class BucketHistogram {
 }
 
 private fun downsampleBitmapGrid(bitmap: Bitmap): SampledBitmapGrid {
-    val scaled = if (bitmap.width == SAMPLE_SIZE_PX && bitmap.height == SAMPLE_SIZE_PX) {
-        bitmap
+    val srcW = bitmap.width.coerceAtLeast(1)
+    val srcH = bitmap.height.coerceAtLeast(1)
+    val squareSide = minOf(srcW, srcH)
+    val cropped = if (srcW != srcH) {
+        val offsetX = (srcW - squareSide) / 2
+        val offsetY = (srcH - squareSide) / 2
+        Bitmap.createBitmap(bitmap, offsetX, offsetY, squareSide, squareSide)
     } else {
-        Bitmap.createScaledBitmap(bitmap, SAMPLE_SIZE_PX, SAMPLE_SIZE_PX, true)
+        bitmap
+    }
+    val scaled = if (cropped.width == SAMPLE_SIZE_PX && cropped.height == SAMPLE_SIZE_PX) {
+        cropped
+    } else {
+        Bitmap.createScaledBitmap(cropped, SAMPLE_SIZE_PX, SAMPLE_SIZE_PX, true)
     }
     val width = scaled.width.coerceAtLeast(1)
     val height = scaled.height.coerceAtLeast(1)
     val pixels = IntArray(width * height)
     scaled.getPixels(pixels, 0, width, 0, 0, width, height)
-    if (scaled !== bitmap) {
+    if (scaled !== cropped && scaled !== bitmap) {
         scaled.recycle()
+    }
+    if (cropped !== bitmap) {
+        cropped.recycle()
     }
     return SampledBitmapGrid(pixels = pixels, width = width, height = height)
 }
@@ -169,6 +184,68 @@ private fun scoreAccentCandidate(r: Int, g: Int, b: Int, hsv: FloatArray): Float
     val value = hsv[2]
     if (value !in 0.22f..0.92f || sat <= 0.24f) return -1f
     return sat * 0.72f + (1f - abs(value - 0.52f)) * 0.28f
+}
+
+private fun sampleHorizontalEdgeStops(
+    grid: SampledBitmapGrid,
+    rows: IntArray,
+    weights: DoubleArray,
+    fallback: Color,
+): List<Color> = List(EDGE_STOP_COUNT) { segment ->
+    val startX = (segment * grid.width) / EDGE_STOP_COUNT
+    val endX = (((segment + 1) * grid.width) / EDGE_STOP_COUNT).coerceAtLeast(startX + 1)
+    var sumR = 0.0
+    var sumG = 0.0
+    var sumB = 0.0
+    var totalW = 0.0
+    for (rowIdx in rows.indices) {
+        val y = rows[rowIdx].coerceIn(0, grid.height - 1)
+        val w = weights[rowIdx]
+        val rowOffset = y * grid.width
+        for (x in startX until endX) {
+            val argb = grid.pixels[rowOffset + x]
+            if (((argb ushr 24) and 0xFF) >= 128) {
+                sumR += ((argb ushr 16) and 0xFF) * w
+                sumG += ((argb ushr 8) and 0xFF) * w
+                sumB += (argb and 0xFF) * w
+                totalW += w
+            }
+        }
+    }
+    if (totalW > 0.0) {
+        Color(
+            red = (sumR / totalW / 255.0).toFloat().coerceIn(0f, 1f),
+            green = (sumG / totalW / 255.0).toFloat().coerceIn(0f, 1f),
+            blue = (sumB / totalW / 255.0).toFloat().coerceIn(0f, 1f),
+            alpha = 1f,
+        )
+    } else {
+        fallback
+    }
+}
+
+private fun ensureWhiteButtonContrast(color: Color): Color {
+    val lum = color.luminance()
+    if (lum <= PLAY_ACCENT_TARGET_MAX_LUMINANCE) return color
+    val darkenFraction = ((lum - PLAY_ACCENT_TARGET_MAX_LUMINANCE) / lum.coerceAtLeast(0.01f)).coerceIn(0.12f, 0.52f)
+    return lerp(color, Color.Black, darkenFraction)
+}
+
+private fun resolvePlayAccentColor(
+    heroBottomEdge: Color,
+    bestAccentColor: Color?,
+    isLightBottomCanvas: Boolean,
+): Color {
+    val bottomLum = heroBottomEdge.luminance()
+    if (bottomLum <= PLAY_ACCENT_DARK_CANVAS_MAX_LUMINANCE) {
+        return ensureWhiteButtonContrast(heroBottomEdge)
+    }
+    val preferred = bestAccentColor ?: if (isLightBottomCanvas) {
+        lerp(heroBottomEdge, Color.Black, 0.55f)
+    } else {
+        heroBottomEdge
+    }
+    return ensureWhiteButtonContrast(preferred)
 }
 
 fun extractArtworkCanvasPalette(bitmap: Bitmap): ArtworkCanvasPalette {
@@ -210,9 +287,26 @@ fun extractArtworkCanvasPalette(bitmap: Bitmap): ArtworkCanvasPalette {
     val dominant = borderHistogram.selectDominant()
     val heroTopEdge = topEdgeHistogram.selectMode(fallback = dominant)
     val heroBottomEdge = bottomEdgeHistogram.selectMode(fallback = dominant)
-    val isLightCanvas = dominant.luminance() > LUMINANCE_LIGHT_THRESHOLD
+    val topEdgeStops = sampleHorizontalEdgeStops(
+        grid = grid,
+        rows = intArrayOf(0, 1, 2),
+        weights = doubleArrayOf(3.0, 2.0, 1.0),
+        fallback = heroTopEdge,
+    )
+    val bottomEdgeStops = sampleHorizontalEdgeStops(
+        grid = grid,
+        rows = intArrayOf(grid.height - 1, (grid.height - 2).coerceAtLeast(0)),
+        weights = doubleArrayOf(3.0, 1.5),
+        fallback = heroBottomEdge,
+    )
+    val isLightCanvas = dominant.luminance() > LIGHT_CANVAS_LUMINANCE_THRESHOLD
+    val isLightBottomCanvas = heroBottomEdge.luminance() > LIGHT_CANVAS_LUMINANCE_THRESHOLD
     val bottomColor = lerp(dominant, Color.Black, if (isLightCanvas) 0.02f else 0.04f)
-    val playAccent = bestAccentColor ?: if (isLightCanvas) lerp(dominant, Color.Black, 0.45f) else dominant
+    val playAccent = resolvePlayAccentColor(
+        heroBottomEdge = heroBottomEdge,
+        bestAccentColor = bestAccentColor,
+        isLightBottomCanvas = isLightBottomCanvas,
+    )
 
     return ArtworkCanvasPalette(
         topColor = dominant,
@@ -221,8 +315,27 @@ fun extractArtworkCanvasPalette(bitmap: Bitmap): ArtworkCanvasPalette {
         isLightCanvas = isLightCanvas,
         heroTopEdgeColor = heroTopEdge,
         heroBottomEdgeColor = heroBottomEdge,
+        topEdgeStops = topEdgeStops,
+        bottomEdgeStops = bottomEdgeStops,
     )
 }
+
+private fun normalizeEdgeStops(stops: List<Color>, fallback: Color): List<Color> {
+    if (stops.size == EDGE_STOP_COUNT) return stops
+    if (stops.isEmpty()) return List(EDGE_STOP_COUNT) { fallback }
+    return List(EDGE_STOP_COUNT) { index ->
+        val mapped = (index * (stops.size - 1)) / (EDGE_STOP_COUNT - 1)
+        stops[mapped.coerceIn(0, stops.lastIndex)]
+    }
+}
+
+private fun sanitizeArtworkUrl(artworkUrl: String?): String =
+    artworkUrl
+        .orEmpty()
+        .replace("\r", "")
+        .replace("\n", "")
+        .replace("\t", "")
+        .trim()
 
 @Composable
 fun rememberArtworkCanvasPalette(
@@ -232,6 +345,7 @@ fun rememberArtworkCanvasPalette(
     episodeTitle: String = "",
 ): ArtworkCanvasPalette {
     val context = LocalContext.current
+    val cleanedUrl = remember(artworkUrl) { sanitizeArtworkUrl(artworkUrl) }
     val fallback = remember(seedId, fallbackTitle, episodeTitle) {
         artworkCanvasPaletteFor(
             seedId = seedId,
@@ -239,19 +353,18 @@ fun rememberArtworkCanvasPalette(
             episodeTitle = episodeTitle,
         )
     }
-    var targetPalette by remember(artworkUrl, fallback) {
+    var targetPalette by remember(cleanedUrl, fallback) {
         mutableStateOf(
-            artworkUrl?.takeIf { it.isNotBlank() }?.let(ArtworkPaletteCache::get) ?: fallback,
+            cleanedUrl.takeIf { it.isNotBlank() }?.let(ArtworkPaletteCache::get) ?: fallback,
         )
     }
 
-    LaunchedEffect(artworkUrl, fallback) {
-        val url = artworkUrl?.trim().orEmpty()
-        if (url.isBlank()) {
+    LaunchedEffect(cleanedUrl, fallback) {
+        if (cleanedUrl.isBlank()) {
             targetPalette = fallback
             return@LaunchedEffect
         }
-        ArtworkPaletteCache.get(url)?.let { cached ->
+        ArtworkPaletteCache.get(cleanedUrl)?.let { cached ->
             targetPalette = cached
             return@LaunchedEffect
         }
@@ -259,7 +372,7 @@ fun rememberArtworkCanvasPalette(
             runCatching {
                 val loader = SingletonImageLoader.get(context)
                 val request = ImageRequest.Builder(context)
-                    .data(url)
+                    .data(cleanedUrl)
                     .size(SAMPLE_SIZE_PX)
                     .allowHardware(false)
                     .build()
@@ -271,7 +384,7 @@ fun rememberArtworkCanvasPalette(
             }.onFailure { if (it is CancellationException) throw it }.getOrNull()
         }
         if (extracted != null) {
-            ArtworkPaletteCache.put(url, extracted)
+            ArtworkPaletteCache.put(cleanedUrl, extracted)
             targetPalette = extracted
         }
     }
@@ -301,6 +414,26 @@ fun rememberArtworkCanvasPalette(
         animationSpec = tween(durationMillis = COLOR_ANIMATION_MS),
         label = "artworkHeroBottomEdge",
     )
+    val targetTopStops = remember(targetPalette) {
+        normalizeEdgeStops(targetPalette.topEdgeStops, targetPalette.heroTopEdgeColor)
+    }
+    val targetBottomStops = remember(targetPalette) {
+        normalizeEdgeStops(targetPalette.bottomEdgeStops, targetPalette.heroBottomEdgeColor)
+    }
+    val animatedTopStops = List(EDGE_STOP_COUNT) { index ->
+        animateColorAsState(
+            targetValue = targetTopStops[index],
+            animationSpec = tween(durationMillis = COLOR_ANIMATION_MS),
+            label = "artworkTopEdgeStop$index",
+        ).value
+    }
+    val animatedBottomStops = List(EDGE_STOP_COUNT) { index ->
+        animateColorAsState(
+            targetValue = targetBottomStops[index],
+            animationSpec = tween(durationMillis = COLOR_ANIMATION_MS),
+            label = "artworkBottomEdgeStop$index",
+        ).value
+    }
 
     return ArtworkCanvasPalette(
         topColor = animatedTop,
@@ -309,5 +442,7 @@ fun rememberArtworkCanvasPalette(
         isLightCanvas = targetPalette.isLightCanvas,
         heroTopEdgeColor = animatedHeroTop,
         heroBottomEdgeColor = animatedHeroBottom,
+        topEdgeStops = animatedTopStops,
+        bottomEdgeStops = animatedBottomStops,
     )
 }

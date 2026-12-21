@@ -119,10 +119,19 @@ internal fun NowPlayingTopBar(
     onOpenOptions: () -> Unit,
     onShareEpisode: () -> Unit,
     modifier: Modifier = Modifier,
+    topCanvasLuminance: Float = if (isLightCanvas) 1f else 0f,
 ) {
     var showMoreMenu by remember { mutableStateOf(false) }
-    val circleFill = if (isLightCanvas) Color.White.copy(alpha = 0.56f) else Color.White.copy(alpha = 0.16f)
-    val rimColor = if (isLightCanvas) Color.White.copy(alpha = 0.72f) else Color.White.copy(alpha = 0.24f)
+    val circleFill = when {
+        isLightCanvas -> Color.White.copy(alpha = 0.56f)
+        topCanvasLuminance > 0.14f -> Color.Black.copy(alpha = 0.26f)
+        else -> Color.White.copy(alpha = 0.16f)
+    }
+    val rimColor = when {
+        isLightCanvas -> Color.White.copy(alpha = 0.72f)
+        topCanvasLuminance > 0.14f -> Color.White.copy(alpha = 0.26f)
+        else -> Color.White.copy(alpha = 0.24f)
+    }
     val accentBrink = LocalBrinkColors.current.accentBrink
     val sleepLabel = sleepTimerRemainingMs?.let { "Sleep Timer · ${formatDuration(it)}" } ?: "Sleep Timer"
 
