@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Text
 import android.util.Log
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -30,6 +31,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
@@ -76,6 +78,9 @@ private val FallbackEditorialColors: List<Color> = listOf(
     Color(0xFF37474F),
 )
 
+internal const val LIGHT_CANVAS_LUMINANCE_THRESHOLD = 0.42f
+
+@Immutable
 data class ArtworkCanvasPalette(
     val topColor: Color,
     val bottomColor: Color,
@@ -83,7 +88,15 @@ data class ArtworkCanvasPalette(
     val isLightCanvas: Boolean,
     val heroTopEdgeColor: Color = topColor,
     val heroBottomEdgeColor: Color = topColor,
-)
+    val topEdgeStops: List<Color> = listOf(heroTopEdgeColor, heroTopEdgeColor),
+    val bottomEdgeStops: List<Color> = listOf(heroBottomEdgeColor, heroBottomEdgeColor),
+) {
+    val isLightTopEdge: Boolean
+        get() = heroTopEdgeColor.luminance() > LIGHT_CANVAS_LUMINANCE_THRESHOLD
+
+    val isLightBottomEdge: Boolean
+        get() = heroBottomEdgeColor.luminance() > LIGHT_CANVAS_LUMINANCE_THRESHOLD
+}
 
 private enum class EditorialShowKind {
     NinetyNinePi,
