@@ -34,6 +34,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
@@ -65,7 +66,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
@@ -525,10 +525,6 @@ fun <T> LiquidBottomDock(
     val colors = LocalBrinkColors.current
     val activeTabItem = primaryTabs.firstOrNull { it.route == selectedRoute } ?: primaryTabs.first()
     val searchSlotEndPadding = 70.dp
-    val isPlayerTransitionActive = isPlayerSharedTransitionActive(
-        sharedTransitionScope = sharedTransitionScope,
-        animatedVisibilityScope = playerVisibilityScope,
-    )
 
     Box(modifier = modifier.fillMaxWidth()) {
         AnimatedContent(
@@ -559,7 +555,6 @@ fun <T> LiquidBottomDock(
                         onClick = onExpandDock,
                         size = 60.dp,
                         iconSize = 22.dp,
-                        bypassBackdrop = isPlayerTransitionActive,
                     )
 
                     if (hasActiveEpisode) {
@@ -603,7 +598,6 @@ fun <T> LiquidBottomDock(
                         primaryTabs = primaryTabs,
                         selectedRoute = selectedRoute,
                         onSelectRoute = onSelectRoute,
-                        bypassBackdrop = isPlayerTransitionActive,
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(end = searchSlotEndPadding),
@@ -620,7 +614,6 @@ fun <T> LiquidBottomDock(
             onClick = { onSelectRoute(searchTab.route) },
             size = 60.dp,
             iconSize = 22.dp,
-            bypassBackdrop = isPlayerTransitionActive,
             modifier = Modifier.align(Alignment.BottomEnd),
         )
     }
@@ -728,26 +721,23 @@ fun LiquidMiniPlayer(
 
     val windowSize = LocalWindowInfo.current.containerSize
     val density = LocalDensity.current
-    val expandedArtworkWidth = with(density) { windowSize.width.toDp() }.coerceAtLeast(120.dp)
+    val windowWidthDp = with(density) { windowSize.width.toDp() }
+    val windowHeightDp = with(density) { windowSize.height.toDp() }
+    val expandedArtworkWidth = minOf(
+        windowWidthDp,
+        (windowHeightDp - 368.dp).coerceAtLeast(120.dp),
+    ).coerceAtLeast(120.dp)
+    val expandedArtworkRadius = if ((windowWidthDp - expandedArtworkWidth) < 1.dp) 0.dp else 20.dp
     val containerOverlayClip = rememberContainerPillOverlayClip(windowHeightPx = windowSize.height)
     val artworkOverlayClip = rememberArtworkCornerOverlayClip(
         expandedWidth = expandedArtworkWidth,
-        expandedRadius = 0.dp,
+        expandedRadius = expandedArtworkRadius,
     )
     val shape = RoundedCornerShape(29.dp)
     val artworkShape = RoundedCornerShape(12.dp)
     val subtitle = formatMiniPlayerSubtitle(episode = episode, snapshot = snapshot)
 
-    val isTransitionActive = isPlayerSharedTransitionActive(
-        sharedTransitionScope = sharedTransitionScope,
-        animatedVisibilityScope = playerVisibilityScope,
-    )
-    LiquidGlassSurface(
-        backdrop = backdrop,
-        shape = if (isTransitionActive) RectangleShape else shape,
-        glassinessOverride = glassinessOverride,
-        contentColor = colors.textPrimary,
-        bypassBackdrop = isTransitionActive,
+    Box(
         modifier = modifier
             .fillMaxWidth()
             .height(58.dp)
@@ -763,89 +753,106 @@ fun LiquidMiniPlayer(
                 renderInOverlayDuringTransition = true,
                 zIndexInOverlay = 0f,
                 overlayClip = containerOverlayClip,
-            )
-            .pointerInput(Unit) {
-                detectHorizontalDragGestures(
-                    onDragStart = { dragAccumulated = 0f },
-                    onHorizontalDrag = { _, dragAmount -> dragAccumulated += dragAmount },
-                    onDragEnd = {
-                        if (dragAccumulated < -64f) {
-                            currentOnSkipForward()
-                        } else if (dragAccumulated > 64f) {
-                            currentOnSkipBackward()
-                        }
-                        dragAccumulated = 0f
-                    },
-                    onDragCancel = { dragAccumulated = 0f },
-                )
-            }
-            .clickable(onClick = onOpenNowPlaying),
+            ),
     ) {
-        Row(
+        LiquidGlassSurface(
+            backdrop = backdrop,
+            shape = shape,
+            glassinessOverride = glassinessOverride,
+            contentColor = colors.textPrimary,
             modifier = Modifier
-                .fillMaxWidth()
-                .fillMaxHeight()
-                .optionalSkipToLookaheadSize(sharedTransitionScope)
-                .padding(start = 10.dp, end = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            ArtworkImage(
-                url = episode?.effectiveArtworkUrl.orEmpty(),
-                seedId = episode?.podcastId ?: "default",
-                podcastTitle = episode?.podcastTitle.orEmpty(),
-                contentDescription = episode?.title,
-                modifier = Modifier
-                    .size(40.dp)
-                    .optionalSharedElement(
-                        key = NowPlayingTransitionKeys.Artwork,
-                        sharedTransitionScope = sharedTransitionScope,
-                        animatedVisibilityScope = playerVisibilityScope,
-                        boundsTransform = NowPlayingArtworkBoundsTransform,
-                        placeholderSize = SharedTransitionScope.PlaceholderSize.ContentSize,
-                        renderInOverlayDuringTransition = true,
-                        zIndexInOverlay = 2f,
-                        overlayClip = artworkOverlayClip,
-                    )
-                    .clip(artworkShape),
-            )
+                .scaleLookaheadSurfaceToFillBounds(sharedTransitionScope)
+                .fillMaxSize(),
+        ) {}
 
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.Center,
+        CompositionLocalProvider(LocalContentColor provides colors.textPrimary) {
+            Row(
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .optionalSkipToLookaheadSize(sharedTransitionScope)
+                    .fillMaxSize()
+                    .clip(shape)
+                    .pointerInput(Unit) {
+                        detectHorizontalDragGestures(
+                            onDragStart = { dragAccumulated = 0f },
+                            onHorizontalDrag = { _, dragAmount -> dragAccumulated += dragAmount },
+                            onDragEnd = {
+                                if (dragAccumulated < -64f) {
+                                    currentOnSkipForward()
+                                } else if (dragAccumulated > 64f) {
+                                    currentOnSkipBackward()
+                                }
+                                dragAccumulated = 0f
+                            },
+                            onDragCancel = { dragAccumulated = 0f },
+                        )
+                    }
+                    .clickable(onClick = onOpenNowPlaying)
+                    .padding(start = 10.dp, end = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                Text(
-                    text = episode?.title ?: "Not Playing",
-                    style = TextStyle(
-                        fontSize = 14.sp,
-                        lineHeight = 16.sp,
-                        fontWeight = FontWeight.SemiBold,
-                    ),
-                    color = colors.textPrimary,
-                    maxLines = if (compact) 1 else 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    text = subtitle,
-                    style = tabularTextStyle(
-                        TextStyle(
-                            fontSize = 12.sp,
-                            lineHeight = 14.sp,
-                            fontWeight = FontWeight.Normal,
+                ArtworkImage(
+                    url = episode?.effectiveArtworkUrl.orEmpty(),
+                    seedId = episode?.podcastId ?: "default",
+                    podcastTitle = episode?.podcastTitle.orEmpty(),
+                    contentDescription = episode?.title,
+                    modifier = Modifier
+                        .size(40.dp)
+                        .optionalSharedElement(
+                            key = NowPlayingTransitionKeys.Artwork,
+                            sharedTransitionScope = sharedTransitionScope,
+                            animatedVisibilityScope = playerVisibilityScope,
+                            boundsTransform = NowPlayingArtworkBoundsTransform,
+                            placeholderSize = SharedTransitionScope.PlaceholderSize.ContentSize,
+                            renderInOverlayDuringTransition = true,
+                            zIndexInOverlay = 2f,
+                            overlayClip = artworkOverlayClip,
+                        )
+                        .artworkAdaptiveCornerClip(
+                            expandedWidth = expandedArtworkWidth,
+                            expandedRadius = expandedArtworkRadius,
+                            restingCollapsedShape = artworkShape,
                         ),
-                    ),
-                    color = colors.textSecondary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+                )
+
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.Center,
+                ) {
+                    Text(
+                        text = episode?.title ?: "Not Playing",
+                        style = TextStyle(
+                            fontSize = 14.sp,
+                            lineHeight = 16.sp,
+                            fontWeight = FontWeight.SemiBold,
+                        ),
+                        color = colors.textPrimary,
+                        maxLines = if (compact) 1 else 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = subtitle,
+                        style = tabularTextStyle(
+                            TextStyle(
+                                fontSize = 12.sp,
+                                lineHeight = 14.sp,
+                                fontWeight = FontWeight.Normal,
+                            ),
+                        ),
+                        color = colors.textSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+
+                LiquidMiniPlayerControls(
+                    isPlaying = isPlaying,
+                    compact = compact,
+                    onTogglePlayPause = onTogglePlayPause,
+                    onSkipForward = onSkipForward,
                 )
             }
-
-            LiquidMiniPlayerControls(
-                isPlaying = isPlaying,
-                compact = compact,
-                onTogglePlayPause = onTogglePlayPause,
-                onSkipForward = onSkipForward,
-            )
         }
     }
 }

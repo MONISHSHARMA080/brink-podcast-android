@@ -213,19 +213,31 @@ fun ArtworkImage(
     val showLabel = podcastTitle.ifBlank { contentDescription.orEmpty() }
     val showKind = resolveEditorialShowKind(seedId = seedId, title = showLabel)
     val isRolexEpisode = "rolex" in contentDescription.orEmpty().lowercase()
+    val hasRemoteUrl = url.isNotBlank()
+    var remoteLoaded by remember(url) { mutableStateOf(false) }
 
     Box(modifier = modifier) {
-        EditorialCoverArt(
-            showKind = showKind,
-            seedId = seedId,
-            title = showLabel,
-            isRolexEpisode = isRolexEpisode,
-            modifier = Modifier.fillMaxSize(),
-        )
-        if (url.isNotBlank()) {
+        if (!hasRemoteUrl || !remoteLoaded) {
+            EditorialCoverArt(
+                showKind = showKind,
+                seedId = seedId,
+                title = showLabel,
+                isRolexEpisode = isRolexEpisode,
+                modifier = Modifier.fillMaxSize(),
+            )
+        } else {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(artworkAccentColorFor(seedId = seedId, title = showLabel)),
+            )
+        }
+        if (hasRemoteUrl) {
             RemoteArtworkOverlay(
                 url = url,
                 contentDescription = contentDescription,
+                onLoadSuccess = { remoteLoaded = true },
+                onLoadError = { remoteLoaded = false },
                 modifier = Modifier.fillMaxSize(),
             )
         }
@@ -276,6 +288,8 @@ private fun RemoteArtworkOverlay(
     url: String,
     contentDescription: String?,
     modifier: Modifier = Modifier,
+    onLoadSuccess: () -> Unit = {},
+    onLoadError: () -> Unit = {},
 ) {
     val cleanedUrl = remember(url) {
         url.replace("\r", "").replace("\n", "").replace("\t", "").trim()
@@ -304,11 +318,13 @@ private fun RemoteArtworkOverlay(
         model = request,
         contentDescription = contentDescription,
         contentScale = ContentScale.Crop,
+        onSuccess = { onLoadSuccess() },
         onError = { state ->
             Log.w(
                 "ArtworkImage",
                 "Failed to load artwork url=$activeUrl error=${state.result.throwable.message}",
             )
+            onLoadError()
             if (!attemptedHttpsUpgrade && cleanedUrl.startsWith("http://", ignoreCase = true)) {
                 attemptedHttpsUpgrade = true
             }

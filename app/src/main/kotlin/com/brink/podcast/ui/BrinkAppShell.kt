@@ -34,6 +34,7 @@ import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -49,6 +50,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation3.runtime.NavBackStack
@@ -62,11 +64,12 @@ import com.brink.podcast.model.UserSettings
 import com.brink.podcast.model.stablePodcastId
 import com.brink.podcast.navigation.BrinkRoute
 import com.brink.podcast.playback.PodcastPlaybackController
+import com.brink.podcast.ui.designsystem.components.prefetchArtworkCanvasPalette
+import com.brink.podcast.ui.designsystem.liquid.DockEnterTransition
+import com.brink.podcast.ui.designsystem.liquid.DockExitTransition
 import com.brink.podcast.ui.designsystem.liquid.LiquidBottomChromeScrim
 import com.brink.podcast.ui.designsystem.liquid.LiquidBottomDock
 import com.brink.podcast.ui.designsystem.liquid.LiquidTabItem
-import com.brink.podcast.ui.designsystem.liquid.MiniPlayerEnterTransition
-import com.brink.podcast.ui.designsystem.liquid.MiniPlayerExitTransition
 import com.brink.podcast.ui.designsystem.liquid.NowPlayingEnterTransition
 import com.brink.podcast.ui.designsystem.liquid.NowPlayingExitTransition
 import com.brink.podcast.ui.designsystem.theme.LocalBrinkColors
@@ -83,6 +86,7 @@ import com.brink.podcast.ui.settings.SettingsScreen
 import com.kyant.backdrop.backdrops.LayerBackdrop
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
+import kotlinx.coroutines.delay
 
 private val PrimaryDockTabs: List<LiquidTabItem<BrinkRoute>> = listOf(
     LiquidTabItem(
@@ -127,11 +131,19 @@ fun BrinkAppShell(
     playbackController: PodcastPlaybackController,
     userSettings: UserSettings,
 ) {
+    val context = LocalContext.current
     val playbackSnapshotState = playbackController.snapshot.collectAsStateWithLifecycle()
     val hasNowPlaying by remember {
         derivedStateOf { playbackSnapshotState.value.currentEpisode != null }
     }
+    val currentArtworkUrl by remember {
+        derivedStateOf { playbackSnapshotState.value.currentEpisode?.effectiveArtworkUrl }
+    }
     val nowPlayingViewModel: NowPlayingViewModel = metroViewModel()
+
+    LaunchedEffect(currentArtworkUrl) {
+        prefetchArtworkCanvasPalette(context = context, artworkUrl = currentArtworkUrl)
+    }
 
     val homeBackStack = rememberNavBackStack(BrinkRoute.Home)
     val libraryBackStack = rememberNavBackStack(BrinkRoute.Library)
@@ -186,9 +198,9 @@ fun BrinkAppShell(
         nowPlayingExpanded = false
     }
 
-    androidx.compose.runtime.LaunchedEffect(nowPlayingExpanded) {
+    LaunchedEffect(nowPlayingExpanded) {
         if (!nowPlayingExpanded) {
-            kotlinx.coroutines.delay(360L)
+            delay(450L)
             nowPlayingViewModel.setStageMode(NowPlayingStageMode.Artwork)
         }
     }
@@ -393,13 +405,13 @@ private fun BrinkBottomChromeAndPlayerOverlay(
             if (targetState) {
                 ContentTransform(
                     targetContentEnter = NowPlayingEnterTransition,
-                    initialContentExit = MiniPlayerExitTransition,
+                    initialContentExit = DockExitTransition,
                     targetContentZIndex = 1f,
                     sizeTransform = null,
                 )
             } else {
                 ContentTransform(
-                    targetContentEnter = MiniPlayerEnterTransition,
+                    targetContentEnter = DockEnterTransition,
                     initialContentExit = NowPlayingExitTransition,
                     targetContentZIndex = 0f,
                     sizeTransform = null,

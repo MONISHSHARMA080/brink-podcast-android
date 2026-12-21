@@ -1,8 +1,9 @@
 package com.brink.podcast.ui.designsystem.components
 
+import android.content.Context
 import android.graphics.Bitmap
 import android.util.LruCache
-import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -337,6 +338,70 @@ private fun sanitizeArtworkUrl(artworkUrl: String?): String =
         .replace("\t", "")
         .trim()
 
+private suspend fun loadAndCachePalette(
+    context: Context,
+    cleanedUrl: String,
+): ArtworkCanvasPalette? {
+    if (cleanedUrl.isBlank()) return null
+    ArtworkPaletteCache.get(cleanedUrl)?.let { return it }
+    val extracted = withContext(Dispatchers.IO) {
+        runCatching {
+            val loader = SingletonImageLoader.get(context)
+            val request = ImageRequest.Builder(context)
+                .data(cleanedUrl)
+                .size(SAMPLE_SIZE_PX)
+                .allowHardware(false)
+                .build()
+            val result = loader.execute(request) as? SuccessResult ?: return@runCatching null
+            val bitmap = result.image.toBitmap()
+            withContext(Dispatchers.Default) {
+                extractArtworkCanvasPalette(bitmap)
+            }
+        }.onFailure { if (it is CancellationException) throw it }.getOrNull()
+    }
+    if (extracted != null) {
+        ArtworkPaletteCache.put(cleanedUrl, extracted)
+    }
+    return extracted
+}
+
+suspend fun prefetchArtworkCanvasPalette(
+    context: Context,
+    artworkUrl: String?,
+) {
+    val cleanedUrl = sanitizeArtworkUrl(artworkUrl)
+    if (cleanedUrl.isBlank() || ArtworkPaletteCache.get(cleanedUrl) != null) return
+    loadAndCachePalette(context = context, cleanedUrl = cleanedUrl)
+}
+
+private fun lerpPalette(
+    start: ArtworkCanvasPalette,
+    stop: ArtworkCanvasPalette,
+    fraction: Float,
+): ArtworkCanvasPalette {
+    val t = fraction.coerceIn(0f, 1f)
+    if (t >= 0.999f) return stop
+    if (t <= 0.001f) return start
+    val startTopStops = normalizeEdgeStops(start.topEdgeStops, start.heroTopEdgeColor)
+    val stopTopStops = normalizeEdgeStops(stop.topEdgeStops, stop.heroTopEdgeColor)
+    val startBottomStops = normalizeEdgeStops(start.bottomEdgeStops, start.heroBottomEdgeColor)
+    val stopBottomStops = normalizeEdgeStops(stop.bottomEdgeStops, stop.heroBottomEdgeColor)
+    return ArtworkCanvasPalette(
+        topColor = lerp(start.topColor, stop.topColor, t),
+        bottomColor = lerp(start.bottomColor, stop.bottomColor, t),
+        playAccentColor = lerp(start.playAccentColor, stop.playAccentColor, t),
+        isLightCanvas = stop.isLightCanvas,
+        heroTopEdgeColor = lerp(start.heroTopEdgeColor, stop.heroTopEdgeColor, t),
+        heroBottomEdgeColor = lerp(start.heroBottomEdgeColor, stop.heroBottomEdgeColor, t),
+        topEdgeStops = List(EDGE_STOP_COUNT) { index ->
+            lerp(startTopStops[index], stopTopStops[index], t)
+        },
+        bottomEdgeStops = List(EDGE_STOP_COUNT) { index ->
+            lerp(startBottomStops[index], stopBottomStops[index], t)
+        },
+    )
+}
+
 @Composable
 fun rememberArtworkCanvasPalette(
     artworkUrl: String?,
@@ -364,85 +429,31 @@ fun rememberArtworkCanvasPalette(
             targetPalette = fallback
             return@LaunchedEffect
         }
-        ArtworkPaletteCache.get(cleanedUrl)?.let { cached ->
+        val cached = ArtworkPaletteCache.get(cleanedUrl)
+        if (cached != null) {
             targetPalette = cached
             return@LaunchedEffect
         }
-        val extracted = withContext(Dispatchers.IO) {
-            runCatching {
-                val loader = SingletonImageLoader.get(context)
-                val request = ImageRequest.Builder(context)
-                    .data(cleanedUrl)
-                    .size(SAMPLE_SIZE_PX)
-                    .allowHardware(false)
-                    .build()
-                val result = loader.execute(request) as? SuccessResult ?: return@runCatching null
-                val bitmap = result.image.toBitmap()
-                withContext(Dispatchers.Default) {
-                    extractArtworkCanvasPalette(bitmap)
-                }
-            }.onFailure { if (it is CancellationException) throw it }.getOrNull()
-        }
+        val extracted = loadAndCachePalette(context = context, cleanedUrl = cleanedUrl)
         if (extracted != null) {
-            ArtworkPaletteCache.put(cleanedUrl, extracted)
             targetPalette = extracted
         }
     }
 
-    val animatedTop by animateColorAsState(
-        targetValue = targetPalette.topColor,
-        animationSpec = tween(durationMillis = COLOR_ANIMATION_MS),
-        label = "artworkTopColor",
-    )
-    val animatedBottom by animateColorAsState(
-        targetValue = targetPalette.bottomColor,
-        animationSpec = tween(durationMillis = COLOR_ANIMATION_MS),
-        label = "artworkBottomColor",
-    )
-    val animatedAccent by animateColorAsState(
-        targetValue = targetPalette.playAccentColor,
-        animationSpec = tween(durationMillis = COLOR_ANIMATION_MS),
-        label = "artworkPlayAccent",
-    )
-    val animatedHeroTop by animateColorAsState(
-        targetValue = targetPalette.heroTopEdgeColor,
-        animationSpec = tween(durationMillis = COLOR_ANIMATION_MS),
-        label = "artworkHeroTopEdge",
-    )
-    val animatedHeroBottom by animateColorAsState(
-        targetValue = targetPalette.heroBottomEdgeColor,
-        animationSpec = tween(durationMillis = COLOR_ANIMATION_MS),
-        label = "artworkHeroBottomEdge",
-    )
-    val targetTopStops = remember(targetPalette) {
-        normalizeEdgeStops(targetPalette.topEdgeStops, targetPalette.heroTopEdgeColor)
-    }
-    val targetBottomStops = remember(targetPalette) {
-        normalizeEdgeStops(targetPalette.bottomEdgeStops, targetPalette.heroBottomEdgeColor)
-    }
-    val animatedTopStops = List(EDGE_STOP_COUNT) { index ->
-        animateColorAsState(
-            targetValue = targetTopStops[index],
+    var startPalette by remember { mutableStateOf(targetPalette) }
+    var endPalette by remember { mutableStateOf(targetPalette) }
+    val progress = remember { Animatable(1f) }
+
+    LaunchedEffect(targetPalette) {
+        if (targetPalette == endPalette) return@LaunchedEffect
+        startPalette = lerpPalette(startPalette, endPalette, progress.value)
+        endPalette = targetPalette
+        progress.snapTo(0f)
+        progress.animateTo(
+            targetValue = 1f,
             animationSpec = tween(durationMillis = COLOR_ANIMATION_MS),
-            label = "artworkTopEdgeStop$index",
-        ).value
-    }
-    val animatedBottomStops = List(EDGE_STOP_COUNT) { index ->
-        animateColorAsState(
-            targetValue = targetBottomStops[index],
-            animationSpec = tween(durationMillis = COLOR_ANIMATION_MS),
-            label = "artworkBottomEdgeStop$index",
-        ).value
+        )
     }
 
-    return ArtworkCanvasPalette(
-        topColor = animatedTop,
-        bottomColor = animatedBottom,
-        playAccentColor = animatedAccent,
-        isLightCanvas = targetPalette.isLightCanvas,
-        heroTopEdgeColor = animatedHeroTop,
-        heroBottomEdgeColor = animatedHeroBottom,
-        topEdgeStops = animatedTopStops,
-        bottomEdgeStops = animatedBottomStops,
-    )
+    return lerpPalette(startPalette, endPalette, progress.value)
 }
