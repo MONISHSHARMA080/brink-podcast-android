@@ -6,19 +6,24 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyRow
@@ -27,10 +32,10 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.PlaylistPlay
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.DownloadForOffline
-import androidx.compose.material.icons.automirrored.rounded.PlaylistPlay
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -40,6 +45,8 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
+import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -51,6 +58,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -65,6 +74,11 @@ import com.brink.podcast.ui.designsystem.components.ArtworkImage
 import com.brink.podcast.ui.designsystem.components.BrinkEpisodeCard
 import com.brink.podcast.ui.designsystem.components.BrinkIosSegmentedControl
 import com.brink.podcast.ui.designsystem.components.formatEditorialDate
+import com.brink.podcast.ui.designsystem.theme.BrinkBookmarksAccent
+import com.brink.podcast.ui.designsystem.theme.BrinkDownloadsAccent
+import com.brink.podcast.ui.designsystem.theme.BrinkPlaylistsAccent
+import com.brink.podcast.ui.designsystem.theme.BrinkStarredAccentDark
+import com.brink.podcast.ui.designsystem.theme.BrinkStarredAccentLight
 import com.brink.podcast.ui.designsystem.theme.LocalBrinkColors
 import com.brink.podcast.ui.designsystem.theme.LocalIsDarkTheme
 import com.brink.podcast.ui.designsystem.theme.tabularTextStyle
@@ -77,21 +91,15 @@ private data class LibraryCapsuleFilter(
 
 private val LibraryFilterCapsules = listOf(
     LibraryCapsuleFilter(label = "Recent Releases", filter = LibraryFilter.All),
-    LibraryCapsuleFilter(label = "Queue", filter = LibraryFilter.Unplayed),
+    LibraryCapsuleFilter(label = "Unplayed", filter = LibraryFilter.Unplayed),
     LibraryCapsuleFilter(label = "In Progress", filter = LibraryFilter.InProgress),
-    LibraryCapsuleFilter(label = "Completed", filter = LibraryFilter.Starred),
+    LibraryCapsuleFilter(label = "Starred", filter = LibraryFilter.Starred),
 )
 
 private val LibraryModeOptions = listOf(
     LibraryLayoutMode.List,
     LibraryLayoutMode.Grid,
 )
-
-private val DownloadsAccent = Color(0xFF0A84FF)
-private val PlaylistsAccent = Color(0xFF5E5CE6)
-private val BookmarksAccent = Color(0xFFFF6B35)
-private val StarredAccentDark = Color(0xFFFFD60A)
-private val StarredAccentLight = Color(0xFFD99400)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -160,65 +168,68 @@ internal fun LibraryScreenContent(
     var renamingPlaylist by remember { mutableStateOf<Playlist?>(null) }
     var addToPlaylistEpisodeId by remember { mutableStateOf<String?>(null) }
 
-    if (showCreatePlaylistDialog) {
-        PlaylistNameDialog(
-            title = "New Playlist",
-            confirmLabel = "Create",
-            onDismiss = { showCreatePlaylistDialog = false },
-            onConfirm = { name ->
-                onCreatePlaylist(name)
-                showCreatePlaylistDialog = false
-            },
-        )
-    }
+    LibraryPlaylistDialogs(
+        playlists = uiState.playlists,
+        showCreatePlaylistDialog = showCreatePlaylistDialog,
+        renamingPlaylist = renamingPlaylist,
+        addToPlaylistEpisodeId = addToPlaylistEpisodeId,
+        onDismissCreate = { showCreatePlaylistDialog = false },
+        onCreatePlaylist = { name ->
+            onCreatePlaylist(name)
+            showCreatePlaylistDialog = false
+        },
+        onDismissRename = { renamingPlaylist = null },
+        onRenamePlaylist = { id, newName ->
+            onRenamePlaylist(id, newName)
+            renamingPlaylist = null
+        },
+        onDismissAddToPlaylist = { addToPlaylistEpisodeId = null },
+        onAddEpisodeToPlaylist = { playlistId, episodeId ->
+            onAddEpisodeToPlaylist(playlistId, episodeId)
+            addToPlaylistEpisodeId = null
+        },
+        onCreatePlaylistAndAddEpisode = { name, episodeId ->
+            onCreatePlaylistAndAddEpisode(name, episodeId)
+            addToPlaylistEpisodeId = null
+        },
+    )
 
-    renamingPlaylist?.let { target ->
-        PlaylistNameDialog(
-            title = "Rename Playlist",
-            initialName = target.name,
-            confirmLabel = "Save",
-            onDismiss = { renamingPlaylist = null },
-            onConfirm = { newName ->
-                onRenamePlaylist(target.id, newName)
-                renamingPlaylist = null
-            },
-        )
+    val windowSize = LocalWindowInfo.current.containerSize
+    val density = LocalDensity.current
+    val windowWidthDp = with(density) { windowSize.width.toDp() }
+    val showColumns = (windowWidthDp / 120.dp).toInt().coerceIn(3, 6)
+    val chunkedShows = remember(uiState.podcasts, showColumns, uiState.layoutMode) {
+        if (uiState.layoutMode == LibraryLayoutMode.Grid) {
+            uiState.podcasts.chunked(showColumns)
+        } else {
+            emptyList()
+        }
     }
-
-    addToPlaylistEpisodeId?.let { episodeId ->
-        AddToPlaylistDialog(
-            playlists = uiState.playlists,
-            onDismiss = { addToPlaylistEpisodeId = null },
-            onSelectPlaylist = { playlistId ->
-                onAddEpisodeToPlaylist(playlistId, episodeId)
-                addToPlaylistEpisodeId = null
-            },
-            onCreateAndAdd = { name ->
-                onCreatePlaylistAndAddEpisode(name, episodeId)
-                addToPlaylistEpisodeId = null
-            },
-        )
-    }
+    val pullToRefreshState = rememberPullToRefreshState()
 
     PullToRefreshBox(
         isRefreshing = uiState.isRefreshing,
         onRefresh = onRefresh,
+        state = pullToRefreshState,
+        indicator = {
+            PullToRefreshDefaults.Indicator(
+                state = pullToRefreshState,
+                isRefreshing = uiState.isRefreshing,
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .statusBarsPadding(),
+            )
+        },
         modifier = modifier
             .fillMaxSize()
             .background(colors.bgCanvas),
     ) {
-        BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-            val showColumns = (maxWidth / 120.dp).toInt().coerceIn(3, 6)
-            val chunkedShows = remember(uiState.podcasts, showColumns) {
-                uiState.podcasts.chunked(showColumns)
-            }
-
-            LazyColumn(
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(
-                    bottom = bottomContentPadding.calculateBottomPadding(),
-                ),
-            ) {
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(
+                bottom = bottomContentPadding.calculateBottomPadding(),
+            ),
+        ) {
             item(key = "nav_bar") {
                 LibraryIosNavBar(onAddFeed = onOpenSearch)
             }
@@ -306,10 +317,10 @@ internal fun LibraryScreenContent(
                         Spacer(Modifier.height(8.dp))
                     }
 
-                    itemsIndexed(
+                    items(
                         items = chunkedShows,
-                        key = { rowIndex, row -> "show_row_${rowIndex}_${row.firstOrNull()?.id}" },
-                    ) { _, rowShows ->
+                        key = { row -> "show_row_${row.joinToString("_") { it.id }}" },
+                    ) { rowShows ->
                         ShowsShelfRow(
                             shows = rowShows,
                             columns = showColumns,
@@ -383,7 +394,6 @@ internal fun LibraryScreenContent(
                 }
             }
         }
-        }
     }
 }
 
@@ -410,6 +420,7 @@ private fun LibraryIosNavBar(
         modifier = Modifier
             .fillMaxWidth()
             .statusBarsPadding()
+            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
             .padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 6.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
@@ -487,7 +498,7 @@ private fun SmartCollectionGrid(
     onToggleFilter: (LibraryFilter) -> Unit,
 ) {
     val isDark = LocalIsDarkTheme.current
-    val starredAccent = if (isDark) StarredAccentDark else StarredAccentLight
+    val starredAccent = if (isDark) BrinkStarredAccentDark else BrinkStarredAccentLight
 
     Column(
         modifier = Modifier
@@ -503,7 +514,7 @@ private fun SmartCollectionGrid(
                 title = "Downloads",
                 subtitle = "${counts.downloads} episodes",
                 icon = Icons.Rounded.DownloadForOffline,
-                accentColor = DownloadsAccent,
+                accentColor = BrinkDownloadsAccent,
                 selected = selectedFilter == LibraryFilter.Downloaded,
                 onClick = { onToggleFilter(LibraryFilter.Downloaded) },
                 modifier = Modifier.weight(1f),
@@ -512,7 +523,7 @@ private fun SmartCollectionGrid(
                 title = "Bookmarks",
                 subtitle = "${counts.bookmarks} notes",
                 icon = Icons.Rounded.Bookmark,
-                accentColor = BookmarksAccent,
+                accentColor = BrinkBookmarksAccent,
                 selected = selectedFilter == LibraryFilter.Bookmarks,
                 onClick = { onToggleFilter(LibraryFilter.Bookmarks) },
                 modifier = Modifier.weight(1f),
@@ -526,7 +537,7 @@ private fun SmartCollectionGrid(
                 title = "Playlists",
                 subtitle = if (counts.playlists == 1) "1 playlist" else "${counts.playlists} playlists",
                 icon = Icons.AutoMirrored.Rounded.PlaylistPlay,
-                accentColor = PlaylistsAccent,
+                accentColor = BrinkPlaylistsAccent,
                 selected = selectedFilter == LibraryFilter.Playlists,
                 onClick = { onToggleFilter(LibraryFilter.Playlists) },
                 modifier = Modifier.weight(1f),
@@ -566,17 +577,16 @@ private fun SmartCollectionTile(
     }
 
     Surface(
-        modifier = modifier
-            .height(90.dp)
-            .clip(shape)
-            .clickable(onClick = onClick),
+        onClick = onClick,
+        modifier = modifier.heightIn(min = 90.dp),
         shape = shape,
         color = colors.surfaceGrouped,
         border = border,
     ) {
         Column(
             modifier = Modifier
-                .fillMaxSize()
+                .fillMaxWidth()
+                .heightIn(min = 90.dp)
                 .padding(14.dp),
             verticalArrangement = Arrangement.SpaceBetween,
         ) {
@@ -723,6 +733,7 @@ private fun FilterCapsuleRow(
 ) {
     val isDark = LocalIsDarkTheme.current
     val colors = LocalBrinkColors.current
+    val capsuleShape = RoundedCornerShape(17.dp)
 
     Box(modifier = Modifier.fillMaxWidth()) {
         LazyRow(
@@ -743,13 +754,11 @@ private fun FilterCapsuleRow(
                 val border = if (selected) null else BorderStroke(0.5.dp, colors.hairline)
 
                 Surface(
-                    shape = RoundedCornerShape(17.dp),
+                    onClick = { onSelectFilter(item.filter) },
+                    shape = capsuleShape,
                     color = containerColor,
                     border = border,
-                    modifier = Modifier
-                        .height(34.dp)
-                        .clip(RoundedCornerShape(17.dp))
-                        .clickable { onSelectFilter(item.filter) },
+                    modifier = Modifier.height(34.dp),
                 ) {
                     Box(
                         contentAlignment = Alignment.Center,
@@ -875,7 +884,7 @@ private fun LibraryFilter.displayLabel(): String = when (this) {
     LibraryFilter.Downloaded -> "Downloads"
     LibraryFilter.Bookmarks -> "Bookmarks"
     LibraryFilter.Playlists -> "Playlists"
-    LibraryFilter.Unplayed -> "Queue"
+    LibraryFilter.Unplayed -> "Unplayed"
     LibraryFilter.Starred -> "Starred"
 }
 

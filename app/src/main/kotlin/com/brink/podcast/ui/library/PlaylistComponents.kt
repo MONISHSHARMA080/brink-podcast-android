@@ -11,9 +11,9 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
@@ -58,10 +58,9 @@ import com.brink.podcast.ui.designsystem.components.formatCapsuleMinutes
 import com.brink.podcast.ui.designsystem.liquid.LiquidGlassDropdownMenu
 import com.brink.podcast.ui.designsystem.liquid.LiquidGlassMenuDivider
 import com.brink.podcast.ui.designsystem.liquid.LiquidGlassMenuItem
+import com.brink.podcast.ui.designsystem.theme.BrinkPlaylistsAccent
 import com.brink.podcast.ui.designsystem.theme.LocalBrinkColors
 import com.brink.podcast.ui.designsystem.theme.LocalIsDarkTheme
-
-private val PlaylistAccent = Color(0xFF5E5CE6)
 
 @Composable
 internal fun PlaylistsHeaderRow(
@@ -127,11 +126,10 @@ internal fun PlaylistRowCard(
     val shape = RoundedCornerShape(18.dp)
 
     Surface(
+        onClick = onClick,
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 4.dp)
-            .clip(shape)
-            .clickable(onClick = onClick),
+            .padding(horizontal = 16.dp, vertical = 4.dp),
         shape = shape,
         color = colors.surfaceGrouped,
         border = BorderStroke(
@@ -174,7 +172,7 @@ internal fun PlaylistRowCard(
             }
 
             Box {
-                IconButton(onClick = { showMenu = true }, modifier = Modifier.size(34.dp)) {
+                IconButton(onClick = { showMenu = true }, modifier = Modifier.size(40.dp)) {
                     Icon(
                         imageVector = Icons.Rounded.MoreHoriz,
                         contentDescription = "Playlist actions",
@@ -182,28 +180,30 @@ internal fun PlaylistRowCard(
                         modifier = Modifier.size(20.dp),
                     )
                 }
-                LiquidGlassDropdownMenu(
-                    expanded = showMenu,
-                    onDismissRequest = { showMenu = false },
-                ) {
-                    LiquidGlassMenuItem(
-                        text = "Rename Playlist",
-                        icon = Icons.Rounded.Edit,
-                        onClick = {
-                            showMenu = false
-                            onRename()
-                        },
-                    )
-                    LiquidGlassMenuDivider()
-                    LiquidGlassMenuItem(
-                        text = "Delete Playlist",
-                        icon = Icons.Rounded.DeleteOutline,
-                        destructive = true,
-                        onClick = {
-                            showMenu = false
-                            onDelete()
-                        },
-                    )
+                if (showMenu) {
+                    LiquidGlassDropdownMenu(
+                        expanded = true,
+                        onDismissRequest = { showMenu = false },
+                    ) {
+                        LiquidGlassMenuItem(
+                            text = "Rename Playlist",
+                            icon = Icons.Rounded.Edit,
+                            onClick = {
+                                showMenu = false
+                                onRename()
+                            },
+                        )
+                        LiquidGlassMenuDivider()
+                        LiquidGlassMenuItem(
+                            text = "Delete Playlist",
+                            icon = Icons.Rounded.DeleteOutline,
+                            destructive = true,
+                            onClick = {
+                                showMenu = false
+                                onDelete()
+                            },
+                        )
+                    }
                 }
             }
         }
@@ -220,13 +220,13 @@ private fun PlaylistCoverTile(playlist: Playlist) {
             modifier = Modifier
                 .size(52.dp)
                 .clip(shape)
-                .background(PlaylistAccent.copy(alpha = if (isDark) 0.22f else 0.14f)),
+                .background(BrinkPlaylistsAccent.copy(alpha = if (isDark) 0.22f else 0.14f)),
             contentAlignment = Alignment.Center,
         ) {
             Icon(
                 imageVector = Icons.AutoMirrored.Rounded.PlaylistPlay,
                 contentDescription = null,
-                tint = PlaylistAccent,
+                tint = BrinkPlaylistsAccent,
                 modifier = Modifier.size(26.dp),
             )
         }
@@ -304,7 +304,7 @@ internal fun PlaylistsEmptyCard(
             Icon(
                 imageVector = Icons.AutoMirrored.Rounded.PlaylistPlay,
                 contentDescription = null,
-                tint = PlaylistAccent,
+                tint = BrinkPlaylistsAccent,
                 modifier = Modifier.size(32.dp),
             )
             Text(
@@ -421,6 +421,12 @@ internal fun PlaylistEpisodeRow(
     onRemove: () -> Unit,
 ) {
     val colors = LocalBrinkColors.current
+    val metadataLine = remember(episode.podcastTitle, episode.durationMs) {
+        val duration = formatCapsuleMinutes(episode.durationMs)
+        listOf(episode.podcastTitle, duration)
+            .filter { it.isNotBlank() }
+            .joinToString(" · ")
+    }
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -456,16 +462,15 @@ internal fun PlaylistEpisodeRow(
                     overflow = TextOverflow.Ellipsis,
                 )
                 Spacer(Modifier.height(2.dp))
-                val duration = formatCapsuleMinutes(episode.durationMs)
                 Text(
-                    text = listOf(episode.podcastTitle, duration).filter { it.isNotBlank() }.joinToString(" · "),
+                    text = metadataLine,
                     style = TextStyle(fontSize = 12.5.sp, lineHeight = 16.sp),
                     color = colors.textSecondary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            IconButton(onClick = onPlay, modifier = Modifier.size(34.dp)) {
+            IconButton(onClick = onPlay, modifier = Modifier.size(40.dp)) {
                 Icon(
                     imageVector = Icons.Rounded.PlayArrow,
                     contentDescription = "Play episode",
@@ -473,7 +478,7 @@ internal fun PlaylistEpisodeRow(
                     modifier = Modifier.size(20.dp),
                 )
             }
-            IconButton(onClick = onRemove, modifier = Modifier.size(34.dp)) {
+            IconButton(onClick = onRemove, modifier = Modifier.size(40.dp)) {
                 Icon(
                     imageVector = Icons.Rounded.RemoveCircleOutline,
                     contentDescription = "Remove from playlist",
@@ -493,8 +498,8 @@ internal fun PlaylistNameDialog(
     title: String,
     confirmLabel: String,
     onDismiss: () -> Unit,
-    initialName: String = "",
     onConfirm: (String) -> Unit,
+    initialName: String = "",
 ) {
     var name by remember(initialName) { mutableStateOf(initialName) }
     AlertDialog(
@@ -547,7 +552,7 @@ internal fun AddToPlaylistDialog(
                     LazyColumn(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height((playlists.size.coerceAtMost(4) * 48).dp),
+                            .heightIn(max = 220.dp),
                     ) {
                         itemsIndexed(playlists, key = { _, p -> p.id }) { _, playlist ->
                             Row(
@@ -562,7 +567,7 @@ internal fun AddToPlaylistDialog(
                                 Icon(
                                     imageVector = Icons.AutoMirrored.Rounded.PlaylistAdd,
                                     contentDescription = null,
-                                    tint = PlaylistAccent,
+                                    tint = BrinkPlaylistsAccent,
                                     modifier = Modifier.size(20.dp),
                                 )
                                 Text(
@@ -607,4 +612,47 @@ internal fun AddToPlaylistDialog(
             }
         },
     )
+}
+
+@Composable
+internal fun LibraryPlaylistDialogs(
+    playlists: List<Playlist>,
+    showCreatePlaylistDialog: Boolean,
+    renamingPlaylist: Playlist?,
+    addToPlaylistEpisodeId: String?,
+    onDismissCreate: () -> Unit,
+    onCreatePlaylist: (String) -> Unit,
+    onDismissRename: () -> Unit,
+    onRenamePlaylist: (String, String) -> Unit,
+    onDismissAddToPlaylist: () -> Unit,
+    onAddEpisodeToPlaylist: (String, String) -> Unit,
+    onCreatePlaylistAndAddEpisode: (String, String) -> Unit,
+) {
+    if (showCreatePlaylistDialog) {
+        PlaylistNameDialog(
+            title = "New Playlist",
+            confirmLabel = "Create",
+            onDismiss = onDismissCreate,
+            onConfirm = onCreatePlaylist,
+        )
+    }
+
+    renamingPlaylist?.let { target ->
+        PlaylistNameDialog(
+            title = "Rename Playlist",
+            initialName = target.name,
+            confirmLabel = "Save",
+            onDismiss = onDismissRename,
+            onConfirm = { newName -> onRenamePlaylist(target.id, newName) },
+        )
+    }
+
+    addToPlaylistEpisodeId?.let { episodeId ->
+        AddToPlaylistDialog(
+            playlists = playlists,
+            onDismiss = onDismissAddToPlaylist,
+            onSelectPlaylist = { playlistId -> onAddEpisodeToPlaylist(playlistId, episodeId) },
+            onCreateAndAdd = { name -> onCreatePlaylistAndAddEpisode(name, episodeId) },
+        )
+    }
 }

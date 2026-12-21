@@ -15,15 +15,30 @@ import com.brink.podcast.playback.PodcastPlaybackController
 import dev.zacsweers.metro.ContributesIntoMap
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metrox.viewmodel.ViewModelKey
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.util.Locale
+
+data class ResolvedChartPodcastEvent(
+    val podcast: DirectoryPodcast,
+    val localPodcastId: String?,
+)
 
 data class SearchUiState(
     val query: String = "",
@@ -43,13 +58,10 @@ data class SearchUiState(
     val resolvingAppleId: String? = null,
 ) {
     val isRssUrlQuery: Boolean
-        get() {
-            val trimmed = query.trim()
-            return trimmed.startsWith("http://", ignoreCase = true) ||
-                trimmed.startsWith("https://", ignoreCase = true)
-        }
+        get() = query.trim().isHttpUrl()
 }
 
+@OptIn(ExperimentalCoroutinesApi::class)
 @ContributesIntoMap(AppScope::class)
 @ViewModelKey
 @Inject
@@ -71,12 +83,26 @@ class SearchViewModel(
     private val topPodcastsError = MutableStateFlow<String?>(null)
     private val resolvingAppleId = MutableStateFlow<String?>(null)
 
+    private val _navigationEvents = MutableSharedFlow<ResolvedChartPodcastEvent>(extraBufferCapacity = 1)
+    val navigationEvents: SharedFlow<ResolvedChartPodcastEvent> = _navigationEvents.asSharedFlow()
+
     private var directorySearchJob: Job? = null
     private var topChartJob: Job? = null
 
+    private val episodesForQuery = query
+        .map { it.trim().isNotEmpty() }
+        .distinctUntilChanged()
+        .flatMapLatest { hasQuery ->
+            if (hasQuery) {
+                episodeRepository.observeAllEpisodes()
+            } else {
+                flowOf(emptyList())
+            }
+        }
+
     private val libraryFlow = combine(
         podcastRepository.observePodcasts(),
-        episodeRepository.observeAllEpisodes(),
+        episodesForQuery,
         episodeRepository.observeAllBookmarks(),
     ) { podcasts, episodes, bookmarks ->
         Triple(podcasts, episodes, bookmarks.asSequence().map { it.episodeId }.toSet())
@@ -139,11 +165,14 @@ class SearchViewModel(
             topPodcastsError = charts.topPodcastsError,
             resolvingAppleId = charts.resolvingAppleId,
         )
-    }.stateIn(
-        scope = viewModelScope,
-        started = SharingStarted.WhileSubscribed(5_000),
-        initialValue = SearchUiState(),
-    )
+    }
+        .flowOn(Dispatchers.Default)
+        .distinctUntilChanged()
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = SearchUiState(),
+        )
 
     init {
         loadTopPodcasts(selectedCountry.value)
@@ -159,10 +188,7 @@ class SearchViewModel(
         loadTopPodcasts(selectedCountry.value)
     }
 
-    fun resolveChartPodcast(
-        item: ChartPodcast,
-        onResolved: (DirectoryPodcast, String?) -> Unit,
-    ) {
+    fun resolveChartPodcast(item: ChartPodcast) {
         if (resolvingAppleId.value != null) return
         viewModelScope.launch {
             resolvingAppleId.value = item.appleId
@@ -172,7 +198,12 @@ class SearchViewModel(
                     val localId = uiState.value.subscribedPodcastIdsByFeedUrl[
                         normalizeFeedUrl(directoryPodcast.feedUrl),
                     ]
-                    onResolved(directoryPodcast, localId)
+                    _navigationEvents.tryEmit(
+                        ResolvedChartPodcastEvent(
+                            podcast = directoryPodcast,
+                            localPodcastId = localId,
+                        ),
+                    )
                 }
                 .onFailure { error ->
                     errorMessage.value = error.message ?: "Could not open ${item.title}"
@@ -201,9 +232,7 @@ class SearchViewModel(
         query.value = newQuery
         errorMessage.value = null
         val trimmed = newQuery.trim()
-        if (trimmed.startsWith("http://", ignoreCase = true) ||
-            trimmed.startsWith("https://", ignoreCase = true)
-        ) {
+        if (trimmed.isHttpUrl()) {
             directorySearchJob?.cancel()
             directoryResults.value = emptyList()
             isSearchingDirectory.value = false
@@ -214,9 +243,7 @@ class SearchViewModel(
 
     fun submitQuery() {
         val trimmed = query.value.trim()
-        if (trimmed.startsWith("http://", ignoreCase = true) ||
-            trimmed.startsWith("https://", ignoreCase = true)
-        ) {
+        if (trimmed.isHttpUrl()) {
             subscribeByFeedUrl(trimmed)
         } else {
             scheduleDirectorySearch(trimmed, immediate = true)
@@ -275,7 +302,9 @@ class SearchViewModel(
             isSearchingDirectory.value = true
             errorMessage.value = null
             podcastRepository.searchDirectory(trimmed)
-                .onSuccess { results -> directoryResults.value = results }
+                .onSuccess { results ->
+                    directoryResults.value = results.distinctBy { normalizeFeedUrl(it.feedUrl) }
+                }
                 .onFailure { error ->
                     errorMessage.value = error.message ?: "Directory search failed"
                 }
@@ -283,6 +312,9 @@ class SearchViewModel(
         }
     }
 }
+
+private fun String.isHttpUrl(): Boolean =
+    startsWith("http://", ignoreCase = true) || startsWith("https://", ignoreCase = true)
 
 private data class SearchStatusSnapshot(
     val isSearchingDirectory: Boolean,

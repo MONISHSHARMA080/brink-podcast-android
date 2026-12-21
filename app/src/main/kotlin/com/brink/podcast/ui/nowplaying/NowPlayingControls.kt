@@ -13,7 +13,6 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -22,6 +21,8 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -56,6 +57,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -65,6 +67,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -298,7 +301,7 @@ internal fun BrinkFlatScrubber(
     var isScrubbing by remember { mutableStateOf(false) }
     var scrubFraction by remember { mutableFloatStateOf(progress.coerceIn(0f, 1f)) }
     val displayedProgress = if (isScrubbing) scrubFraction else progress.coerceIn(0f, 1f)
-    val trackHeight by animateDpAsState(
+    val trackHeightState = animateDpAsState(
         targetValue = if (isScrubbing) 10.dp else 6.dp,
         animationSpec = spring(
             dampingRatio = Spring.DampingRatioMediumBouncy,
@@ -348,15 +351,19 @@ internal fun BrinkFlatScrubber(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(trackHeight)
-                .clip(RoundedCornerShape(50))
+                .layout { measurable, constraints ->
+                    val h = trackHeightState.value.roundToPx().coerceIn(0, constraints.maxHeight)
+                    val placeable = measurable.measure(constraints.copy(minHeight = h, maxHeight = h))
+                    layout(placeable.width, placeable.height) { placeable.placeRelative(0, 0) }
+                }
+                .clip(CircleShape)
                 .background(inkColor.copy(alpha = 0.14f)),
         ) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth(displayedProgress)
-                    .height(trackHeight)
-                    .clip(RoundedCornerShape(50))
+                    .fillMaxHeight()
+                    .clip(CircleShape)
                     .background(inkColor),
             )
         }
@@ -380,7 +387,6 @@ internal fun NowPlayingDownloadErrorOverlay(
     }
     val displayedMessage = errorMessage ?: lastErrorMessage
     val pillTint = colors.bgSheet.copy(alpha = if (isDark) 0.88f else 0.94f)
-    val rimColor = if (isDark) Color.White.copy(alpha = 0.22f) else Color.Black.copy(alpha = 0.10f)
 
     Box(modifier = modifier.fillMaxSize()) {
         AnimatedVisibility(
@@ -413,7 +419,6 @@ internal fun NowPlayingDownloadErrorOverlay(
                     Row(
                         modifier = Modifier
                             .clip(CircleShape)
-                            .border(0.75.dp, rimColor, CircleShape)
                             .clickable(role = Role.Button, onClick = onDismiss)
                             .padding(horizontal = 16.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -514,48 +519,42 @@ internal fun SkipTransportControl(
             ),
         contentAlignment = Alignment.Center,
     ) {
-        Canvas(
+        Spacer(
             modifier = Modifier
                 .size(38.dp)
-                .graphicsLayer { rotationZ = arcRotation.value },
-        ) {
-            val strokePx = 1.6.dp.toPx()
-            val inset = strokePx * 2.4f
-            val arcSize = Size(size.width - inset * 2f, size.height - inset * 2f)
-            val topLeft = Offset(inset, inset)
-            if (isForward) {
-                drawArc(
-                    color = inkColor,
-                    startAngle = -68f,
-                    sweepAngle = 316f,
-                    useCenter = false,
-                    topLeft = topLeft,
-                    size = arcSize,
-                    style = Stroke(width = strokePx, cap = StrokeCap.Round),
-                )
-            } else {
-                drawArc(
-                    color = inkColor,
-                    startAngle = -112f,
-                    sweepAngle = -316f,
-                    useCenter = false,
-                    topLeft = topLeft,
-                    size = arcSize,
-                    style = Stroke(width = strokePx, cap = StrokeCap.Round),
-                )
-            }
-            val tipX = size.width * 0.5f + if (isForward) strokePx * 2.2f else -strokePx * 2.2f
-            val baseX = size.width * 0.5f + if (isForward) -strokePx * 0.9f else strokePx * 0.9f
-            val tipY = inset
-            val arrowHalfH = strokePx * 1.85f
-            val arrowPath = Path().apply {
-                moveTo(tipX, tipY)
-                lineTo(baseX, tipY - arrowHalfH)
-                lineTo(baseX, tipY + arrowHalfH)
-                close()
-            }
-            drawPath(path = arrowPath, color = inkColor)
-        }
+                .graphicsLayer { rotationZ = arcRotation.value }
+                .drawWithCache {
+                    val strokePx = 1.6.dp.toPx()
+                    val inset = strokePx * 2.4f
+                    val arcSize = Size(size.width - inset * 2f, size.height - inset * 2f)
+                    val topLeft = Offset(inset, inset)
+                    val strokeStyle = Stroke(width = strokePx, cap = StrokeCap.Round)
+                    val startAngle = if (isForward) -68f else -112f
+                    val sweepAngle = if (isForward) 316f else -316f
+                    val tipX = size.width * 0.5f + if (isForward) strokePx * 2.2f else -strokePx * 2.2f
+                    val baseX = size.width * 0.5f + if (isForward) -strokePx * 0.9f else strokePx * 0.9f
+                    val tipY = inset
+                    val arrowHalfH = strokePx * 1.85f
+                    val arrowPath = Path().apply {
+                        moveTo(tipX, tipY)
+                        lineTo(baseX, tipY - arrowHalfH)
+                        lineTo(baseX, tipY + arrowHalfH)
+                        close()
+                    }
+                    onDrawBehind {
+                        drawArc(
+                            color = inkColor,
+                            startAngle = startAngle,
+                            sweepAngle = sweepAngle,
+                            useCenter = false,
+                            topLeft = topLeft,
+                            size = arcSize,
+                            style = strokeStyle,
+                        )
+                        drawPath(path = arrowPath, color = inkColor)
+                    }
+                },
+        )
         Text(
             text = seconds.toString(),
             style = tabularTextStyle(

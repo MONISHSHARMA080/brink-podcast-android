@@ -6,19 +6,22 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -64,6 +67,8 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -75,12 +80,13 @@ import com.brink.podcast.model.Episode
 import com.brink.podcast.ui.designsystem.components.ArtworkImage
 import com.brink.podcast.ui.designsystem.components.BrinkEpisodeCard
 import com.brink.podcast.ui.designsystem.components.BrinkInlinePlayCapsule
-import com.brink.podcast.ui.designsystem.liquid.LiquidGlassDropdownMenu
-import com.brink.podcast.ui.designsystem.liquid.LiquidGlassMenuItem
 import com.brink.podcast.ui.designsystem.components.SystemPlatformActions
 import com.brink.podcast.ui.designsystem.components.formatCapsuleMinutes
 import com.brink.podcast.ui.designsystem.components.formatEditorialDate
 import com.brink.podcast.ui.designsystem.components.rememberArtworkCanvasPalette
+import com.brink.podcast.ui.designsystem.liquid.LiquidGlassDropdownMenu
+import com.brink.podcast.ui.designsystem.liquid.LiquidGlassMenuItem
+import com.brink.podcast.ui.designsystem.theme.BrinkLightCanvasInk
 import com.brink.podcast.ui.designsystem.theme.LocalBrinkColors
 import com.brink.podcast.ui.designsystem.theme.LocalIsDarkTheme
 import com.brink.podcast.ui.designsystem.theme.tabularTextStyle
@@ -88,6 +94,9 @@ import dev.zacsweers.metrox.viewmodel.metroViewModel
 import kotlinx.coroutines.launch
 import java.util.Locale
 import kotlin.math.abs
+
+private val HeroCardShape = RoundedCornerShape(26.dp)
+private val HeroTitleLinkShape = RoundedCornerShape(4.dp)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -136,13 +145,224 @@ internal fun HomeScreenContent(
     bottomContentPadding: PaddingValues = PaddingValues(bottom = 172.dp),
 ) {
     val colors = LocalBrinkColors.current
-    val isDark = LocalIsDarkTheme.current
     val pagerState = rememberPagerState(
         initialPage = 0,
-        pageCount = { uiState.upNextCards.size.coerceAtLeast(1) },
+        pageCount = { uiState.upNextCards.size },
     )
-    val focusedEpisode = uiState.upNextCards.getOrNull(pagerState.currentPage)
-        ?: uiState.upNextCards.firstOrNull()
+    val density = LocalDensity.current
+    val containerSize = LocalWindowInfo.current.containerSize
+    val maxWidth = with(density) { containerSize.width.toDp() }
+    val maxHeight = with(density) { containerSize.height.toDp() }
+    val heroCardWidth = (maxWidth * 0.78f).coerceIn(260.dp, 380.dp)
+    val heroHorizontalPadding = ((maxWidth - heroCardWidth) / 2).coerceAtLeast(24.dp)
+    val heroPageSpacing = (maxWidth * 0.032f).coerceIn(12.dp, 16.dp)
+    val heroArtworkHeight = minOf(heroCardWidth, maxHeight * 0.39f).coerceIn(220.dp, 360.dp)
+    val continueCardWidth = (maxWidth * 0.68f).coerceIn(220.dp, 300.dp)
+    val listState = rememberLazyListState()
+    val coroutineScope = rememberCoroutineScope()
+
+    val scrollToEpisodesBelow: () -> Unit = {
+        val targetIndex = computeBelowEpisodesItemIndex(uiState)
+        if (targetIndex != null) {
+            coroutineScope.launch {
+                listState.animateScrollToItem(targetIndex)
+            }
+        } else {
+            onOpenUpNext()
+        }
+    }
+
+    Box(modifier = modifier.fillMaxSize()) {
+        HomeAmbientBackground(
+            upNextCards = uiState.upNextCards,
+            currentPageProvider = { pagerState.currentPage },
+        )
+
+        PullToRefreshBox(
+            isRefreshing = uiState.isRefreshing,
+            onRefresh = onRefresh,
+            modifier = Modifier.fillMaxSize(),
+        ) {
+            LazyColumn(
+                state = listState,
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(bottom = bottomContentPadding.calculateBottomPadding()),
+            ) {
+                item(key = "home_header") {
+                    HomeTopBar()
+                }
+
+                uiState.errorMessage?.let { error ->
+                    item(key = "home_error") {
+                        HomeErrorBanner(error = error, onDismiss = onDismissError)
+                        Spacer(Modifier.height(10.dp))
+                    }
+                }
+
+                if (uiState.upNextCards.isNotEmpty()) {
+                    item(key = "up_next_header") {
+                        HomeUpNextHeader(onClick = scrollToEpisodesBelow)
+                        Spacer(Modifier.height(10.dp))
+                    }
+
+                    item(key = "up_next_carousel") {
+                        HorizontalPager(
+                            state = pagerState,
+                            contentPadding = PaddingValues(horizontal = heroHorizontalPadding),
+                            pageSpacing = heroPageSpacing,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) { page ->
+                            val episode = uiState.upNextCards.getOrNull(page) ?: return@HorizontalPager
+                            HomeHeroEpisodeCard(
+                                episode = episode,
+                                isBookmarked = episode.id in uiState.bookmarkedEpisodeIds,
+                                artworkHeight = heroArtworkHeight,
+                                pageOffsetProvider = {
+                                    ((pagerState.currentPage - page) + pagerState.currentPageOffsetFraction)
+                                        .coerceIn(-1f, 1f)
+                                },
+                                onOpenEpisode = { onOpenEpisode(episode.id) },
+                                onOpenPodcast = { onOpenPodcast(episode.podcastId) },
+                                onPlay = { onPlayEpisode(episode) },
+                                onEnqueueNext = { onEnqueueNext(episode.id) },
+                                onToggleBookmark = { onToggleBookmark(episode) },
+                            )
+                        }
+                        if (uiState.upNextCards.size > 1) {
+                            Spacer(Modifier.height(10.dp))
+                            HomeCarouselPageIndicator(
+                                currentPageProvider = { pagerState.currentPage },
+                                totalCount = uiState.upNextCards.size,
+                            )
+                        }
+                        Spacer(Modifier.height(16.dp))
+                    }
+                } else {
+                    item(key = "home_empty") {
+                        HomeEmptyCard(onOpenSearch = onOpenSearch)
+                        Spacer(Modifier.height(20.dp))
+                    }
+                }
+
+                item(key = "quick_stacks") {
+                    val recentArtwork = uiState.recentReleases.firstOrNull()
+                    val inProgressArtwork = uiState.continueListening.firstOrNull {
+                        it.podcastId != recentArtwork?.podcastId
+                    } ?: uiState.continueListening.firstOrNull()
+                    HomeQuickStackRow(
+                        recentCount = uiState.recentReleases.size,
+                        inProgressCount = uiState.continueListening.size,
+                        recentArtwork = recentArtwork,
+                        inProgressArtwork = inProgressArtwork,
+                        onOpenLibrary = onOpenLibrary,
+                    )
+                    Spacer(Modifier.height(22.dp))
+                }
+
+                if (uiState.continueListening.isNotEmpty()) {
+                    item(key = "continue_header") {
+                        Text(
+                            text = "Continue Listening",
+                            style = TextStyle(
+                                fontSize = 20.sp,
+                                lineHeight = 25.sp,
+                                fontWeight = FontWeight.Bold,
+                                letterSpacing = (-0.2).sp,
+                            ),
+                            color = colors.textPrimary,
+                            modifier = Modifier.padding(horizontal = 16.dp),
+                        )
+                        Spacer(Modifier.height(10.dp))
+                    }
+
+                    item(key = "continue_shelf") {
+                        LazyRow(
+                            contentPadding = PaddingValues(horizontal = 16.dp),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            items(
+                                items = uiState.continueListening,
+                                key = { "continue_${it.id}" },
+                            ) { episode ->
+                                ContinueListeningCard(
+                                    episode = episode,
+                                    cardWidth = continueCardWidth,
+                                    onOpenEpisode = { onOpenEpisode(episode.id) },
+                                    onPlay = { onPlayEpisode(episode) },
+                                )
+                            }
+                        }
+                        Spacer(Modifier.height(22.dp))
+                    }
+                }
+
+                if (uiState.recentReleases.isNotEmpty()) {
+                    item(key = "recent_header") {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = "Latest Releases",
+                                style = TextStyle(
+                                    fontSize = 20.sp,
+                                    lineHeight = 25.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    letterSpacing = (-0.2).sp,
+                                ),
+                                color = colors.textPrimary,
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .size(32.dp)
+                                    .clip(CircleShape)
+                                    .clickable(onClick = onOpenLibrary),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                                    contentDescription = "See all latest releases",
+                                    tint = colors.textSecondary,
+                                    modifier = Modifier.size(22.dp),
+                                )
+                            }
+                        }
+                        Spacer(Modifier.height(4.dp))
+                    }
+
+                    itemsIndexed(
+                        items = uiState.recentReleases,
+                        key = { _, ep -> "home_recent_${ep.id}" },
+                    ) { index, episode ->
+                        BrinkEpisodeCard(
+                            episode = episode,
+                            showBottomDivider = index < uiState.recentReleases.lastIndex,
+                            isBookmarked = episode.id in uiState.bookmarkedEpisodeIds,
+                            onOpenPodcast = { onOpenPodcast(episode.podcastId) },
+                            onOpenEpisode = { onOpenEpisode(episode.id) },
+                            onPlay = { onPlayEpisode(episode) },
+                            onEnqueueNext = { onEnqueueNext(episode.id) },
+                            onToggleBookmark = { onToggleBookmark(episode) },
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun HomeAmbientBackground(
+    upNextCards: List<Episode>,
+    currentPageProvider: () -> Int,
+) {
+    val colors = LocalBrinkColors.current
+    val isDark = LocalIsDarkTheme.current
+    val focusedEpisode = upNextCards.getOrNull(currentPageProvider())
+        ?: upNextCards.firstOrNull()
 
     val ambientPalette = rememberArtworkCanvasPalette(
         artworkUrl = focusedEpisode?.effectiveArtworkUrl,
@@ -164,210 +384,20 @@ internal fun HomeScreenContent(
         )
     }
 
-    PullToRefreshBox(
-        isRefreshing = uiState.isRefreshing,
-        onRefresh = onRefresh,
-        modifier = modifier
+    Box(
+        modifier = Modifier
             .fillMaxSize()
             .background(ambientWash),
-    ) {
-        BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-            val heroCardWidth = (maxWidth * 0.78f).coerceIn(260.dp, 380.dp)
-            val heroHorizontalPadding = ((maxWidth - heroCardWidth) / 2).coerceAtLeast(24.dp)
-            val heroPageSpacing = (maxWidth * 0.032f).coerceIn(12.dp, 16.dp)
-            val heroArtworkHeight = minOf(heroCardWidth, maxHeight * 0.39f).coerceIn(220.dp, 360.dp)
-            val continueCardWidth = (maxWidth * 0.68f).coerceIn(220.dp, 300.dp)
-            val listState = rememberLazyListState()
-            val coroutineScope = rememberCoroutineScope()
-
-            val scrollToEpisodesBelow: () -> Unit = {
-                val targetIndex = computeBelowEpisodesItemIndex(uiState)
-                if (targetIndex != null) {
-                    coroutineScope.launch {
-                        listState.animateScrollToItem(targetIndex)
-                    }
-                } else {
-                    onOpenUpNext()
-                }
-            }
-
-            LazyColumn(
-                state = listState,
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(bottom = bottomContentPadding.calculateBottomPadding()),
-            ) {
-            item(key = "home_header") {
-                HomeTopBar()
-            }
-
-            uiState.errorMessage?.let { error ->
-                item(key = "home_error") {
-                    HomeErrorBanner(error = error, onDismiss = onDismissError)
-                    Spacer(Modifier.height(10.dp))
-                }
-            }
-
-            if (uiState.upNextCards.isNotEmpty()) {
-                item(key = "up_next_header") {
-                    HomeUpNextHeader(onClick = scrollToEpisodesBelow)
-                    Spacer(Modifier.height(10.dp))
-                }
-
-                item(key = "up_next_carousel") {
-                    HorizontalPager(
-                        state = pagerState,
-                        contentPadding = PaddingValues(horizontal = heroHorizontalPadding),
-                        pageSpacing = heroPageSpacing,
-                        modifier = Modifier.fillMaxWidth(),
-                    ) { page ->
-                        val episode = uiState.upNextCards[page]
-                        HomeHeroEpisodeCard(
-                            episode = episode,
-                            isBookmarked = episode.id in uiState.bookmarkedEpisodeIds,
-                            artworkHeight = heroArtworkHeight,
-                            pageOffsetProvider = {
-                                ((pagerState.currentPage - page) + pagerState.currentPageOffsetFraction)
-                                    .coerceIn(-1f, 1f)
-                            },
-                            onOpenEpisode = { onOpenEpisode(episode.id) },
-                            onOpenPodcast = { onOpenPodcast(episode.podcastId) },
-                            onPlay = { onPlayEpisode(episode) },
-                            onEnqueueNext = { onEnqueueNext(episode.id) },
-                            onToggleBookmark = { onToggleBookmark(episode) },
-                        )
-                    }
-                    if (uiState.upNextCards.size > 1) {
-                        Spacer(Modifier.height(10.dp))
-                        HomeCarouselPageIndicator(
-                            currentIndex = pagerState.currentPage,
-                            totalCount = uiState.upNextCards.size,
-                        )
-                    }
-                    Spacer(Modifier.height(16.dp))
-                }
-            } else {
-                item(key = "home_empty") {
-                    HomeEmptyCard(onOpenSearch = onOpenSearch)
-                    Spacer(Modifier.height(20.dp))
-                }
-            }
-
-            item(key = "quick_stacks") {
-                val recentArtwork = uiState.recentReleases.firstOrNull()
-                val inProgressArtwork = uiState.continueListening.firstOrNull {
-                    it.podcastId != recentArtwork?.podcastId
-                } ?: uiState.continueListening.firstOrNull()
-                HomeQuickStackRow(
-                    recentCount = uiState.recentReleases.size,
-                    inProgressCount = uiState.continueListening.size,
-                    recentArtwork = recentArtwork,
-                    inProgressArtwork = inProgressArtwork,
-                    onOpenLibrary = onOpenLibrary,
-                )
-                Spacer(Modifier.height(22.dp))
-            }
-
-            if (uiState.continueListening.isNotEmpty()) {
-                item(key = "continue_header") {
-                    Text(
-                        text = "Continue Listening",
-                        style = TextStyle(
-                            fontSize = 20.sp,
-                            lineHeight = 25.sp,
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = (-0.2).sp,
-                        ),
-                        color = colors.textPrimary,
-                        modifier = Modifier.padding(horizontal = 16.dp),
-                    )
-                    Spacer(Modifier.height(10.dp))
-                }
-
-                item(key = "continue_shelf") {
-                    LazyRow(
-                        contentPadding = PaddingValues(horizontal = 16.dp),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        items(
-                            items = uiState.continueListening,
-                            key = { "continue_${it.id}" },
-                        ) { episode ->
-                            ContinueListeningCard(
-                                episode = episode,
-                                cardWidth = continueCardWidth,
-                                onOpenEpisode = { onOpenEpisode(episode.id) },
-                                onPlay = { onPlayEpisode(episode) },
-                            )
-                        }
-                    }
-                    Spacer(Modifier.height(22.dp))
-                }
-            }
-
-            if (uiState.recentReleases.isNotEmpty()) {
-                item(key = "recent_header") {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            text = "Latest Releases",
-                            style = TextStyle(
-                                fontSize = 20.sp,
-                                lineHeight = 25.sp,
-                                fontWeight = FontWeight.Bold,
-                                letterSpacing = (-0.2).sp,
-                            ),
-                            color = colors.textPrimary,
-                        )
-                        Box(
-                            modifier = Modifier
-                                .size(32.dp)
-                                .clip(CircleShape)
-                                .clickable(onClick = onOpenLibrary),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-                                contentDescription = "See all latest releases",
-                                tint = colors.textSecondary,
-                                modifier = Modifier.size(22.dp),
-                            )
-                        }
-                    }
-                    Spacer(Modifier.height(4.dp))
-                }
-
-                itemsIndexed(
-                    items = uiState.recentReleases,
-                    key = { _, ep -> "home_recent_${ep.id}" },
-                ) { index, episode ->
-                    BrinkEpisodeCard(
-                        episode = episode,
-                        showBottomDivider = index < uiState.recentReleases.lastIndex,
-                        isBookmarked = episode.id in uiState.bookmarkedEpisodeIds,
-                        onOpenPodcast = { onOpenPodcast(episode.podcastId) },
-                        onOpenEpisode = { onOpenEpisode(episode.id) },
-                        onPlay = { onPlayEpisode(episode) },
-                        onEnqueueNext = { onEnqueueNext(episode.id) },
-                        onToggleBookmark = { onToggleBookmark(episode) },
-                    )
-                }
-            }
-            }
-        }
-    }
+    )
 }
 
 @Composable
 private fun HomeCarouselPageIndicator(
-    currentIndex: Int,
+    currentPageProvider: () -> Int,
     totalCount: Int,
 ) {
     val colors = LocalBrinkColors.current
+    val currentIndex = currentPageProvider()
     val progress = ((currentIndex + 1).toFloat() / totalCount.coerceAtLeast(1).toFloat()).coerceIn(0f, 1f)
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -423,6 +453,7 @@ private fun HomeTopBar() {
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
             .statusBarsPadding()
             .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -503,13 +534,17 @@ private fun HomeHeroEpisodeCard(
             1.0f to Color.Transparent,
         )
     }
-    val cardInk = if (isLightCard) Color(0xFF111111) else Color.White
-    val cardShape = RoundedCornerShape(26.dp)
-    val isResume = episode.positionMs > 0L && !episode.isPlayed
-    val durationLabel = formatCapsuleMinutes(
-        ms = if (isResume) episode.remainingMs else episode.durationMs,
-    )
-    val pillLabel = if (isResume) "$durationLabel left" else durationLabel
+    val cardInk = if (isLightCard) BrinkLightCanvasInk else Color.White
+    val podcastTitleUpper = remember(episode.podcastTitle) {
+        episode.podcastTitle.uppercase(Locale.getDefault())
+    }
+    val pillLabel = remember(episode.positionMs, episode.durationMs, episode.isPlayed) {
+        val isResume = episode.positionMs > 0L && !episode.isPlayed
+        val durationLabel = formatCapsuleMinutes(
+            ms = if (isResume) episode.remainingMs else episode.durationMs,
+        )
+        if (isResume) "$durationLabel left" else durationLabel
+    }
     val dateLabel = remember(episode.publishedEpochMs) { formatEditorialDate(episode.publishedEpochMs) }
 
     Box(
@@ -527,13 +562,13 @@ private fun HomeHeroEpisodeCard(
             }
             .shadow(
                 elevation = 16.dp,
-                shape = cardShape,
+                shape = HeroCardShape,
                 ambientColor = Color.Black.copy(alpha = 0.35f),
                 spotColor = Color.Black.copy(alpha = 0.45f),
             )
-            .clip(cardShape)
+            .clip(HeroCardShape)
             .background(cardBackground)
-            .border(0.75.dp, Color.White.copy(alpha = 0.14f), cardShape)
+            .border(0.75.dp, Color.White.copy(alpha = 0.14f), HeroCardShape)
             .clickable(onClick = onOpenEpisode),
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
@@ -577,7 +612,7 @@ private fun HomeHeroEpisodeCard(
                     .padding(start = 18.dp, end = 18.dp, top = 10.dp, bottom = 16.dp),
             ) {
                 Text(
-                    text = episode.podcastTitle.uppercase(Locale.getDefault()),
+                    text = podcastTitleUpper,
                     style = TextStyle(
                         fontSize = 11.sp,
                         lineHeight = 14.sp,
@@ -588,7 +623,7 @@ private fun HomeHeroEpisodeCard(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier
-                        .clip(RoundedCornerShape(4.dp))
+                        .clip(HeroTitleLinkShape)
                         .clickable(onClick = onOpenPodcast),
                 )
                 Spacer(Modifier.height(4.dp))
@@ -636,7 +671,7 @@ private fun HomeHeroEpisodeCard(
                         Icon(
                             imageVector = Icons.Rounded.PlayArrow,
                             contentDescription = null,
-                            tint = Color(0xFF111111),
+                            tint = BrinkLightCanvasInk,
                             modifier = Modifier.size(19.dp),
                         )
                         Spacer(Modifier.width(5.dp))
@@ -649,7 +684,7 @@ private fun HomeHeroEpisodeCard(
                                     fontWeight = FontWeight.SemiBold,
                                 ),
                             ),
-                            color = Color(0xFF111111),
+                            color = BrinkLightCanvasInk,
                             maxLines = 1,
                         )
                     }
@@ -670,42 +705,44 @@ private fun HomeHeroEpisodeCard(
                                 modifier = Modifier.size(20.dp),
                             )
                         }
-                        LiquidGlassDropdownMenu(
-                            expanded = showMenu,
-                            onDismissRequest = { showMenu = false },
-                        ) {
-                            LiquidGlassMenuItem(
-                                text = "Episode Details",
-                                icon = Icons.Rounded.Info,
-                                onClick = {
-                                    showMenu = false
-                                    onOpenEpisode()
-                                },
-                            )
-                            LiquidGlassMenuItem(
-                                text = "Play Next",
-                                icon = Icons.AutoMirrored.Rounded.PlaylistAdd,
-                                onClick = {
-                                    showMenu = false
-                                    onEnqueueNext()
-                                },
-                            )
-                            LiquidGlassMenuItem(
-                                text = if (isBookmarked) "Remove Bookmark" else "Bookmark",
-                                icon = if (isBookmarked) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder,
-                                onClick = {
-                                    showMenu = false
-                                    onToggleBookmark()
-                                },
-                            )
-                            LiquidGlassMenuItem(
-                                text = "Share Episode",
-                                icon = Icons.Rounded.Share,
-                                onClick = {
-                                    showMenu = false
-                                    SystemPlatformActions.shareEpisode(context, episode)
-                                },
-                            )
+                        if (showMenu) {
+                            LiquidGlassDropdownMenu(
+                                expanded = showMenu,
+                                onDismissRequest = { showMenu = false },
+                            ) {
+                                LiquidGlassMenuItem(
+                                    text = "Episode Details",
+                                    icon = Icons.Rounded.Info,
+                                    onClick = {
+                                        showMenu = false
+                                        onOpenEpisode()
+                                    },
+                                )
+                                LiquidGlassMenuItem(
+                                    text = "Play Next",
+                                    icon = Icons.AutoMirrored.Rounded.PlaylistAdd,
+                                    onClick = {
+                                        showMenu = false
+                                        onEnqueueNext()
+                                    },
+                                )
+                                LiquidGlassMenuItem(
+                                    text = if (isBookmarked) "Remove Bookmark" else "Bookmark",
+                                    icon = if (isBookmarked) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder,
+                                    onClick = {
+                                        showMenu = false
+                                        onToggleBookmark()
+                                    },
+                                )
+                                LiquidGlassMenuItem(
+                                    text = "Share Episode",
+                                    icon = Icons.Rounded.Share,
+                                    onClick = {
+                                        showMenu = false
+                                        SystemPlatformActions.shareEpisode(context, episode)
+                                    },
+                                )
+                            }
                         }
                     }
                 }

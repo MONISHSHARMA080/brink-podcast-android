@@ -6,6 +6,7 @@ import android.media.audiofx.LoudnessEnhancer
 import android.net.Uri
 import android.os.Looper
 import androidx.annotation.OptIn
+import androidx.core.net.toUri
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
@@ -305,7 +306,7 @@ class Media3PodcastPlaybackController(
             .setArtist(episode.podcastTitle)
             .setAlbumTitle(episode.podcastTitle)
         if (episode.effectiveArtworkUrl.isNotBlank()) {
-            metadataBuilder.setArtworkUri(Uri.parse(episode.effectiveArtworkUrl))
+            metadataBuilder.setArtworkUri(episode.effectiveArtworkUrl.toUri())
         }
         return MediaItem.Builder()
             .setMediaId(episode.id)
@@ -367,7 +368,7 @@ class Media3PodcastPlaybackController(
                 return Uri.fromFile(localFile)
             }
         }
-        return Uri.parse(episode.audioUrl)
+        return episode.audioUrl.toUri()
     }
 
     private fun shouldTriggerOutroSkip(

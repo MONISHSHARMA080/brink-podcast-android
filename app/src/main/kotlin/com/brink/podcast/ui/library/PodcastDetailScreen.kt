@@ -1,5 +1,6 @@
 package com.brink.podcast.ui.library
 
+import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
@@ -11,18 +12,20 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -31,9 +34,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.text.input.rememberTextFieldState
-import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Search
@@ -47,25 +50,22 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -77,12 +77,13 @@ import com.brink.podcast.model.Podcast
 import com.brink.podcast.ui.designsystem.components.ArtworkCanvasPalette
 import com.brink.podcast.ui.designsystem.components.SystemPlatformActions
 import com.brink.podcast.ui.designsystem.components.rememberArtworkCanvasPalette
+import com.brink.podcast.ui.designsystem.components.stripHtmlToPlainText
 import com.brink.podcast.ui.designsystem.liquid.LiquidGlassModalSheet
+import com.brink.podcast.ui.designsystem.liquid.LiquidGlassTokens
 import com.brink.podcast.ui.designsystem.liquid.LiquidSheetDonePill
 import com.brink.podcast.ui.designsystem.liquid.LiquidSheetEnter
 import com.brink.podcast.ui.designsystem.liquid.LiquidSheetExit
 import com.brink.podcast.ui.designsystem.liquid.LiquidSheetScrim
-import com.brink.podcast.ui.designsystem.liquid.LocalAdaptiveBottomScrimSetter
 import com.brink.podcast.ui.designsystem.liquid.liquidSheetBackdropBrush
 import com.brink.podcast.ui.designsystem.liquid.liquidSheetBackdropStage
 import com.brink.podcast.ui.designsystem.liquid.rememberLiquidSheetBackdropMotion
@@ -90,7 +91,6 @@ import com.brink.podcast.ui.designsystem.theme.LocalIsDarkTheme
 import com.brink.podcast.ui.designsystem.theme.LocalLiquidGlassLevel
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import dev.zacsweers.metrox.viewmodel.metroViewModel
-import kotlinx.coroutines.flow.distinctUntilChanged
 
 private enum class ShowEpisodeFilter(val label: String) {
     Episodes("Episodes"),
@@ -168,8 +168,11 @@ fun PodcastDetailScreen(
         glassiness = glassiness,
         isDark = isDark,
     )
-    val showBackdropStage = showOverlay || motion.scrimAlpha > 0.01f
-    val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    val showBackdropStage by remember(showOverlay, motion) {
+        derivedStateOf { showOverlay || motion.scrimAlpha > 0.01f }
+    }
+    val skipBackgroundBlur = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+        LiquidGlassTokens.isShaderActive(glassiness)
 
     Box(modifier = Modifier.fillMaxSize()) {
         Box(
@@ -194,7 +197,13 @@ fun PodcastDetailScreen(
                             clip = true
                         }
                     }
-                    .then(if (motion.blurRadius > 0.5.dp) Modifier.blur(motion.blurRadius) else Modifier),
+                    .then(
+                        if (!skipBackgroundBlur && motion.blurRadius > 0.5.dp) {
+                            Modifier.blur(motion.blurRadius)
+                        } else {
+                            Modifier
+                        },
+                    ),
             ) {
                 PodcastDetailContent(
                     uiState = uiState,
@@ -252,7 +261,6 @@ fun PodcastDetailScreen(
                     ShowSettingsSheetContent(
                         podcast = sheetPodcast,
                         onUpdateShowSettings = viewModel::updateShowSettings,
-                        bottomContentPadding = navBarBottom,
                     )
                 }
             }
@@ -290,14 +298,16 @@ internal fun PodcastDetailContent(
     var selectedFilter by remember { mutableStateOf(ShowEpisodeFilter.Episodes) }
     var sortNewestFirst by remember { mutableStateOf(true) }
     var searchExpanded by remember { mutableStateOf(false) }
-    var searchQuery by remember { mutableStateOf("") }
+    val searchFieldState = rememberTextFieldState()
+    val searchQuery by remember(searchFieldState) {
+        derivedStateOf { searchFieldState.text.toString() }
+    }
 
     val detailTheme = remember(palette) {
         buildPodcastDetailTheme(palette)
     }
-    val setBottomScrimColor = LocalAdaptiveBottomScrimSetter.current
-    LaunchedEffect(detailTheme.canvasBottom) {
-        setBottomScrimColor(detailTheme.canvasBottom)
+    val plainDescriptionCache = remember(uiState.episodes) {
+        HashMap<String, String>()
     }
 
     val filteredEpisodes = remember(
@@ -306,6 +316,7 @@ internal fun PodcastDetailContent(
         selectedFilter,
         searchQuery,
         sortNewestFirst,
+        plainDescriptionCache,
     ) {
         filterShowEpisodes(
             episodes = uiState.episodes,
@@ -313,6 +324,7 @@ internal fun PodcastDetailContent(
             filter = selectedFilter,
             query = searchQuery,
             sortNewestFirst = sortNewestFirst,
+            plainDescriptionCache = plainDescriptionCache,
         )
     }
 
@@ -324,14 +336,21 @@ internal fun PodcastDetailContent(
         )
     }
 
-    BoxWithConstraints(
+    val windowSize = LocalWindowInfo.current.containerSize
+    val density = LocalDensity.current
+    val adaptiveHeroHeight = with(density) {
+        minOf(windowSize.width.toDp() * 0.92f, windowSize.height.toDp() * 0.44f).coerceIn(260.dp, 460.dp)
+    }
+
+    Box(
         modifier = modifier
             .fillMaxSize()
             .background(backgroundBrush),
     ) {
-        val adaptiveHeroHeight = minOf(maxWidth * 0.92f, maxHeight * 0.44f).coerceIn(260.dp, 460.dp)
         LazyColumn(
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier
+                .fillMaxSize()
+                .imePadding(),
             contentPadding = PaddingValues(bottom = bottomContentPadding.calculateBottomPadding()),
         ) {
             item(key = "hero") {
@@ -342,6 +361,7 @@ internal fun PodcastDetailContent(
                     isUpdatingSubscription = uiState.isUpdatingSubscription,
                     isRefreshing = uiState.isRefreshing,
                     latestEpisode = latestEpisode,
+                    heroHeight = adaptiveHeroHeight,
                     onBack = onBack,
                     onSharePodcast = { podcast?.let(onSharePodcast) },
                     onToggleSubscription = onToggleSubscription,
@@ -350,7 +370,6 @@ internal fun PodcastDetailContent(
                     onUnsubscribe = onUnsubscribe,
                     onPlayLatest = { latestEpisode?.let(onPlayEpisode) },
                     onOpenShowSettings = onOpenShowSettings,
-                    heroHeight = adaptiveHeroHeight,
                 )
             }
 
@@ -372,7 +391,7 @@ internal fun PodcastDetailContent(
                     onToggleSort = { sortNewestFirst = !sortNewestFirst },
                     onToggleSearch = {
                         searchExpanded = !searchExpanded
-                        if (!searchExpanded) searchQuery = ""
+                        if (!searchExpanded) searchFieldState.clearText()
                     },
                 )
             }
@@ -380,10 +399,8 @@ internal fun PodcastDetailContent(
             item(key = "inline_search") {
                 AnimatedVisibility(visible = searchExpanded) {
                     InlineEpisodeSearchField(
-                        query = searchQuery,
+                        state = searchFieldState,
                         theme = detailTheme,
-                        onQueryChange = { searchQuery = it },
-                        onClear = { searchQuery = "" },
                     )
                 }
             }
@@ -448,6 +465,8 @@ internal fun PodcastDetailContent(
                 slideOutVertically(tween(durationMillis = 160)) { it / 2 },
             modifier = Modifier
                 .align(Alignment.BottomCenter)
+                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
+                .imePadding()
                 .padding(bottom = bottomContentPadding.calculateBottomPadding() + 12.dp),
         ) {
             uiState.statusMessage?.let { message ->
@@ -455,20 +474,6 @@ internal fun PodcastDetailContent(
                     message = message,
                     theme = detailTheme,
                     isError = uiState.statusIsError,
-                    modifier = Modifier.drawBehind {
-                        val insetX = 16.dp.toPx()
-                        val insetY = 6.dp.toPx()
-                        val radius = 14.dp.toPx()
-                        drawRoundRect(
-                            color = detailTheme.canvasBottom.copy(alpha = 0.94f),
-                            topLeft = Offset(insetX, insetY),
-                            size = Size(
-                                width = (size.width - insetX * 2f).coerceAtLeast(0f),
-                                height = (size.height - insetY * 2f).coerceAtLeast(0f),
-                            ),
-                            cornerRadius = CornerRadius(radius, radius),
-                        )
-                    },
                 )
             }
         }
@@ -481,6 +486,7 @@ private fun filterShowEpisodes(
     filter: ShowEpisodeFilter,
     query: String,
     sortNewestFirst: Boolean,
+    plainDescriptionCache: MutableMap<String, String>,
 ): List<Episode> {
     val base = when (filter) {
         ShowEpisodeFilter.Episodes -> episodes
@@ -492,9 +498,15 @@ private fun filterShowEpisodes(
     val matched = if (trimmed.isEmpty()) {
         base
     } else {
-        base.filter {
-            it.title.contains(trimmed, ignoreCase = true) ||
-                it.description.contains(trimmed, ignoreCase = true)
+        base.filter { episode ->
+            if (episode.title.contains(trimmed, ignoreCase = true)) {
+                true
+            } else {
+                val plainDescription = plainDescriptionCache.getOrPut(episode.id) {
+                    stripHtmlToPlainText(episode.description)
+                }
+                plainDescription.contains(trimmed, ignoreCase = true)
+            }
         }
     }
     return if (sortNewestFirst) {
@@ -650,30 +662,10 @@ private fun PodcastFilterRow(
 
 @Composable
 private fun InlineEpisodeSearchField(
-    query: String,
+    state: TextFieldState,
     theme: PodcastDetailTheme,
-    onQueryChange: (String) -> Unit,
-    onClear: () -> Unit,
 ) {
-    val textFieldState = rememberTextFieldState(initialText = query)
-    val latestOnQueryChange by rememberUpdatedState(onQueryChange)
-    val latestQuery by rememberUpdatedState(query)
-
-    LaunchedEffect(query) {
-        if (textFieldState.text.toString() != query) {
-            textFieldState.setTextAndPlaceCursorAtEnd(query)
-        }
-    }
-    LaunchedEffect(textFieldState) {
-        snapshotFlow { textFieldState.text.toString() }
-            .distinctUntilChanged()
-            .collect { current ->
-                if (current != latestQuery) {
-                    latestOnQueryChange(current)
-                }
-            }
-    }
-
+    val hasText = state.text.isNotEmpty()
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -681,7 +673,7 @@ private fun InlineEpisodeSearchField(
             .height(40.dp)
             .clip(CircleShape)
             .background(theme.inkPrimary.copy(alpha = 0.14f))
-            .padding(horizontal = 14.dp),
+            .padding(start = 14.dp, end = if (hasText) 4.dp else 14.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
@@ -692,7 +684,7 @@ private fun InlineEpisodeSearchField(
             modifier = Modifier.size(16.dp),
         )
         Box(modifier = Modifier.weight(1f)) {
-            if (textFieldState.text.isEmpty()) {
+            if (!hasText) {
                 Text(
                     text = "Filter episodes by title or description",
                     style = MaterialTheme.typography.bodySmall,
@@ -700,25 +692,28 @@ private fun InlineEpisodeSearchField(
                 )
             }
             BasicTextField(
-                state = textFieldState,
+                state = state,
                 lineLimits = TextFieldLineLimits.SingleLine,
                 textStyle = MaterialTheme.typography.bodyMedium.copy(color = theme.inkPrimary),
                 cursorBrush = SolidColor(theme.inkPrimary),
                 modifier = Modifier.fillMaxWidth(),
             )
         }
-        if (textFieldState.text.isNotEmpty()) {
-            Icon(
-                imageVector = Icons.Rounded.Close,
-                contentDescription = "Clear filter",
-                tint = theme.inkSecondary,
+        if (hasText) {
+            Box(
                 modifier = Modifier
-                    .size(16.dp)
-                    .clickable {
-                        textFieldState.clearText()
-                        onClear()
-                    },
-            )
+                    .size(36.dp)
+                    .clip(CircleShape)
+                    .clickable { state.clearText() },
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Close,
+                    contentDescription = "Clear filter",
+                    tint = theme.inkSecondary,
+                    modifier = Modifier.size(16.dp),
+                )
+            }
         }
     }
 }

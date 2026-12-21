@@ -45,10 +45,8 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.brink.podcast.ui.designsystem.liquid.LiquidGlassSurface
-import com.brink.podcast.ui.designsystem.liquid.LiquidGlassTokens
 import com.brink.podcast.ui.designsystem.theme.LocalBrinkColors
 import com.brink.podcast.ui.designsystem.theme.LocalIsDarkTheme
-import com.brink.podcast.ui.designsystem.theme.LocalLiquidGlassLevel
 import com.kyant.backdrop.Backdrop
 
 private const val DOWNLOAD_ARROW_CYCLE_MS = 1_050
@@ -77,8 +75,6 @@ fun LiquidDownloadButton(
     contentDescription: String = defaultDownloadContentDescription(isDownloaded, isDownloading),
 ) {
     val isDark = LocalIsDarkTheme.current
-    val glassiness = LocalLiquidGlassLevel.current.coerceIn(0f, 1f)
-    val showFallbackBorder = backdrop == null || !LiquidGlassTokens.isShaderActive(glassiness)
     val density = LocalDensity.current
     val shakeOffsetDp = remember { Animatable(0f) }
     var lastHandledTick by remember { mutableIntStateOf(failureTick) }
@@ -95,40 +91,9 @@ fun LiquidDownloadButton(
         isDownloaded -> DownloadButtonState.Downloaded
         else -> DownloadButtonState.Idle
     }
-    val resolvedBorder = if (showFallbackBorder) {
-        borderBrush ?: SolidColor(
-            if (isDark) Color.White.copy(alpha = 0.20f) else Color.Black.copy(alpha = 0.10f),
-        )
-    } else {
-        null
-    }
     val rootModifier = modifier
         .graphicsLayer { translationX = with(density) { shakeOffsetDp.value.dp.toPx() } }
         .size(size)
-
-    val content: @Composable () -> Unit = {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .clip(CircleShape)
-                .then(
-                    if (resolvedBorder != null) {
-                        Modifier.border(1.dp, resolvedBorder, CircleShape)
-                    } else {
-                        Modifier
-                    },
-                )
-                .clickable(enabled = !isDownloading, role = Role.Button, onClick = onClick),
-            contentAlignment = Alignment.Center,
-        ) {
-            DownloadButtonGlyph(
-                visualState = visualState,
-                iconSize = iconSize,
-                iconTint = idleTint,
-                contentDescription = contentDescription,
-            )
-        }
-    }
 
     if (backdrop != null) {
         LiquidGlassSurface(
@@ -138,17 +103,40 @@ fun LiquidDownloadButton(
             contentColor = idleTint,
             modifier = rootModifier,
         ) {
-            content()
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .clip(CircleShape)
+                    .clickable(enabled = !isDownloading, role = Role.Button, onClick = onClick),
+                contentAlignment = Alignment.Center,
+            ) {
+                DownloadButtonGlyph(
+                    visualState = visualState,
+                    iconSize = iconSize,
+                    iconTint = idleTint,
+                    contentDescription = contentDescription,
+                )
+            }
         }
     } else {
         val resolvedFill = fillColor ?: if (isDark) Color.White.copy(alpha = 0.14f) else Color.Black.copy(alpha = 0.08f)
+        val resolvedBorder = borderBrush ?: SolidColor(
+            if (isDark) Color.White.copy(alpha = 0.20f) else Color.Black.copy(alpha = 0.10f),
+        )
         Box(
             modifier = rootModifier
                 .clip(CircleShape)
-                .background(resolvedFill),
+                .background(resolvedFill)
+                .border(1.dp, resolvedBorder, CircleShape)
+                .clickable(enabled = !isDownloading, role = Role.Button, onClick = onClick),
             contentAlignment = Alignment.Center,
         ) {
-            content()
+            DownloadButtonGlyph(
+                visualState = visualState,
+                iconSize = iconSize,
+                iconTint = idleTint,
+                contentDescription = contentDescription,
+            )
         }
     }
 }
@@ -230,7 +218,7 @@ private fun DownloadingAnimatedGlyph(
     contentDescription: String,
 ) {
     val transition = rememberInfiniteTransition(label = "liquidDownloadLoop")
-    val arrowProgress by transition.animateFloat(
+    val arrowProgressState = transition.animateFloat(
         initialValue = 0f,
         targetValue = 1f,
         animationSpec = infiniteRepeatable(tween(DOWNLOAD_ARROW_CYCLE_MS, easing = LinearEasing), RepeatMode.Restart),
@@ -252,7 +240,7 @@ private fun DownloadingAnimatedGlyph(
             modifier = Modifier
                 .size(iconSize)
                 .graphicsLayer {
-                    val progress = arrowProgress
+                    val progress = arrowProgressState.value
                     val eased = FastOutSlowInEasing.transform(progress)
                     translationY = -travelPx + (travelPx * 2f * eased)
                     alpha = when {

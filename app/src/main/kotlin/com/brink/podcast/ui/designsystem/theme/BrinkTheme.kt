@@ -19,6 +19,12 @@ import com.brink.podcast.model.UserSettings
 val BrinkAccent = Color(0xFFFF5A26)
 val BrinkSwitchOn = Color(0xFF34C759)
 val BrinkDestructive = Color(0xFFFF453A)
+val BrinkDestructiveLight = Color(0xFFD70015)
+val BrinkDownloadsAccent = Color(0xFF0A84FF)
+val BrinkPlaylistsAccent = Color(0xFF5E5CE6)
+val BrinkBookmarksAccent = Color(0xFFFF6B35)
+val BrinkStarredAccentDark = Color(0xFFFFD60A)
+val BrinkStarredAccentLight = Color(0xFFD99400)
 val BrinkLightCanvasInk = Color(0xFF111111)
 val BrinkDarkGlassBase = Color(0xFF222226)
 val BrinkDarkFallbackGlassSurface = Color(0xFF1E1E22)
@@ -203,24 +209,6 @@ fun BrinkTheme(
     ) {
         MaterialTheme(
             colorScheme = colorScheme,
-            typography = BrinkTypography,
-            content = content,
-        )
-    }
-}
-
-@Composable
-fun BrinkDarkSurfaceTheme(
-    glassiness: Float = LocalLiquidGlassLevel.current,
-    content: @Composable () -> Unit,
-) {
-    CompositionLocalProvider(
-        LocalIsDarkTheme provides true,
-        LocalLiquidGlassLevel provides glassiness.coerceIn(0f, 1f),
-        LocalBrinkColors provides DarkBrinkColors,
-    ) {
-        MaterialTheme(
-            colorScheme = BrinkDarkColorScheme,
             typography = BrinkTypography,
             content = content,
         )

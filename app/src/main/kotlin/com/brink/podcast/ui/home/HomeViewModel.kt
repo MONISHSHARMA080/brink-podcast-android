@@ -14,10 +14,13 @@ import com.brink.podcast.playback.PodcastPlaybackController
 import dev.zacsweers.metro.ContributesIntoMap
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metrox.viewmodel.ViewModelKey
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -47,10 +50,9 @@ class HomeViewModel(
     private val homeData = combine(
         queueRepository.observeQueue(),
         episodeRepository.observeAllEpisodes(),
-        podcastRepository.observePodcasts(),
         episodeRepository.observeAllBookmarks(),
-    ) { queue, episodes, podcasts, bookmarks ->
-        HomeDataSnapshot(queue = queue, episodes = episodes, podcasts = podcasts, bookmarks = bookmarks)
+    ) { queue, episodes, bookmarks ->
+        HomeDataSnapshot(queue = queue, episodes = episodes, bookmarks = bookmarks)
     }
 
     val uiState: StateFlow<HomeUiState> = combine(
@@ -61,16 +63,18 @@ class HomeViewModel(
         buildHomeUiState(
             queue = data.queue,
             allEpisodes = data.episodes,
-            podcasts = data.podcasts,
             bookmarks = data.bookmarks,
             refreshing = refreshing,
             error = error,
         )
-    }.stateIn(
-        scope = viewModelScope,
-        started = SharingStarted.WhileSubscribed(5_000),
-        initialValue = HomeUiState(),
-    )
+    }
+        .flowOn(Dispatchers.Default)
+        .distinctUntilChanged()
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = HomeUiState(),
+        )
 
     fun refreshAll() {
         if (isRefreshing.value) return
@@ -107,25 +111,18 @@ class HomeViewModel(
 private data class HomeDataSnapshot(
     val queue: List<QueueEntry>,
     val episodes: List<Episode>,
-    val podcasts: List<Podcast>,
     val bookmarks: List<Bookmark>,
 )
 
 private fun buildHomeUiState(
     queue: List<QueueEntry>,
     allEpisodes: List<Episode>,
-    podcasts: List<Podcast>,
     bookmarks: List<Bookmark>,
     refreshing: Boolean,
     error: String?,
 ): HomeUiState {
-    val inProgress = allEpisodes
-        .filter { !it.isPlayed && it.positionMs > 0L }
-        .sortedByDescending { it.publishedEpochMs }
-
-    val unplayedLatest = allEpisodes
-        .filter { !it.isPlayed }
-        .sortedByDescending { it.publishedEpochMs }
+    val inProgress = allEpisodes.filter { !it.isPlayed && it.positionMs > 0L }
+    val unplayedLatest = allEpisodes.filter { !it.isPlayed }
 
     val upNextCards = buildList {
         val seen = HashSet<String>()
@@ -148,8 +145,7 @@ private fun buildHomeUiState(
     return HomeUiState(
         upNextCards = upNextCards,
         continueListening = inProgress.take(8),
-        recentReleases = allEpisodes.sortedByDescending { it.publishedEpochMs }.take(10),
-        followedShows = podcasts.take(12),
+        recentReleases = allEpisodes.take(10),
         bookmarkedEpisodeIds = bookmarks.asSequence().map { it.episodeId }.toSet(),
         isRefreshing = refreshing,
         errorMessage = error,

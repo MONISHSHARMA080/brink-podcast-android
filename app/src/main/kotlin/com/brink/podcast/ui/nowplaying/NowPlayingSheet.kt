@@ -1,19 +1,17 @@
 package com.brink.podcast.ui.nowplaying
 
+import android.os.Build
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.EnterExitState
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionScope
-import androidx.compose.animation.core.animate
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -40,7 +38,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -51,13 +48,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -76,7 +70,6 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.brink.podcast.model.Episode
-import com.brink.podcast.model.PlaybackSnapshot
 import com.brink.podcast.model.PlaybackStatus
 import com.brink.podcast.ui.designsystem.components.AnimatedPlayPauseGlyph
 import com.brink.podcast.ui.designsystem.components.ArtworkCanvasPalette
@@ -84,6 +77,7 @@ import com.brink.podcast.ui.designsystem.components.ArtworkImage
 import com.brink.podcast.ui.designsystem.components.SystemPlatformActions
 import com.brink.podcast.ui.designsystem.components.formatDuration
 import com.brink.podcast.ui.designsystem.components.rememberArtworkCanvasPalette
+import com.brink.podcast.ui.designsystem.liquid.LiquidGlassTokens
 import com.brink.podcast.ui.designsystem.liquid.LiquidSheetEnter
 import com.brink.podcast.ui.designsystem.liquid.LiquidSheetExit
 import com.brink.podcast.ui.designsystem.liquid.LiquidSheetScrim
@@ -92,6 +86,7 @@ import com.brink.podcast.ui.designsystem.liquid.NowPlayingBoundsTransform
 import com.brink.podcast.ui.designsystem.liquid.NowPlayingEnterTransition
 import com.brink.podcast.ui.designsystem.liquid.NowPlayingExitTransition
 import com.brink.podcast.ui.designsystem.liquid.NowPlayingTransitionKeys
+import com.brink.podcast.ui.designsystem.liquid.SheetDismissDragState
 import com.brink.podcast.ui.designsystem.liquid.artworkAdaptiveCornerClip
 import com.brink.podcast.ui.designsystem.liquid.brinkPressScale
 import com.brink.podcast.ui.designsystem.liquid.isPlayerSharedTransitionActive
@@ -103,6 +98,7 @@ import com.brink.podcast.ui.designsystem.liquid.optionalSkipToLookaheadSize
 import com.brink.podcast.ui.designsystem.liquid.rememberArtworkCornerOverlayClip
 import com.brink.podcast.ui.designsystem.liquid.rememberContainerPillOverlayClip
 import com.brink.podcast.ui.designsystem.liquid.rememberLiquidSheetBackdropMotion
+import com.brink.podcast.ui.designsystem.liquid.verticalDismissDrag
 import com.brink.podcast.ui.designsystem.theme.BrinkLightCanvasInk
 import com.brink.podcast.ui.designsystem.theme.LocalLiquidGlassLevel
 import com.brink.podcast.ui.designsystem.theme.tabularTextStyle
@@ -110,9 +106,6 @@ import com.kyant.backdrop.Backdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import dev.zacsweers.metrox.viewmodel.metroViewModel
 import kotlin.math.roundToInt
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.launch
 
 private enum class ActiveNowPlayingPopover {
     None,
@@ -187,45 +180,20 @@ internal fun NowPlayingSheetContent(
     animatedVisibilityScope: AnimatedVisibilityScope? = null,
 ) {
     val context = LocalContext.current
-    val density = LocalDensity.current
-    val coroutineScope = rememberCoroutineScope()
     val snapshot = uiState.snapshot
     val episode = snapshot.currentEpisode
     val isPlaying = snapshot.status == PlaybackStatus.Playing
 
     var activePopover by remember { mutableStateOf(ActiveNowPlayingPopover.None) }
-    val latestOnDismiss by rememberUpdatedState(onDismiss)
-    val maxDragOffsetPx = with(density) { 420.dp.toPx() }
-    val dismissThresholdPx = with(density) { 96.dp.toPx() }
-    val dismissVelocityPxPerSec = with(density) { 800.dp.toPx() }
-    val maxDragCornerRadiusPx = with(density) { 29.dp.toPx() }
-    val dragState = remember(
-        coroutineScope,
-        maxDragOffsetPx,
-        dismissThresholdPx,
-        dismissVelocityPxPerSec,
-        maxDragCornerRadiusPx,
-    ) {
-        NowPlayingDismissDragState(
-            scope = coroutineScope,
-            maxDragOffsetPx = maxDragOffsetPx,
-            dismissThresholdPx = dismissThresholdPx,
-            dismissVelocityPxPerSec = dismissVelocityPxPerSec,
-            maxCornerRadiusPx = maxDragCornerRadiusPx,
-            onDismiss = { latestOnDismiss() },
-        )
-    }
-    val targetTransitionState = animatedVisibilityScope?.transition?.targetState
-    LaunchedEffect(targetTransitionState) {
-        if (targetTransitionState == EnterExitState.Visible) {
-            dragState.recoverOnOpen()
-        }
-    }
+    val dragState = rememberNowPlayingDismissDragState(
+        animatedVisibilityScope = animatedVisibilityScope,
+        onDismiss = onDismiss,
+    )
 
     val glassiness = LocalLiquidGlassLevel.current.coerceIn(0f, 1f)
     val isStageModalOpen = uiState.stageMode != NowPlayingStageMode.Artwork
-    val isUpNextOpen = uiState.stageMode == NowPlayingStageMode.UpNext
-    val stageBackdrop = stageBackdropSpec(isUpNextOpen)
+    val stageBackdrop = stageBackdropSpec(uiState.stageMode == NowPlayingStageMode.UpNext)
+    val sheetShaderActive = isSheetBackdropShaderActive(glassiness)
     val backdropMotion = rememberLiquidSheetBackdropMotion(
         visible = isStageModalOpen,
         glassiness = glassiness,
@@ -233,7 +201,7 @@ internal fun NowPlayingSheetContent(
         targetScale = stageBackdrop.targetScale,
         darkScrimAlpha = stageBackdrop.scrimAlpha,
         lightScrimAlpha = stageBackdrop.scrimAlpha,
-        maxBlurRadius = stageBackdrop.maxBlurRadius,
+        maxBlurRadius = if (sheetShaderActive) 0.dp else stageBackdrop.maxBlurRadius,
     )
 
     val palette = rememberArtworkCanvasPalette(
@@ -273,7 +241,7 @@ internal fun NowPlayingSheetContent(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .nowPlayingDismissDrag(
+            .verticalDismissDrag(
                 enabled = dismissDragEnabled,
                 dragState = dragState,
             ),
@@ -298,16 +266,7 @@ internal fun NowPlayingSheetContent(
                     zIndexInOverlay = 1f,
                     overlayClip = containerOverlayClip,
                 )
-                .graphicsLayer {
-                    val cornerPx = dragState.cornerRadiusPx
-                    if (cornerPx > 0.5f) {
-                        shape = RoundedCornerShape(cornerPx)
-                        clip = true
-                    } else {
-                        shape = RectangleShape
-                        clip = false
-                    }
-                },
+                .dragCornerClip(dragState),
         ) {
         val isSharedTransitionActive = isPlayerSharedTransitionActive(
             sharedTransitionScope = sharedTransitionScope,
@@ -333,17 +292,8 @@ internal fun NowPlayingSheetContent(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .graphicsLayer {
-                        val s = backdropMotion.scale
-                        scaleX = s
-                        scaleY = s
-                        val cornerPx = backdropMotion.cornerRadius.toPx()
-                        if (cornerPx > 0.5f) {
-                            shape = RoundedCornerShape(cornerPx)
-                            clip = true
-                        }
-                    }
-                    .backdropBlurIfNeeded(backdropMotion.blurRadius)
+                    .modalBackdropScaleClip(backdropMotion)
+                    .backdropBlurIfNeeded(if (sheetShaderActive) 0.dp else backdropMotion.blurRadius)
                     .background(palette.heroBottomEdgeColor),
             ) {
                 NowPlayingArtworkStage(
@@ -413,7 +363,10 @@ internal fun NowPlayingSheetContent(
         NowPlayingPopoverOverlay(
             backdrop = backdrop,
             activePopover = activePopover,
-            snapshot = snapshot,
+            playbackSpeed = snapshot.playbackSpeed,
+            trimSilenceEnabled = snapshot.trimSilenceEnabled,
+            voiceBoostEnabled = snapshot.voiceBoostEnabled,
+            sleepTimerRemainingMs = snapshot.sleepTimerRemainingMs,
             onSelectSpeed = onSelectSpeed,
             onToggleTrimSilence = onToggleTrimSilence,
             onToggleVoiceBoost = onToggleVoiceBoost,
@@ -435,8 +388,112 @@ internal fun NowPlayingSheetContent(
             onDismiss = onDismissDownloadError,
         )
 
+        NowPlayingStageModals(
+            backdrop = backdrop,
+            palette = palette,
+            stageMode = uiState.stageMode,
+            episode = episode,
+            bookmarks = uiState.bookmarks,
+            upNext = uiState.upNext,
+            positionMsProvider = positionMsProvider,
+            durationMs = snapshot.durationMs,
+            onSeekTo = onSeekTo,
+            onAddBookmark = onAddBookmark,
+            onPlayQueueEpisode = onPlayQueueEpisode,
+            onRemoveQueueEpisode = onRemoveQueueEpisode,
+            onClearUpNext = onClearUpNext,
+            onClose = { onSetStageMode(NowPlayingStageMode.Artwork) },
+        )
+        }
+    }
+}
+
+@Composable
+private fun rememberNowPlayingDismissDragState(
+    animatedVisibilityScope: AnimatedVisibilityScope?,
+    onDismiss: () -> Unit,
+): SheetDismissDragState {
+    val density = LocalDensity.current
+    val coroutineScope = rememberCoroutineScope()
+    val latestOnDismiss by rememberUpdatedState(onDismiss)
+    val maxDragOffsetPx = with(density) { 420.dp.toPx() }
+    val dismissThresholdPx = with(density) { 96.dp.toPx() }
+    val dismissVelocityPxPerSec = with(density) { 800.dp.toPx() }
+    val maxDragCornerRadiusPx = with(density) { 29.dp.toPx() }
+    val dragState = remember(
+        coroutineScope,
+        maxDragOffsetPx,
+        dismissThresholdPx,
+        dismissVelocityPxPerSec,
+        maxDragCornerRadiusPx,
+    ) {
+        SheetDismissDragState(
+            scope = coroutineScope,
+            maxDragOffsetPx = maxDragOffsetPx,
+            dismissThresholdPx = dismissThresholdPx,
+            dismissVelocityPxPerSec = dismissVelocityPxPerSec,
+            maxCornerRadiusPx = maxDragCornerRadiusPx,
+            dragMultiplier = 0.85f,
+            onDismiss = { latestOnDismiss() },
+        )
+    }
+    val targetTransitionState = animatedVisibilityScope?.transition?.targetState
+    LaunchedEffect(targetTransitionState) {
+        if (targetTransitionState == EnterExitState.Visible) {
+            dragState.recoverOnOpen()
+        }
+    }
+    return dragState
+}
+
+private fun isSheetBackdropShaderActive(glassiness: Float): Boolean =
+    Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+        LiquidGlassTokens.isShaderActive(glassiness)
+
+private fun Modifier.dragCornerClip(dragState: SheetDismissDragState): Modifier = graphicsLayer {
+    val cornerPx = dragState.cornerRadiusPx
+    if (cornerPx > 0.5f) {
+        shape = RoundedCornerShape(cornerPx)
+        clip = true
+    } else {
+        shape = RectangleShape
+        clip = false
+    }
+}
+
+private fun Modifier.modalBackdropScaleClip(
+    backdropMotion: com.brink.podcast.ui.designsystem.liquid.LiquidSheetBackdropMotion,
+): Modifier = graphicsLayer {
+    val s = backdropMotion.scale
+    scaleX = s
+    scaleY = s
+    val cornerPx = backdropMotion.cornerRadius.toPx()
+    if (cornerPx > 0.5f) {
+        shape = RoundedCornerShape(cornerPx)
+        clip = true
+    }
+}
+
+@Composable
+private fun NowPlayingStageModals(
+    backdrop: Backdrop,
+    palette: ArtworkCanvasPalette,
+    stageMode: NowPlayingStageMode,
+    episode: Episode?,
+    bookmarks: List<com.brink.podcast.model.Bookmark>,
+    upNext: List<com.brink.podcast.model.QueueEntry>,
+    positionMsProvider: () -> Long,
+    durationMs: Long,
+    onSeekTo: (Long) -> Unit,
+    onAddBookmark: () -> Unit,
+    onPlayQueueEpisode: (Episode) -> Unit,
+    onRemoveQueueEpisode: (String) -> Unit,
+    onClearUpNext: () -> Unit,
+    onClose: () -> Unit,
+) {
+    Box(modifier = Modifier.fillMaxSize()) {
         AnimatedVisibility(
-            visible = uiState.stageMode == NowPlayingStageMode.Chapters,
+            visible = stageMode == NowPlayingStageMode.Chapters,
             enter = LiquidSheetEnter,
             exit = LiquidSheetExit,
             modifier = Modifier.fillMaxSize(),
@@ -445,17 +502,17 @@ internal fun NowPlayingSheetContent(
                 backdrop = backdrop,
                 palette = palette,
                 episode = episode,
-                bookmarks = uiState.bookmarks,
-                positionMs = snapshot.positionMs,
+                bookmarks = bookmarks,
+                positionMsProvider = positionMsProvider,
                 onSeekTo = onSeekTo,
                 onAddBookmark = onAddBookmark,
-                onClose = { onSetStageMode(NowPlayingStageMode.Artwork) },
-                visible = uiState.stageMode == NowPlayingStageMode.Chapters,
+                onClose = onClose,
+                visible = stageMode == NowPlayingStageMode.Chapters,
             )
         }
 
         AnimatedVisibility(
-            visible = uiState.stageMode == NowPlayingStageMode.UpNext,
+            visible = stageMode == NowPlayingStageMode.UpNext,
             enter = LiquidSheetEnter,
             exit = LiquidSheetExit,
             modifier = Modifier.fillMaxSize(),
@@ -463,17 +520,16 @@ internal fun NowPlayingSheetContent(
             UpNextModalView(
                 backdrop = backdrop,
                 palette = palette,
-                upNext = uiState.upNext,
+                upNext = upNext,
                 currentEpisodeId = episode?.id,
-                currentPositionMs = snapshot.positionMs,
-                currentDurationMs = snapshot.durationMs,
+                currentPositionMsProvider = positionMsProvider,
+                currentDurationMs = durationMs,
                 onPlayEpisode = onPlayQueueEpisode,
                 onRemoveEpisode = onRemoveQueueEpisode,
                 onClearUpNext = onClearUpNext,
-                onClose = { onSetStageMode(NowPlayingStageMode.Artwork) },
-                visible = uiState.stageMode == NowPlayingStageMode.UpNext,
+                onClose = onClose,
+                visible = stageMode == NowPlayingStageMode.UpNext,
             )
-        }
         }
     }
 }
@@ -812,7 +868,10 @@ private fun PlayPausePrimaryCircle(
 private fun NowPlayingPopoverOverlay(
     backdrop: Backdrop,
     activePopover: ActiveNowPlayingPopover,
-    snapshot: PlaybackSnapshot,
+    playbackSpeed: Float,
+    trimSilenceEnabled: Boolean,
+    voiceBoostEnabled: Boolean,
+    sleepTimerRemainingMs: Long?,
     onSelectSpeed: (Float) -> Unit,
     onToggleTrimSilence: () -> Unit,
     onToggleVoiceBoost: () -> Unit,
@@ -830,9 +889,9 @@ private fun NowPlayingPopoverOverlay(
             ActiveNowPlayingPopover.SpeedAndEffects -> {
                 SpeedAndEffectsPopover(
                     backdrop = backdrop,
-                    speed = snapshot.playbackSpeed,
-                    trimSilence = snapshot.trimSilenceEnabled,
-                    voiceBoost = snapshot.voiceBoostEnabled,
+                    speed = playbackSpeed,
+                    trimSilence = trimSilenceEnabled,
+                    voiceBoost = voiceBoostEnabled,
                     onSelectSpeed = onSelectSpeed,
                     onToggleTrimSilence = onToggleTrimSilence,
                     onToggleVoiceBoost = onToggleVoiceBoost,
@@ -843,7 +902,7 @@ private fun NowPlayingPopoverOverlay(
             ActiveNowPlayingPopover.SleepTimer -> {
                 SleepTimerPopover(
                     backdrop = backdrop,
-                    remainingMs = snapshot.sleepTimerRemainingMs,
+                    remainingMs = sleepTimerRemainingMs,
                     onSelectMinutes = onSelectSleepTimer,
                     onClose = onClose,
                 )
@@ -885,121 +944,3 @@ private fun ActiveNowPlayingPopover.toggled(
     target: ActiveNowPlayingPopover,
 ): ActiveNowPlayingPopover =
     if (this == target) ActiveNowPlayingPopover.None else target
-
-private class NowPlayingDismissDragState(
-    private val scope: CoroutineScope,
-    private val maxDragOffsetPx: Float,
-    private val dismissThresholdPx: Float,
-    private val dismissVelocityPxPerSec: Float,
-    private val maxCornerRadiusPx: Float,
-    private val onDismiss: () -> Unit,
-) {
-    var offsetPx by mutableFloatStateOf(0f)
-        private set
-    private var settleJob: Job? = null
-    private var isDismissing = false
-
-    val cornerRadiusPx: Float
-        get() {
-            if (offsetPx <= 0.5f || dismissThresholdPx <= 1f) return 0f
-            val progress = (offsetPx / (dismissThresholdPx * 1.6f)).coerceIn(0f, 1f)
-            return maxCornerRadiusPx * progress
-        }
-
-    fun recoverOnOpen() {
-        isDismissing = false
-        if (offsetPx > 0f) {
-            animateBackToRest(0f)
-        }
-    }
-
-    fun beginGesture() {
-        settleJob?.cancel()
-        settleJob = null
-        if (isDismissing) {
-            isDismissing = false
-            offsetPx = 0f
-        }
-    }
-
-    fun dragBy(deltaY: Float) {
-        if (isDismissing) return
-        settleJob?.cancel()
-        settleJob = null
-        offsetPx = (offsetPx + deltaY * 0.85f).coerceIn(0f, maxDragOffsetPx)
-    }
-
-    fun release(velocityY: Float) {
-        if (isDismissing) return
-        val currentOffset = offsetPx
-        val draggedPastThreshold = currentOffset > dismissThresholdPx && velocityY >= -dismissVelocityPxPerSec
-        val flungDownWhileDragged = currentOffset > 0f && velocityY > dismissVelocityPxPerSec
-        if (draggedPastThreshold || flungDownWhileDragged) {
-            isDismissing = true
-            settleJob?.cancel()
-            settleJob = null
-            onDismiss()
-        } else {
-            animateBackToRest(velocityY)
-        }
-    }
-
-    fun cancel() {
-        if (!isDismissing && offsetPx > 0f) {
-            animateBackToRest(0f)
-        }
-    }
-
-    private fun animateBackToRest(initialVelocity: Float) {
-        settleJob?.cancel()
-        val start = offsetPx
-        if (start <= 0f) {
-            offsetPx = 0f
-            return
-        }
-        settleJob = scope.launch {
-            animate(
-                initialValue = start,
-                targetValue = 0f,
-                initialVelocity = initialVelocity,
-                animationSpec = spring(dampingRatio = 0.88f, stiffness = 460f),
-            ) { value, _ ->
-                offsetPx = value.coerceAtLeast(0f)
-            }
-        }
-    }
-}
-
-private fun Modifier.nowPlayingDismissDrag(
-    enabled: Boolean,
-    dragState: NowPlayingDismissDragState,
-): Modifier = pointerInput(enabled, dragState) {
-    if (!enabled) return@pointerInput
-    val velocityTracker = VelocityTracker()
-    var trackedY = 0f
-    var seeded = false
-    detectVerticalDragGestures(
-        onDragStart = {
-            velocityTracker.resetTracking()
-            trackedY = 0f
-            seeded = false
-            dragState.beginGesture()
-        },
-        onVerticalDrag = { change, dragAmount ->
-            if (!seeded && change.previousUptimeMillis < change.uptimeMillis) {
-                velocityTracker.addPosition(change.previousUptimeMillis, Offset.Zero)
-            }
-            seeded = true
-            trackedY += dragAmount
-            velocityTracker.addPosition(change.uptimeMillis, Offset(0f, trackedY))
-            dragState.dragBy(dragAmount)
-        },
-        onDragEnd = {
-            dragState.release(velocityTracker.calculateVelocity().y)
-        },
-        onDragCancel = {
-            velocityTracker.resetTracking()
-            dragState.cancel()
-        },
-    )
-}

@@ -1,6 +1,6 @@
 package com.brink.podcast.ui.library
 
-import com.brink.podcast.ui.designsystem.theme.LocalBrinkColors
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -29,10 +28,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
 import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.BookmarkBorder
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.DownloadForOffline
 import androidx.compose.material.icons.rounded.ErrorOutline
@@ -61,6 +60,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -75,6 +75,7 @@ import com.brink.podcast.model.Episode
 import com.brink.podcast.model.Podcast
 import com.brink.podcast.ui.designsystem.components.ArtworkCanvasPalette
 import com.brink.podcast.ui.designsystem.components.ArtworkImage
+import com.brink.podcast.ui.designsystem.components.BrinkInlineProgressBar
 import com.brink.podcast.ui.designsystem.components.LiquidDownloadButton
 import com.brink.podcast.ui.designsystem.components.formatCapsuleMinutes
 import com.brink.podcast.ui.designsystem.components.formatEditorialDate
@@ -83,13 +84,15 @@ import com.brink.podcast.ui.designsystem.liquid.LiquidGlassDropdownMenu
 import com.brink.podcast.ui.designsystem.liquid.LiquidGlassMenuDivider
 import com.brink.podcast.ui.designsystem.liquid.LiquidGlassMenuItem
 import com.brink.podcast.ui.designsystem.theme.BrinkDestructive
+import com.brink.podcast.ui.designsystem.theme.BrinkLightCanvasInk
+import com.brink.podcast.ui.designsystem.theme.LocalBrinkColors
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 private const val LIGHT_CANVAS_LUMINANCE_THRESHOLD = 0.42f
-private val LightCanvasInk = Color(0xFF111111)
+private val CadenceDateFormatter: DateTimeFormatter = DateTimeFormatter.ofPattern("MMM d", Locale.US)
 
 internal data class PodcastDetailTheme(
     val heroTopColor: Color,
@@ -111,8 +114,8 @@ internal fun buildPodcastDetailTheme(palette: ArtworkCanvasPalette): PodcastDeta
     val canvasTop = palette.heroBottomEdgeColor
     val isLight = canvasTop.luminance() > LIGHT_CANVAS_LUMINANCE_THRESHOLD
     val canvasBottom = lerp(canvasTop, Color.Black, if (isLight) 0.02f else 0.03f)
-    val primary = if (isLight) LightCanvasInk else Color.White
-    val secondary = if (isLight) LightCanvasInk.copy(alpha = 0.68f) else Color.White.copy(alpha = 0.72f)
+    val primary = if (isLight) BrinkLightCanvasInk else Color.White
+    val secondary = if (isLight) BrinkLightCanvasInk.copy(alpha = 0.68f) else Color.White.copy(alpha = 0.72f)
     val muted = primary.copy(alpha = 0.58f)
     return PodcastDetailTheme(
         heroTopColor = heroTop,
@@ -137,6 +140,7 @@ internal fun PodcastHeroHeader(
     isUpdatingSubscription: Boolean,
     isRefreshing: Boolean,
     latestEpisode: Episode?,
+    heroHeight: Dp,
     onBack: () -> Unit,
     onSharePodcast: () -> Unit,
     onToggleSubscription: () -> Unit,
@@ -145,7 +149,6 @@ internal fun PodcastHeroHeader(
     onUnsubscribe: () -> Unit,
     onPlayLatest: () -> Unit,
     onOpenShowSettings: () -> Unit,
-    heroHeight: Dp? = null,
 ) {
     var showOverflowMenu by remember { mutableStateOf(false) }
 
@@ -153,12 +156,11 @@ internal fun PodcastHeroHeader(
         modifier = Modifier.fillMaxWidth(),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        val heroBoxModifier = if (heroHeight != null) {
-            Modifier.fillMaxWidth().height(heroHeight)
-        } else {
-            Modifier.fillMaxWidth().aspectRatio(1f)
-        }
-        Box(modifier = heroBoxModifier) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(heroHeight),
+        ) {
             ArtworkImage(
                 url = podcast?.artworkUrl.orEmpty(),
                 seedId = podcast?.id ?: "podcast",
@@ -171,7 +173,9 @@ internal fun PodcastHeroHeader(
                 modifier = Modifier
                     .fillMaxWidth()
                     .align(Alignment.TopCenter)
-                    .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top))
+                    .windowInsetsPadding(
+                        WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal),
+                    )
                     .padding(horizontal = 16.dp, vertical = 10.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
@@ -194,27 +198,28 @@ internal fun PodcastHeroHeader(
                         iconSize = 18.dp,
                         isLightCanvas = theme.isLightHeroTop,
                     )
-                    LiquidGlassDropdownMenu(
-                        expanded = showOverflowMenu,
-                        onDismissRequest = { showOverflowMenu = false },
-                    ) {
-                        LiquidGlassMenuItem(
-                            text = "Share Podcast",
-                            icon = Icons.Rounded.IosShare,
-                            onClick = {
-                                showOverflowMenu = false
-                                onSharePodcast()
-                            },
-                        )
-                        LiquidGlassMenuItem(
-                            text = if (isRefreshing) "Refreshing..." else "Refresh Episodes",
-                            icon = Icons.Rounded.Refresh,
-                            enabled = !isRefreshing,
-                            onClick = {
-                                showOverflowMenu = false
-                                onRefresh()
-                            },
-                        )
+                    if (showOverflowMenu) {
+                        LiquidGlassDropdownMenu(
+                            expanded = true,
+                            onDismissRequest = { showOverflowMenu = false },
+                        ) {
+                            LiquidGlassMenuItem(
+                                text = "Share Podcast",
+                                icon = Icons.Rounded.IosShare,
+                                onClick = {
+                                    showOverflowMenu = false
+                                    onSharePodcast()
+                                },
+                            )
+                            LiquidGlassMenuItem(
+                                text = if (isRefreshing) "Refreshing..." else "Refresh Episodes",
+                                icon = Icons.Rounded.Refresh,
+                                enabled = !isRefreshing,
+                                onClick = {
+                                    showOverflowMenu = false
+                                    onRefresh()
+                                },
+                            )
                             if (isSubscribed) {
                                 LiquidGlassMenuItem(
                                     text = if (podcast?.isStarred == true) "Remove Star" else "Star Show",
@@ -241,6 +246,7 @@ internal fun PodcastHeroHeader(
                             }
                         }
                     }
+                }
             }
         }
 
@@ -381,32 +387,21 @@ private fun TonalActionCircleButton(
     onClick: () -> Unit,
     theme: PodcastDetailTheme,
     enabled: Boolean = true,
-    isLoading: Boolean = false,
-    highlighted: Boolean = false,
 ) {
-    val fillAlpha = if (highlighted) 0.28f else 0.16f
     Box(
         modifier = Modifier
             .size(44.dp)
             .clip(CircleShape)
-            .background(theme.inkPrimary.copy(alpha = fillAlpha))
+            .background(theme.inkPrimary.copy(alpha = 0.16f))
             .clickable(enabled = enabled, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        if (isLoading) {
-            CircularProgressIndicator(
-                color = theme.inkPrimary,
-                strokeWidth = 2.dp,
-                modifier = Modifier.size(16.dp),
-            )
-        } else {
-            Icon(
-                imageVector = icon,
-                contentDescription = contentDescription,
-                tint = theme.inkPrimary.copy(alpha = if (enabled) 1f else 0.45f),
-                modifier = Modifier.size(20.dp),
-            )
-        }
+        Icon(
+            imageVector = icon,
+            contentDescription = contentDescription,
+            tint = theme.inkPrimary.copy(alpha = if (enabled) 1f else 0.45f),
+            modifier = Modifier.size(20.dp),
+        )
     }
 }
 
@@ -542,10 +537,9 @@ internal fun HeroGlassCircleButton(
     size: Dp,
     iconSize: Dp,
     enabled: Boolean = true,
-    iconTint: Color? = null,
     isLightCanvas: Boolean = false,
 ) {
-    val resolvedTint = iconTint ?: if (isLightCanvas) LightCanvasInk else Color.White
+    val resolvedTint = if (isLightCanvas) BrinkLightCanvasInk else Color.White
     val containerColor = if (isLightCanvas) {
         Color.Black.copy(alpha = 0.08f)
     } else {
@@ -628,8 +622,7 @@ internal fun deriveCadenceOrLatest(episodes: List<Episode>): Pair<String, String
         }
     }
     val latest = timestamps.firstOrNull() ?: return "Latest" to "—"
-    val formatter = DateTimeFormatter.ofPattern("MMM d", Locale.US)
-    val formatted = Instant.ofEpochMilli(latest).atZone(ZoneId.systemDefault()).format(formatter)
+    val formatted = Instant.ofEpochMilli(latest).atZone(ZoneId.systemDefault()).format(CadenceDateFormatter)
     return "Latest" to formatted
 }
 
@@ -686,26 +679,30 @@ internal fun BorderlessPodcastEpisodeRow(
     onPlay: () -> Unit,
     onEnqueueNext: () -> Unit,
     onToggleDownload: () -> Unit,
+    onShareEpisode: () -> Unit,
     isBookmarked: Boolean = false,
     isDownloading: Boolean = false,
     failureTick: Int = 0,
     onToggleBookmark: (() -> Unit)? = null,
-    onShareEpisode: () -> Unit,
 ) {
-    var showMenu by remember { mutableStateOf(false) }
     val artworkUrl = episode.effectiveArtworkUrl.ifBlank { podcastArtworkUrl }
     val plainDescription = remember(episode.description) {
         stripHtmlToPlainText(episode.description)
     }
-    val durationLabel = formatCapsuleMinutes(
-        ms = if (episode.positionMs > 0L && !episode.isPlayed) episode.remainingMs else episode.durationMs,
-    )
-    val publishedDate = remember(episode.publishedEpochMs) {
-        formatEditorialDate(episode.publishedEpochMs)
+    val metadataLine = remember(
+        episode.publishedEpochMs,
+        episode.positionMs,
+        episode.durationMs,
+        episode.isPlayed,
+    ) {
+        val publishedDate = formatEditorialDate(episode.publishedEpochMs)
+        val durationLabel = formatCapsuleMinutes(
+            ms = if (episode.positionMs > 0L && !episode.isPlayed) episode.remainingMs else episode.durationMs,
+        )
+        listOf(publishedDate, durationLabel)
+            .filter { it.isNotBlank() }
+            .joinToString(" · ")
     }
-    val metadataLine = listOf(publishedDate, durationLabel)
-        .filter { it.isNotBlank() }
-        .joinToString(" · ")
     val isInProgress = episode.progressFraction > 0f && !episode.isPlayed
 
     Column(
@@ -755,9 +752,10 @@ internal fun BorderlessPodcastEpisodeRow(
                             modifier = Modifier.size(13.dp),
                         )
                     } else if (isInProgress) {
-                        InlineProgressIndicator(
+                        BrinkInlineProgressBar(
                             progress = episode.progressFraction,
-                            theme = theme,
+                            activeColor = theme.inkPrimary.copy(alpha = 0.86f),
+                            trackColor = theme.inkPrimary.copy(alpha = 0.22f),
                         )
                     }
                     if (metadataLine.isNotBlank()) {
@@ -806,76 +804,16 @@ internal fun BorderlessPodcastEpisodeRow(
                         modifier = Modifier.size(18.dp),
                     )
                 }
-                Box {
-                    Box(
-                        modifier = Modifier
-                            .size(32.dp)
-                            .clip(CircleShape)
-                            .clickable { showMenu = true },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.MoreHoriz,
-                            contentDescription = "Episode actions",
-                            tint = theme.inkPrimary.copy(alpha = 0.72f),
-                            modifier = Modifier.size(18.dp),
-                        )
-                    }
-                    LiquidGlassDropdownMenu(
-                        expanded = showMenu,
-                        onDismissRequest = { showMenu = false },
-                    ) {
-                        LiquidGlassMenuItem(
-                            text = "Play Next",
-                            icon = Icons.AutoMirrored.Rounded.PlaylistAdd,
-                            onClick = {
-                                showMenu = false
-                                onEnqueueNext()
-                            },
-                        )
-                        if (onToggleBookmark != null) {
-                            LiquidGlassMenuItem(
-                                text = if (isBookmarked) "Remove Bookmark" else "Bookmark",
-                                icon = if (isBookmarked) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder,
-                                onClick = {
-                                    showMenu = false
-                                    onToggleBookmark()
-                                },
-                            )
-                        }
-                        if (!episode.isDownloaded) {
-                            LiquidGlassMenuItem(
-                                text = if (isDownloading) "Downloading…" else "Download",
-                                icon = Icons.Rounded.DownloadForOffline,
-                                enabled = !isDownloading,
-                                onClick = {
-                                    showMenu = false
-                                    onToggleDownload()
-                                },
-                            )
-                        }
-                        LiquidGlassMenuItem(
-                            text = "Share Episode",
-                            icon = Icons.Rounded.Share,
-                            onClick = {
-                                showMenu = false
-                                onShareEpisode()
-                            },
-                        )
-                        if (episode.isDownloaded) {
-                            LiquidGlassMenuDivider()
-                            LiquidGlassMenuItem(
-                                text = "Remove Download",
-                                icon = Icons.Rounded.DeleteOutline,
-                                destructive = true,
-                                onClick = {
-                                    showMenu = false
-                                    onToggleDownload()
-                                },
-                            )
-                        }
-                    }
-                }
+                PodcastEpisodeOverflowButton(
+                    isDownloaded = episode.isDownloaded,
+                    isDownloading = isDownloading,
+                    isBookmarked = isBookmarked,
+                    iconTint = theme.inkPrimary.copy(alpha = 0.72f),
+                    onEnqueueNext = onEnqueueNext,
+                    onToggleBookmark = onToggleBookmark,
+                    onToggleDownload = onToggleDownload,
+                    onShareEpisode = onShareEpisode,
+                )
             }
         }
 
@@ -912,25 +850,27 @@ internal fun PodcastStatusCard(
     modifier: Modifier = Modifier,
     isError: Boolean = false,
 ) {
-    val containerColor = if (isError) {
+    val overlayColor = if (isError) {
         BrinkDestructive.copy(alpha = if (theme.isLightCanvas) 0.14f else 0.22f)
     } else {
         theme.surfaceTonal
     }
+    val containerColor = overlayColor.compositeOver(theme.canvasBottom.copy(alpha = 0.94f))
     val borderColor = if (isError) {
         BrinkDestructive.copy(alpha = 0.44f)
     } else {
         theme.hairline
     }
     val textColor = if (isError) theme.inkPrimary else theme.inkSecondary
+    val cardShape = RoundedCornerShape(14.dp)
 
     Surface(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 6.dp)
-            .border(width = 0.75.dp, color = borderColor, shape = RoundedCornerShape(14.dp)),
-        shape = RoundedCornerShape(14.dp),
+            .padding(horizontal = 16.dp, vertical = 6.dp),
+        shape = cardShape,
         color = containerColor,
+        border = BorderStroke(width = 0.75.dp, color = borderColor),
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
@@ -957,23 +897,87 @@ internal fun PodcastStatusCard(
 }
 
 @Composable
-private fun InlineProgressIndicator(
-    progress: Float,
-    theme: PodcastDetailTheme,
+private fun PodcastEpisodeOverflowButton(
+    isDownloaded: Boolean,
+    isDownloading: Boolean,
+    isBookmarked: Boolean,
+    iconTint: Color,
+    onEnqueueNext: () -> Unit,
+    onToggleBookmark: (() -> Unit)?,
+    onToggleDownload: () -> Unit,
+    onShareEpisode: () -> Unit,
 ) {
-    Box(
-        modifier = Modifier
-            .width(36.dp)
-            .height(3.dp)
-            .clip(CircleShape)
-            .background(theme.inkPrimary.copy(alpha = 0.22f)),
-    ) {
+    var showMenu by remember { mutableStateOf(false) }
+    Box {
         Box(
             modifier = Modifier
-                .fillMaxWidth(progress.coerceIn(0f, 1f))
-                .height(3.dp)
+                .size(32.dp)
                 .clip(CircleShape)
-                .background(theme.inkPrimary.copy(alpha = 0.86f)),
-        )
+                .clickable { showMenu = true },
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.MoreHoriz,
+                contentDescription = "Episode actions",
+                tint = iconTint,
+                modifier = Modifier.size(18.dp),
+            )
+        }
+        if (showMenu) {
+            LiquidGlassDropdownMenu(
+                expanded = true,
+                onDismissRequest = { showMenu = false },
+            ) {
+                LiquidGlassMenuItem(
+                    text = "Play Next",
+                    icon = Icons.AutoMirrored.Rounded.PlaylistAdd,
+                    onClick = {
+                        showMenu = false
+                        onEnqueueNext()
+                    },
+                )
+                if (onToggleBookmark != null) {
+                    LiquidGlassMenuItem(
+                        text = if (isBookmarked) "Remove Bookmark" else "Bookmark",
+                        icon = if (isBookmarked) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder,
+                        onClick = {
+                            showMenu = false
+                            onToggleBookmark()
+                        },
+                    )
+                }
+                if (!isDownloaded) {
+                    LiquidGlassMenuItem(
+                        text = if (isDownloading) "Downloading…" else "Download",
+                        icon = Icons.Rounded.DownloadForOffline,
+                        enabled = !isDownloading,
+                        onClick = {
+                            showMenu = false
+                            onToggleDownload()
+                        },
+                    )
+                }
+                LiquidGlassMenuItem(
+                    text = "Share Episode",
+                    icon = Icons.Rounded.Share,
+                    onClick = {
+                        showMenu = false
+                        onShareEpisode()
+                    },
+                )
+                if (isDownloaded) {
+                    LiquidGlassMenuDivider()
+                    LiquidGlassMenuItem(
+                        text = "Remove Download",
+                        icon = Icons.Rounded.DeleteOutline,
+                        destructive = true,
+                        onClick = {
+                            showMenu = false
+                            onToggleDownload()
+                        },
+                    )
+                }
+            }
+        }
     }
 }

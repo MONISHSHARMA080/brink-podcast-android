@@ -1,5 +1,6 @@
 package com.brink.podcast.ui
 
+import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -23,11 +24,15 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.LibraryMusic
@@ -35,10 +40,8 @@ import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.ui.graphics.Color
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -47,6 +50,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -60,7 +64,6 @@ import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.ui.NavDisplay
 import com.brink.podcast.model.DirectoryPodcast
 import com.brink.podcast.model.PlaybackSnapshot
-import com.brink.podcast.model.UserSettings
 import com.brink.podcast.model.stablePodcastId
 import com.brink.podcast.navigation.BrinkRoute
 import com.brink.podcast.playback.PodcastPlaybackController
@@ -69,10 +72,12 @@ import com.brink.podcast.ui.designsystem.liquid.DockEnterTransition
 import com.brink.podcast.ui.designsystem.liquid.DockExitTransition
 import com.brink.podcast.ui.designsystem.liquid.LiquidBottomChromeScrim
 import com.brink.podcast.ui.designsystem.liquid.LiquidBottomDock
+import com.brink.podcast.ui.designsystem.liquid.LiquidGlassTokens
 import com.brink.podcast.ui.designsystem.liquid.LiquidTabItem
 import com.brink.podcast.ui.designsystem.liquid.NowPlayingEnterTransition
 import com.brink.podcast.ui.designsystem.liquid.NowPlayingExitTransition
 import com.brink.podcast.ui.designsystem.theme.LocalBrinkColors
+import com.brink.podcast.ui.designsystem.theme.LocalLiquidGlassLevel
 import com.brink.podcast.ui.home.HomeScreen
 import com.brink.podcast.ui.library.EpisodeDetailScreen
 import com.brink.podcast.ui.library.LibraryScreen
@@ -80,13 +85,14 @@ import com.brink.podcast.ui.library.PodcastDetailScreen
 import com.brink.podcast.ui.nowplaying.NowPlayingSheet
 import com.brink.podcast.ui.nowplaying.NowPlayingStageMode
 import com.brink.podcast.ui.nowplaying.NowPlayingViewModel
-import dev.zacsweers.metrox.viewmodel.metroViewModel
 import com.brink.podcast.ui.search.SearchScreen
 import com.brink.podcast.ui.settings.SettingsScreen
 import com.kyant.backdrop.backdrops.LayerBackdrop
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
+import dev.zacsweers.metrox.viewmodel.metroViewModel
 import kotlinx.coroutines.delay
+import kotlin.math.roundToLong
 
 private val PrimaryDockTabs: List<LiquidTabItem<BrinkRoute>> = listOf(
     LiquidTabItem(
@@ -129,7 +135,8 @@ private enum class TopLevelTab(val route: BrinkRoute) {
 @Composable
 fun BrinkAppShell(
     playbackController: PodcastPlaybackController,
-    userSettings: UserSettings,
+    skipBackwardSeconds: Int,
+    skipForwardSeconds: Int,
 ) {
     val context = LocalContext.current
     val playbackSnapshotState = playbackController.snapshot.collectAsStateWithLifecycle()
@@ -153,7 +160,6 @@ fun BrinkAppShell(
     var selectedTabKey by rememberSaveable { mutableStateOf(TopLevelTab.Home) }
     var dockMinimized by rememberSaveable { mutableStateOf(false) }
     var nowPlayingExpanded by rememberSaveable { mutableStateOf(false) }
-    var scrollAccumulator by remember { mutableFloatStateOf(0f) }
     var isTabSwitch by remember { mutableStateOf(false) }
     var screenModalOverlayVisible by remember { mutableStateOf(false) }
 
@@ -166,9 +172,18 @@ fun BrinkAppShell(
         searchBackStack = searchBackStack,
     )
 
+    val dockNestedScrollController = remember {
+        DockNestedScrollController(
+            isMinimized = { dockMinimized },
+            isEnabled = { !screenModalOverlayVisible && !nowPlayingExpanded },
+            onMinimize = { dockMinimized = true },
+            onExpand = { dockMinimized = false },
+        )
+    }
+
     fun expandDock() {
         dockMinimized = false
-        scrollAccumulator = 0f
+        dockNestedScrollController.reset()
     }
 
     fun selectTab(tab: BrinkRoute) {
@@ -205,15 +220,6 @@ fun BrinkAppShell(
         }
     }
 
-    val dockNestedScrollConnection = rememberDockNestedScrollConnection(
-        getScrollAccumulator = { scrollAccumulator },
-        setScrollAccumulator = { scrollAccumulator = it },
-        isMinimized = { dockMinimized },
-        isEnabled = { !screenModalOverlayVisible && !nowPlayingExpanded },
-        onMinimize = { dockMinimized = true },
-        onExpand = { dockMinimized = false },
-    )
-
     val colors = LocalBrinkColors.current
     val canvasColorState = rememberUpdatedState(colors.bgCanvas)
     val contentBackdrop = rememberLayerBackdrop(
@@ -222,10 +228,7 @@ fun BrinkAppShell(
             drawContent()
         },
     )
-    val bottomPadding = rememberBottomDockPadding(
-        hasNowPlaying = hasNowPlaying,
-        dockMinimized = dockMinimized,
-    )
+    val bottomPadding = rememberBottomDockPadding(hasNowPlaying = hasNowPlaying)
     val showBottomScrim = shouldShowBottomScrim(activeBackStack.lastOrNull())
 
     SharedTransitionLayout(
@@ -236,97 +239,99 @@ fun BrinkAppShell(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(colors.bgCanvas)
-                .nestedScroll(dockNestedScrollConnection),
+                .nestedScroll(dockNestedScrollController),
         ) {
-            NavDisplay(
-                backStack = activeBackStack,
-                onBack = ::navigateBack,
-                transitionSpec = { navForwardTransition(isTabSwitch) },
-                popTransitionSpec = { navPopTransition(isTabSwitch) },
-                predictivePopTransitionSpec = { navPopTransition(isTabSwitch) },
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(colors.bgCanvas)
-                    .layerBackdrop(contentBackdrop),
-                entryProvider = entryProvider {
-                    entry<BrinkRoute.Home> {
-                        HomeScreen(
-                            onOpenPodcast = { podcastId ->
-                                navigateTo(BrinkRoute.PodcastDetail(podcastId))
-                            },
-                            onOpenEpisode = { episodeId ->
-                                navigateTo(BrinkRoute.EpisodeDetail(episodeId))
-                            },
-                            onOpenUpNext = {
-                                selectTab(BrinkRoute.Library)
-                            },
-                            onOpenLibrary = { selectTab(BrinkRoute.Library) },
-                            onOpenSearch = { selectTab(BrinkRoute.Search) },
-                            bottomContentPadding = bottomPadding,
-                        )
-                    }
+            BackdropCaptureHost(
+                contentBackdrop = contentBackdrop,
+                enabled = !nowPlayingExpanded && !screenModalOverlayVisible,
+                modifier = Modifier.fillMaxSize(),
+            ) {
+                NavDisplay(
+                    backStack = activeBackStack,
+                    onBack = ::navigateBack,
+                    transitionSpec = { navForwardTransition(isTabSwitch) },
+                    popTransitionSpec = { navPopTransition(isTabSwitch) },
+                    predictivePopTransitionSpec = { navPopTransition(isTabSwitch) },
+                    modifier = Modifier.fillMaxSize(),
+                    entryProvider = entryProvider {
+                        entry<BrinkRoute.Home> {
+                            HomeScreen(
+                                onOpenPodcast = { podcastId ->
+                                    navigateTo(BrinkRoute.PodcastDetail(podcastId))
+                                },
+                                onOpenEpisode = { episodeId ->
+                                    navigateTo(BrinkRoute.EpisodeDetail(episodeId))
+                                },
+                                onOpenUpNext = {
+                                    selectTab(BrinkRoute.Library)
+                                },
+                                onOpenLibrary = { selectTab(BrinkRoute.Library) },
+                                onOpenSearch = { selectTab(BrinkRoute.Search) },
+                                bottomContentPadding = bottomPadding,
+                            )
+                        }
 
-                    entry<BrinkRoute.Library> {
-                        LibraryScreen(
-                            onOpenPodcast = { podcastId ->
-                                navigateTo(BrinkRoute.PodcastDetail(podcastId))
-                            },
-                            onOpenEpisode = { episodeId ->
-                                navigateTo(BrinkRoute.EpisodeDetail(episodeId))
-                            },
-                            onOpenSearch = { selectTab(BrinkRoute.Search) },
-                            bottomContentPadding = bottomPadding,
-                        )
-                    }
+                        entry<BrinkRoute.Library> {
+                            LibraryScreen(
+                                onOpenPodcast = { podcastId ->
+                                    navigateTo(BrinkRoute.PodcastDetail(podcastId))
+                                },
+                                onOpenEpisode = { episodeId ->
+                                    navigateTo(BrinkRoute.EpisodeDetail(episodeId))
+                                },
+                                onOpenSearch = { selectTab(BrinkRoute.Search) },
+                                bottomContentPadding = bottomPadding,
+                            )
+                        }
 
-                    entry<BrinkRoute.Settings> {
-                        SettingsScreen(bottomContentPadding = bottomPadding)
-                    }
+                        entry<BrinkRoute.Settings> {
+                            SettingsScreen(bottomContentPadding = bottomPadding)
+                        }
 
-                    entry<BrinkRoute.Search> {
-                        SearchScreen(
-                            onOpenPodcast = { podcastId ->
-                                navigateTo(BrinkRoute.PodcastDetail(podcastId))
-                            },
-                            onOpenDirectoryPodcast = { directoryPodcast, localId ->
-                                navigateTo(directoryPodcast.toDetailRoute(localId))
-                            },
-                            onOpenEpisode = { episodeId ->
-                                navigateTo(BrinkRoute.EpisodeDetail(episodeId))
-                            },
-                            bottomContentPadding = bottomPadding,
-                        )
-                    }
+                        entry<BrinkRoute.Search> {
+                            SearchScreen(
+                                onOpenPodcast = { podcastId ->
+                                    navigateTo(BrinkRoute.PodcastDetail(podcastId))
+                                },
+                                onOpenDirectoryPodcast = { directoryPodcast, localId ->
+                                    navigateTo(directoryPodcast.toDetailRoute(localId))
+                                },
+                                onOpenEpisode = { episodeId ->
+                                    navigateTo(BrinkRoute.EpisodeDetail(episodeId))
+                                },
+                                bottomContentPadding = bottomPadding,
+                            )
+                        }
 
-                    entry<BrinkRoute.PodcastDetail> { route ->
-                        PodcastDetailScreen(
-                            podcastId = route.podcastId,
-                            feedUrl = route.feedUrl,
-                            titleHint = route.titleHint,
-                            authorHint = route.authorHint,
-                            artworkUrlHint = route.artworkUrlHint,
-                            onBack = ::navigateBack,
-                            onOpenEpisode = { episodeId ->
-                                navigateTo(BrinkRoute.EpisodeDetail(episodeId))
-                            },
-                            bottomContentPadding = bottomPadding,
-                            onModalOverlayVisibilityChanged = { screenModalOverlayVisible = it },
-                        )
-                    }
+                        entry<BrinkRoute.PodcastDetail> { route ->
+                            PodcastDetailScreen(
+                                podcastId = route.podcastId,
+                                feedUrl = route.feedUrl,
+                                titleHint = route.titleHint,
+                                authorHint = route.authorHint,
+                                artworkUrlHint = route.artworkUrlHint,
+                                onBack = ::navigateBack,
+                                onOpenEpisode = { episodeId ->
+                                    navigateTo(BrinkRoute.EpisodeDetail(episodeId))
+                                },
+                                bottomContentPadding = bottomPadding,
+                                onModalOverlayVisibilityChanged = { screenModalOverlayVisible = it },
+                            )
+                        }
 
-                    entry<BrinkRoute.EpisodeDetail> { route ->
-                        EpisodeDetailScreen(
-                            episodeId = route.episodeId,
-                            onBack = ::navigateBack,
-                            onOpenPodcast = { podcastId ->
-                                navigateTo(BrinkRoute.PodcastDetail(podcastId))
-                            },
-                            bottomContentPadding = bottomPadding,
-                        )
-                    }
-                },
-            )
+                        entry<BrinkRoute.EpisodeDetail> { route ->
+                            EpisodeDetailScreen(
+                                episodeId = route.episodeId,
+                                onBack = ::navigateBack,
+                                onOpenPodcast = { podcastId ->
+                                    navigateTo(BrinkRoute.PodcastDetail(podcastId))
+                                },
+                                bottomContentPadding = bottomPadding,
+                            )
+                        }
+                    },
+                )
+            }
 
             AnimatedVisibility(
                 visible = !screenModalOverlayVisible || nowPlayingExpanded,
@@ -344,15 +349,16 @@ fun BrinkAppShell(
                     nowPlayingExpanded = nowPlayingExpanded,
                     dockMinimized = dockMinimized,
                     selectedTab = selectedTab,
+                    skipForwardSeconds = skipForwardSeconds,
                     playbackSnapshotProvider = { playbackSnapshotState.value },
                     onSelectTab = ::selectTab,
                     onExpandDock = ::expandDock,
                     onTogglePlayPause = playbackController::togglePlayPause,
                     onSkipForward = {
-                        playbackController.skipForward(userSettings.skipForwardSeconds)
+                        playbackController.skipForward(skipForwardSeconds)
                     },
                     onSkipBackward = {
-                        playbackController.skipBackward(userSettings.skipBackwardSeconds)
+                        playbackController.skipBackward(skipBackwardSeconds)
                     },
                     onExpandNowPlaying = {
                         nowPlayingViewModel.setStageMode(NowPlayingStageMode.Artwork)
@@ -376,6 +382,26 @@ fun BrinkAppShell(
     }
 }
 
+@Composable
+private fun BackdropCaptureHost(
+    contentBackdrop: LayerBackdrop,
+    enabled: Boolean,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit,
+) {
+    val captureDockBackdrop = enabled &&
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+        LiquidGlassTokens.isShaderActive(LocalLiquidGlassLevel.current)
+    val hostModifier = if (captureDockBackdrop) {
+        modifier.layerBackdrop(contentBackdrop)
+    } else {
+        modifier
+    }
+    Box(modifier = hostModifier) {
+        content()
+    }
+}
+
 @OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
 private fun BrinkBottomChromeAndPlayerOverlay(
@@ -386,6 +412,7 @@ private fun BrinkBottomChromeAndPlayerOverlay(
     nowPlayingExpanded: Boolean,
     dockMinimized: Boolean,
     selectedTab: BrinkRoute,
+    skipForwardSeconds: Int,
     playbackSnapshotProvider: () -> PlaybackSnapshot,
     onSelectTab: (BrinkRoute) -> Unit,
     onExpandDock: () -> Unit,
@@ -398,7 +425,6 @@ private fun BrinkBottomChromeAndPlayerOverlay(
     onOpenEpisode: (String) -> Unit,
     nowPlayingViewModel: NowPlayingViewModel,
 ) {
-
     AnimatedContent(
         targetState = nowPlayingExpanded,
         transitionSpec = {
@@ -433,6 +459,7 @@ private fun BrinkBottomChromeAndPlayerOverlay(
                     contentBackdrop = contentBackdrop,
                     dockMinimized = dockMinimized,
                     selectedTab = selectedTab,
+                    skipForwardSeconds = skipForwardSeconds,
                     playbackSnapshotProvider = playbackSnapshotProvider,
                     onSelectTab = onSelectTab,
                     onExpandDock = onExpandDock,
@@ -463,6 +490,7 @@ private fun BrinkBottomDockSlot(
     contentBackdrop: LayerBackdrop,
     dockMinimized: Boolean,
     selectedTab: BrinkRoute,
+    skipForwardSeconds: Int,
     playbackSnapshotProvider: () -> PlaybackSnapshot,
     onSelectTab: (BrinkRoute) -> Unit,
     onExpandDock: () -> Unit,
@@ -473,55 +501,81 @@ private fun BrinkBottomDockSlot(
     sharedTransitionScope: SharedTransitionScope,
     playerVisibilityScope: AnimatedVisibilityScope,
 ) {
+    val latestSnapshotProvider by rememberUpdatedState(playbackSnapshotProvider)
+    val dockSnapshot by remember {
+        derivedStateOf { normalizeDockSnapshot(latestSnapshotProvider()) }
+    }
     LiquidBottomDock(
         backdrop = contentBackdrop,
         minimized = dockMinimized,
         primaryTabs = PrimaryDockTabs,
         searchTab = SearchDockTab,
         selectedRoute = selectedTab,
-        snapshot = playbackSnapshotProvider(),
+        snapshot = dockSnapshot,
         onSelectRoute = onSelectTab,
         onExpandDock = onExpandDock,
         onTogglePlayPause = onTogglePlayPause,
         onSkipForward = onSkipForward,
         onSkipBackward = onSkipBackward,
         onOpenNowPlaying = onOpenNowPlaying,
+        skipForwardSeconds = skipForwardSeconds,
         sharedTransitionScope = sharedTransitionScope,
         playerVisibilityScope = playerVisibilityScope,
         modifier = Modifier
+            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
             .navigationBarsPadding()
             .padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
     )
 }
 
-@Composable
-private fun rememberDockNestedScrollConnection(
-    getScrollAccumulator: () -> Float,
-    setScrollAccumulator: (Float) -> Unit,
-    isMinimized: () -> Boolean,
-    isEnabled: () -> Boolean,
-    onMinimize: () -> Unit,
-    onExpand: () -> Unit,
-): NestedScrollConnection = remember {
-    object : NestedScrollConnection {
-        override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
-            if (!isEnabled()) return Offset.Zero
-            val dy = available.y
-            if (dy < -2f) {
-                val updated = (getScrollAccumulator() + dy).coerceAtLeast(-120f)
-                setScrollAccumulator(updated)
-                if (updated <= -110f && !isMinimized()) {
-                    onMinimize()
-                }
-            } else if (dy > 2f) {
-                val updated = (getScrollAccumulator() + dy).coerceAtMost(120f)
-                setScrollAccumulator(updated)
-                if (updated >= 84f && isMinimized()) {
-                    onExpand()
-                }
-            }
-            return Offset.Zero
+private fun normalizeDockSnapshot(raw: PlaybackSnapshot): PlaybackSnapshot {
+    val normalizedPositionMs = if (raw.durationMs <= 0L) {
+        0L
+    } else {
+        val rawRemainingMs = (raw.durationMs - raw.positionMs).coerceAtLeast(0L)
+        val safeSpeed = raw.playbackSpeed.coerceAtLeast(0.25f)
+        val adjustedSeconds = ((rawRemainingMs / safeSpeed).roundToLong() / 1_000L).coerceAtLeast(0L)
+        val targetAdjustedMs = when {
+            adjustedSeconds <= 0L -> 0L
+            adjustedSeconds < 60L -> adjustedSeconds * 1_000L + 500L
+            else -> ((adjustedSeconds + 30L) / 60L) * 60_000L
         }
+        val normalizedRemainingMs = (targetAdjustedMs * safeSpeed).roundToLong().coerceIn(0L, raw.durationMs)
+        (raw.durationMs - normalizedRemainingMs).coerceIn(0L, raw.durationMs)
+    }
+    return raw.copy(
+        positionMs = normalizedPositionMs,
+        sleepTimerRemainingMs = null,
+    )
+}
+
+private class DockNestedScrollController(
+    private val isMinimized: () -> Boolean,
+    private val isEnabled: () -> Boolean,
+    private val onMinimize: () -> Unit,
+    private val onExpand: () -> Unit,
+) : NestedScrollConnection {
+    private var scrollAccumulator: Float = 0f
+
+    fun reset() {
+        scrollAccumulator = 0f
+    }
+
+    override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+        if (!isEnabled()) return Offset.Zero
+        val dy = available.y
+        if (dy < -2f) {
+            scrollAccumulator = (scrollAccumulator + dy).coerceAtLeast(-120f)
+            if (scrollAccumulator <= -110f && !isMinimized()) {
+                onMinimize()
+            }
+        } else if (dy > 2f) {
+            scrollAccumulator = (scrollAccumulator + dy).coerceAtMost(120f)
+            if (scrollAccumulator >= 84f && isMinimized()) {
+                onExpand()
+            }
+        }
+        return Offset.Zero
     }
 }
 
@@ -569,18 +623,11 @@ private fun navPopTransition(isTabSwitch: Boolean): ContentTransform =
     }
 
 @Composable
-private fun rememberBottomDockPadding(
-    hasNowPlaying: Boolean,
-    dockMinimized: Boolean,
-): PaddingValues {
+private fun rememberBottomDockPadding(hasNowPlaying: Boolean): PaddingValues {
     val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-    return remember(hasNowPlaying, dockMinimized, navBarBottom) {
+    return remember(hasNowPlaying, navBarBottom) {
         PaddingValues(
-            bottom = navBarBottom + when {
-                !hasNowPlaying -> 88.dp
-                dockMinimized -> 92.dp
-                else -> 148.dp
-            },
+            bottom = navBarBottom + if (hasNowPlaying) 148.dp else 88.dp,
         )
     }
 }

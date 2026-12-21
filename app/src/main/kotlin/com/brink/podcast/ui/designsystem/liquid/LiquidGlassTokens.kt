@@ -22,7 +22,6 @@ data class LiquidGlassTokens(
     val refractionAmount: Dp,
     val chromaticAberration: Boolean,
     val vibrancyEnabled: Boolean,
-    val shadowElevation: Dp,
     val bodyFill: Color,
     val fallbackBodyFill: Color,
     val innerGloss: Brush,
@@ -31,7 +30,6 @@ data class LiquidGlassTokens(
     val innerShadowRadius: Dp,
     val innerShadowColor: Color,
     val innerShadowAlpha: Float,
-    val borderWidth: Dp,
     val outerHairline: Color?,
 ) {
     companion object {
@@ -65,7 +63,6 @@ data class LiquidGlassTokens(
                 refractionAmount = (30f * g).dp,
                 chromaticAberration = g >= CHROMATIC_ABERRATION_THRESHOLD,
                 vibrancyEnabled = g >= VIBRANCY_THRESHOLD,
-                shadowElevation = (12f * g).dp,
                 bodyFill = computeBodyFill(g = g, isDark = isDark, useBackdropShader = useBackdropShader),
                 fallbackBodyFill = fallbackBodyFill,
                 innerGloss = computeFallbackInnerGloss(g = g, isDark = isDark),
@@ -74,7 +71,6 @@ data class LiquidGlassTokens(
                 innerShadowRadius = (5f * g).dp,
                 innerShadowColor = Color.Black.copy(alpha = if (isDark) 0.16f else 0.06f),
                 innerShadowAlpha = g,
-                borderWidth = 0.5.dp,
                 outerHairline = if (!isDark && useBackdropShader) Color.Black.copy(alpha = 0.08f) else null,
             )
         }

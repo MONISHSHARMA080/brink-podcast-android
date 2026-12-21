@@ -6,7 +6,6 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -25,6 +24,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -62,6 +62,8 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -83,8 +85,8 @@ import com.brink.podcast.ui.designsystem.liquid.LiquidGlassDropdownMenu
 import com.brink.podcast.ui.designsystem.liquid.LiquidGlassMenuItem
 import com.brink.podcast.ui.designsystem.liquid.LiquidGlassSurface
 import com.brink.podcast.ui.designsystem.liquid.LiquidGlassTokens
-import com.brink.podcast.ui.designsystem.liquid.LocalAdaptiveBottomScrimSetter
 import com.brink.podcast.ui.designsystem.theme.BrinkDestructive
+import com.brink.podcast.ui.designsystem.theme.BrinkLightCanvasInk
 import com.brink.podcast.ui.designsystem.theme.DarkBrinkColors
 import com.brink.podcast.ui.designsystem.theme.LightBrinkColors
 import com.brink.podcast.ui.designsystem.theme.LocalLiquidGlassLevel
@@ -156,10 +158,9 @@ internal fun EpisodeDetailContent(
     val canvasTop = palette.heroBottomEdgeColor
     val isLightCanvas = canvasTop.luminance() > 0.42f
     val canvasBottom = lerp(canvasTop, Color.Black, if (isLightCanvas) 0.02f else 0.04f)
-    val setBottomScrimColor = LocalAdaptiveBottomScrimSetter.current
-    LaunchedEffect(canvasBottom) {
-        setBottomScrimColor(canvasBottom)
-    }
+    val glassiness = LocalLiquidGlassLevel.current.coerceIn(0f, 1f)
+    val useBackdropLayer = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+        LiquidGlassTokens.isShaderActive(glassiness)
     val canvasTopState = rememberUpdatedState(canvasTop)
     val contentBackdrop = rememberLayerBackdrop(
         onDraw = {
@@ -167,7 +168,7 @@ internal fun EpisodeDetailContent(
             drawContent()
         },
     )
-    val inkColor = if (isLightCanvas) Color(0xFF111111) else Color.White
+    val inkColor = if (isLightCanvas) BrinkLightCanvasInk else Color.White
     val fullBleedBrush = remember(canvasTop, canvasBottom) {
         Brush.verticalGradient(
             0.0f to canvasTop,
@@ -176,17 +177,21 @@ internal fun EpisodeDetailContent(
         )
     }
     val isDarkHero = palette.heroTopEdgeColor.luminance() <= 0.42f
+    val windowSize = LocalWindowInfo.current.containerSize
+    val density = LocalDensity.current
+    val adaptiveHeroHeight = with(density) {
+        minOf(windowSize.width.toDp() * 0.94f, windowSize.height.toDp() * 0.45f).coerceIn(260.dp, 460.dp)
+    }
 
-    BoxWithConstraints(
+    Box(
         modifier = Modifier
             .fillMaxSize()
             .background(fullBleedBrush),
     ) {
-        val adaptiveHeroHeight = minOf(maxWidth * 0.94f, maxHeight * 0.45f).coerceIn(260.dp, 460.dp)
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
-                .layerBackdrop(contentBackdrop),
+                .then(if (useBackdropLayer) Modifier.layerBackdrop(contentBackdrop) else Modifier),
             contentPadding = PaddingValues(
                 bottom = bottomContentPadding.calculateBottomPadding(),
             ),
@@ -314,10 +319,10 @@ internal fun EpisodeDetailContent(
                                 .padding(top = 28.dp, bottom = 10.dp),
                         )
                     }
-                    items(
+                    itemsIndexed(
                         items = episode.chapters,
-                        key = { "ch_${it.startMs}_${it.title}" },
-                    ) { chapter ->
+                        key = { index, chapter -> "ch_${index}_${chapter.startMs}" },
+                    ) { _, chapter ->
                         FullBleedChapterRow(
                             chapter = chapter,
                             inkColor = inkColor,
@@ -455,7 +460,6 @@ private fun EpisodeStatusPill(
     } else {
         basePillColor.copy(alpha = surfaceAlpha)
     }
-    val borderColor = if (isError) BrinkDestructive.copy(alpha = 0.44f) else inkColor.copy(alpha = 0.12f)
 
     LiquidGlassSurface(
         backdrop = backdrop,
@@ -467,7 +471,6 @@ private fun EpisodeStatusPill(
         Row(
             modifier = Modifier
                 .clip(CircleShape)
-                .border(width = 0.75.dp, color = borderColor, shape = CircleShape)
                 .clickable(onClick = onDismiss)
                 .padding(horizontal = 16.dp, vertical = 9.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -548,7 +551,9 @@ private fun EpisodeTopFloatingBar(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top))
+            .windowInsetsPadding(
+                WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal),
+            )
             .padding(top = 12.dp, start = 16.dp, end = 16.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
@@ -595,50 +600,52 @@ private fun EpisodeTopFloatingBar(
                     onClick = { onShowMoreMenuChange(true) },
                 )
 
-                LiquidGlassDropdownMenu(
-                    expanded = showMoreMenu,
-                    onDismissRequest = { onShowMoreMenuChange(false) },
-                ) {
-                    LiquidGlassMenuItem(
-                        text = "Play Next",
-                        icon = Icons.AutoMirrored.Rounded.PlaylistAdd,
-                        onClick = {
-                            onShowMoreMenuChange(false)
-                            onEnqueueNext()
-                        },
-                    )
-                    LiquidGlassMenuItem(
-                        text = if (isStarred) "Unstar Episode" else "Star Episode",
-                        icon = if (isStarred) Icons.Rounded.Star else Icons.Rounded.StarOutline,
-                        onClick = {
-                            onShowMoreMenuChange(false)
-                            onToggleStarred()
-                        },
-                    )
-                    LiquidGlassMenuItem(
-                        text = if (isPlayed) "Mark Unplayed" else "Mark Played",
-                        icon = Icons.Rounded.CheckCircle,
-                        onClick = {
-                            onShowMoreMenuChange(false)
-                            onTogglePlayed()
-                        },
-                    )
-                    LiquidGlassMenuItem(
-                        text = "Share Episode",
-                        icon = Icons.Rounded.Share,
-                        onClick = {
-                            onShowMoreMenuChange(false)
-                            onShare()
-                        },
-                    )
-                    LiquidGlassMenuItem(
-                        text = if (isBookmarked) "Remove Bookmark" else "Bookmark",
-                        icon = if (isBookmarked) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder,
-                        onClick = {
-                            onShowMoreMenuChange(false)
-                            onToggleBookmark()
-                        },
-                    )
+                if (showMoreMenu) {
+                    LiquidGlassDropdownMenu(
+                        expanded = true,
+                        onDismissRequest = { onShowMoreMenuChange(false) },
+                    ) {
+                        LiquidGlassMenuItem(
+                            text = "Play Next",
+                            icon = Icons.AutoMirrored.Rounded.PlaylistAdd,
+                            onClick = {
+                                onShowMoreMenuChange(false)
+                                onEnqueueNext()
+                            },
+                        )
+                        LiquidGlassMenuItem(
+                            text = if (isStarred) "Unstar Episode" else "Star Episode",
+                            icon = if (isStarred) Icons.Rounded.Star else Icons.Rounded.StarOutline,
+                            onClick = {
+                                onShowMoreMenuChange(false)
+                                onToggleStarred()
+                            },
+                        )
+                        LiquidGlassMenuItem(
+                            text = if (isPlayed) "Mark Unplayed" else "Mark Played",
+                            icon = Icons.Rounded.CheckCircle,
+                            onClick = {
+                                onShowMoreMenuChange(false)
+                                onTogglePlayed()
+                            },
+                        )
+                        LiquidGlassMenuItem(
+                            text = "Share Episode",
+                            icon = Icons.Rounded.Share,
+                            onClick = {
+                                onShowMoreMenuChange(false)
+                                onShare()
+                            },
+                        )
+                        LiquidGlassMenuItem(
+                            text = if (isBookmarked) "Remove Bookmark" else "Bookmark",
+                            icon = if (isBookmarked) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder,
+                            onClick = {
+                                onShowMoreMenuChange(false)
+                                onToggleBookmark()
+                            },
+                        )
+                    }
                 }
             }
         }

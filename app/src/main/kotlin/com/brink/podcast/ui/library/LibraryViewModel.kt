@@ -16,13 +16,16 @@ import com.brink.podcast.playback.PodcastPlaybackController
 import dev.zacsweers.metro.ContributesIntoMap
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metrox.viewmodel.ViewModelKey
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -99,10 +102,7 @@ class LibraryViewModel(
         combine(isRefreshing, errorMessage) { r, e -> r to e },
     ) { data, filter, layout, playlistSelection, status ->
         buildLibraryUiState(
-            podcasts = data.podcasts,
-            allEpisodes = data.episodes,
-            allBookmarks = data.bookmarks,
-            playlists = data.playlists,
+            data = data,
             selectedPlaylistId = playlistSelection.first,
             selectedPlaylistEpisodes = playlistSelection.second,
             filter = filter,
@@ -110,11 +110,14 @@ class LibraryViewModel(
             refreshing = status.first,
             error = status.second,
         )
-    }.stateIn(
-        scope = viewModelScope,
-        started = SharingStarted.WhileSubscribed(5_000),
-        initialValue = LibraryUiState(),
-    )
+    }
+        .flowOn(Dispatchers.Default)
+        .distinctUntilChanged()
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = LibraryUiState(),
+        )
 
     fun selectFilter(filter: LibraryFilter) {
         selectedFilter.value = filter
@@ -234,10 +237,7 @@ private data class LibraryDataSnapshot(
 )
 
 private fun buildLibraryUiState(
-    podcasts: List<Podcast>,
-    allEpisodes: List<Episode>,
-    allBookmarks: List<Bookmark>,
-    playlists: List<Playlist>,
+    data: LibraryDataSnapshot,
     selectedPlaylistId: String?,
     selectedPlaylistEpisodes: List<Episode>,
     filter: LibraryFilter,
@@ -245,47 +245,41 @@ private fun buildLibraryUiState(
     refreshing: Boolean,
     error: String?,
 ): LibraryUiState {
-    val bookmarkedEpisodeIds = allBookmarks.asSequence().map { it.episodeId }.toSet()
-    val inProgressEpisodes = allEpisodes.filter { !it.isPlayed && it.positionMs > 0L }
-    val downloadedEpisodes = allEpisodes.filter { it.isDownloaded }
-    val starredEpisodes = allEpisodes.filter { it.isStarred }
-    val bookmarkedEpisodes = allEpisodes.filter { it.id in bookmarkedEpisodeIds }
+    val bookmarkedEpisodeIds = data.bookmarks.mapTo(HashSet()) { it.episodeId }
+    var downloadCount = 0
+    var starredEpisodeCount = 0
+    val matchedEpisodes = mutableListOf<Episode>()
+    for (episode in data.episodes) {
+        if (episode.isDownloaded) downloadCount++
+        if (episode.isStarred) starredEpisodeCount++
+        if (matchesEpisodeFilter(episode, filter, bookmarkedEpisodeIds)) {
+            matchedEpisodes.add(episode)
+        }
+    }
 
     val filteredPodcasts = filterPodcasts(
-        podcasts = podcasts,
-        downloadedEpisodes = downloadedEpisodes,
-        inProgressEpisodes = inProgressEpisodes,
-        bookmarkedEpisodes = bookmarkedEpisodes,
+        podcasts = data.podcasts,
+        matchedEpisodes = matchedEpisodes,
         filter = filter,
     )
 
     val filteredEpisodes = when (filter) {
-        LibraryFilter.All -> allEpisodes.take(12)
-        LibraryFilter.InProgress -> inProgressEpisodes
-        LibraryFilter.Downloaded -> downloadedEpisodes
-        LibraryFilter.Bookmarks -> bookmarkedEpisodes
+        LibraryFilter.All -> data.episodes.take(12)
         LibraryFilter.Playlists -> selectedPlaylistEpisodes
-        LibraryFilter.Unplayed -> allEpisodes.filter { !it.isPlayed }
-        LibraryFilter.Starred -> starredEpisodes
+        else -> matchedEpisodes
     }
 
-    val continueListening = inProgressEpisodes
-        .sortedByDescending { it.publishedEpochMs }
-        .take(8)
-
     val quickCounts = LibraryQuickCounts(
-        downloads = downloadedEpisodes.size,
-        bookmarks = allBookmarks.size,
-        playlists = playlists.size,
-        starred = starredEpisodes.size + podcasts.count { it.isStarred },
-        inProgress = inProgressEpisodes.size,
+        downloads = downloadCount,
+        bookmarks = data.bookmarks.size,
+        playlists = data.playlists.size,
+        starred = starredEpisodeCount + data.podcasts.count { it.isStarred },
     )
 
     return LibraryUiState(
         podcasts = filteredPodcasts,
         filteredEpisodes = filteredEpisodes,
-        continueListening = continueListening,
-        playlists = playlists,
+        playlists = data.playlists,
         selectedPlaylistId = selectedPlaylistId,
         selectedPlaylistEpisodes = selectedPlaylistEpisodes,
         bookmarkedEpisodeIds = bookmarkedEpisodeIds,
@@ -297,26 +291,32 @@ private fun buildLibraryUiState(
     )
 }
 
+private fun matchesEpisodeFilter(
+    episode: Episode,
+    filter: LibraryFilter,
+    bookmarkedEpisodeIds: Set<String>,
+): Boolean = when (filter) {
+    LibraryFilter.All, LibraryFilter.Playlists -> false
+    LibraryFilter.InProgress -> !episode.isPlayed && episode.positionMs > 0L
+    LibraryFilter.Downloaded -> episode.isDownloaded
+    LibraryFilter.Bookmarks -> episode.id in bookmarkedEpisodeIds
+    LibraryFilter.Unplayed -> !episode.isPlayed
+    LibraryFilter.Starred -> episode.isStarred
+}
+
 private fun filterPodcasts(
     podcasts: List<Podcast>,
-    downloadedEpisodes: List<Episode>,
-    inProgressEpisodes: List<Episode>,
-    bookmarkedEpisodes: List<Episode>,
+    matchedEpisodes: List<Episode>,
     filter: LibraryFilter,
 ): List<Podcast> = when (filter) {
     LibraryFilter.All, LibraryFilter.Playlists -> podcasts
     LibraryFilter.Starred -> podcasts.filter { it.isStarred }
     LibraryFilter.Unplayed -> podcasts.filter { it.unplayedCount > 0 }
-    LibraryFilter.Downloaded -> {
-        val ids = downloadedEpisodes.asSequence().map { it.podcastId }.toSet()
-        podcasts.filter { it.id in ids }
-    }
-    LibraryFilter.InProgress -> {
-        val ids = inProgressEpisodes.asSequence().map { it.podcastId }.toSet()
-        podcasts.filter { it.id in ids }
-    }
-    LibraryFilter.Bookmarks -> {
-        val ids = bookmarkedEpisodes.asSequence().map { it.podcastId }.toSet()
+    LibraryFilter.Downloaded,
+    LibraryFilter.InProgress,
+    LibraryFilter.Bookmarks,
+    -> {
+        val ids = matchedEpisodes.mapTo(HashSet()) { it.podcastId }
         podcasts.filter { it.id in ids }
     }
 }

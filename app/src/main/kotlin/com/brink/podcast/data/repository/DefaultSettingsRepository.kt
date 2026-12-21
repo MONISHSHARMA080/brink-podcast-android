@@ -18,6 +18,9 @@ import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
@@ -35,12 +38,14 @@ class DefaultSettingsRepository(
     @IoDispatcher private val ioDispatcher: CoroutineDispatcher,
 ) : SettingsRepository {
 
+    private val glassinessPreview = MutableStateFlow<Float?>(null)
+
     private val dataStore: DataStore<Preferences>
         get() = application.brinkSettingsDataStore
 
     override fun observeSettings(): Flow<UserSettings> =
-        dataStore.data
-            .map { prefs ->
+        combine(
+            dataStore.data.map { prefs ->
                 UserSettings(
                     glassiness = (prefs[KEY_LIQUID_GLASS_LEVEL] ?: UserSettings.DEFAULT_GLASSINESS)
                         .coerceIn(0.0f, 1.0f),
@@ -56,13 +61,23 @@ class DefaultSettingsRepository(
                     trimSilence = prefs[KEY_TRIM_SILENCE] ?: false,
                     voiceBoost = prefs[KEY_VOICE_BOOST] ?: false,
                 )
-            }
+            },
+            glassinessPreview,
+        ) { persisted, preview ->
+            if (preview != null) persisted.copy(glassiness = preview) else persisted
+        }
+            .distinctUntilChanged()
             .flowOn(ioDispatcher)
+
+    override fun setGlassinessPreview(glassiness: Float?) {
+        glassinessPreview.value = glassiness?.coerceIn(0.0f, 1.0f)
+    }
 
     override suspend fun setGlassiness(value: Float) = withContext(ioDispatcher) {
         dataStore.edit { prefs ->
             prefs[KEY_LIQUID_GLASS_LEVEL] = value.coerceIn(0.0f, 1.0f)
         }
+        glassinessPreview.value = null
         Unit
     }
 

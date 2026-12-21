@@ -15,19 +15,23 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.text.input.rememberTextFieldState
-import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
@@ -70,6 +74,12 @@ private val StaticSearchTitleStyle = TextStyle(
     letterSpacing = (-0.5).sp,
 )
 
+private val SearchInputBaseStyle = TextStyle(
+    fontSize = 15.sp,
+    lineHeight = 20.sp,
+    fontWeight = FontWeight.Normal,
+)
+
 private val SearchPlaceholderHints = listOf(
     "Search shows…",
     "Search episodes…",
@@ -90,13 +100,19 @@ internal fun StaticSearchHeader(
     val isDark = LocalIsDarkTheme.current
     val inputBg = colors.surfaceGrouped
     val inputBorder = if (isDark) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.06f)
+    val inputTextStyle = remember(colors.textPrimary) {
+        SearchInputBaseStyle.copy(color = colors.textPrimary)
+    }
+    val cursorBrush = remember(colors.accentBrink) {
+        SolidColor(colors.accentBrink)
+    }
 
     val textState = rememberTextFieldState(initialText = query)
     val latestOnQueryChange by rememberUpdatedState(onQueryChange)
 
     LaunchedEffect(query) {
-        if (textState.text.toString() != query) {
-            textState.setTextAndPlaceCursorAtEnd(query)
+        if (query.isEmpty() && textState.text.isNotEmpty()) {
+            textState.clearText()
         }
     }
 
@@ -120,6 +136,7 @@ internal fun StaticSearchHeader(
         modifier = modifier
             .fillMaxWidth()
             .background(colors.bgCanvas)
+            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
             .statusBarsPadding()
             .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 10.dp),
     ) {
@@ -153,13 +170,8 @@ internal fun StaticSearchHeader(
             BasicTextField(
                 state = textState,
                 lineLimits = TextFieldLineLimits.SingleLine,
-                textStyle = TextStyle(
-                    fontSize = 15.sp,
-                    lineHeight = 20.sp,
-                    fontWeight = FontWeight.Normal,
-                    color = colors.textPrimary,
-                ),
-                cursorBrush = SolidColor(colors.accentBrink),
+                textStyle = inputTextStyle,
+                cursorBrush = cursorBrush,
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                 onKeyboardAction = { onSubmit() },
                 decorator = { innerTextField ->
@@ -183,11 +195,7 @@ internal fun StaticSearchHeader(
                             ) { placeholder ->
                                 Text(
                                     text = placeholder,
-                                    style = TextStyle(
-                                        fontSize = 15.sp,
-                                        lineHeight = 20.sp,
-                                        fontWeight = FontWeight.Normal,
-                                    ),
+                                    style = SearchInputBaseStyle,
                                     color = colors.textSecondary,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,

@@ -15,6 +15,7 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
@@ -36,8 +37,10 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
@@ -78,6 +81,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
+private val ModalSheetShape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp)
+
 val LiquidSheetEnter: EnterTransition = slideInVertically(
     animationSpec = spring(dampingRatio = 0.84f, stiffness = 360f),
     initialOffsetY = { it },
@@ -88,13 +93,29 @@ val LiquidSheetExit: ExitTransition = slideOutVertically(
     targetOffsetY = { it },
 ) + fadeOut(animationSpec = tween(durationMillis = 150))
 
-@Immutable
-data class LiquidSheetBackdropMotion(
-    val scale: Float,
-    val scrimAlpha: Float,
-    val cornerRadius: Dp,
-    val blurRadius: Dp,
-)
+@Stable
+class LiquidSheetBackdropMotion internal constructor(
+    private val scaleState: State<Float>,
+    private val scrimAlphaState: State<Float>,
+    private val cornerRadiusState: State<Dp>,
+    private val blurRadiusState: State<Dp>,
+    private val isActiveState: State<Boolean>,
+) {
+    val scale: Float
+        get() = scaleState.value
+
+    val scrimAlpha: Float
+        get() = scrimAlphaState.value
+
+    val cornerRadius: Dp
+        get() = cornerRadiusState.value
+
+    val blurRadius: Dp
+        get() = blurRadiusState.value
+
+    val isActive: Boolean
+        get() = isActiveState.value
+}
 
 @Composable
 fun rememberLiquidSheetBackdropMotion(
@@ -106,7 +127,7 @@ fun rememberLiquidSheetBackdropMotion(
     lightScrimAlpha: Float = 0.16f,
     maxBlurRadius: Dp = 18.dp,
 ): LiquidSheetBackdropMotion {
-    val scale by animateFloatAsState(
+    val scaleState = animateFloatAsState(
         targetValue = if (visible) targetScale else 1f,
         animationSpec = spring(dampingRatio = 0.86f, stiffness = 380f),
         label = "liquidSheetBackdropScale",
@@ -116,27 +137,33 @@ fun rememberLiquidSheetBackdropMotion(
         isDark -> darkScrimAlpha
         else -> lightScrimAlpha
     }
-    val scrimAlpha by animateFloatAsState(
+    val scrimAlphaState = animateFloatAsState(
         targetValue = scrimTarget,
         animationSpec = tween(durationMillis = 220),
         label = "liquidSheetBackdropScrim",
     )
-    val cornerRadius by animateDpAsState(
+    val cornerRadiusState = animateDpAsState(
         targetValue = if (visible) 26.dp else 0.dp,
         animationSpec = spring(dampingRatio = 0.88f, stiffness = 400f),
         label = "liquidSheetBackdropCorner",
     )
-    val blurRadius by animateDpAsState(
+    val blurRadiusState = animateDpAsState(
         targetValue = if (visible && LiquidGlassTokens.isShaderActive(glassiness)) maxBlurRadius else 0.dp,
         animationSpec = tween(durationMillis = 240),
         label = "liquidSheetBackdropBlur",
     )
-    return LiquidSheetBackdropMotion(
-        scale = scale,
-        scrimAlpha = scrimAlpha,
-        cornerRadius = cornerRadius,
-        blurRadius = blurRadius,
-    )
+    val isActiveState = remember(scrimAlphaState) {
+        derivedStateOf { scrimAlphaState.value > 0.01f }
+    }
+    return remember(scaleState, scrimAlphaState, cornerRadiusState, blurRadiusState, isActiveState) {
+        LiquidSheetBackdropMotion(
+            scaleState = scaleState,
+            scrimAlphaState = scrimAlphaState,
+            cornerRadiusState = cornerRadiusState,
+            blurRadiusState = blurRadiusState,
+            isActiveState = isActiveState,
+        )
+    }
 }
 
 fun liquidSheetBackdropBrush(
@@ -171,6 +198,21 @@ fun LiquidSheetScrim(
     modifier: Modifier = Modifier,
     dismissible: Boolean = true,
 ) {
+    LiquidSheetScrim(
+        alphaProvider = { alpha },
+        onDismiss = onDismiss,
+        modifier = modifier,
+        dismissible = dismissible,
+    )
+}
+
+@Composable
+fun LiquidSheetScrim(
+    alphaProvider: () -> Float,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
+    dismissible: Boolean = true,
+) {
     val scrimInteractionSource = remember { MutableInteractionSource() }
     val dismissModifier = if (dismissible) {
         Modifier.clickable(
@@ -184,7 +226,7 @@ fun LiquidSheetScrim(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .graphicsLayer { this.alpha = alpha }
+            .graphicsLayer { alpha = alphaProvider() }
             .background(Color.Black)
             .then(dismissModifier),
     )
@@ -215,8 +257,6 @@ fun LiquidGlassModalSheet(
     val dismissVelocityPxPerSec = with(density) { 800.dp.toPx() }
     val maxDragOffsetPx = with(density) { 420.dp.toPx() }
     val latestOnDismiss by rememberUpdatedState(onDismiss)
-    val sheetShape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp)
-    val swallowInteractionSource = remember { MutableInteractionSource() }
 
     val sheetTint = remember(
         tintColor,
@@ -238,9 +278,6 @@ fun LiquidGlassModalSheet(
     val topSheenBrush = remember(isDark, glassiness) {
         computeModalSheenBrush(isDark = isDark, strength = glassiness)
     }
-    val rimBrush = remember(isDark, glassiness) {
-        computeModalRimBrush(isDark = isDark, strength = glassiness)
-    }
     val handleColor = colors.textPrimary.copy(alpha = if (isDark) 0.34f else 0.22f)
     val blurRadius = if (LiquidGlassTokens.isShaderActive(glassiness)) (16f * glassiness).dp else 0.dp
 
@@ -250,7 +287,7 @@ fun LiquidGlassModalSheet(
         dismissThresholdPx,
         dismissVelocityPxPerSec,
     ) {
-        ModalSheetDragState(
+        SheetDismissDragState(
             scope = scope,
             maxDragOffsetPx = maxDragOffsetPx,
             dismissThresholdPx = dismissThresholdPx,
@@ -285,114 +322,28 @@ fun LiquidGlassModalSheet(
         ) {
             LiquidGlassSurface(
                 backdrop = backdrop,
-                shape = sheetShape,
+                shape = ModalSheetShape,
                 tintOverride = sheetTint,
                 contentColor = colors.textPrimary,
                 includeShadow = false,
                 blurRadiusOverride = blurRadius,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .border(width = 0.75.dp, brush = rimBrush, shape = sheetShape),
+                modifier = Modifier.fillMaxSize(),
             ) {
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
-                        .clip(sheetShape)
+                        .clip(ModalSheetShape)
                         .background(topSheenBrush)
-                        .clickable(
-                            interactionSource = swallowInteractionSource,
-                            indication = null,
-                            onClick = {},
-                        ),
+                        .pointerInput(Unit) { detectTapGestures {} },
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .pointerInput(dragState) {
-                                val velocityTracker = VelocityTracker()
-                                var trackedY = 0f
-                                var seeded = false
-                                detectVerticalDragGestures(
-                                    onDragStart = {
-                                        velocityTracker.resetTracking()
-                                        trackedY = 0f
-                                        seeded = false
-                                        dragState.beginGesture()
-                                    },
-                                    onVerticalDrag = { change, dragAmount ->
-                                        if (!seeded && change.previousUptimeMillis < change.uptimeMillis) {
-                                            velocityTracker.addPosition(change.previousUptimeMillis, Offset.Zero)
-                                        }
-                                        seeded = true
-                                        trackedY += dragAmount
-                                        velocityTracker.addPosition(change.uptimeMillis, Offset(0f, trackedY))
-                                        dragState.dragBy(dragAmount)
-                                    },
-                                    onDragEnd = {
-                                        dragState.release(velocityTracker.calculateVelocity().y)
-                                    },
-                                    onDragCancel = {
-                                        velocityTracker.resetTracking()
-                                        dragState.cancel()
-                                    },
-                                )
-                            }
-                            .padding(horizontal = 16.dp)
-                            .padding(top = 10.dp, bottom = 12.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .width(38.dp)
-                                .height(4.dp)
-                                .clip(CircleShape)
-                                .background(handleColor),
-                        )
-                        Spacer(Modifier.height(10.dp))
-                        Box(modifier = Modifier.fillMaxWidth()) {
-                            Column(
-                                modifier = Modifier
-                                    .align(Alignment.Center)
-                                    .padding(horizontal = 76.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                            ) {
-                                Text(
-                                    text = title,
-                                    style = TextStyle(
-                                        fontSize = 18.sp,
-                                        lineHeight = 22.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        letterSpacing = (-0.2).sp,
-                                    ),
-                                    color = colors.textPrimary,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    textAlign = TextAlign.Center,
-                                )
-                                if (!subtitle.isNullOrBlank()) {
-                                    Spacer(Modifier.height(2.dp))
-                                    Text(
-                                        text = subtitle,
-                                        style = tabularTextStyle(
-                                            TextStyle(
-                                                fontSize = 12.5.sp,
-                                                lineHeight = 16.sp,
-                                                fontWeight = FontWeight.Medium,
-                                            ),
-                                        ),
-                                        color = colors.textPrimary.copy(alpha = 0.66f),
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        textAlign = TextAlign.Center,
-                                    )
-                                }
-                            }
-                            Box(modifier = Modifier.align(Alignment.CenterEnd)) {
-                                headerTrailing()
-                            }
-                        }
-                    }
+                    ModalSheetHeader(
+                        title = title,
+                        subtitle = subtitle,
+                        handleColor = handleColor,
+                        dragState = dragState,
+                        headerTrailing = headerTrailing,
+                    )
 
                     Column(
                         modifier = Modifier
@@ -409,11 +360,84 @@ fun LiquidGlassModalSheet(
     }
 }
 
-private class ModalSheetDragState(
+@Composable
+private fun ModalSheetHeader(
+    title: String,
+    subtitle: String?,
+    handleColor: Color,
+    dragState: SheetDismissDragState,
+    headerTrailing: @Composable () -> Unit,
+) {
+    val colors = LocalBrinkColors.current
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .verticalDismissDrag(enabled = true, dragState = dragState)
+            .padding(horizontal = 16.dp)
+            .padding(top = 10.dp, bottom = 12.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Box(
+            modifier = Modifier
+                .width(38.dp)
+                .height(4.dp)
+                .clip(CircleShape)
+                .background(handleColor),
+        )
+        Spacer(Modifier.height(10.dp))
+        Box(modifier = Modifier.fillMaxWidth()) {
+            Column(
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .padding(horizontal = 76.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Text(
+                    text = title,
+                    style = TextStyle(
+                        fontSize = 18.sp,
+                        lineHeight = 22.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = (-0.2).sp,
+                    ),
+                    color = colors.textPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    textAlign = TextAlign.Center,
+                )
+                if (!subtitle.isNullOrBlank()) {
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        text = subtitle,
+                        style = tabularTextStyle(
+                            TextStyle(
+                                fontSize = 12.5.sp,
+                                lineHeight = 16.sp,
+                                fontWeight = FontWeight.Medium,
+                            ),
+                        ),
+                        color = colors.textPrimary.copy(alpha = 0.66f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        textAlign = TextAlign.Center,
+                    )
+                }
+            }
+            Box(modifier = Modifier.align(Alignment.CenterEnd)) {
+                headerTrailing()
+            }
+        }
+    }
+}
+
+@Stable
+class SheetDismissDragState(
     private val scope: CoroutineScope,
     private val maxDragOffsetPx: Float,
     private val dismissThresholdPx: Float,
     private val dismissVelocityPxPerSec: Float,
+    private val maxCornerRadiusPx: Float = 0f,
+    private val dragMultiplier: Float = 1f,
     private val onDismiss: () -> Unit,
 ) {
     var offsetPx by mutableFloatStateOf(0f)
@@ -423,6 +447,13 @@ private class ModalSheetDragState(
 
     val isDragged: Boolean
         get() = offsetPx > 0f && !isDismissing
+
+    val cornerRadiusPx: Float
+        get() {
+            if (maxCornerRadiusPx <= 0f || offsetPx <= 0.5f || dismissThresholdPx <= 1f) return 0f
+            val progress = (offsetPx / (dismissThresholdPx * 1.6f)).coerceIn(0f, 1f)
+            return maxCornerRadiusPx * progress
+        }
 
     fun recoverOnOpen() {
         isDismissing = false
@@ -454,7 +485,7 @@ private class ModalSheetDragState(
 
     fun dragBy(deltaY: Float) {
         if (isDismissing) return
-        applyDelta(deltaY)
+        applyDelta(deltaY * dragMultiplier)
     }
 
     fun release(velocityY: Float) {
@@ -507,8 +538,42 @@ private class ModalSheetDragState(
     }
 }
 
+fun Modifier.verticalDismissDrag(
+    enabled: Boolean,
+    dragState: SheetDismissDragState,
+): Modifier = pointerInput(enabled, dragState) {
+    if (!enabled) return@pointerInput
+    val velocityTracker = VelocityTracker()
+    var trackedY = 0f
+    var seeded = false
+    detectVerticalDragGestures(
+        onDragStart = {
+            velocityTracker.resetTracking()
+            trackedY = 0f
+            seeded = false
+            dragState.beginGesture()
+        },
+        onVerticalDrag = { change, dragAmount ->
+            if (!seeded && change.previousUptimeMillis < change.uptimeMillis) {
+                velocityTracker.addPosition(change.previousUptimeMillis, Offset.Zero)
+            }
+            seeded = true
+            trackedY += dragAmount
+            velocityTracker.addPosition(change.uptimeMillis, Offset(0f, trackedY))
+            dragState.dragBy(dragAmount)
+        },
+        onDragEnd = {
+            dragState.release(velocityTracker.calculateVelocity().y)
+        },
+        onDragCancel = {
+            velocityTracker.resetTracking()
+            dragState.cancel()
+        },
+    )
+}
+
 private fun createModalSheetNestedScrollConnection(
-    dragState: ModalSheetDragState,
+    dragState: SheetDismissDragState,
 ): NestedScrollConnection = object : NestedScrollConnection {
     override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
         if (source != NestedScrollSource.UserInput) return Offset.Zero
@@ -663,26 +728,5 @@ private fun computeModalSheenBrush(
         0.0f to Color.White.copy(alpha = 0.36f * strength),
         0.24f to Color.White.copy(alpha = 0.08f * strength),
         0.48f to Color.Transparent,
-    )
-}
-
-private fun computeModalRimBrush(
-    isDark: Boolean,
-    strength: Float,
-): Brush = if (isDark) {
-    Brush.verticalGradient(
-        colors = listOf(
-            Color.White.copy(alpha = 0.30f * strength),
-            Color.White.copy(alpha = 0.08f * strength),
-            Color.Transparent,
-        ),
-    )
-} else {
-    Brush.verticalGradient(
-        colors = listOf(
-            Color.White.copy(alpha = 0.78f * strength),
-            Color.Black.copy(alpha = 0.08f * strength),
-            Color.Transparent,
-        ),
     )
 }

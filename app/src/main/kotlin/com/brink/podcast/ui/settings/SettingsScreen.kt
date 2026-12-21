@@ -22,7 +22,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
-import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.windowInsetsTopHeight
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
@@ -115,7 +115,9 @@ internal fun SettingsScreenContent(
             .background(colors.bgCanvas),
     ) {
         LazyColumn(
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier
+                .fillMaxSize()
+                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)),
             contentPadding = PaddingValues(
                 bottom = bottomContentPadding.calculateBottomPadding() + 28.dp,
             ),
@@ -125,7 +127,7 @@ internal fun SettingsScreenContent(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .statusBarsPadding()
+                        .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top))
                         .padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 2.dp),
                     contentAlignment = Alignment.CenterStart,
                 ) {
@@ -154,7 +156,11 @@ internal fun SettingsScreenContent(
 
             item(key = "playback_section") {
                 PlaybackSection(
-                    settings = settings,
+                    playbackSpeed = settings.defaultPlaybackSpeed,
+                    trimSilence = settings.trimSilence,
+                    voiceBoost = settings.voiceBoost,
+                    skipBackwardSeconds = settings.skipBackwardSeconds,
+                    skipForwardSeconds = settings.skipForwardSeconds,
                     speedExpanded = speedExpanded,
                     onToggleSpeedExpanded = { speedExpanded = !speedExpanded },
                     onSetDefaultPlaybackSpeed = onSetDefaultPlaybackSpeed,
@@ -194,93 +200,122 @@ private fun AppearanceSection(
     onSetGlassiness: (Float) -> Unit,
     onCommitGlassiness: () -> Unit,
 ) {
-    val colors = LocalBrinkColors.current
-    val percentage = (glassiness * 100f).roundToInt()
-
     SettingsSectionGroup(title = "APPEARANCE") {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 14.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                SettingsLeadingIcon(icon = Icons.Rounded.Contrast)
-                Text(
-                    text = "Theme",
-                    style = TextStyle(
-                        fontSize = 15.sp,
-                        lineHeight = 20.sp,
-                        fontWeight = FontWeight.Medium,
-                    ),
-                    color = colors.textPrimary,
-                )
-            }
-            BrinkIosSegmentedControl(
-                options = ThemeMode.entries,
-                selectedOption = themeMode,
-                labelFor = { it.name },
-                onSelect = onSetThemeMode,
-            )
-        }
+        ThemeModeRow(
+            themeMode = themeMode,
+            onSetThemeMode = onSetThemeMode,
+        )
 
         SettingsInsetDivider()
 
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 14.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                SettingsLeadingIcon(icon = Icons.Rounded.BlurOn)
-                Text(
-                    text = "Liquid Glass",
-                    style = TextStyle(
-                        fontSize = 15.sp,
-                        lineHeight = 20.sp,
-                        fontWeight = FontWeight.Medium,
-                    ),
-                    color = colors.textPrimary,
-                    modifier = Modifier.weight(1f),
-                )
-                Text(
-                    text = "$percentage%",
-                    style = tabularTextStyle(
-                        TextStyle(
-                            fontSize = 14.sp,
-                            lineHeight = 18.sp,
-                            fontWeight = FontWeight.Medium,
-                        ),
-                    ),
-                    color = colors.textSecondary,
-                )
-            }
+        LiquidGlassSliderRow(
+            glassiness = glassiness,
+            onSetGlassiness = onSetGlassiness,
+            onCommitGlassiness = onCommitGlassiness,
+        )
+    }
+}
 
-            LiquidGlassSlider(
-                value = glassiness,
-                onValueChange = onSetGlassiness,
-                onValueChangeFinished = onCommitGlassiness,
-                activeColor = colors.accentBrink,
-                inactiveColor = colors.textPrimary.copy(alpha = 0.14f),
-                showThumb = true,
-                restingTrackHeight = 4.dp,
+@Composable
+private fun ThemeModeRow(
+    themeMode: ThemeMode,
+    onSetThemeMode: (ThemeMode) -> Unit,
+) {
+    val colors = LocalBrinkColors.current
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            SettingsLeadingIcon(icon = Icons.Rounded.Contrast)
+            Text(
+                text = "Theme",
+                style = TextStyle(
+                    fontSize = 15.sp,
+                    lineHeight = 20.sp,
+                    fontWeight = FontWeight.Medium,
+                ),
+                color = colors.textPrimary,
             )
         }
+        BrinkIosSegmentedControl(
+            options = ThemeMode.entries,
+            selectedOption = themeMode,
+            labelFor = { it.name },
+            onSelect = onSetThemeMode,
+        )
+    }
+}
+
+@Composable
+private fun LiquidGlassSliderRow(
+    glassiness: Float,
+    onSetGlassiness: (Float) -> Unit,
+    onCommitGlassiness: () -> Unit,
+) {
+    val colors = LocalBrinkColors.current
+    val percentage = (glassiness * 100f).roundToInt()
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            SettingsLeadingIcon(icon = Icons.Rounded.BlurOn)
+            Text(
+                text = "Liquid Glass",
+                style = TextStyle(
+                    fontSize = 15.sp,
+                    lineHeight = 20.sp,
+                    fontWeight = FontWeight.Medium,
+                ),
+                color = colors.textPrimary,
+                modifier = Modifier.weight(1f),
+            )
+            Text(
+                text = "$percentage%",
+                style = tabularTextStyle(
+                    TextStyle(
+                        fontSize = 14.sp,
+                        lineHeight = 18.sp,
+                        fontWeight = FontWeight.Medium,
+                    ),
+                ),
+                color = colors.textSecondary,
+            )
+        }
+
+        LiquidGlassSlider(
+            value = glassiness,
+            onValueChange = onSetGlassiness,
+            onValueChangeFinished = onCommitGlassiness,
+            activeColor = colors.accentBrink,
+            inactiveColor = colors.textPrimary.copy(alpha = 0.14f),
+            showThumb = true,
+            restingTrackHeight = 4.dp,
+        )
     }
 }
 
 @Composable
 private fun PlaybackSection(
-    settings: UserSettings,
+    playbackSpeed: Float,
+    trimSilence: Boolean,
+    voiceBoost: Boolean,
+    skipBackwardSeconds: Int,
+    skipForwardSeconds: Int,
     speedExpanded: Boolean,
     onToggleSpeedExpanded: () -> Unit,
     onSetDefaultPlaybackSpeed: (Float) -> Unit,
@@ -288,10 +323,9 @@ private fun PlaybackSection(
     onSetTrimSilence: (Boolean) -> Unit,
     onSetVoiceBoost: (Boolean) -> Unit,
 ) {
-    val matchedSpeed = PlaybackSpeedOptions.minByOrNull { abs(it - settings.defaultPlaybackSpeed) }
-        ?: 1.0f
-    val backIndex = SkipBackwardOptions.indexOf(settings.skipBackwardSeconds).coerceAtLeast(0)
-    val forwardIndex = SkipForwardOptions.indexOf(settings.skipForwardSeconds).coerceAtLeast(0)
+    val matchedSpeed = PlaybackSpeedOptions.minByOrNull { abs(it - playbackSpeed) } ?: 1.0f
+    val backIndex = SkipBackwardOptions.indexOf(skipBackwardSeconds).coerceAtLeast(0)
+    val forwardIndex = SkipForwardOptions.indexOf(skipForwardSeconds).coerceAtLeast(0)
 
     SettingsSectionGroup(title = "PLAYBACK") {
         Column(modifier = Modifier.fillMaxWidth()) {
@@ -341,13 +375,13 @@ private fun PlaybackSection(
                     onDecrement = {
                         onSetSkipIntervals(
                             SkipBackwardOptions[backIndex - 1],
-                            settings.skipForwardSeconds,
+                            skipForwardSeconds,
                         )
                     },
                     onIncrement = {
                         onSetSkipIntervals(
                             SkipBackwardOptions[backIndex + 1],
-                            settings.skipForwardSeconds,
+                            skipForwardSeconds,
                         )
                     },
                     decrementDescription = "Decrease skip backward interval",
@@ -368,13 +402,13 @@ private fun PlaybackSection(
                     canIncrement = forwardIndex < SkipForwardOptions.lastIndex,
                     onDecrement = {
                         onSetSkipIntervals(
-                            settings.skipBackwardSeconds,
+                            skipBackwardSeconds,
                             SkipForwardOptions[forwardIndex - 1],
                         )
                     },
                     onIncrement = {
                         onSetSkipIntervals(
-                            settings.skipBackwardSeconds,
+                            skipBackwardSeconds,
                             SkipForwardOptions[forwardIndex + 1],
                         )
                     },
@@ -391,7 +425,7 @@ private fun PlaybackSection(
             title = "Trim Silence",
             trailing = {
                 BrinkIosSwitch(
-                    checked = settings.trimSilence,
+                    checked = trimSilence,
                     onCheckedChange = onSetTrimSilence,
                 )
             },
@@ -404,7 +438,7 @@ private fun PlaybackSection(
             title = "Voice Boost",
             trailing = {
                 BrinkIosSwitch(
-                    checked = settings.voiceBoost,
+                    checked = voiceBoost,
                     onCheckedChange = onSetVoiceBoost,
                 )
             },

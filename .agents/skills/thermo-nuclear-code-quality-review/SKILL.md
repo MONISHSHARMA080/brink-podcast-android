@@ -36,12 +36,17 @@ Perform a deep code quality audit of the current branch's changes. Rethink how t
    - Do not rubber-stamp "it works" implementations that leave the codebase messier.
    - Strongly prefer simplifications that remove moving pieces altogether over refactors that merely spread the same complexity around.
 
+5. **Compose Runtime & Transition Smell (pair with `compose-runtime-review` and `liquid-glass-hig`).**
+   - Structural cleanliness is not enough if Compose UI churns composition, layout, or GPU shaders every frame.
+   - Audit every UI change against `compose-runtime-review` and `liquid-glass-hig` Rule 6: reject composition-phase reads of animation/scroll/drag state, `BoxWithConstraints` inside reusable components/list rows/full-screen `LazyColumn` wrappers, `>= 3` `animate*AsState` fan-outs on one trigger, mid-transition `bypassBackdrop`/shape swaps, double-blurs on `LayerBackdrop`, `CompositingStrategy.Offscreen` on scrolling lists, uncached HTML parsing in rows, eagerly composed closed `DropdownMenu`s in rows, and main-thread `combine`/sort/filter pipelines missing `.flowOn(Dispatchers.Default)`.
+
 ## What to Flag Aggressively
 
 - Complicated implementations where a cleaner reframing deletes whole categories of complexity.
 - Refactors that move code around without reducing the number of concepts a reader must hold in their head.
 - Module boundary violations (e.g., UI importing Ktor DTOs, Room entities, or Media3 internals directly).
 - Composable functions mixing business logic, state mutations, and complex rendering in one giant block.
+- Compose runtime and Liquid Glass transition smells caught by `compose-runtime-review` or `liquid-glass-hig` (deferred-read violations, `BoxWithConstraints` bloat, animation fan-out, shader/modifier node thrash during `SharedTransitionLayout` morphs, double-blur, offscreen FBO on `LazyColumn`).
 
 ## Review Tone
 
