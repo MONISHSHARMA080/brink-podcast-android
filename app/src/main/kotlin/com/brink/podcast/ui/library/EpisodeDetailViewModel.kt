@@ -24,6 +24,7 @@ import kotlinx.coroutines.launch
 data class EpisodeDetailUiState(
     val episode: Episode? = null,
     val bookmarks: List<Bookmark> = emptyList(),
+    val isDownloading: Boolean = false,
     val statusMessage: String? = null,
 )
 
@@ -38,6 +39,7 @@ class EpisodeDetailViewModel(
 ) : ViewModel() {
 
     private val activeEpisodeId = MutableStateFlow<String?>(null)
+    private val isDownloading = MutableStateFlow(false)
     private val statusMessage = MutableStateFlow<String?>(null)
 
     val uiState: StateFlow<EpisodeDetailUiState> = activeEpisodeId
@@ -46,11 +48,13 @@ class EpisodeDetailViewModel(
             combine(
                 episodeRepository.observeEpisode(episodeId),
                 episodeRepository.observeBookmarks(episodeId),
+                isDownloading,
                 statusMessage,
-            ) { episode, bookmarks, message ->
+            ) { episode, bookmarks, downloading, message ->
                 EpisodeDetailUiState(
                     episode = episode,
                     bookmarks = bookmarks,
+                    isDownloading = downloading,
                     statusMessage = message,
                 )
             }
@@ -64,6 +68,7 @@ class EpisodeDetailViewModel(
     fun loadEpisode(episodeId: String) {
         if (activeEpisodeId.value != episodeId) {
             activeEpisodeId.value = episodeId
+            isDownloading.value = false
             statusMessage.value = null
         }
     }
@@ -89,13 +94,28 @@ class EpisodeDetailViewModel(
 
     fun toggleDownload() {
         val episode = uiState.value.episode ?: return
-        viewModelScope.launch {
-            if (episode.isDownloaded) {
+        if (episode.isDownloaded) {
+            viewModelScope.launch {
                 episodeRepository.deleteDownload(episode.id)
                 statusMessage.value = "Download deleted"
-            } else {
-                episodeRepository.downloadEpisode(episode.id)
-                statusMessage.value = "Downloading episode"
+            }
+            return
+        }
+        if (isDownloading.value) return
+        val episodeId = episode.id
+        isDownloading.value = true
+        statusMessage.value = "Downloading episode"
+        viewModelScope.launch {
+            try {
+                episodeRepository.downloadEpisode(episodeId)
+                    .onSuccess { statusMessage.value = "Downloaded episode" }
+                    .onFailure { error ->
+                        statusMessage.value = error.message ?: "Download failed"
+                    }
+            } finally {
+                if (activeEpisodeId.value == episodeId) {
+                    isDownloading.value = false
+                }
             }
         }
     }

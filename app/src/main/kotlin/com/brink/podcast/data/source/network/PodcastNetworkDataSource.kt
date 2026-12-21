@@ -103,6 +103,9 @@ class PodcastNetworkDataSource(
         var succeeded = false
         try {
             httpClient.prepareGet(url).execute { response ->
+                check(response.status.value in 200..299) {
+                    "Download failed (HTTP ${response.status.value})"
+                }
                 val channel = response.bodyAsChannel()
                 tempFile.outputStream().use { output ->
                     val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
