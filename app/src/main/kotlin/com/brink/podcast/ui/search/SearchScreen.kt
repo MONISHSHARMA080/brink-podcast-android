@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -43,6 +42,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -71,6 +71,9 @@ import com.brink.podcast.ui.designsystem.theme.LocalBrinkColors
 import dev.zacsweers.metrox.viewmodel.metroViewModel
 import kotlinx.coroutines.delay
 
+private val SearchResultCardShape = RoundedCornerShape(16.dp)
+private val RssSubscribeCardShape = RoundedCornerShape(18.dp)
+
 @Composable
 fun SearchScreen(
     onOpenPodcast: (String) -> Unit,
@@ -80,6 +83,13 @@ fun SearchScreen(
     viewModel: SearchViewModel = metroViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val latestOnOpenDirectoryPodcast by rememberUpdatedState(onOpenDirectoryPodcast)
+
+    LaunchedEffect(viewModel) {
+        viewModel.navigationEvents.collect { event ->
+            latestOnOpenDirectoryPodcast(event.podcast, event.localPodcastId)
+        }
+    }
 
     LaunchedEffect(uiState.statusMessage, uiState.errorMessage) {
         if (uiState.statusMessage != null && uiState.errorMessage == null) {
@@ -101,9 +111,7 @@ fun SearchScreen(
         onDismissBanner = viewModel::dismissBanner,
         onSelectCountry = viewModel::selectCountry,
         onRetryTopPodcasts = viewModel::retryTopPodcasts,
-        onOpenChartPodcast = { item ->
-            viewModel.resolveChartPodcast(item, onOpenDirectoryPodcast)
-        },
+        onOpenChartPodcast = viewModel::resolveChartPodcast,
         bottomContentPadding = bottomContentPadding,
     )
 }
@@ -237,10 +245,12 @@ internal fun SearchScreenContent(
                     item(key = "directory_header") {
                         SearchSectionHeader(title = "Podcasts")
                     }
-                    itemsIndexed(uiState.directoryResults, key = { idx, item -> "dir_${idx}_${item.feedUrl}" }) { _, item ->
-                        val localPodcastId = uiState.subscribedPodcastIdsByFeedUrl[
-                            normalizeFeedUrl(item.feedUrl),
-                        ]
+                    items(
+                        items = uiState.directoryResults,
+                        key = { item -> "dir_${item.feedUrl}" },
+                    ) { item ->
+                        val normalizedUrl = remember(item.feedUrl) { normalizeFeedUrl(item.feedUrl) }
+                        val localPodcastId = uiState.subscribedPodcastIdsByFeedUrl[normalizedUrl]
                         DirectoryResultRow(
                             podcast = item,
                             isSubscribed = localPodcastId != null,
@@ -324,12 +334,12 @@ private fun RssSubscribeActionCard(
 ) {
     val colors = LocalBrinkColors.current
     Surface(
+        onClick = onSubscribe,
+        enabled = !isSubmitting,
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp)
-            .clip(RoundedCornerShape(18.dp))
-            .clickable(enabled = !isSubmitting, onClick = onSubscribe),
-        shape = RoundedCornerShape(18.dp),
+            .padding(horizontal = 16.dp),
+        shape = RssSubscribeCardShape,
         color = colors.surfaceGrouped,
     ) {
         Row(
@@ -384,12 +394,11 @@ private fun DirectoryResultRow(
 ) {
     val colors = LocalBrinkColors.current
     Surface(
+        onClick = onClick,
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp)
-            .clip(RoundedCornerShape(16.dp))
-            .clickable(onClick = onClick),
-        shape = RoundedCornerShape(16.dp),
+            .padding(horizontal = 16.dp),
+        shape = SearchResultCardShape,
         color = colors.surfaceGrouped,
     ) {
         Row(
@@ -465,12 +474,11 @@ private fun LocalPodcastSearchRow(
 ) {
     val colors = LocalBrinkColors.current
     Surface(
+        onClick = onClick,
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp)
-            .clip(RoundedCornerShape(16.dp))
-            .clickable(onClick = onClick),
-        shape = RoundedCornerShape(16.dp),
+            .padding(horizontal = 16.dp),
+        shape = SearchResultCardShape,
         color = colors.surfaceGrouped,
     ) {
         Row(
@@ -527,12 +535,11 @@ private fun LocalEpisodeSearchRow(
     val context = LocalContext.current
     var showMenu by remember { mutableStateOf(false) }
     Surface(
+        onClick = onClick,
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp)
-            .clip(RoundedCornerShape(16.dp))
-            .clickable(onClick = onClick),
-        shape = RoundedCornerShape(16.dp),
+            .padding(horizontal = 16.dp),
+        shape = SearchResultCardShape,
         color = colors.surfaceGrouped,
     ) {
         Row(
@@ -589,34 +596,36 @@ private fun LocalEpisodeSearchRow(
                         modifier = Modifier.size(18.dp),
                     )
                 }
-                LiquidGlassDropdownMenu(
-                    expanded = showMenu,
-                    onDismissRequest = { showMenu = false },
-                ) {
-                    LiquidGlassMenuItem(
-                        text = if (isBookmarked) "Remove Bookmark" else "Bookmark",
-                        icon = if (isBookmarked) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder,
-                        onClick = {
-                            showMenu = false
-                            onToggleBookmark()
-                        },
-                    )
-                    LiquidGlassMenuItem(
-                        text = "Episode Details",
-                        icon = Icons.Rounded.Info,
-                        onClick = {
-                            showMenu = false
-                            onClick()
-                        },
-                    )
-                    LiquidGlassMenuItem(
-                        text = "Share Episode",
-                        icon = Icons.Rounded.Share,
-                        onClick = {
-                            showMenu = false
-                            SystemPlatformActions.shareEpisode(context, episode)
-                        },
-                    )
+                if (showMenu) {
+                    LiquidGlassDropdownMenu(
+                        expanded = showMenu,
+                        onDismissRequest = { showMenu = false },
+                    ) {
+                        LiquidGlassMenuItem(
+                            text = if (isBookmarked) "Remove Bookmark" else "Bookmark",
+                            icon = if (isBookmarked) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder,
+                            onClick = {
+                                showMenu = false
+                                onToggleBookmark()
+                            },
+                        )
+                        LiquidGlassMenuItem(
+                            text = "Episode Details",
+                            icon = Icons.Rounded.Info,
+                            onClick = {
+                                showMenu = false
+                                onClick()
+                            },
+                        )
+                        LiquidGlassMenuItem(
+                            text = "Share Episode",
+                            icon = Icons.Rounded.Share,
+                            onClick = {
+                                showMenu = false
+                                SystemPlatformActions.shareEpisode(context, episode)
+                            },
+                        )
+                    }
                 }
             }
         }
@@ -655,10 +664,10 @@ private fun LazyListScope.topPodcastsSection(
         }
 
         uiState.topPodcasts.isNotEmpty() -> {
-            itemsIndexed(
+            items(
                 items = uiState.topPodcasts,
-                key = { _, item -> "chart_${uiState.selectedCountry.code}_${item.appleId}" },
-            ) { _, item ->
+                key = { item -> "chart_${uiState.selectedCountry.code}_${item.appleId}" },
+            ) { item ->
                 TopPodcastChartRow(
                     item = item,
                     isResolving = uiState.resolvingAppleId == item.appleId,

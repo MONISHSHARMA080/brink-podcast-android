@@ -70,6 +70,7 @@ interface QueueRepository {
 
 interface SettingsRepository {
     fun observeSettings(): Flow<UserSettings>
+    fun setGlassinessPreview(glassiness: Float?) {}
     suspend fun setGlassiness(value: Float)
     suspend fun setThemeMode(mode: ThemeMode)
     suspend fun setDefaultPlaybackSpeed(speed: Float)

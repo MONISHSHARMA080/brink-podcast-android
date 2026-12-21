@@ -14,15 +14,18 @@ import com.brink.podcast.playback.PodcastPlaybackController
 import dev.zacsweers.metro.ContributesIntoMap
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metrox.viewmodel.ViewModelKey
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -83,17 +86,39 @@ class PodcastDetailViewModel(
     val uiState: StateFlow<PodcastDetailUiState> = activePodcastId
         .filterNotNull()
         .flatMapLatest { podcastId ->
+            val localEpisodesFlow = episodeRepository.observeEpisodesForPodcast(podcastId)
+            val podcastEpisodeIdsFlow = combine(
+                localEpisodesFlow,
+                previewState,
+            ) { localEpisodes, preview ->
+                buildSet {
+                    localEpisodes.forEach { add(it.id) }
+                    preview.preview?.episodes?.forEach { add(it.id) }
+                }
+            }.distinctUntilChanged()
+            val scopedBookmarksFlow = combine(
+                podcastEpisodeIdsFlow,
+                episodeRepository.observeAllBookmarks(),
+            ) { episodeIds, bookmarks ->
+                if (episodeIds.isEmpty()) {
+                    emptySet()
+                } else {
+                    bookmarks.mapNotNullTo(HashSet()) { bookmark ->
+                        bookmark.episodeId.takeIf { it in episodeIds }
+                    }
+                }
+            }.distinctUntilChanged()
             val baseStateFlow = combine(
                 podcastRepository.observePodcast(podcastId),
-                episodeRepository.observeEpisodesForPodcast(podcastId),
-                episodeRepository.observeAllBookmarks(),
+                localEpisodesFlow,
+                scopedBookmarksFlow,
                 episodeRepository.downloadingEpisodeIds,
                 downloadFailureTicks,
-            ) { localPodcast, localEpisodes, bookmarks, downloadingIds, failureTicks ->
+            ) { localPodcast, localEpisodes, bookmarkedIds, downloadingIds, failureTicks ->
                 PodcastDetailUiState(
                     podcast = localPodcast,
                     episodes = localEpisodes,
-                    bookmarkedEpisodeIds = bookmarks.mapTo(mutableSetOf()) { it.episodeId },
+                    bookmarkedEpisodeIds = bookmarkedIds,
                     downloadingEpisodeIds = downloadingIds,
                     downloadFailureTicks = failureTicks,
                     isSubscribed = localPodcast?.isSubscribed == true,
@@ -121,6 +146,7 @@ class PodcastDetailViewModel(
                 )
             }
         }
+        .flowOn(Dispatchers.Default)
         .stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(5_000),
@@ -467,16 +493,5 @@ class PodcastDetailViewModel(
                     statusBanner.show(reason, isError = true)
                 }
         }
-    }
-
-    fun toggleEpisodeStarred(episodeId: String) {
-        viewModelScope.launch {
-            if (!ensureSubscribedForEpisodeAction()) return@launch
-            episodeRepository.toggleStarred(episodeId)
-        }
-    }
-
-    fun dismissStatus() {
-        statusBanner.dismiss()
     }
 }

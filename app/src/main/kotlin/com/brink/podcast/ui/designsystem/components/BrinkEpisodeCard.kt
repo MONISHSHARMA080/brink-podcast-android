@@ -12,12 +12,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -102,7 +100,7 @@ fun BrinkEpisodeCard(
     onPlay: () -> Unit,
     onEnqueueNext: () -> Unit,
     modifier: Modifier = Modifier,
-    publishedLabel: String = formatEditorialDate(episode.publishedEpochMs),
+    publishedLabel: String? = null,
     showBottomDivider: Boolean = true,
     isBookmarked: Boolean = false,
     onToggleBookmark: (() -> Unit)? = null,
@@ -114,11 +112,14 @@ fun BrinkEpisodeCard(
     val colors = LocalBrinkColors.current
     val cardInteractionSource = remember { MutableInteractionSource() }
     val isCardPressed by cardInteractionSource.collectIsPressedAsState()
-    val cardScale by animateFloatAsState(
+    val cardScaleState = animateFloatAsState(
         targetValue = if (isCardPressed) 0.985f else 1f,
         animationSpec = CardPressSpring,
         label = "episodeCardPressScale",
     )
+    val resolvedPublishedLabel = remember(publishedLabel, episode.publishedEpochMs) {
+        publishedLabel ?: formatEditorialDate(episode.publishedEpochMs)
+    }
     val plainDescription = remember(episode.description) {
         stripHtmlToPlainText(episode.description)
     }
@@ -127,8 +128,9 @@ fun BrinkEpisodeCard(
         modifier = modifier
             .fillMaxWidth()
             .graphicsLayer {
-                scaleX = cardScale
-                scaleY = cardScale
+                val scale = cardScaleState.value
+                scaleX = scale
+                scaleY = scale
             }
             .clickable(
                 interactionSource = cardInteractionSource,
@@ -143,7 +145,7 @@ fun BrinkEpisodeCard(
         ) {
             EpisodeCardHeader(
                 episode = episode,
-                publishedLabel = publishedLabel,
+                publishedLabel = resolvedPublishedLabel,
                 onOpenPodcast = onOpenPodcast,
             )
 
@@ -301,17 +303,17 @@ private fun EpisodePlayCapsule(
     val pillBackground = if (isDark) colors.surfaceElevated else colors.surfacePill
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
-    val scale by animateFloatAsState(
+    val scaleState = animateFloatAsState(
         targetValue = if (isPressed) 0.92f else 1f,
         animationSpec = PlayPillPressSpring,
         label = "episodePlayPillScale",
     )
-    val clampedProgress = progressFraction.coerceIn(0f, 1f)
 
     Row(
         modifier = Modifier
             .height(32.dp)
             .graphicsLayer {
+                val scale = scaleState.value
                 scaleX = scale
                 scaleY = scale
             }
@@ -334,21 +336,13 @@ private fun EpisodePlayCapsule(
             modifier = Modifier.size(16.dp),
         )
         if (showProgress) {
-            Box(
-                modifier = Modifier
-                    .width(32.dp)
-                    .height(3.dp)
-                    .clip(CircleShape)
-                    .background(colors.textPrimary.copy(alpha = 0.18f)),
-            ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth(clampedProgress)
-                        .fillMaxHeight()
-                        .clip(CircleShape)
-                        .background(colors.textPrimary),
-                )
-            }
+            BrinkInlineProgressBar(
+                progress = progressFraction,
+                activeColor = colors.textPrimary,
+                trackColor = colors.textPrimary.copy(alpha = 0.18f),
+                width = 32.dp,
+                height = 3.dp,
+            )
         }
         Text(
             text = durationLabel,

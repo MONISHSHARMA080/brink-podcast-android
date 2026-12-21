@@ -26,11 +26,10 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -42,6 +41,20 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.brink.podcast.ui.designsystem.theme.LocalBrinkColors
 import com.brink.podcast.ui.designsystem.theme.tabularTextStyle
+
+private val SettingsGroupShape = RoundedCornerShape(20.dp)
+private val SettingsSectionTitleStyle = TextStyle(
+    fontSize = 12.sp,
+    lineHeight = 15.sp,
+    fontWeight = FontWeight.SemiBold,
+    letterSpacing = 0.6.sp,
+)
+private val SettingsPillValueStyle = TextStyle(
+    fontSize = 13.sp,
+    lineHeight = 16.sp,
+    fontWeight = FontWeight.SemiBold,
+)
+private val SettingsPillTabularValueStyle = tabularTextStyle(SettingsPillValueStyle)
 
 @Composable
 internal fun SettingsSectionGroup(
@@ -58,18 +71,13 @@ internal fun SettingsSectionGroup(
     ) {
         Text(
             text = title,
-            style = TextStyle(
-                fontSize = 12.sp,
-                lineHeight = 15.sp,
-                fontWeight = FontWeight.SemiBold,
-                letterSpacing = 0.6.sp,
-            ),
+            style = SettingsSectionTitleStyle,
             color = colors.textPrimary.copy(alpha = 0.55f),
             modifier = Modifier.padding(horizontal = 12.dp),
         )
         Surface(
             modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(20.dp),
+            shape = SettingsGroupShape,
             color = colors.surfaceGrouped,
             border = BorderStroke(0.5.dp, colors.hairline),
         ) {
@@ -120,12 +128,11 @@ internal fun SettingsStepperPill(
 
     Row(
         modifier = modifier
-            .height(30.dp)
+            .height(36.dp)
             .clip(CircleShape)
             .background(colors.surfacePill)
-            .padding(horizontal = 3.dp),
+            .padding(horizontal = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         StepperIconButton(
             icon = Icons.Rounded.Remove,
@@ -135,16 +142,10 @@ internal fun SettingsStepperPill(
         )
         Text(
             text = valueLabel,
-            style = tabularTextStyle(
-                TextStyle(
-                    fontSize = 13.sp,
-                    lineHeight = 16.sp,
-                    fontWeight = FontWeight.SemiBold,
-                ),
-            ),
+            style = SettingsPillTabularValueStyle,
             color = colors.textPrimary,
             textAlign = TextAlign.Center,
-            modifier = Modifier.width(36.dp),
+            modifier = Modifier.width(34.dp),
         )
         StepperIconButton(
             icon = Icons.Rounded.Add,
@@ -165,7 +166,7 @@ private fun StepperIconButton(
     val colors = LocalBrinkColors.current
     Box(
         modifier = Modifier
-            .size(24.dp)
+            .size(36.dp)
             .clip(CircleShape)
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .semantics { this.contentDescription = contentDescription },
@@ -175,7 +176,7 @@ private fun StepperIconButton(
             imageVector = icon,
             contentDescription = null,
             tint = if (enabled) colors.textPrimary else colors.textTertiary,
-            modifier = Modifier.size(15.dp),
+            modifier = Modifier.size(16.dp),
         )
     }
 }
@@ -188,15 +189,10 @@ internal fun SettingsValuePill(
     tabular: Boolean = false,
 ) {
     val colors = LocalBrinkColors.current
-    val rotation by animateFloatAsState(
+    val rotationState = animateFloatAsState(
         targetValue = if (expanded) 180f else 0f,
         animationSpec = spring(dampingRatio = 0.8f, stiffness = 460f),
         label = "chevronRotation",
-    )
-    val baseStyle = TextStyle(
-        fontSize = 13.sp,
-        lineHeight = 16.sp,
-        fontWeight = FontWeight.SemiBold,
     )
 
     Row(
@@ -210,7 +206,7 @@ internal fun SettingsValuePill(
     ) {
         Text(
             text = label,
-            style = if (tabular) tabularTextStyle(baseStyle) else baseStyle,
+            style = if (tabular) SettingsPillTabularValueStyle else SettingsPillValueStyle,
             color = colors.textPrimary,
             maxLines = 1,
         )
@@ -220,7 +216,7 @@ internal fun SettingsValuePill(
             tint = colors.textSecondary,
             modifier = Modifier
                 .size(16.dp)
-                .rotate(rotation),
+                .graphicsLayer { rotationZ = rotationState.value },
         )
     }
 }

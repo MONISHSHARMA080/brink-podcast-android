@@ -1,5 +1,6 @@
 package com.brink.podcast.ui.designsystem.components
 
+import android.util.LruCache
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
@@ -12,6 +13,7 @@ private val WhitespaceRunRegex = Regex("""\s+""")
 private val HtmlTagRegex = Regex("""<[a-zA-Z/!][^>]*>""")
 private val HtmlEntityRegex = Regex("""&(?:#\d+|#x[0-9a-fA-F]+|[a-zA-Z][a-zA-Z0-9]+);""")
 private val ExcessBlankLinesRegex = Regex("""(\s*<br\s*/?>\s*){3,}""", RegexOption.IGNORE_CASE)
+private val PlainTextHtmlCache = LruCache<String, String>(256)
 
 fun parseHtmlShowNotes(
     raw: String,
@@ -49,12 +51,16 @@ fun stripHtmlToPlainText(raw: String): String {
     val trimmed = raw.trim()
     if (trimmed.isEmpty()) return ""
 
-    if (!HtmlTagRegex.containsMatchIn(trimmed) && !HtmlEntityRegex.containsMatchIn(trimmed)) {
-        return WhitespaceRunRegex.replace(trimmed, " ").trim()
-    }
+    PlainTextHtmlCache.get(trimmed)?.let { return it }
 
-    val decoded = HtmlCompat.fromHtml(trimmed, HtmlCompat.FROM_HTML_MODE_COMPACT).toString()
-    return WhitespaceRunRegex.replace(decoded, " ").trim()
+    val plain = if (!HtmlTagRegex.containsMatchIn(trimmed) && !HtmlEntityRegex.containsMatchIn(trimmed)) {
+        WhitespaceRunRegex.replace(trimmed, " ").trim()
+    } else {
+        val decoded = HtmlCompat.fromHtml(trimmed, HtmlCompat.FROM_HTML_MODE_COMPACT).toString()
+        WhitespaceRunRegex.replace(decoded, " ").trim()
+    }
+    PlainTextHtmlCache.put(trimmed, plain)
+    return plain
 }
 
 private fun AnnotatedString.trimWhitespace(): AnnotatedString {

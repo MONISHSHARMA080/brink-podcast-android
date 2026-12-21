@@ -3,6 +3,7 @@ package com.brink.podcast.ui.designsystem.components
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -10,7 +11,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -33,17 +33,77 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.brink.podcast.ui.designsystem.theme.LocalBrinkColors
 import com.brink.podcast.ui.designsystem.theme.LocalIsDarkTheme
 import com.brink.podcast.ui.designsystem.theme.tabularTextStyle
+
+private val InlinePlayCapsuleLabelStyle = tabularTextStyle(
+    TextStyle(
+        fontSize = 12.sp,
+        lineHeight = 14.sp,
+        fontWeight = FontWeight.SemiBold,
+    ),
+)
+
+private val SegmentedControlTrackShape = RoundedCornerShape(10.dp)
+private val SegmentedControlThumbShape = RoundedCornerShape(7.dp)
+
+private val DarkSegmentTopHighlight = Brush.verticalGradient(
+    colors = listOf(
+        Color.White.copy(alpha = 0.14f),
+        Color.Transparent,
+    ),
+)
+
+@Composable
+fun BrinkInlineProgressBar(
+    progress: Float,
+    activeColor: Color,
+    trackColor: Color,
+    modifier: Modifier = Modifier,
+    width: Dp = 36.dp,
+    height: Dp = 3.dp,
+) {
+    val clamped = progress.coerceIn(0f, 1f)
+    val sizeModifier = if (width == Dp.Unspecified) {
+        Modifier
+            .fillMaxWidth()
+            .height(height)
+    } else {
+        Modifier
+            .width(width)
+            .height(height)
+    }
+    Box(
+        modifier = modifier
+            .then(sizeModifier)
+            .clip(CircleShape)
+            .background(trackColor),
+    ) {
+        if (clamped > 0f) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth(clamped)
+                    .fillMaxHeight()
+                    .clip(CircleShape)
+                    .background(activeColor),
+            )
+        }
+    }
+}
 
 @Composable
 fun BrinkInlinePlayCapsule(
@@ -53,7 +113,6 @@ fun BrinkInlinePlayCapsule(
     modifier: Modifier = Modifier,
 ) {
     val colors = LocalBrinkColors.current
-    val clampedProgress = progressFraction.coerceIn(0f, 1f)
 
     Row(
         modifier = modifier
@@ -72,32 +131,16 @@ fun BrinkInlinePlayCapsule(
             tint = colors.textPrimary,
             modifier = Modifier.size(16.dp),
         )
-        Box(
-            modifier = Modifier
-                .width(64.dp)
-                .height(3.dp)
-                .clip(CircleShape)
-                .background(colors.textPrimary.copy(alpha = 0.18f)),
-        ) {
-            if (clampedProgress > 0f) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth(clampedProgress)
-                        .fillMaxHeight()
-                        .clip(CircleShape)
-                        .background(colors.textPrimary),
-                )
-            }
-        }
+        BrinkInlineProgressBar(
+            progress = progressFraction,
+            activeColor = colors.textPrimary,
+            trackColor = colors.textPrimary.copy(alpha = 0.18f),
+            width = 64.dp,
+            height = 3.dp,
+        )
         Text(
             text = durationLabel,
-            style = tabularTextStyle(
-                androidx.compose.ui.text.TextStyle(
-                    fontSize = 12.sp,
-                    lineHeight = 14.sp,
-                    fontWeight = FontWeight.SemiBold,
-                ),
-            ),
+            style = InlinePlayCapsuleLabelStyle,
             color = colors.textPrimary,
             maxLines = 1,
         )
@@ -113,12 +156,12 @@ fun BrinkIosSwitch(
     val isDark = LocalIsDarkTheme.current
     val colors = LocalBrinkColors.current
     val offTrack = if (isDark) colors.surfaceActiveSegment else colors.surfacePill
-    val trackColor by animateColorAsState(
+    val trackColorState = animateColorAsState(
         targetValue = if (checked) colors.accentSwitchOn else offTrack,
         animationSpec = spring(dampingRatio = 0.85f, stiffness = 460f),
         label = "iosSwitchTrack",
     )
-    val thumbOffset by animateDpAsState(
+    val thumbOffsetState = animateDpAsState(
         targetValue = if (checked) 20.dp else 0.dp,
         animationSpec = spring(dampingRatio = 0.78f, stiffness = 480f),
         label = "iosSwitchThumb",
@@ -128,7 +171,7 @@ fun BrinkIosSwitch(
         modifier = modifier
             .size(width = 51.dp, height = 31.dp)
             .clip(CircleShape)
-            .background(trackColor)
+            .drawBehind { drawRect(trackColorState.value) }
             .clickable(
                 role = Role.Switch,
                 onClick = { onCheckedChange(!checked) },
@@ -138,7 +181,7 @@ fun BrinkIosSwitch(
     ) {
         Box(
             modifier = Modifier
-                .offset(x = thumbOffset)
+                .offset { IntOffset(x = thumbOffsetState.value.roundToPx(), y = 0) }
                 .size(27.dp)
                 .shadow(elevation = 3.dp, shape = CircleShape)
                 .clip(CircleShape)
@@ -146,13 +189,6 @@ fun BrinkIosSwitch(
         )
     }
 }
-
-private val DarkSegmentTopHighlight = Brush.verticalGradient(
-    colors = listOf(
-        Color.White.copy(alpha = 0.14f),
-        Color.Transparent,
-    ),
-)
 
 @Composable
 fun <T> BrinkIosSegmentedControl(
@@ -169,44 +205,41 @@ fun <T> BrinkIosSegmentedControl(
     val colors = LocalBrinkColors.current
     val trackColor = if (isDark) colors.bgSheet else colors.surfacePill
     val thumbFill = colors.surfaceActiveSegment
-    val segmentShape = RoundedCornerShape(7.dp)
     val selectedIndex = options.indexOf(selectedOption).coerceAtLeast(0)
+    val animatedIndexState = animateFloatAsState(
+        targetValue = selectedIndex.toFloat(),
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioNoBouncy,
+            stiffness = Spring.StiffnessMedium,
+        ),
+        label = "segmentedControlThumbIndex",
+    )
 
-    BoxWithConstraints(
+    Box(
         modifier = modifier
             .fillMaxWidth()
             .height(36.dp)
-            .clip(RoundedCornerShape(10.dp))
+            .clip(SegmentedControlTrackShape)
             .background(trackColor)
             .padding(3.dp),
     ) {
-        val segmentWidth = maxWidth / options.size
-        val thumbOffset by animateDpAsState(
-            targetValue = segmentWidth * selectedIndex,
-            animationSpec = spring(
-                dampingRatio = Spring.DampingRatioNoBouncy,
-                stiffness = Spring.StiffnessMedium,
-            ),
-            label = "segmentedControlThumbOffset",
-        )
-
         Box(
             modifier = Modifier
-                .offset(x = thumbOffset)
-                .width(segmentWidth)
+                .fillMaxWidth(1f / options.size.toFloat())
                 .fillMaxHeight()
+                .graphicsLayer { translationX = size.width * animatedIndexState.value }
                 .then(
                     if (!isDark) {
-                        Modifier.shadow(elevation = 1.5.dp, shape = segmentShape)
+                        Modifier.shadow(elevation = 1.5.dp, shape = SegmentedControlThumbShape)
                     } else {
                         Modifier
                     },
                 )
-                .clip(segmentShape)
+                .clip(SegmentedControlThumbShape)
                 .background(thumbFill)
                 .then(
                     if (isDark) {
-                        Modifier.border(0.5.dp, DarkSegmentTopHighlight, segmentShape)
+                        Modifier.border(0.5.dp, DarkSegmentTopHighlight, SegmentedControlThumbShape)
                     } else {
                         Modifier
                     },
@@ -227,7 +260,7 @@ fun <T> BrinkIosSegmentedControl(
                     ),
                     label = "segmentedControlLabelColor",
                 )
-                val baseStyle = androidx.compose.ui.text.TextStyle(
+                val baseStyle = TextStyle(
                     fontSize = 13.sp,
                     lineHeight = 16.sp,
                     fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
@@ -239,7 +272,7 @@ fun <T> BrinkIosSegmentedControl(
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxHeight()
-                        .clip(segmentShape)
+                        .clip(SegmentedControlThumbShape)
                         .clickable(
                             interactionSource = interactionSource,
                             indication = null,

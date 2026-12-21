@@ -48,13 +48,15 @@ import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.PopupProperties
+import com.brink.podcast.ui.designsystem.theme.BrinkDarkFallbackGlassSurface
+import com.brink.podcast.ui.designsystem.theme.BrinkDestructive
+import com.brink.podcast.ui.designsystem.theme.BrinkDestructiveLight
+import com.brink.podcast.ui.designsystem.theme.BrinkLightGlassBase
 import com.brink.podcast.ui.designsystem.theme.LocalBrinkColors
 import com.brink.podcast.ui.designsystem.theme.LocalIsDarkTheme
 import com.brink.podcast.ui.designsystem.theme.LocalLiquidGlassLevel
 
 private val LiquidMenuShape = RoundedCornerShape(20.dp)
-private val DestructiveDarkColor = Color(0xFFFF453A)
-private val DestructiveLightColor = Color(0xFFD70015)
 
 @Composable
 fun Modifier.brinkPressScale(
@@ -62,41 +64,37 @@ fun Modifier.brinkPressScale(
     enabled: Boolean = true,
     interactionSource: MutableInteractionSource? = null,
 ): Modifier {
+    var localPressed by remember { mutableStateOf(false) }
     val isPressed = if (interactionSource != null) {
-        val state by interactionSource.collectIsPressedAsState()
-        state
+        interactionSource.collectIsPressedAsState().value
     } else {
-        var pressed by remember { mutableStateOf(false) }
-        val targetScale by animateFloatAsState(
-            targetValue = if (pressed && enabled) pressedScale else 1f,
-            animationSpec = spring(dampingRatio = 0.62f, stiffness = 520f),
-            label = "brinkPressScale",
-        )
-        return this
-            .graphicsLayer {
-                scaleX = targetScale
-                scaleY = targetScale
-            }
-            .pointerInput(enabled) {
-                if (!enabled) return@pointerInput
-                awaitEachGesture {
-                    awaitFirstDown(requireUnconsumed = false)
-                    pressed = true
-                    waitForUpOrCancellation()
-                    pressed = false
-                }
-            }
+        localPressed
     }
-
-    val scale by animateFloatAsState(
+    val scaleState = animateFloatAsState(
         targetValue = if (isPressed && enabled) pressedScale else 1f,
         animationSpec = spring(dampingRatio = 0.62f, stiffness = 520f),
-        label = "brinkPressScaleBound",
+        label = "brinkPressScale",
     )
-    return this.graphicsLayer {
-        scaleX = scale
-        scaleY = scale
+    val pressDetector = if (interactionSource == null) {
+        Modifier.pointerInput(enabled) {
+            if (!enabled) return@pointerInput
+            awaitEachGesture {
+                awaitFirstDown(requireUnconsumed = false)
+                localPressed = true
+                waitForUpOrCancellation()
+                localPressed = false
+            }
+        }
+    } else {
+        Modifier
     }
+    return this
+        .graphicsLayer {
+            val scale = scaleState.value
+            scaleX = scale
+            scaleY = scale
+        }
+        .then(pressDetector)
 }
 
 @Composable
@@ -108,50 +106,6 @@ fun LiquidGlassDropdownMenu(
     properties: PopupProperties = PopupProperties(focusable = true),
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val isDark = LocalIsDarkTheme.current
-    val glassiness = LocalLiquidGlassLevel.current.coerceIn(0f, 1f)
-    val bodyFill = remember(isDark, glassiness) {
-        val alpha = if (isDark) {
-            0.94f - (0.14f * glassiness)
-        } else {
-            0.96f - (0.12f * glassiness)
-        }
-        if (isDark) Color(0xFF1C1C20).copy(alpha = alpha) else Color(0xFFFBFBFD).copy(alpha = alpha)
-    }
-    val innerGloss = remember(isDark, glassiness) {
-        if (isDark) {
-            Brush.verticalGradient(
-                colorStops = arrayOf(
-                    0.0f to Color.White.copy(alpha = 0.06f * glassiness),
-                    0.40f to Color.Transparent,
-                    1.0f to Color.Black.copy(alpha = 0.08f * glassiness),
-                ),
-            )
-        } else {
-            Brush.verticalGradient(
-                colorStops = arrayOf(
-                    0.0f to Color.White.copy(alpha = 0.14f * glassiness),
-                    0.42f to Color.Transparent,
-                    1.0f to Color.Black.copy(alpha = 0.03f * glassiness),
-                ),
-            )
-        }
-    }
-    val specularRim = remember(isDark) {
-        if (isDark) {
-            Brush.verticalGradient(
-                colors = listOf(Color.White.copy(alpha = 0.20f), Color.White.copy(alpha = 0.06f)),
-            )
-        } else {
-            Brush.verticalGradient(
-                colors = listOf(Color.White.copy(alpha = 0.50f), Color.Black.copy(alpha = 0.09f)),
-            )
-        }
-    }
-    val shadowColor = remember(isDark) {
-        Color.Black.copy(alpha = if (isDark) 0.45f else 0.16f)
-    }
-
     DropdownMenu(
         expanded = expanded,
         onDismissRequest = onDismissRequest,
@@ -163,6 +117,65 @@ fun LiquidGlassDropdownMenu(
         shadowElevation = 0.dp,
         modifier = modifier,
     ) {
+        val isDark = LocalIsDarkTheme.current
+        val glassiness = LocalLiquidGlassLevel.current.coerceIn(0f, 1f)
+        val bodyFill = remember(isDark, glassiness) {
+            val alpha = if (isDark) {
+                0.94f - (0.14f * glassiness)
+            } else {
+                0.96f - (0.12f * glassiness)
+            }
+            if (isDark) {
+                BrinkDarkFallbackGlassSurface.copy(alpha = alpha)
+            } else {
+                BrinkLightGlassBase.copy(alpha = alpha)
+            }
+        }
+        val innerGloss = remember(isDark, glassiness) {
+            if (isDark) {
+                Brush.verticalGradient(
+                    colorStops = arrayOf(
+                        0.0f to Color.White.copy(alpha = 0.06f * glassiness),
+                        0.40f to Color.Transparent,
+                        1.0f to Color.Black.copy(alpha = 0.08f * glassiness),
+                    ),
+                )
+            } else {
+                Brush.verticalGradient(
+                    colorStops = arrayOf(
+                        0.0f to Color.White.copy(alpha = 0.14f * glassiness),
+                        0.42f to Color.Transparent,
+                        1.0f to Color.Black.copy(alpha = 0.03f * glassiness),
+                    ),
+                )
+            }
+        }
+        val specularRim = remember(isDark, glassiness) {
+            if (isDark) {
+                Brush.verticalGradient(
+                    colors = listOf(
+                        Color.White.copy(alpha = 0.20f * glassiness),
+                        Color.White.copy(alpha = 0.06f * glassiness),
+                    ),
+                )
+            } else {
+                Brush.verticalGradient(
+                    colors = listOf(
+                        Color.White.copy(alpha = 0.50f * glassiness),
+                        Color.Black.copy(alpha = 0.09f * glassiness),
+                    ),
+                )
+            }
+        }
+        val shadowColor = remember(isDark) {
+            Color.Black.copy(alpha = if (isDark) 0.45f else 0.16f)
+        }
+        val rimModifier = if (LiquidGlassTokens.isShaderActive(glassiness)) {
+            Modifier.border(width = 1.dp, brush = specularRim, shape = LiquidMenuShape)
+        } else {
+            Modifier
+        }
+
         Box(
             modifier = Modifier
                 .widthIn(min = 196.dp, max = 260.dp)
@@ -175,7 +188,7 @@ fun LiquidGlassDropdownMenu(
                 .clip(LiquidMenuShape)
                 .background(bodyFill)
                 .background(innerGloss)
-                .border(width = 1.dp, brush = specularRim, shape = LiquidMenuShape),
+                .then(rimModifier),
         ) {
             Column(
                 modifier = Modifier
@@ -198,7 +211,7 @@ fun LiquidGlassMenuItem(
     val isDark = LocalIsDarkTheme.current
     val colors = LocalBrinkColors.current
     val baseTint = when {
-        destructive -> if (isDark) DestructiveDarkColor else DestructiveLightColor
+        destructive -> if (isDark) BrinkDestructive else BrinkDestructiveLight
         else -> colors.textPrimary
     }
     val contentTint = if (enabled) baseTint else baseTint.copy(alpha = 0.40f)

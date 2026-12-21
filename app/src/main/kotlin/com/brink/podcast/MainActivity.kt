@@ -3,7 +3,6 @@ package com.brink.podcast
 import android.Manifest
 import android.content.pm.PackageManager
 import android.graphics.Color as AndroidColor
-import android.graphics.drawable.ColorDrawable
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -13,10 +12,11 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.graphics.toArgb
 import androidx.core.content.ContextCompat
+import androidx.core.graphics.drawable.toDrawable
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.brink.podcast.model.ThemeMode
 import com.brink.podcast.model.UserSettings
@@ -51,9 +51,9 @@ class MainActivity : ComponentActivity() {
                 ThemeMode.Dark -> true
             }
 
-            SideEffect {
+            LaunchedEffect(isDark) {
                 val windowBgColor = (if (isDark) DarkBrinkColors.bgCanvas else LightBrinkColors.bgCanvas).toArgb()
-                window.setBackgroundDrawable(ColorDrawable(windowBgColor))
+                window.setBackgroundDrawable(windowBgColor.toDrawable())
                 window.decorView.setBackgroundColor(windowBgColor)
                 val barStyle = if (isDark) {
                     SystemBarStyle.dark(AndroidColor.TRANSPARENT)
@@ -75,7 +75,8 @@ class MainActivity : ComponentActivity() {
                 ) {
                     BrinkAppShell(
                         playbackController = appGraph.playbackController,
-                        userSettings = settings,
+                        skipBackwardSeconds = settings.skipBackwardSeconds,
+                        skipForwardSeconds = settings.skipForwardSeconds,
                     )
                 }
             }

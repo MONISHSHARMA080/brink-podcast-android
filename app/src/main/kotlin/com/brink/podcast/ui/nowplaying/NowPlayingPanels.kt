@@ -38,12 +38,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithCache
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.BlendMode
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -57,6 +52,7 @@ import com.brink.podcast.model.Chapter
 import com.brink.podcast.model.Episode
 import com.brink.podcast.model.QueueEntry
 import com.brink.podcast.ui.designsystem.components.ArtworkImage
+import com.brink.podcast.ui.designsystem.components.BrinkInlineProgressBar
 import com.brink.podcast.ui.designsystem.components.formatCapsuleMinutes
 import com.brink.podcast.ui.designsystem.components.formatChapterTimestamp
 import com.brink.podcast.ui.designsystem.components.formatDuration
@@ -126,7 +122,7 @@ internal fun ChaptersAndBookmarksStage(
     episode: Episode?,
     chapters: List<Chapter>,
     bookmarks: List<Bookmark>,
-    positionMs: Long,
+    positionMsProvider: () -> Long,
     onSeekTo: (Long) -> Unit,
     onAddBookmark: () -> Unit,
     bottomInsetPadding: Dp = 0.dp,
@@ -135,9 +131,7 @@ internal fun ChaptersAndBookmarksStage(
     val episodeDurationMs = episode?.durationMs ?: 0L
 
     LazyColumn(
-        modifier = Modifier
-            .fillMaxSize()
-            .topScrollDissolve(),
+        modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(top = 8.dp, bottom = 24.dp + bottomInsetPadding),
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
@@ -164,6 +158,7 @@ internal fun ChaptersAndBookmarksStage(
                 items = chapters,
                 key = { index, item -> "${index}_${item.startMs}_${item.title}" },
             ) { index, chapter ->
+                val positionMs = positionMsProvider()
                 val nextStartMs = chapters.getOrNull(index + 1)?.startMs
                 val effectiveEndMs = chapter.endMs ?: nextStartMs ?: episodeDurationMs
                 val chapterDurationMs = (effectiveEndMs - chapter.startMs).coerceAtLeast(0L)
@@ -521,7 +516,7 @@ internal fun UpNextStage(
     currentEpisodeId: String?,
     onPlayEpisode: (Episode) -> Unit,
     onRemoveEpisode: (String) -> Unit,
-    currentPositionMs: Long = 0L,
+    currentPositionMsProvider: () -> Long = { 0L },
     currentDurationMs: Long = 0L,
     onClearUpNext: () -> Unit = {},
     bottomInsetPadding: Dp = 0.dp,
@@ -535,9 +530,7 @@ internal fun UpNextStage(
     }
 
     LazyColumn(
-        modifier = Modifier
-            .fillMaxSize()
-            .topScrollDissolve(),
+        modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(top = 8.dp, bottom = 28.dp + bottomInsetPadding),
     ) {
         if (upNext.isEmpty()) {
@@ -547,6 +540,7 @@ internal fun UpNextStage(
         } else {
             if (currentEntry != null) {
                 item(key = "queue_current_${currentEntry.episode.id}") {
+                    val currentPositionMs = currentPositionMsProvider()
                     val effectiveDuration = currentDurationMs.takeIf { it > 0L }
                         ?: currentEntry.episode.durationMs
                     val effectivePosition = if (currentDurationMs > 0L) {
@@ -670,9 +664,11 @@ private fun ActiveQueueCapsule(
 ) {
     val shape = RoundedCornerShape(20.dp)
     val durationLabel = formatCapsuleMinutes(remainingMs)
-    val metadataLine = listOf(episode.podcastTitle, durationLabel)
-        .filter { it.isNotBlank() }
-        .joinToString(" · ")
+    val metadataLine = remember(episode.podcastTitle, durationLabel) {
+        listOf(episode.podcastTitle, durationLabel)
+            .filter { it.isNotBlank() }
+            .joinToString(" · ")
+    }
 
     Row(
         modifier = modifier
@@ -747,21 +743,12 @@ private fun ActiveQueueCapsule(
             }
             if (progressFraction > 0f) {
                 Spacer(modifier = Modifier.height(3.dp))
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(3.dp)
-                        .clip(CircleShape)
-                        .background(sheetColors.progressTrack),
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth(progressFraction)
-                            .height(3.dp)
-                            .clip(CircleShape)
-                            .background(sheetColors.progressFill),
-                    )
-                }
+                BrinkInlineProgressBar(
+                    progress = progressFraction,
+                    activeColor = sheetColors.progressFill,
+                    trackColor = sheetColors.progressTrack,
+                    modifier = Modifier.fillMaxWidth(),
+                )
             }
         }
     }
@@ -822,10 +809,12 @@ private fun SwipeableUpNextRow(
     modifier: Modifier = Modifier,
 ) {
     val dismissState = rememberSwipeToDismissBoxState()
-    val durationLabel = formatCapsuleMinutes((episode.durationMs - episode.positionMs).coerceAtLeast(0L))
-    val metadataLine = listOf(episode.podcastTitle, durationLabel)
-        .filter { it.isNotBlank() }
-        .joinToString(" · ")
+    val metadataLine = remember(episode.podcastTitle, episode.durationMs, episode.positionMs) {
+        val durationLabel = formatCapsuleMinutes((episode.durationMs - episode.positionMs).coerceAtLeast(0L))
+        listOf(episode.podcastTitle, durationLabel)
+            .filter { it.isNotBlank() }
+            .joinToString(" · ")
+    }
 
     Column(modifier = modifier.fillMaxWidth()) {
         SwipeToDismissBox(
@@ -839,12 +828,11 @@ private fun SwipeableUpNextRow(
             },
             backgroundContent = {
                 if (dismissState.dismissDirection == SwipeToDismissBoxValue.EndToStart) {
-                    val revealAlpha = (dismissState.progress * 2.4f).coerceIn(0f, 1f)
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
                             .padding(vertical = 3.dp)
-                            .graphicsLayer { alpha = revealAlpha }
+                            .graphicsLayer { alpha = (dismissState.progress * 2.4f).coerceIn(0f, 1f) }
                             .clip(RoundedCornerShape(14.dp))
                             .background(BrinkDestructive.copy(alpha = 0.88f))
                             .padding(horizontal = 18.dp),
@@ -940,24 +928,3 @@ private fun SwipeableUpNextRow(
         }
     }
 }
-
-private fun Modifier.topScrollDissolve(): Modifier = this
-    .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
-    .drawWithCache {
-        val fadeHeight = 18.dp.toPx().coerceAtMost(size.height)
-        val topFadeBrush = Brush.verticalGradient(
-            colors = listOf(Color.Transparent, Color.Black),
-            startY = 0f,
-            endY = fadeHeight,
-        )
-        onDrawWithContent {
-            drawContent()
-            if (fadeHeight > 0f) {
-                drawRect(
-                    brush = topFadeBrush,
-                    size = Size(size.width, fadeHeight),
-                    blendMode = BlendMode.DstIn,
-                )
-            }
-        }
-    }

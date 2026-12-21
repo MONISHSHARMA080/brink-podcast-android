@@ -119,10 +119,10 @@ class EpisodeDetailViewModel(
         }
         if (episode.id in episodeRepository.downloadingEpisodeIds.value) return
 
-        statusBanner.show("Downloading episode…", autoDismiss = false)
         viewModelScope.launch {
             episodeRepository.ensureEpisodeStored(episode)
             if (episode.id in episodeRepository.downloadingEpisodeIds.value) return@launch
+            statusBanner.show("Downloading episode…", autoDismiss = false)
             episodeRepository.downloadEpisode(episode.id)
                 .onSuccess {
                     if (activeEpisodeId.value == episode.id) {
@@ -152,6 +152,7 @@ class EpisodeDetailViewModel(
     fun togglePlayed() {
         val episode = uiState.value.episode ?: return
         viewModelScope.launch {
+            episodeRepository.ensureEpisodeStored(episode)
             episodeRepository.markPlayed(episode.id, !episode.isPlayed)
         }
     }
@@ -183,6 +184,7 @@ class EpisodeDetailViewModel(
             episode.positionMs
         }
         viewModelScope.launch {
+            episodeRepository.ensureEpisodeStored(episode)
             episodeRepository.addBookmark(
                 episodeId = episode.id,
                 positionMs = positionMs,

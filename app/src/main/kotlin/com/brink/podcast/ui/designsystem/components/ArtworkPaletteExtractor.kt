@@ -15,6 +15,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
+import androidx.core.graphics.scale
 import coil3.SingletonImageLoader
 import coil3.request.ImageRequest
 import coil3.request.SuccessResult
@@ -145,7 +146,7 @@ private fun downsampleBitmapGrid(bitmap: Bitmap): SampledBitmapGrid {
     val scaled = if (cropped.width == SAMPLE_SIZE_PX && cropped.height == SAMPLE_SIZE_PX) {
         cropped
     } else {
-        Bitmap.createScaledBitmap(cropped, SAMPLE_SIZE_PX, SAMPLE_SIZE_PX, true)
+        cropped.scale(SAMPLE_SIZE_PX, SAMPLE_SIZE_PX)
     }
     val width = scaled.width.coerceAtLeast(1)
     val height = scaled.height.coerceAtLeast(1)

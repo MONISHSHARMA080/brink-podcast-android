@@ -11,11 +11,9 @@ import dev.zacsweers.metro.ContributesIntoMap
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metrox.viewmodel.ViewModelKey
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -31,43 +29,29 @@ class SettingsViewModel(
     private val playbackController: PodcastPlaybackController,
 ) : ViewModel() {
 
-    private val pendingGlassiness = MutableStateFlow<Float?>(null)
+    private var pendingGlassiness: Float? = null
     private var glassinessSaveJob: Job? = null
 
-    val uiState: StateFlow<SettingsUiState> = combine(
-        settingsRepository.observeSettings(),
-        pendingGlassiness,
-    ) { persisted, pending ->
-        val effective = if (pending != null) {
-            persisted.copy(glassiness = pending)
-        } else {
-            persisted
-        }
-        SettingsUiState(settings = effective)
-    }.stateIn(
-        scope = viewModelScope,
-        started = SharingStarted.WhileSubscribed(5_000),
-        initialValue = SettingsUiState(),
-    )
+    val uiState: StateFlow<SettingsUiState> = settingsRepository.observeSettings()
+        .map { SettingsUiState(settings = it) }
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = SettingsUiState(),
+        )
 
     fun setGlassiness(value: Float) {
         val clamped = value.coerceIn(0f, 1f)
-        pendingGlassiness.value = clamped
-        glassinessSaveJob?.cancel()
-        glassinessSaveJob = viewModelScope.launch {
-            delay(GLASSINESS_SAVE_DEBOUNCE_MS)
-            settingsRepository.setGlassiness(clamped)
-        }
+        pendingGlassiness = clamped
+        settingsRepository.setGlassinessPreview(clamped)
     }
 
     fun commitGlassiness() {
-        val target = pendingGlassiness.value ?: return
+        val target = pendingGlassiness ?: return
+        pendingGlassiness = null
         glassinessSaveJob?.cancel()
         glassinessSaveJob = viewModelScope.launch {
             settingsRepository.setGlassiness(target)
-            if (pendingGlassiness.value == target) {
-                pendingGlassiness.value = null
-            }
         }
     }
 
@@ -93,9 +77,5 @@ class SettingsViewModel(
 
     fun setVoiceBoost(enabled: Boolean) {
         playbackController.setVoiceBoost(enabled)
-    }
-
-    private companion object {
-        const val GLASSINESS_SAVE_DEBOUNCE_MS = 40L
     }
 }

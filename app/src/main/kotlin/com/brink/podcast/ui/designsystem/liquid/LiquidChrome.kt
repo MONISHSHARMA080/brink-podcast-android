@@ -40,18 +40,18 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Forward10
 import androidx.compose.material.icons.rounded.Forward30
+import androidx.compose.material.icons.rounded.Forward5
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -63,16 +63,24 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -108,6 +116,9 @@ data class LiquidTabItem<T>(
     val icon: ImageVector,
 )
 
+private val MiniPlayerShape = RoundedCornerShape(29.dp)
+private val MiniPlayerArtworkShape = RoundedCornerShape(12.dp)
+
 private val NoShadow = Shadow(
     radius = 0.dp,
     offset = DpOffset.Zero,
@@ -119,7 +130,7 @@ private val NoShadow = Shadow(
 fun LiquidGlassSurface(
     backdrop: Backdrop,
     modifier: Modifier = Modifier,
-    shape: Shape = RoundedCornerShape(29.dp),
+    shape: Shape = MiniPlayerShape,
     glassinessOverride: Float? = null,
     tintOverride: Color? = null,
     contentColor: Color = LocalBrinkColors.current.textPrimary,
@@ -309,71 +320,22 @@ fun LiquidGlassCircleButton(
         tintOverride = tintSurfaceOverride,
         contentColor = tint,
         bypassBackdrop = bypassBackdrop,
-        modifier = modifier
-            .size(size)
-            .clickable(onClick = onClick),
+        modifier = modifier.size(size),
     ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = contentDescription,
-            tint = tint,
+        Box(
             modifier = Modifier
-                .align(Alignment.Center)
-                .then(iconModifier)
-                .size(iconSize),
-        )
-    }
-}
-
-@Composable
-fun LiquidGlassCapsuleButton(
-    backdrop: Backdrop,
-    label: String,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    icon: ImageVector? = null,
-    contentColor: Color = LocalBrinkColors.current.textPrimary,
-    tintOverride: Color? = null,
-    glassinessOverride: Float? = null,
-    height: Dp = 36.dp,
-    bypassBackdrop: Boolean = false,
-) {
-    LiquidGlassSurface(
-        backdrop = backdrop,
-        shape = CircleShape,
-        glassinessOverride = glassinessOverride,
-        tintOverride = tintOverride,
-        contentColor = contentColor,
-        bypassBackdrop = bypassBackdrop,
-        modifier = modifier
-            .height(height)
-            .clickable(onClick = onClick),
-    ) {
-        Row(
-            modifier = Modifier
-                .align(Alignment.Center)
-                .padding(horizontal = 14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.Center,
+                .fillMaxSize()
+                .clip(CircleShape)
+                .clickable(onClick = onClick),
+            contentAlignment = Alignment.Center,
         ) {
-            if (icon != null) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    tint = contentColor,
-                    modifier = Modifier.size(16.dp),
-                )
-                Spacer(modifier = Modifier.width(6.dp))
-            }
-            Text(
-                text = label,
-                style = TextStyle(
-                    fontSize = 13.sp,
-                    lineHeight = 16.sp,
-                    fontWeight = FontWeight.SemiBold,
-                ),
-                color = contentColor,
-                maxLines = 1,
+            Icon(
+                imageVector = icon,
+                contentDescription = contentDescription,
+                tint = tint,
+                modifier = Modifier
+                    .then(iconModifier)
+                    .size(iconSize),
             )
         }
     }
@@ -476,8 +438,6 @@ fun LiquidGlassSlider(
     }
 }
 
-val LocalAdaptiveBottomScrimSetter = staticCompositionLocalOf<(Color?) -> Unit> { {} }
-
 @Composable
 fun LiquidBottomChromeScrim(
     modifier: Modifier = Modifier,
@@ -519,6 +479,7 @@ fun <T> LiquidBottomDock(
     onSkipBackward: () -> Unit,
     onOpenNowPlaying: () -> Unit,
     modifier: Modifier = Modifier,
+    skipForwardSeconds: Int = 30,
     sharedTransitionScope: SharedTransitionScope? = null,
     playerVisibilityScope: AnimatedVisibilityScope? = null,
 ) {
@@ -563,6 +524,7 @@ fun <T> LiquidBottomDock(
                                 backdrop = backdrop,
                                 snapshot = snapshot,
                                 compact = true,
+                                skipForwardSeconds = skipForwardSeconds,
                                 onTogglePlayPause = onTogglePlayPause,
                                 onSkipForward = onSkipForward,
                                 onSkipBackward = onSkipBackward,
@@ -583,6 +545,7 @@ fun <T> LiquidBottomDock(
                             backdrop = backdrop,
                             snapshot = snapshot,
                             compact = false,
+                            skipForwardSeconds = skipForwardSeconds,
                             onTogglePlayPause = onTogglePlayPause,
                             onSkipForward = onSkipForward,
                             onSkipBackward = onSkipBackward,
@@ -708,6 +671,7 @@ fun LiquidMiniPlayer(
     modifier: Modifier = Modifier,
     compact: Boolean = false,
     glassinessOverride: Float? = null,
+    skipForwardSeconds: Int = 30,
     onSkipBackward: () -> Unit = {},
     sharedTransitionScope: SharedTransitionScope? = null,
     playerVisibilityScope: AnimatedVisibilityScope? = null,
@@ -733,8 +697,6 @@ fun LiquidMiniPlayer(
         expandedWidth = expandedArtworkWidth,
         expandedRadius = expandedArtworkRadius,
     )
-    val shape = RoundedCornerShape(29.dp)
-    val artworkShape = RoundedCornerShape(12.dp)
     val subtitle = formatMiniPlayerSubtitle(episode = episode, snapshot = snapshot)
 
     Box(
@@ -757,7 +719,7 @@ fun LiquidMiniPlayer(
     ) {
         LiquidGlassSurface(
             backdrop = backdrop,
-            shape = shape,
+            shape = MiniPlayerShape,
             glassinessOverride = glassinessOverride,
             contentColor = colors.textPrimary,
             modifier = Modifier
@@ -771,7 +733,7 @@ fun LiquidMiniPlayer(
                     .align(Alignment.Center)
                     .optionalSkipToLookaheadSize(sharedTransitionScope)
                     .fillMaxSize()
-                    .clip(shape)
+                    .clip(MiniPlayerShape)
                     .pointerInput(Unit) {
                         detectHorizontalDragGestures(
                             onDragStart = { dragAccumulated = 0f },
@@ -812,7 +774,7 @@ fun LiquidMiniPlayer(
                         .artworkAdaptiveCornerClip(
                             expandedWidth = expandedArtworkWidth,
                             expandedRadius = expandedArtworkRadius,
-                            restingCollapsedShape = artworkShape,
+                            restingCollapsedShape = MiniPlayerArtworkShape,
                         ),
                 )
 
@@ -849,6 +811,7 @@ fun LiquidMiniPlayer(
                 LiquidMiniPlayerControls(
                     isPlaying = isPlaying,
                     compact = compact,
+                    skipForwardSeconds = skipForwardSeconds,
                     onTogglePlayPause = onTogglePlayPause,
                     onSkipForward = onSkipForward,
                 )
@@ -874,6 +837,7 @@ private fun formatMiniPlayerSubtitle(
 private fun LiquidMiniPlayerControls(
     isPlaying: Boolean,
     compact: Boolean,
+    skipForwardSeconds: Int,
     onTogglePlayPause: () -> Unit,
     onSkipForward: () -> Unit,
 ) {
@@ -936,13 +900,89 @@ private fun LiquidMiniPlayerControls(
                         rotationZ = skipRotation.value
                     },
             ) {
-                Icon(
-                    imageVector = Icons.Rounded.Forward30,
-                    contentDescription = "Skip forward 30 seconds",
-                    tint = iconColor,
-                    modifier = Modifier.size(21.dp),
-                )
+                val standardIcon = when (skipForwardSeconds) {
+                    5 -> Icons.Rounded.Forward5
+                    10 -> Icons.Rounded.Forward10
+                    30 -> Icons.Rounded.Forward30
+                    else -> null
+                }
+                val description = "Skip forward $skipForwardSeconds seconds"
+                if (standardIcon != null) {
+                    Icon(
+                        imageVector = standardIcon,
+                        contentDescription = description,
+                        tint = iconColor,
+                        modifier = Modifier.size(21.dp),
+                    )
+                } else {
+                    MiniSkipForwardGlyph(
+                        seconds = skipForwardSeconds,
+                        tint = iconColor,
+                        contentDescription = description,
+                        modifier = Modifier.size(21.dp),
+                    )
+                }
             }
         }
+    }
+}
+
+@Composable
+private fun MiniSkipForwardGlyph(
+    seconds: Int,
+    tint: Color,
+    contentDescription: String,
+    modifier: Modifier = Modifier,
+) {
+    Box(
+        modifier = modifier.semantics { this.contentDescription = contentDescription },
+        contentAlignment = Alignment.Center,
+    ) {
+        Spacer(
+            modifier = Modifier
+                .fillMaxSize()
+                .drawWithCache {
+                    val strokePx = 1.6.dp.toPx()
+                    val inset = strokePx * 1.4f
+                    val arcSize = Size(size.width - inset * 2f, size.height - inset * 2f)
+                    val topLeft = Offset(inset, inset)
+                    val arcStroke = Stroke(width = strokePx, cap = StrokeCap.Round)
+                    val tipX = size.width * 0.5f + strokePx * 1.9f
+                    val baseX = size.width * 0.5f - strokePx * 0.7f
+                    val tipY = inset
+                    val arrowHalfH = strokePx * 1.5f
+                    val arrowPath = Path().apply {
+                        moveTo(tipX, tipY)
+                        lineTo(baseX, tipY - arrowHalfH)
+                        lineTo(baseX, tipY + arrowHalfH)
+                        close()
+                    }
+                    onDrawBehind {
+                        drawArc(
+                            color = tint,
+                            startAngle = -68f,
+                            sweepAngle = 316f,
+                            useCenter = false,
+                            topLeft = topLeft,
+                            size = arcSize,
+                            style = arcStroke,
+                        )
+                        drawPath(path = arrowPath, color = tint)
+                    }
+                },
+        )
+        Text(
+            text = seconds.toString(),
+            style = tabularTextStyle(
+                TextStyle(
+                    fontSize = 8.sp,
+                    lineHeight = 8.sp,
+                    fontWeight = FontWeight.Bold,
+                ),
+            ),
+            color = tint,
+            maxLines = 1,
+            modifier = Modifier.padding(top = 1.dp),
+        )
     }
 }

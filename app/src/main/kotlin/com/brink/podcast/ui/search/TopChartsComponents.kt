@@ -3,18 +3,14 @@ package com.brink.podcast.ui.search
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -54,8 +50,15 @@ import androidx.compose.ui.unit.sp
 import com.brink.podcast.model.ChartCountry
 import com.brink.podcast.model.ChartPodcast
 import com.brink.podcast.ui.designsystem.components.ArtworkImage
+import com.brink.podcast.ui.designsystem.liquid.brinkPressScale
 import com.brink.podcast.ui.designsystem.theme.LocalBrinkColors
 import com.brink.podcast.ui.designsystem.theme.tabularTextStyle
+
+private val ChartCardShape = RoundedCornerShape(16.dp)
+private val ChartArtworkShape = RoundedCornerShape(12.dp)
+private val ChartErrorCardShape = RoundedCornerShape(18.dp)
+private val SmallCornerShape = RoundedCornerShape(4.dp)
+private val SkeletonTitleBarShape = RoundedCornerShape(5.dp)
 
 @Composable
 internal fun CountryChipStrip(
@@ -100,7 +103,6 @@ private fun CountryFilterPill(
 ) {
     val colors = LocalBrinkColors.current
     val interactionSource = remember { MutableInteractionSource() }
-    val isPressed by interactionSource.collectIsPressedAsState()
 
     val backgroundColor by animateColorAsState(
         targetValue = if (selected) colors.textPrimary else colors.surfacePill,
@@ -112,25 +114,13 @@ private fun CountryFilterPill(
         animationSpec = tween(durationMillis = 200),
         label = "countryPillContent",
     )
-    val scale by animateFloatAsState(
-        targetValue = when {
-            isPressed -> 0.94f
-            selected -> 1.02f
-            else -> 1f
-        },
-        animationSpec = spring(
-            dampingRatio = Spring.DampingRatioMediumBouncy,
-            stiffness = Spring.StiffnessMedium,
-        ),
-        label = "countryPillScale",
-    )
 
     Row(
         modifier = Modifier
-            .graphicsLayer {
-                scaleX = scale
-                scaleY = scale
-            }
+            .brinkPressScale(
+                pressedScale = 0.94f,
+                interactionSource = interactionSource,
+            )
             .height(34.dp)
             .clip(CircleShape)
             .background(backgroundColor)
@@ -175,28 +165,20 @@ internal fun TopPodcastChartRow(
 ) {
     val colors = LocalBrinkColors.current
     val interactionSource = remember { MutableInteractionSource() }
-    val isPressed by interactionSource.collectIsPressedAsState()
-    val pressScale by animateFloatAsState(
-        targetValue = if (isPressed) 0.975f else 1f,
-        animationSpec = spring(
-            dampingRatio = Spring.DampingRatioMediumBouncy,
-            stiffness = Spring.StiffnessMedium,
-        ),
-        label = "chartRowPressScale",
-    )
     val rankColor = if (item.rank <= 3) colors.accentBrink else colors.textSecondary
 
     Row(
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp)
-            .graphicsLayer {
-                scaleX = pressScale
-                scaleY = pressScale
-            }
-            .clip(RoundedCornerShape(16.dp))
+            .brinkPressScale(
+                pressedScale = 0.975f,
+                enabled = !isResolving,
+                interactionSource = interactionSource,
+            )
+            .clip(ChartCardShape)
             .background(colors.surfaceGrouped)
-            .border(0.5.dp, colors.hairline, RoundedCornerShape(16.dp))
+            .border(0.5.dp, colors.hairline, ChartCardShape)
             .clickable(
                 enabled = !isResolving,
                 interactionSource = interactionSource,
@@ -229,7 +211,7 @@ internal fun TopPodcastChartRow(
             contentDescription = item.title,
             modifier = Modifier
                 .size(54.dp)
-                .clip(RoundedCornerShape(12.dp)),
+                .clip(ChartArtworkShape),
         )
 
         Column(
@@ -256,7 +238,7 @@ internal fun TopPodcastChartRow(
                 if (item.isExplicit) {
                     Box(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(4.dp))
+                            .clip(SmallCornerShape)
                             .background(colors.surfacePill)
                             .padding(horizontal = 4.dp, vertical = 1.dp),
                         contentAlignment = Alignment.Center,
@@ -323,7 +305,7 @@ internal fun TopChartsLoadingSkeleton(
 ) {
     val colors = LocalBrinkColors.current
     val pulseTransition = rememberInfiniteTransition(label = "topChartsSkeletonPulse")
-    val pulseAlpha by pulseTransition.animateFloat(
+    val pulseAlphaState = pulseTransition.animateFloat(
         initialValue = 0.35f,
         targetValue = 0.72f,
         animationSpec = infiniteRepeatable(
@@ -336,14 +318,15 @@ internal fun TopChartsLoadingSkeleton(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp),
+            .padding(horizontal = 16.dp)
+            .graphicsLayer { alpha = pulseAlphaState.value },
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         repeat(count) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(16.dp))
+                    .clip(ChartCardShape)
                     .background(colors.surfaceGrouped)
                     .padding(horizontal = 12.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -352,14 +335,14 @@ internal fun TopChartsLoadingSkeleton(
                 Box(
                     modifier = Modifier
                         .size(width = 18.dp, height = 14.dp)
-                        .clip(RoundedCornerShape(4.dp))
-                        .background(colors.surfacePill.copy(alpha = pulseAlpha)),
+                        .clip(SmallCornerShape)
+                        .background(colors.surfacePill),
                 )
                 Box(
                     modifier = Modifier
                         .size(54.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(colors.surfacePill.copy(alpha = pulseAlpha)),
+                        .clip(ChartArtworkShape)
+                        .background(colors.surfacePill),
                 )
                 Column(
                     modifier = Modifier.weight(1f),
@@ -369,15 +352,15 @@ internal fun TopChartsLoadingSkeleton(
                         modifier = Modifier
                             .fillMaxWidth(0.68f)
                             .height(14.dp)
-                            .clip(RoundedCornerShape(5.dp))
-                            .background(colors.surfacePill.copy(alpha = pulseAlpha)),
+                            .clip(SkeletonTitleBarShape)
+                            .background(colors.surfacePill),
                     )
                     Box(
                         modifier = Modifier
                             .fillMaxWidth(0.42f)
                             .height(11.dp)
-                            .clip(RoundedCornerShape(4.dp))
-                            .background(colors.surfacePill.copy(alpha = pulseAlpha * 0.8f)),
+                            .clip(SmallCornerShape)
+                            .background(colors.surfacePill.copy(alpha = 0.8f)),
                     )
                 }
             }
@@ -396,9 +379,9 @@ internal fun TopChartsErrorCard(
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp)
-            .clip(RoundedCornerShape(18.dp))
+            .clip(ChartErrorCardShape)
             .background(colors.surfaceGrouped)
-            .border(0.5.dp, colors.hairline, RoundedCornerShape(18.dp))
+            .border(0.5.dp, colors.hairline, ChartErrorCardShape)
             .padding(horizontal = 20.dp, vertical = 22.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(10.dp),
