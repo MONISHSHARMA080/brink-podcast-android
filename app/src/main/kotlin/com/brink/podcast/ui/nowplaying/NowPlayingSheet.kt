@@ -140,6 +140,7 @@ fun NowPlayingSheet(
         onPlayQueueEpisode = viewModel::playQueueEpisode,
         onRemoveQueueEpisode = viewModel::removeQueueEpisode,
         onClearUpNext = viewModel::clearUpNext,
+        onDismissActionFeedback = viewModel::dismissActionFeedback,
         sharedTransitionScope = sharedTransitionScope,
         animatedVisibilityScope = animatedVisibilityScope,
     )
@@ -166,6 +167,7 @@ internal fun NowPlayingSheetContent(
     onPlayQueueEpisode: (Episode) -> Unit = {},
     onRemoveQueueEpisode: (String) -> Unit = {},
     onClearUpNext: () -> Unit = {},
+    onDismissActionFeedback: () -> Unit = {},
     sharedTransitionScope: SharedTransitionScope? = null,
     animatedVisibilityScope: AnimatedVisibilityScope? = null,
 ) {
@@ -377,6 +379,16 @@ internal fun NowPlayingSheetContent(
                 .navigationBarsPadding()
                 .padding(horizontal = 20.dp)
                 .padding(bottom = 84.dp),
+        )
+
+        NowPlayingActionFeedbackOverlay(
+            backdrop = backdrop,
+            feedback = uiState.actionFeedback,
+            onOpenBookmarks = {
+                activePopover = ActiveNowPlayingPopover.None
+                onSetStageMode(NowPlayingStageMode.Chapters)
+            },
+            onDismiss = onDismissActionFeedback,
         )
 
         AnimatedVisibility(

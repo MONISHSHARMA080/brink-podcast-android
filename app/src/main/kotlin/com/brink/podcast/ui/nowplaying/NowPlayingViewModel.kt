@@ -16,22 +16,40 @@ import dev.zacsweers.metro.ContributesIntoMap
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metrox.viewmodel.ViewModelKey
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 enum class NowPlayingStageMode {
     Artwork,
     Chapters,
     UpNext,
 }
+
+enum class NowPlayingActionKind {
+    FavoriteAdded,
+    FavoriteRemoved,
+    BookmarkSaved,
+    BookmarkRemoved,
+}
+
+data class NowPlayingActionFeedback(
+    val id: Long,
+    val kind: NowPlayingActionKind,
+    val label: String,
+    val detail: String? = null,
+)
 
 data class NowPlayingUiState(
     val snapshot: PlaybackSnapshot = PlaybackSnapshot(),
@@ -40,8 +58,17 @@ data class NowPlayingUiState(
     val bookmarks: List<Bookmark> = emptyList(),
     val isFavorite: Boolean = false,
     val isBookmarked: Boolean = false,
+    val actionFeedback: NowPlayingActionFeedback? = null,
     val skipBackwardSeconds: Int = 15,
     val skipForwardSeconds: Int = 30,
+)
+
+private data class EpisodeToggleState(
+    val episode: Episode?,
+    val bookmarks: List<Bookmark>,
+    val optimisticFavorite: Pair<String, Boolean>?,
+    val optimisticBookmark: Pair<String, Boolean>?,
+    val feedback: NowPlayingActionFeedback?,
 )
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -56,6 +83,11 @@ class NowPlayingViewModel(
 ) : ViewModel() {
 
     private val stageMode = MutableStateFlow(NowPlayingStageMode.Artwork)
+    private val optimisticFavorite = MutableStateFlow<Pair<String, Boolean>?>(null)
+    private val optimisticBookmark = MutableStateFlow<Pair<String, Boolean>?>(null)
+    private val actionFeedback = MutableStateFlow<NowPlayingActionFeedback?>(null)
+    private var feedbackJob: Job? = null
+    private var feedbackCounter: Long = 0L
 
     private val currentEpisodeId = playbackController.snapshot
         .map { it.currentEpisode?.id }
@@ -79,28 +111,47 @@ class NowPlayingViewModel(
             }
         }
 
-    private val currentEpisodeMetadata = combine(
+    private val episodeToggleState = combine(
         currentEpisodeFromDb,
         currentBookmarks,
-    ) { dbEpisode, bookmarks ->
-        Pair(dbEpisode, bookmarks)
+        optimisticFavorite,
+        optimisticBookmark,
+        actionFeedback,
+    ) { dbEpisode, bookmarks, optFav, optBookmark, feedback ->
+        EpisodeToggleState(
+            episode = dbEpisode,
+            bookmarks = bookmarks,
+            optimisticFavorite = optFav,
+            optimisticBookmark = optBookmark,
+            feedback = feedback,
+        )
     }
 
     val uiState: StateFlow<NowPlayingUiState> = combine(
         playbackController.snapshot,
         stageMode,
         queueRepository.observeQueue(),
-        currentEpisodeMetadata,
+        episodeToggleState,
         settingsRepository.observeSettings(),
-    ) { snapshot, mode, queue, episodeMetadata, settings ->
-        val (dbEpisode, bookmarks) = episodeMetadata
+    ) { snapshot, mode, queue, toggleState, settings ->
+        val episodeId = snapshot.currentEpisode?.id
+        val resolvedFavorite = toggleState.optimisticFavorite
+            ?.takeIf { it.first == episodeId }
+            ?.second
+            ?: toggleState.episode?.isStarred
+            ?: (snapshot.currentEpisode?.isStarred == true)
+        val resolvedBookmarked = toggleState.optimisticBookmark
+            ?.takeIf { it.first == episodeId }
+            ?.second
+            ?: toggleState.bookmarks.isNotEmpty()
         NowPlayingUiState(
             snapshot = snapshot,
             stageMode = mode,
             upNext = queue,
-            bookmarks = bookmarks,
-            isFavorite = dbEpisode?.isStarred ?: (snapshot.currentEpisode?.isStarred == true),
-            isBookmarked = bookmarks.isNotEmpty(),
+            bookmarks = toggleState.bookmarks,
+            isFavorite = resolvedFavorite,
+            isBookmarked = resolvedBookmarked,
+            actionFeedback = toggleState.feedback,
             skipBackwardSeconds = settings.skipBackwardSeconds,
             skipForwardSeconds = settings.skipForwardSeconds,
         )
@@ -135,38 +186,89 @@ class NowPlayingViewModel(
     }
 
     fun toggleFavoriteEpisode() {
-        val episode = uiState.value.snapshot.currentEpisode ?: return
+        val episode = playbackController.snapshot.value.currentEpisode
+            ?: uiState.value.snapshot.currentEpisode
+            ?: return
+        val nextFavorite = !uiState.value.isFavorite
+        optimisticFavorite.value = episode.id to nextFavorite
+        showActionFeedback(
+            kind = if (nextFavorite) NowPlayingActionKind.FavoriteAdded else NowPlayingActionKind.FavoriteRemoved,
+            label = if (nextFavorite) "Added to Favorites" else "Removed from Favorites",
+            detail = episode.podcastTitle.takeIf { it.isNotBlank() },
+        )
         viewModelScope.launch {
-            episodeRepository.ensureEpisodeStored(episode)
-            episodeRepository.toggleStarred(episode.id)
+            val _ = runCatching {
+                episodeRepository.ensureEpisodeStored(episode)
+                episodeRepository.toggleStarred(episode.id)
+                withTimeoutOrNull(800L) {
+                    episodeRepository.observeEpisode(episode.id).first { it?.isStarred == nextFavorite }
+                }
+            }
+            if (optimisticFavorite.value?.first == episode.id) {
+                optimisticFavorite.value = null
+            }
         }
     }
 
     fun toggleQuickBookmark() {
-        val snapshot = uiState.value.snapshot
-        val episode = snapshot.currentEpisode ?: return
+        val snapshot = playbackController.snapshot.value
+        val episode = snapshot.currentEpisode
+            ?: uiState.value.snapshot.currentEpisode
+            ?: return
+        val nextBookmarked = !uiState.value.isBookmarked
+        val timestamp = formatDuration(snapshot.positionMs)
+        optimisticBookmark.value = episode.id to nextBookmarked
+        showActionFeedback(
+            kind = if (nextBookmarked) NowPlayingActionKind.BookmarkSaved else NowPlayingActionKind.BookmarkRemoved,
+            label = if (nextBookmarked) "Bookmarked" else "Bookmark removed",
+            detail = if (nextBookmarked) "Saved at $timestamp" else null,
+        )
         viewModelScope.launch {
-            episodeRepository.ensureEpisodeStored(episode)
-            episodeRepository.toggleBookmark(
-                episodeId = episode.id,
-                positionMs = snapshot.positionMs,
-            )
+            val _ = runCatching {
+                episodeRepository.ensureEpisodeStored(episode)
+                val added = episodeRepository.toggleBookmark(
+                    episodeId = episode.id,
+                    positionMs = snapshot.positionMs,
+                )
+                withTimeoutOrNull(800L) {
+                    episodeRepository.observeBookmarks(episode.id).first { it.isNotEmpty() == added }
+                }
+            }
+            if (optimisticBookmark.value?.first == episode.id) {
+                optimisticBookmark.value = null
+            }
         }
     }
 
     fun addQuickBookmark() {
-        val snapshot = uiState.value.snapshot
-        val episode = snapshot.currentEpisode ?: return
+        val snapshot = playbackController.snapshot.value
+        val episode = snapshot.currentEpisode
+            ?: uiState.value.snapshot.currentEpisode
+            ?: return
         val positionMs = snapshot.positionMs
-        val title = "Bookmark at ${formatDuration(positionMs)}"
+        val timestamp = formatDuration(positionMs)
+        val title = "Bookmark at $timestamp"
+        showActionFeedback(
+            kind = NowPlayingActionKind.BookmarkSaved,
+            label = "Bookmarked",
+            detail = "Saved at $timestamp",
+        )
         viewModelScope.launch {
-            episodeRepository.ensureEpisodeStored(episode)
-            episodeRepository.addBookmark(
-                episodeId = episode.id,
-                positionMs = positionMs,
-                title = title,
-            )
+            val _ = runCatching {
+                episodeRepository.ensureEpisodeStored(episode)
+                episodeRepository.addBookmark(
+                    episodeId = episode.id,
+                    positionMs = positionMs,
+                    title = title,
+                )
+            }
         }
+    }
+
+    fun dismissActionFeedback() {
+        feedbackJob?.cancel()
+        feedbackJob = null
+        actionFeedback.value = null
     }
 
     fun playQueueEpisode(episode: Episode) {
@@ -191,6 +293,28 @@ class NowPlayingViewModel(
                 toRemove.forEach { episodeId ->
                     queueRepository.removeFromQueue(episodeId)
                 }
+            }
+        }
+    }
+
+    private fun showActionFeedback(
+        kind: NowPlayingActionKind,
+        label: String,
+        detail: String?,
+    ) {
+        feedbackJob?.cancel()
+        feedbackCounter += 1L
+        val feedback = NowPlayingActionFeedback(
+            id = feedbackCounter,
+            kind = kind,
+            label = label,
+            detail = detail,
+        )
+        actionFeedback.value = feedback
+        feedbackJob = viewModelScope.launch {
+            delay(2_200L)
+            if (actionFeedback.value?.id == feedback.id) {
+                actionFeedback.value = null
             }
         }
     }

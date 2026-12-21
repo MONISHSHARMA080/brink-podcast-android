@@ -384,6 +384,7 @@ class PodcastDetailViewModel(
 
     fun toggleBookmark(episode: Episode) {
         viewModelScope.launch {
+            episodeRepository.ensureEpisodeStored(episode)
             val added = episodeRepository.toggleBookmark(episode.id, episode.positionMs)
             statusMessage.value = if (added) "Bookmarked" else "Bookmark removed"
         }
