@@ -18,8 +18,6 @@ import com.brink.podcast.model.UserSettings
 
 val BrinkAccent = Color(0xFFFF5A26)
 val BrinkSwitchOn = Color(0xFF34C759)
-val BrinkHeart = Color(0xFFFF375F)
-val BrinkDestructive = Color(0xFFFF453A)
 
 @Immutable
 data class BrinkColors(

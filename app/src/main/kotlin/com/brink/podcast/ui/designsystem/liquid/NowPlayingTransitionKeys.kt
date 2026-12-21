@@ -52,28 +52,16 @@ val NowPlayingEnterTransition: EnterTransition = fadeIn(
 )
 
 val NowPlayingExitTransition: ExitTransition = fadeOut(
-    animationSpec = tween(durationMillis = 160, easing = FastOutSlowInEasing),
+    animationSpec = tween(durationMillis = 130, easing = FastOutSlowInEasing),
 )
 
 val MiniPlayerEnterTransition: EnterTransition = fadeIn(
-    animationSpec = tween(durationMillis = 160, easing = FastOutSlowInEasing),
+    animationSpec = tween(durationMillis = 180, delayMillis = 40, easing = FastOutSlowInEasing),
 )
 
 val MiniPlayerExitTransition: ExitTransition = fadeOut(
     animationSpec = tween(durationMillis = 120, easing = FastOutSlowInEasing),
 )
-
-@OptIn(ExperimentalSharedTransitionApi::class)
-fun isPlayerSharedTransitionActive(
-    sharedTransitionScope: SharedTransitionScope?,
-    animatedVisibilityScope: AnimatedVisibilityScope?,
-): Boolean {
-    if (sharedTransitionScope?.isTransitionActive == true) return true
-    val transition = animatedVisibilityScope?.transition ?: return false
-    return transition.isRunning ||
-        transition.currentState != EnterExitState.Visible ||
-        transition.targetState != EnterExitState.Visible
-}
 
 @OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
