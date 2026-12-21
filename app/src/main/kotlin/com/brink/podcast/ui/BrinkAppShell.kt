@@ -349,6 +349,10 @@ fun BrinkAppShell(
                         nowPlayingExpanded = false
                         navigateTo(BrinkRoute.PodcastDetail(podcastId))
                     },
+                    onOpenEpisode = { episodeId ->
+                        nowPlayingExpanded = false
+                        navigateTo(BrinkRoute.EpisodeDetail(episodeId))
+                    },
                 )
             }
         }
@@ -374,6 +378,7 @@ private fun BrinkBottomChromeAndPlayerOverlay(
     onExpandNowPlaying: () -> Unit,
     onDismissNowPlaying: () -> Unit,
     onOpenPodcast: (String) -> Unit,
+    onOpenEpisode: (String) -> Unit,
     nowPlayingViewModel: NowPlayingViewModel,
 ) {
 
@@ -431,6 +436,7 @@ private fun BrinkBottomChromeAndPlayerOverlay(
             NowPlayingSheet(
                 onDismiss = onDismissNowPlaying,
                 onOpenPodcast = onOpenPodcast,
+                onOpenEpisode = onOpenEpisode,
                 sharedTransitionScope = sharedTransitionScope,
                 animatedVisibilityScope = this@AnimatedContent,
                 viewModel = nowPlayingViewModel,

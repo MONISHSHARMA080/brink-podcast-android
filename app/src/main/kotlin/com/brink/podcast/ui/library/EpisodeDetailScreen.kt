@@ -87,7 +87,6 @@ import com.brink.podcast.ui.designsystem.liquid.LocalAdaptiveBottomScrimSetter
 import com.brink.podcast.ui.designsystem.theme.BrinkDestructive
 import com.brink.podcast.ui.designsystem.theme.DarkBrinkColors
 import com.brink.podcast.ui.designsystem.theme.LightBrinkColors
-import com.brink.podcast.ui.designsystem.theme.LocalBrinkColors
 import com.brink.podcast.ui.designsystem.theme.LocalLiquidGlassLevel
 import com.brink.podcast.ui.designsystem.theme.tabularTextStyle
 import com.kyant.backdrop.Backdrop
@@ -438,7 +437,6 @@ private fun EpisodeStatusPill(
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val colors = LocalBrinkColors.current
     val glassiness = LocalLiquidGlassLevel.current.coerceIn(0f, 1f)
     val useShaderAlpha = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
         LiquidGlassTokens.isShaderActive(glassiness)
@@ -487,7 +485,7 @@ private fun EpisodeStatusPill(
 
                 isDownloading -> {
                     CircularProgressIndicator(
-                        color = colors.accentBrink,
+                        color = inkColor,
                         strokeWidth = 1.8.dp,
                         modifier = Modifier.size(14.dp),
                     )
