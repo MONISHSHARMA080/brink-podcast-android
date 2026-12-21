@@ -25,6 +25,10 @@ android {
         versionName = "1.0.1"
     }
 
+    androidResources {
+        localeFilters += listOf("en")
+    }
+
     signingConfigs {
         create("release") {
             val keystorePath = providers.gradleProperty("RELEASE_STORE_FILE").orNull
@@ -66,6 +70,12 @@ android {
                 "META-INF/LICENSE*",
                 "META-INF/**/LICENSE.txt",
                 "META-INF/*.version",
+                "META-INF/AL2.0",
+                "META-INF/LGPL2.1",
+                "DebugProbesKt.bin",
+                "kotlin-tooling-metadata.json",
+                "kotlin/**/*.kotlin_builtins",
+                "**/*.kotlin_metadata",
             )
         }
     }

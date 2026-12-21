@@ -20,9 +20,6 @@
     kotlinx.serialization.KSerializer serializer(...);
 }
 -keep,includedescriptorclasses class com.brink.podcast.**$$serializer { *; }
--keepclassmembers class com.brink.podcast.** {
-    *** Companion;
-}
 -keepclasseswithmembers class com.brink.podcast.** {
     kotlinx.serialization.KSerializer serializer(...);
 }
@@ -37,26 +34,21 @@
 -keep class com.brink.podcast.data.source.local.**_Impl { *; }
 -dontwarn androidx.room.paging.**
 
-# Media3 (ExoPlayer & MediaSession)
--keep class androidx.media3.** { *; }
+# Media3 (ExoPlayer & MediaSession) — rely on Media3's bundled consumer R8 rules
 -dontwarn androidx.media3.**
 
-# Ktor 3 Client & OkHttp / CIO / Android Engine
--keep class io.ktor.** { *; }
+# Ktor 3 Client & OkHttp — rely on Ktor's bundled consumer R8 rules
 -dontwarn io.ktor.**
 -dontwarn org.slf4j.**
 -dontwarn kotlinx.atomicfu.**
 -dontwarn java.lang.instrument.**
 -dontwarn sun.misc.Unsafe
 
-# Coil 3 Image Loading
--keep class coil3.** { *; }
+# Coil 3 Image Loading — rely on Coil's bundled consumer R8 rules
 -dontwarn coil3.**
 
-# Metro DI & AndroidX ViewModel
+# Metro DI (compile-time) & AndroidX ViewModel
 -keep class * extends androidx.lifecycle.ViewModel {
     <init>(...);
 }
--keep class com.brink.podcast.di.** { *; }
--keep class dev.zacsweers.metro.** { *; }
 -dontwarn dev.zacsweers.metro.**
