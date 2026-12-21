@@ -16,10 +16,16 @@ import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
 import java.util.UUID
 
@@ -35,6 +41,9 @@ class DefaultEpisodeRepository(
     private val sampleSeedData: SampleSeedData,
     @IoDispatcher private val ioDispatcher: CoroutineDispatcher,
 ) : EpisodeRepository {
+
+    private val _downloadingEpisodeIds = MutableStateFlow<Set<String>>(emptySet())
+    override val downloadingEpisodeIds: StateFlow<Set<String>> = _downloadingEpisodeIds.asStateFlow()
 
     override fun observeEpisodesForPodcast(podcastId: String): Flow<List<Episode>> =
         episodeDao.observeEpisodesForPodcast(podcastId)
@@ -83,21 +92,40 @@ class DefaultEpisodeRepository(
         episodeDao.toggleStarred(episodeId)
     }
 
-    override suspend fun downloadEpisode(episodeId: String): Result<String> =
-        withContext(ioDispatcher) {
-            runCatchingCancellable {
-                val episode = episodeDao.getEpisode(episodeId)
-                    ?: error("Episode not found: $episodeId")
-                val episodesDir = File(application.filesDir, "episodes")
-                val destination = File(episodesDir, "${episode.id}.mp3")
-                networkDataSource.downloadFile(url = episode.audioUrl, destination = destination)
-                episodeDao.updateLocalFilePath(
-                    episodeId = episodeId,
-                    localFilePath = destination.absolutePath,
-                )
-                destination.absolutePath
-            }
+    override suspend fun downloadEpisode(episodeId: String): Result<String> {
+        if (!tryMarkDownloading(episodeId)) {
+            return Result.failure(IllegalStateException("Download already in progress"))
         }
+        return try {
+            withContext(ioDispatcher) {
+                runCatchingCancellable {
+                    val episode = episodeDao.getEpisode(episodeId)
+                        ?: error("Episode unavailable for download")
+                    val episodesDir = File(application.filesDir, "episodes")
+                    val destination = File(episodesDir, "${episode.id}.mp3")
+                    networkDataSource.downloadFile(url = episode.audioUrl, destination = destination)
+                    episodeDao.updateLocalFilePath(
+                        episodeId = episodeId,
+                        localFilePath = destination.absolutePath,
+                    )
+                    withTimeoutOrNull(DOWNLOAD_COMMIT_SYNC_TIMEOUT_MS) {
+                        episodeDao.observeEpisode(episodeId).first { !it?.localFilePath.isNullOrBlank() }
+                    }
+                    destination.absolutePath
+                }
+            }
+        } finally {
+            _downloadingEpisodeIds.update { it - episodeId }
+        }
+    }
+
+    private fun tryMarkDownloading(episodeId: String): Boolean {
+        while (true) {
+            val current = _downloadingEpisodeIds.value
+            if (episodeId in current) return false
+            if (_downloadingEpisodeIds.compareAndSet(current, current + episodeId)) return true
+        }
+    }
 
     override suspend fun deleteDownload(episodeId: String) = withContext(ioDispatcher) {
         val episode = episodeDao.getEpisode(episodeId)
@@ -164,5 +192,9 @@ class DefaultEpisodeRepository(
 
     override suspend fun deleteBookmark(bookmarkId: String) = withContext(ioDispatcher) {
         bookmarkDao.deleteBookmark(bookmarkId)
+    }
+
+    private companion object {
+        const val DOWNLOAD_COMMIT_SYNC_TIMEOUT_MS = 250L
     }
 }

@@ -1,9 +1,6 @@
 package com.brink.podcast.ui.nowplaying
 
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
@@ -16,37 +13,30 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ListAlt
-import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.rounded.Bedtime
 import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.BookmarkBorder
-import androidx.compose.material.icons.rounded.Favorite
-import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.Headphones
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.MoreHoriz
@@ -55,11 +45,8 @@ import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -68,8 +55,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -78,9 +63,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -94,18 +77,11 @@ import com.brink.podcast.ui.designsystem.components.formatDuration
 import com.brink.podcast.ui.designsystem.liquid.LiquidGlassDropdownMenu
 import com.brink.podcast.ui.designsystem.liquid.LiquidGlassMenuItem
 import com.brink.podcast.ui.designsystem.liquid.LiquidGlassSurface
-import com.brink.podcast.ui.designsystem.liquid.brinkPressScale
-import com.brink.podcast.ui.designsystem.theme.BrinkHeart
-import com.brink.podcast.ui.designsystem.theme.DarkBrinkColors
 import com.brink.podcast.ui.designsystem.theme.LocalBrinkColors
+import com.brink.podcast.ui.designsystem.theme.LocalIsDarkTheme
 import com.brink.podcast.ui.designsystem.theme.tabularTextStyle
 import com.kyant.backdrop.Backdrop
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlin.math.PI
-import kotlin.math.abs
-import kotlin.math.cos
-import kotlin.math.sin
 
 @Composable
 internal fun NowPlayingTopBar(
@@ -114,6 +90,7 @@ internal fun NowPlayingTopBar(
     sleepTimerRemainingMs: Long?,
     onDismiss: () -> Unit,
     onOpenPodcast: () -> Unit,
+    onOpenChapters: () -> Unit,
     onOpenAudioOutput: () -> Unit,
     onOpenSleepTimer: () -> Unit,
     onOpenOptions: () -> Unit,
@@ -142,26 +119,15 @@ internal fun NowPlayingTopBar(
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FrostedTopCircleButton(
-                icon = Icons.Rounded.KeyboardArrowDown,
-                contentDescription = "Minimize player",
-                fillColor = circleFill,
-                rimColor = rimColor,
-                tint = inkColor,
-                iconSize = 22.dp,
-                onClick = onDismiss,
-            )
-            FrostedTopCircleButton(
-                icon = Icons.Outlined.Info,
-                contentDescription = "Show info",
-                fillColor = circleFill,
-                rimColor = rimColor,
-                tint = inkColor,
-                iconSize = 19.dp,
-                onClick = onOpenPodcast,
-            )
-        }
+        FrostedTopCircleButton(
+            icon = Icons.Rounded.KeyboardArrowDown,
+            contentDescription = "Minimize player",
+            fillColor = circleFill,
+            rimColor = rimColor,
+            tint = inkColor,
+            iconSize = 22.dp,
+            onClick = onDismiss,
+        )
 
         Box {
             FrostedTopCircleButton(
@@ -187,6 +153,22 @@ internal fun NowPlayingTopBar(
                 expanded = showMoreMenu,
                 onDismissRequest = { showMoreMenu = false },
             ) {
+                LiquidGlassMenuItem(
+                    text = "Show Details",
+                    icon = Icons.Outlined.Info,
+                    onClick = {
+                        showMoreMenu = false
+                        onOpenPodcast()
+                    },
+                )
+                LiquidGlassMenuItem(
+                    text = "Chapters & Bookmarks",
+                    icon = Icons.AutoMirrored.Rounded.ListAlt,
+                    onClick = {
+                        showMoreMenu = false
+                        onOpenChapters()
+                    },
+                )
                 LiquidGlassMenuItem(
                     text = "Playback Speed & Effects",
                     icon = Icons.Rounded.Tune,
@@ -330,374 +312,6 @@ internal fun BrinkFlatScrubber(
 }
 
 @Composable
-internal fun NowPlayingBottomActionRow(
-    isLightCanvas: Boolean,
-    inkColor: Color,
-    playbackSpeed: Float,
-    onFavorite: () -> Unit,
-    onToggleSpeed: () -> Unit,
-    onBookmark: () -> Unit,
-    onOpenQueue: () -> Unit,
-    onOpenChapters: () -> Unit,
-    isFavorite: Boolean = false,
-    isBookmarked: Boolean = false,
-) {
-    val pillFill = if (isLightCanvas) Color.Black.copy(alpha = 0.09f) else Color.White.copy(alpha = 0.13f)
-
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 18.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        FavoriteActionButton(
-            isFavorite = isFavorite,
-            pillFill = pillFill,
-            inkColor = inkColor,
-            onClick = onFavorite,
-        )
-
-        Box(
-            modifier = Modifier
-                .size(42.dp)
-                .clip(CircleShape)
-                .background(pillFill)
-                .clickable(onClick = onToggleSpeed),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text(
-                text = formatCompactSpeed(playbackSpeed),
-                style = tabularTextStyle(
-                    TextStyle(
-                        fontSize = 13.sp,
-                        lineHeight = 15.sp,
-                        fontWeight = FontWeight.SemiBold,
-                    ),
-                ),
-                color = inkColor,
-                maxLines = 1,
-            )
-        }
-
-        BookmarkActionPill(
-            isBookmarked = isBookmarked,
-            pillFill = pillFill,
-            inkColor = inkColor,
-            onClick = onBookmark,
-        )
-
-        Box(
-            modifier = Modifier
-                .size(42.dp)
-                .clip(CircleShape)
-                .background(pillFill)
-                .clickable(onClick = onOpenQueue),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                imageVector = Icons.AutoMirrored.Rounded.QueueMusic,
-                contentDescription = "Queue",
-                tint = inkColor,
-                modifier = Modifier.size(19.dp),
-            )
-        }
-
-        Box(
-            modifier = Modifier
-                .size(42.dp)
-                .clip(CircleShape)
-                .background(pillFill)
-                .clickable(onClick = onOpenChapters),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                imageVector = Icons.AutoMirrored.Rounded.ListAlt,
-                contentDescription = "Chapters and bookmarks",
-                tint = inkColor,
-                modifier = Modifier.size(19.dp),
-            )
-        }
-    }
-}
-
-@Composable
-private fun FavoriteActionButton(
-    isFavorite: Boolean,
-    pillFill: Color,
-    inkColor: Color,
-    onClick: () -> Unit,
-) {
-    val haptic = LocalHapticFeedback.current
-    val interactionSource = remember { MutableInteractionSource() }
-    val burstScale = remember { Animatable(1f) }
-    val burstProgress = remember { Animatable(1f) }
-    var tapCount by remember { mutableIntStateOf(0) }
-    var lastTapApplied by remember { mutableStateOf(false) }
-
-    LaunchedEffect(tapCount) {
-        if (tapCount == 0) return@LaunchedEffect
-        if (lastTapApplied) {
-            launch {
-                burstProgress.snapTo(0f)
-                burstProgress.animateTo(
-                    targetValue = 1f,
-                    animationSpec = tween(durationMillis = 520, easing = FastOutSlowInEasing),
-                )
-            }
-            burstScale.snapTo(0.68f)
-            burstScale.animateTo(
-                targetValue = 1.42f,
-                animationSpec = spring(dampingRatio = 0.36f, stiffness = 560f),
-            )
-            burstScale.animateTo(
-                targetValue = 1f,
-                animationSpec = spring(dampingRatio = 0.60f, stiffness = 420f),
-            )
-        } else {
-            burstScale.snapTo(0.80f)
-            burstScale.animateTo(
-                targetValue = 1f,
-                animationSpec = spring(dampingRatio = 0.70f, stiffness = 460f),
-            )
-        }
-    }
-
-    val containerColor by animateColorAsState(
-        targetValue = if (isFavorite) Color.White.copy(alpha = 0.94f) else pillFill,
-        animationSpec = tween(durationMillis = 200),
-        label = "favoritePillFill",
-    )
-    val rimColor by animateColorAsState(
-        targetValue = if (isFavorite) BrinkHeart.copy(alpha = 0.40f) else Color.Transparent,
-        animationSpec = tween(durationMillis = 200),
-        label = "favoriteRimColor",
-    )
-    val iconTint by animateColorAsState(
-        targetValue = if (isFavorite) BrinkHeart else inkColor,
-        animationSpec = tween(durationMillis = 200),
-        label = "favoriteIconTint",
-    )
-
-    Box(
-        modifier = Modifier
-            .size(42.dp)
-            .drawBehind {
-                val p = burstProgress.value
-                if (p < 0.99f) {
-                    val center = Offset(size.width * 0.5f, size.height * 0.5f)
-                    val baseR = size.minDimension * 0.5f
-                    val ringR = baseR + (18.dp.toPx() * p)
-                    drawCircle(
-                        color = BrinkHeart.copy(alpha = (1f - p) * 0.65f),
-                        radius = ringR,
-                        center = center,
-                        style = Stroke(width = (3.dp.toPx() * (1f - p)).coerceAtLeast(0.6f)),
-                    )
-                    val particleCount = 6
-                    for (idx in 0 until particleCount) {
-                        val angleRad = (idx * 60.0 - 90.0) * PI / 180.0
-                        val travel = baseR * 0.85f + (20.dp.toPx() * p)
-                        val px = center.x + (cos(angleRad) * travel).toFloat()
-                        val py = center.y + (sin(angleRad) * travel).toFloat()
-                        val dotRadius = (3.2.dp.toPx() * (1f - p)).coerceAtLeast(0.5f)
-                        val dotColor = if (idx % 2 == 0) BrinkHeart else Color.White
-                        drawCircle(
-                            color = dotColor.copy(alpha = (1f - p) * 0.92f),
-                            radius = dotRadius,
-                            center = Offset(px, py),
-                        )
-                    }
-                }
-            }
-            .brinkPressScale(pressedScale = 0.86f, interactionSource = interactionSource)
-            .clip(CircleShape)
-            .background(containerColor)
-            .border(width = 1.dp, color = rimColor, shape = CircleShape)
-            .clickable(
-                interactionSource = interactionSource,
-                indication = null,
-                role = Role.Button,
-                onClick = {
-                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                    lastTapApplied = !isFavorite
-                    tapCount += 1
-                    onClick()
-                },
-            ),
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(
-            imageVector = if (isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
-            contentDescription = if (isFavorite) "Remove favorite" else "Favorite episode",
-            tint = iconTint,
-            modifier = Modifier
-                .size(20.dp)
-                .graphicsLayer {
-                    val s = burstScale.value
-                    scaleX = s
-                    scaleY = s
-                },
-        )
-    }
-}
-
-@Composable
-private fun BookmarkActionPill(
-    isBookmarked: Boolean,
-    pillFill: Color,
-    inkColor: Color,
-    onClick: () -> Unit,
-) {
-    val accentBrink = LocalBrinkColors.current.accentBrink
-    val haptic = LocalHapticFeedback.current
-    val interactionSource = remember { MutableInteractionSource() }
-    val iconScale = remember { Animatable(1f) }
-    val iconRotation = remember { Animatable(0f) }
-    val iconOffsetY = remember { Animatable(0f) }
-    val burstProgress = remember { Animatable(1f) }
-    var tapCount by remember { mutableIntStateOf(0) }
-    var lastTapSaved by remember { mutableStateOf(false) }
-
-    LaunchedEffect(tapCount) {
-        if (tapCount == 0) return@LaunchedEffect
-        if (lastTapSaved) {
-            launch {
-                burstProgress.snapTo(0f)
-                burstProgress.animateTo(
-                    targetValue = 1f,
-                    animationSpec = tween(durationMillis = 520, easing = FastOutSlowInEasing),
-                )
-            }
-            launch {
-                iconRotation.snapTo(-14f)
-                iconRotation.animateTo(
-                    targetValue = 0f,
-                    animationSpec = spring(dampingRatio = 0.42f, stiffness = 480f),
-                )
-            }
-            launch {
-                iconOffsetY.snapTo(-6f)
-                iconOffsetY.animateTo(
-                    targetValue = 0f,
-                    animationSpec = spring(dampingRatio = 0.44f, stiffness = 500f),
-                )
-            }
-            iconScale.snapTo(0.72f)
-            iconScale.animateTo(
-                targetValue = 1.36f,
-                animationSpec = spring(dampingRatio = 0.40f, stiffness = 540f),
-            )
-            iconScale.animateTo(
-                targetValue = 1f,
-                animationSpec = spring(dampingRatio = 0.64f, stiffness = 420f),
-            )
-        } else {
-            iconScale.snapTo(0.84f)
-            iconScale.animateTo(
-                targetValue = 1f,
-                animationSpec = spring(dampingRatio = 0.70f, stiffness = 460f),
-            )
-        }
-    }
-
-    val containerColor by animateColorAsState(
-        targetValue = if (isBookmarked) Color.White.copy(alpha = 0.94f) else pillFill,
-        animationSpec = tween(durationMillis = 200),
-        label = "bookmarkPillFill",
-    )
-    val rimColor by animateColorAsState(
-        targetValue = if (isBookmarked) accentBrink.copy(alpha = 0.36f) else Color.Transparent,
-        animationSpec = tween(durationMillis = 200),
-        label = "bookmarkRimColor",
-    )
-    val iconTint by animateColorAsState(
-        targetValue = if (isBookmarked) accentBrink else inkColor,
-        animationSpec = tween(durationMillis = 200),
-        label = "bookmarkIconTint",
-    )
-    val labelColor by animateColorAsState(
-        targetValue = if (isBookmarked) DarkBrinkColors.bgSheet else inkColor,
-        animationSpec = tween(durationMillis = 200),
-        label = "bookmarkLabelColor",
-    )
-
-    Row(
-        modifier = Modifier
-            .height(42.dp)
-            .drawBehind {
-                val p = burstProgress.value
-                if (p < 0.99f) {
-                    val spread = 12.dp.toPx() * p
-                    val corner = (size.height * 0.5f) + spread
-                    drawRoundRect(
-                        color = accentBrink.copy(alpha = (1f - p) * 0.55f),
-                        topLeft = Offset(-spread, -spread),
-                        size = Size(size.width + spread * 2f, size.height + spread * 2f),
-                        cornerRadius = CornerRadius(corner, corner),
-                        style = Stroke(width = (2.6.dp.toPx() * (1f - p)).coerceAtLeast(0.6f)),
-                    )
-                }
-            }
-            .brinkPressScale(pressedScale = 0.90f, interactionSource = interactionSource)
-            .clip(RoundedCornerShape(21.dp))
-            .background(containerColor)
-            .border(width = 1.dp, color = rimColor, shape = RoundedCornerShape(21.dp))
-            .clickable(
-                interactionSource = interactionSource,
-                indication = null,
-                role = Role.Button,
-                onClick = {
-                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                    lastTapSaved = !isBookmarked
-                    tapCount += 1
-                    onClick()
-                },
-            )
-            .animateContentSize(
-                animationSpec = spring(dampingRatio = 0.80f, stiffness = 440f),
-            )
-            .padding(horizontal = 18.dp),
-        horizontalArrangement = Arrangement.Center,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(
-            imageVector = if (isBookmarked) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder,
-            contentDescription = null,
-            tint = iconTint,
-            modifier = Modifier
-                .size(18.dp)
-                .graphicsLayer {
-                    val s = iconScale.value
-                    scaleX = s
-                    scaleY = s
-                    rotationZ = iconRotation.value
-                    translationY = iconOffsetY.value.dp.toPx()
-                },
-        )
-        Spacer(modifier = Modifier.width(6.dp))
-        AnimatedContent(
-            targetState = isBookmarked,
-            transitionSpec = {
-                fadeIn(tween(150)) togetherWith fadeOut(tween(100))
-            },
-            label = "bookmarkLabelMorph",
-        ) { saved ->
-            Text(
-                text = if (saved) "Saved" else "Bookmark",
-                style = TextStyle(
-                    fontSize = 14.sp,
-                    lineHeight = 17.sp,
-                    fontWeight = FontWeight.SemiBold,
-                ),
-                color = labelColor,
-                maxLines = 1,
-            )
-        }
-    }
-}
-
-@Composable
 internal fun NowPlayingActionFeedbackOverlay(
     backdrop: Backdrop,
     feedback: NowPlayingActionFeedback?,
@@ -706,26 +320,8 @@ internal fun NowPlayingActionFeedbackOverlay(
     modifier: Modifier = Modifier,
 ) {
     val accentBrink = LocalBrinkColors.current.accentBrink
-    val showCenterBurst = feedback?.kind == NowPlayingActionKind.FavoriteAdded ||
-        feedback?.kind == NowPlayingActionKind.BookmarkSaved
 
     Box(modifier = modifier.fillMaxSize()) {
-        if (feedback != null && showCenterBurst) {
-            key(feedback.id) {
-                ActionCenterEmblemBurst(
-                    kind = feedback.kind,
-                    accentColor = if (feedback.kind == NowPlayingActionKind.FavoriteAdded) {
-                        BrinkHeart
-                    } else {
-                        accentBrink
-                    },
-                    modifier = Modifier
-                        .align(Alignment.TopCenter)
-                        .padding(top = 188.dp),
-                )
-            }
-        }
-
         AnimatedVisibility(
             visible = feedback != null,
             enter = fadeIn(tween(180)) +
@@ -767,28 +363,22 @@ private fun ActionFeedbackPreviewPill(
     onOpenBookmarks: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val isBookmarkSaved = feedback.kind == NowPlayingActionKind.BookmarkSaved
-    val icon = when (feedback.kind) {
-        NowPlayingActionKind.FavoriteAdded -> Icons.Rounded.Favorite
-        NowPlayingActionKind.FavoriteRemoved -> Icons.Rounded.FavoriteBorder
-        NowPlayingActionKind.BookmarkSaved -> Icons.Rounded.Bookmark
-        NowPlayingActionKind.BookmarkRemoved -> Icons.Rounded.BookmarkBorder
-    }
-    val iconTint = when (feedback.kind) {
-        NowPlayingActionKind.FavoriteAdded -> BrinkHeart
-        NowPlayingActionKind.BookmarkSaved -> accentBrink
-        NowPlayingActionKind.FavoriteRemoved,
-        NowPlayingActionKind.BookmarkRemoved,
-        -> Color.White.copy(alpha = 0.78f)
-    }
+    val colors = LocalBrinkColors.current
+    val isDark = LocalIsDarkTheme.current
+    val isBookmarkSaved = feedback.isSaved
+    val icon = if (isBookmarkSaved) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder
+    val iconTint = if (isBookmarkSaved) accentBrink else colors.textPrimary.copy(alpha = 0.78f)
+    val pillTint = colors.bgSheet.copy(alpha = if (isDark) 0.86f else 0.92f)
+    val rimColor = if (isDark) Color.White.copy(alpha = 0.22f) else Color.Black.copy(alpha = 0.10f)
+    val viewChipBg = if (isDark) Color.White.copy(alpha = 0.14f) else Color.Black.copy(alpha = 0.08f)
 
     LiquidGlassSurface(
         backdrop = backdrop,
         shape = CircleShape,
-        tintOverride = DarkBrinkColors.bgSheet.copy(alpha = 0.86f),
-        contentColor = Color.White,
+        tintOverride = pillTint,
+        contentColor = colors.textPrimary,
         modifier = Modifier
-            .border(0.75.dp, Color.White.copy(alpha = 0.22f), CircleShape)
+            .border(0.75.dp, rimColor, CircleShape)
             .clip(CircleShape)
             .clickable {
                 onDismiss()
@@ -816,7 +406,7 @@ private fun ActionFeedbackPreviewPill(
                         lineHeight = 16.sp,
                         fontWeight = FontWeight.SemiBold,
                     ),
-                    color = Color.White,
+                    color = colors.textPrimary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -830,7 +420,7 @@ private fun ActionFeedbackPreviewPill(
                                 fontWeight = FontWeight.Medium,
                             ),
                         ),
-                        color = Color.White.copy(alpha = 0.70f),
+                        color = colors.textPrimary.copy(alpha = 0.70f),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -840,7 +430,7 @@ private fun ActionFeedbackPreviewPill(
                 Box(
                     modifier = Modifier
                         .clip(CircleShape)
-                        .background(Color.White.copy(alpha = 0.14f))
+                        .background(viewChipBg)
                         .padding(horizontal = 10.dp, vertical = 4.dp),
                 ) {
                     Text(
@@ -850,90 +440,11 @@ private fun ActionFeedbackPreviewPill(
                             lineHeight = 14.sp,
                             fontWeight = FontWeight.SemiBold,
                         ),
-                        color = Color.White,
+                        color = colors.textPrimary,
                     )
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun ActionCenterEmblemBurst(
-    kind: NowPlayingActionKind,
-    accentColor: Color,
-    modifier: Modifier = Modifier,
-) {
-    val emblemScale = remember { Animatable(0.45f) }
-    val emblemAlpha = remember { Animatable(0f) }
-    val ringProgress = remember { Animatable(0f) }
-
-    LaunchedEffect(Unit) {
-        launch {
-            emblemAlpha.animateTo(1f, animationSpec = tween(140))
-            delay(420L)
-            emblemAlpha.animateTo(0f, animationSpec = tween(240))
-        }
-        launch {
-            ringProgress.animateTo(1f, animationSpec = tween(620, easing = FastOutSlowInEasing))
-        }
-        emblemScale.animateTo(
-            targetValue = 1.12f,
-            animationSpec = spring(dampingRatio = 0.45f, stiffness = 480f),
-        )
-        emblemScale.animateTo(
-            targetValue = 1f,
-            animationSpec = spring(dampingRatio = 0.72f, stiffness = 400f),
-        )
-    }
-
-    val icon = if (kind == NowPlayingActionKind.FavoriteAdded) {
-        Icons.Rounded.Favorite
-    } else {
-        Icons.Rounded.Bookmark
-    }
-
-    Box(
-        modifier = modifier
-            .size(86.dp)
-            .graphicsLayer {
-                alpha = emblemAlpha.value
-                scaleX = emblemScale.value
-                scaleY = emblemScale.value
-            }
-            .drawBehind {
-                val p = ringProgress.value
-                if (p < 0.99f) {
-                    val center = Offset(size.width * 0.5f, size.height * 0.5f)
-                    val r = size.minDimension * (0.45f + 0.45f * p)
-                    drawCircle(
-                        color = accentColor.copy(alpha = (1f - p) * 0.55f),
-                        radius = r,
-                        center = center,
-                        style = Stroke(width = (3.5.dp.toPx() * (1f - p)).coerceAtLeast(0.6f)),
-                    )
-                }
-            }
-            .clip(CircleShape)
-            .background(DarkBrinkColors.bgSheet.copy(alpha = 0.76f))
-            .border(1.dp, Color.White.copy(alpha = 0.24f), CircleShape),
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = accentColor,
-            modifier = Modifier.size(42.dp),
-        )
-    }
-}
-
-private fun formatCompactSpeed(speed: Float): String {
-    val roundedInt = speed.toInt()
-    return if (abs(speed - roundedInt.toFloat()) < 0.01f) {
-        "${roundedInt}×"
-    } else {
-        formatSpeedLabel(speed)
     }
 }
 

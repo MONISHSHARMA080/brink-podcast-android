@@ -262,7 +262,6 @@ class BrinkUiScreenshotTest {
                 ShowSettingsSheetContent(
                     podcast = sampleShow,
                     onUpdateShowSettings = { _, _, _, _, _ -> },
-                    onDone = {},
                 )
             }
         }

@@ -35,6 +35,7 @@ import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.BookmarkBorder
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.DownloadForOffline
+import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.IosShare
 import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -47,6 +48,8 @@ import androidx.compose.material.icons.rounded.StarOutline
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -57,6 +60,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -71,12 +75,14 @@ import com.brink.podcast.model.Episode
 import com.brink.podcast.model.Podcast
 import com.brink.podcast.ui.designsystem.components.ArtworkCanvasPalette
 import com.brink.podcast.ui.designsystem.components.ArtworkImage
+import com.brink.podcast.ui.designsystem.components.LiquidDownloadButton
 import com.brink.podcast.ui.designsystem.components.formatCapsuleMinutes
 import com.brink.podcast.ui.designsystem.components.formatEditorialDate
+import com.brink.podcast.ui.designsystem.components.stripHtmlToPlainText
 import com.brink.podcast.ui.designsystem.liquid.LiquidGlassDropdownMenu
 import com.brink.podcast.ui.designsystem.liquid.LiquidGlassMenuDivider
 import com.brink.podcast.ui.designsystem.liquid.LiquidGlassMenuItem
-import com.brink.podcast.ui.designsystem.components.stripHtmlToPlainText
+import com.brink.podcast.ui.designsystem.theme.BrinkDestructive
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -681,6 +687,8 @@ internal fun BorderlessPodcastEpisodeRow(
     onEnqueueNext: () -> Unit,
     onToggleDownload: () -> Unit,
     isBookmarked: Boolean = false,
+    isDownloading: Boolean = false,
+    failureTick: Int = 0,
     onToggleBookmark: (() -> Unit)? = null,
     onShareEpisode: () -> Unit,
 ) {
@@ -772,6 +780,17 @@ internal fun BorderlessPodcastEpisodeRow(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
+                LiquidDownloadButton(
+                    isDownloaded = episode.isDownloaded,
+                    isDownloading = isDownloading,
+                    onClick = onToggleDownload,
+                    failureTick = failureTick,
+                    size = 32.dp,
+                    iconSize = 16.dp,
+                    idleTint = theme.inkPrimary.copy(alpha = 0.86f),
+                    fillColor = theme.inkPrimary.copy(alpha = 0.14f),
+                    borderBrush = SolidColor(theme.inkPrimary.copy(alpha = 0.12f)),
+                )
                 Box(
                     modifier = Modifier
                         .size(32.dp)
@@ -826,8 +845,9 @@ internal fun BorderlessPodcastEpisodeRow(
                         }
                         if (!episode.isDownloaded) {
                             LiquidGlassMenuItem(
-                                text = "Download",
+                                text = if (isDownloading) "Downloading…" else "Download",
                                 icon = Icons.Rounded.DownloadForOffline,
+                                enabled = !isDownloading,
                                 onClick = {
                                     showMenu = false
                                     onToggleDownload()
@@ -880,6 +900,57 @@ internal fun BorderlessPodcastEpisodeRow(
                 modifier = Modifier.padding(start = 84.dp, end = 16.dp),
                 thickness = 0.5.dp,
                 color = theme.hairline,
+            )
+        }
+    }
+}
+
+@Composable
+internal fun PodcastStatusCard(
+    message: String,
+    theme: PodcastDetailTheme,
+    modifier: Modifier = Modifier,
+    isError: Boolean = false,
+) {
+    val containerColor = if (isError) {
+        BrinkDestructive.copy(alpha = if (theme.isLightCanvas) 0.14f else 0.22f)
+    } else {
+        theme.surfaceTonal
+    }
+    val borderColor = if (isError) {
+        BrinkDestructive.copy(alpha = 0.44f)
+    } else {
+        theme.hairline
+    }
+    val textColor = if (isError) theme.inkPrimary else theme.inkSecondary
+
+    Surface(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 6.dp)
+            .border(width = 0.75.dp, color = borderColor, shape = RoundedCornerShape(14.dp)),
+        shape = RoundedCornerShape(14.dp),
+        color = containerColor,
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            if (isError) {
+                Icon(
+                    imageVector = Icons.Rounded.ErrorOutline,
+                    contentDescription = null,
+                    tint = BrinkDestructive,
+                    modifier = Modifier.size(16.dp),
+                )
+            }
+            Text(
+                text = message,
+                style = MaterialTheme.typography.bodySmall,
+                color = textColor,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
             )
         }
     }

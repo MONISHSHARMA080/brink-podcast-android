@@ -37,16 +37,9 @@ enum class NowPlayingStageMode {
     UpNext,
 }
 
-enum class NowPlayingActionKind {
-    FavoriteAdded,
-    FavoriteRemoved,
-    BookmarkSaved,
-    BookmarkRemoved,
-}
-
 data class NowPlayingActionFeedback(
     val id: Long,
-    val kind: NowPlayingActionKind,
+    val isSaved: Boolean,
     val label: String,
     val detail: String? = null,
 )
@@ -88,6 +81,8 @@ class NowPlayingViewModel(
     private val actionFeedback = MutableStateFlow<NowPlayingActionFeedback?>(null)
     private var feedbackJob: Job? = null
     private var feedbackCounter: Long = 0L
+    private var favoriteRequestSeq: Long = 0L
+    private var bookmarkRequestSeq: Long = 0L
 
     private val currentEpisodeId = playbackController.snapshot
         .map { it.currentEpisode?.id }
@@ -190,12 +185,8 @@ class NowPlayingViewModel(
             ?: uiState.value.snapshot.currentEpisode
             ?: return
         val nextFavorite = !uiState.value.isFavorite
+        val requestSeq = ++favoriteRequestSeq
         optimisticFavorite.value = episode.id to nextFavorite
-        showActionFeedback(
-            kind = if (nextFavorite) NowPlayingActionKind.FavoriteAdded else NowPlayingActionKind.FavoriteRemoved,
-            label = if (nextFavorite) "Added to Favorites" else "Removed from Favorites",
-            detail = episode.podcastTitle.takeIf { it.isNotBlank() },
-        )
         viewModelScope.launch {
             val _ = runCatching {
                 episodeRepository.ensureEpisodeStored(episode)
@@ -204,7 +195,7 @@ class NowPlayingViewModel(
                     episodeRepository.observeEpisode(episode.id).first { it?.isStarred == nextFavorite }
                 }
             }
-            if (optimisticFavorite.value?.first == episode.id) {
+            if (favoriteRequestSeq == requestSeq && optimisticFavorite.value?.first == episode.id) {
                 optimisticFavorite.value = null
             }
         }
@@ -217,9 +208,10 @@ class NowPlayingViewModel(
             ?: return
         val nextBookmarked = !uiState.value.isBookmarked
         val timestamp = formatDuration(snapshot.positionMs)
+        val requestSeq = ++bookmarkRequestSeq
         optimisticBookmark.value = episode.id to nextBookmarked
         showActionFeedback(
-            kind = if (nextBookmarked) NowPlayingActionKind.BookmarkSaved else NowPlayingActionKind.BookmarkRemoved,
+            isSaved = nextBookmarked,
             label = if (nextBookmarked) "Bookmarked" else "Bookmark removed",
             detail = if (nextBookmarked) "Saved at $timestamp" else null,
         )
@@ -234,7 +226,7 @@ class NowPlayingViewModel(
                     episodeRepository.observeBookmarks(episode.id).first { it.isNotEmpty() == added }
                 }
             }
-            if (optimisticBookmark.value?.first == episode.id) {
+            if (bookmarkRequestSeq == requestSeq && optimisticBookmark.value?.first == episode.id) {
                 optimisticBookmark.value = null
             }
         }
@@ -249,7 +241,7 @@ class NowPlayingViewModel(
         val timestamp = formatDuration(positionMs)
         val title = "Bookmark at $timestamp"
         showActionFeedback(
-            kind = NowPlayingActionKind.BookmarkSaved,
+            isSaved = true,
             label = "Bookmarked",
             detail = "Saved at $timestamp",
         )
@@ -298,7 +290,7 @@ class NowPlayingViewModel(
     }
 
     private fun showActionFeedback(
-        kind: NowPlayingActionKind,
+        isSaved: Boolean,
         label: String,
         detail: String?,
     ) {
@@ -306,7 +298,7 @@ class NowPlayingViewModel(
         feedbackCounter += 1L
         val feedback = NowPlayingActionFeedback(
             id = feedbackCounter,
-            kind = kind,
+            isSaved = isSaved,
             label = label,
             detail = detail,
         )

@@ -2,6 +2,7 @@ package com.brink.podcast.ui
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
@@ -13,7 +14,9 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -135,14 +138,16 @@ fun BrinkAppShell(
     var nowPlayingExpanded by rememberSaveable { mutableStateOf(false) }
     var scrollAccumulator by remember { mutableFloatStateOf(0f) }
     var isTabSwitch by remember { mutableStateOf(false) }
+    var screenModalOverlayVisible by remember { mutableStateOf(false) }
 
     val selectedTab: BrinkRoute = selectedTabKey.route
-    val activeBackStack: NavBackStack<NavKey> = when (selectedTabKey) {
-        TopLevelTab.Home -> homeBackStack
-        TopLevelTab.Library -> libraryBackStack
-        TopLevelTab.Settings -> settingsBackStack
-        TopLevelTab.Search -> searchBackStack
-    }
+    val activeBackStack: NavBackStack<NavKey> = resolveActiveBackStack(
+        tab = selectedTabKey,
+        homeBackStack = homeBackStack,
+        libraryBackStack = libraryBackStack,
+        settingsBackStack = settingsBackStack,
+        searchBackStack = searchBackStack,
+    )
 
     fun expandDock() {
         dockMinimized = false
@@ -151,16 +156,9 @@ fun BrinkAppShell(
 
     fun selectTab(tab: BrinkRoute) {
         expandDock()
-        val target = TopLevelTab.fromRoute(tab)
-        if (selectedTabKey == target) {
-            isTabSwitch = false
-            while (activeBackStack.size > 1) {
-                activeBackStack.removeAt(activeBackStack.lastIndex)
-            }
-        } else {
-            isTabSwitch = true
-            selectedTabKey = target
-        }
+        val result = selectBrinkTab(selectedTabKey, tab, activeBackStack)
+        isTabSwitch = result.isTabSwitch
+        selectedTabKey = result.selectedTab
     }
 
     fun navigateTo(route: BrinkRoute) {
@@ -172,12 +170,10 @@ fun BrinkAppShell(
     }
 
     fun navigateBack() {
-        if (activeBackStack.size > 1) {
-            isTabSwitch = false
-            activeBackStack.removeAt(activeBackStack.lastIndex)
-        } else if (selectedTabKey != TopLevelTab.Home) {
-            isTabSwitch = true
-            selectedTabKey = TopLevelTab.Home
+        val result = handleBrinkBack(selectedTabKey, activeBackStack)
+        if (result != null) {
+            isTabSwitch = result.isTabSwitch
+            selectedTabKey = result.selectedTab
         }
     }
 
@@ -196,6 +192,7 @@ fun BrinkAppShell(
         getScrollAccumulator = { scrollAccumulator },
         setScrollAccumulator = { scrollAccumulator = it },
         isMinimized = { dockMinimized },
+        isEnabled = { !screenModalOverlayVisible && !nowPlayingExpanded },
         onMinimize = { dockMinimized = true },
         onExpand = { dockMinimized = false },
     )
@@ -297,6 +294,7 @@ fun BrinkAppShell(
                                 navigateTo(BrinkRoute.EpisodeDetail(episodeId))
                             },
                             bottomContentPadding = bottomPadding,
+                            onModalOverlayVisibilityChanged = { screenModalOverlayVisible = it },
                         )
                     }
 
@@ -313,37 +311,46 @@ fun BrinkAppShell(
                 },
             )
 
-            BrinkBottomChromeAndPlayerOverlay(
-                sharedTransitionScope = this@SharedTransitionLayout,
-                contentBackdrop = contentBackdrop,
-                bottomScrimColor = colors.bgCanvas,
-                showBottomScrim = showBottomScrim,
-                nowPlayingExpanded = nowPlayingExpanded,
-                dockMinimized = dockMinimized,
-                selectedTab = selectedTab,
-                playbackSnapshot = playbackSnapshot,
-                onSelectTab = ::selectTab,
-                onExpandDock = ::expandDock,
-                onTogglePlayPause = playbackController::togglePlayPause,
-                onSkipForward = {
-                    playbackController.skipForward(userSettings.skipForwardSeconds)
-                },
-                onSkipBackward = {
-                    playbackController.skipBackward(userSettings.skipBackwardSeconds)
-                },
-                onExpandNowPlaying = {
-                    nowPlayingViewModel.setStageMode(NowPlayingStageMode.Artwork)
-                    nowPlayingExpanded = true
-                },
-                onDismissNowPlaying = {
-                    nowPlayingExpanded = false
-                },
-                nowPlayingViewModel = nowPlayingViewModel,
-                onOpenPodcast = { podcastId ->
-                    nowPlayingExpanded = false
-                    navigateTo(BrinkRoute.PodcastDetail(podcastId))
-                },
-            )
+            AnimatedVisibility(
+                visible = !screenModalOverlayVisible || nowPlayingExpanded,
+                enter = fadeIn(tween(durationMillis = 180)) +
+                    slideInVertically(tween(durationMillis = 200)) { it / 3 },
+                exit = fadeOut(tween(durationMillis = 120)) +
+                    slideOutVertically(tween(durationMillis = 160)) { it / 3 },
+                modifier = Modifier.fillMaxSize(),
+            ) {
+                BrinkBottomChromeAndPlayerOverlay(
+                    sharedTransitionScope = this@SharedTransitionLayout,
+                    contentBackdrop = contentBackdrop,
+                    bottomScrimColor = colors.bgCanvas,
+                    showBottomScrim = showBottomScrim,
+                    nowPlayingExpanded = nowPlayingExpanded,
+                    dockMinimized = dockMinimized,
+                    selectedTab = selectedTab,
+                    playbackSnapshot = playbackSnapshot,
+                    onSelectTab = ::selectTab,
+                    onExpandDock = ::expandDock,
+                    onTogglePlayPause = playbackController::togglePlayPause,
+                    onSkipForward = {
+                        playbackController.skipForward(userSettings.skipForwardSeconds)
+                    },
+                    onSkipBackward = {
+                        playbackController.skipBackward(userSettings.skipBackwardSeconds)
+                    },
+                    onExpandNowPlaying = {
+                        nowPlayingViewModel.setStageMode(NowPlayingStageMode.Artwork)
+                        nowPlayingExpanded = true
+                    },
+                    onDismissNowPlaying = {
+                        nowPlayingExpanded = false
+                    },
+                    nowPlayingViewModel = nowPlayingViewModel,
+                    onOpenPodcast = { podcastId ->
+                        nowPlayingExpanded = false
+                        navigateTo(BrinkRoute.PodcastDetail(podcastId))
+                    },
+                )
+            }
         }
     }
 }
@@ -437,11 +444,13 @@ private fun rememberDockNestedScrollConnection(
     getScrollAccumulator: () -> Float,
     setScrollAccumulator: (Float) -> Unit,
     isMinimized: () -> Boolean,
+    isEnabled: () -> Boolean,
     onMinimize: () -> Unit,
     onExpand: () -> Unit,
 ): NestedScrollConnection = remember {
     object : NestedScrollConnection {
         override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+            if (!isEnabled()) return Offset.Zero
             val dy = available.y
             if (dy < -2f) {
                 val updated = (getScrollAccumulator() + dy).coerceAtLeast(-120f)
@@ -523,3 +532,49 @@ private fun rememberBottomDockPadding(
 
 private fun shouldShowBottomScrim(route: NavKey?): Boolean =
     route !is BrinkRoute.PodcastDetail && route !is BrinkRoute.EpisodeDetail
+
+private data class TabTransitionResult(
+    val selectedTab: TopLevelTab,
+    val isTabSwitch: Boolean,
+)
+
+private fun resolveActiveBackStack(
+    tab: TopLevelTab,
+    homeBackStack: NavBackStack<NavKey>,
+    libraryBackStack: NavBackStack<NavKey>,
+    settingsBackStack: NavBackStack<NavKey>,
+    searchBackStack: NavBackStack<NavKey>,
+): NavBackStack<NavKey> = when (tab) {
+    TopLevelTab.Home -> homeBackStack
+    TopLevelTab.Library -> libraryBackStack
+    TopLevelTab.Settings -> settingsBackStack
+    TopLevelTab.Search -> searchBackStack
+}
+
+private fun selectBrinkTab(
+    currentTab: TopLevelTab,
+    targetRoute: BrinkRoute,
+    activeBackStack: NavBackStack<NavKey>,
+): TabTransitionResult {
+    val target = TopLevelTab.fromRoute(targetRoute)
+    return if (currentTab == target) {
+        while (activeBackStack.size > 1) {
+            activeBackStack.removeAt(activeBackStack.lastIndex)
+        }
+        TabTransitionResult(selectedTab = currentTab, isTabSwitch = false)
+    } else {
+        TabTransitionResult(selectedTab = target, isTabSwitch = true)
+    }
+}
+
+private fun handleBrinkBack(
+    currentTab: TopLevelTab,
+    activeBackStack: NavBackStack<NavKey>,
+): TabTransitionResult? = when {
+    activeBackStack.size > 1 -> {
+        activeBackStack.removeAt(activeBackStack.lastIndex)
+        TabTransitionResult(selectedTab = currentTab, isTabSwitch = false)
+    }
+    currentTab != TopLevelTab.Home -> TabTransitionResult(selectedTab = TopLevelTab.Home, isTabSwitch = true)
+    else -> null
+}

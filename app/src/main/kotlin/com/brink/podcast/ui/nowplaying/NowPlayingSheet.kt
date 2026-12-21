@@ -4,10 +4,8 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionScope
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
@@ -74,6 +72,9 @@ import com.brink.podcast.ui.designsystem.components.ArtworkImage
 import com.brink.podcast.ui.designsystem.components.SystemPlatformActions
 import com.brink.podcast.ui.designsystem.components.formatDuration
 import com.brink.podcast.ui.designsystem.components.rememberArtworkCanvasPalette
+import com.brink.podcast.ui.designsystem.liquid.LiquidSheetEnter
+import com.brink.podcast.ui.designsystem.liquid.LiquidSheetExit
+import com.brink.podcast.ui.designsystem.liquid.LiquidSheetScrim
 import com.brink.podcast.ui.designsystem.liquid.NowPlayingArtworkBoundsTransform
 import com.brink.podcast.ui.designsystem.liquid.NowPlayingBoundsTransform
 import com.brink.podcast.ui.designsystem.liquid.NowPlayingEnterTransition
@@ -81,15 +82,18 @@ import com.brink.podcast.ui.designsystem.liquid.NowPlayingExitTransition
 import com.brink.podcast.ui.designsystem.liquid.NowPlayingTransitionKeys
 import com.brink.podcast.ui.designsystem.liquid.brinkPressScale
 import com.brink.podcast.ui.designsystem.liquid.isPlayerSharedTransitionActive
+import com.brink.podcast.ui.designsystem.liquid.liquidSheetBackdropBrush
+import com.brink.podcast.ui.designsystem.liquid.liquidSheetBackdropStage
 import com.brink.podcast.ui.designsystem.liquid.optionalSharedBounds
 import com.brink.podcast.ui.designsystem.liquid.optionalSharedElement
 import com.brink.podcast.ui.designsystem.liquid.optionalSkipToLookaheadSize
 import com.brink.podcast.ui.designsystem.liquid.rememberDynamicOverlayClip
+import com.brink.podcast.ui.designsystem.liquid.rememberLiquidSheetBackdropMotion
 import com.brink.podcast.ui.designsystem.liquid.rememberTransitionCornerRadiusState
+import com.brink.podcast.ui.designsystem.theme.BrinkLightCanvasInk
+import com.brink.podcast.ui.designsystem.theme.LocalLiquidGlassLevel
 import com.brink.podcast.ui.designsystem.theme.tabularTextStyle
 import com.kyant.backdrop.Backdrop
-import com.kyant.backdrop.backdrops.LayerBackdrop
-import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import dev.zacsweers.metrox.viewmodel.metroViewModel
 
@@ -174,26 +178,16 @@ internal fun NowPlayingSheetContent(
         label = "nowPlayingDragOffset",
     )
 
+    val glassiness = LocalLiquidGlassLevel.current.coerceIn(0f, 1f)
     val isStageModalOpen = uiState.stageMode != NowPlayingStageMode.Artwork
-    val backdropScaleState = animateFloatAsState(
-        targetValue = if (isStageModalOpen) 0.94f else 1f,
-        animationSpec = spring(dampingRatio = 0.86f, stiffness = 380f),
-        label = "nowPlayingBackdropScale",
-    )
-    val backdropScrimAlphaState = animateFloatAsState(
-        targetValue = if (isStageModalOpen) 0.30f else 0f,
-        animationSpec = tween(durationMillis = 220),
-        label = "nowPlayingBackdropScrim",
-    )
-    val backdropCornerRadiusState = animateDpAsState(
-        targetValue = if (isStageModalOpen) 26.dp else 0.dp,
-        animationSpec = spring(dampingRatio = 0.88f, stiffness = 400f),
-        label = "nowPlayingBackdropCorner",
-    )
-    val backdropBlurRadiusState = animateDpAsState(
-        targetValue = if (isStageModalOpen) 24.dp else 0.dp,
-        animationSpec = tween(durationMillis = 240),
-        label = "nowPlayingBackdropBlur",
+    val backdropMotion = rememberLiquidSheetBackdropMotion(
+        visible = isStageModalOpen,
+        glassiness = glassiness,
+        isDark = false,
+        targetScale = 0.94f,
+        darkScrimAlpha = 0.16f,
+        lightScrimAlpha = 0.16f,
+        maxBlurRadius = 24.dp,
     )
 
     val palette = rememberArtworkCanvasPalette(
@@ -202,6 +196,17 @@ internal fun NowPlayingSheetContent(
         seedId = episode?.podcastId ?: "default",
         episodeTitle = episode?.title.orEmpty(),
     )
+    val backdropBrush = remember(
+        palette.heroTopEdgeColor,
+        palette.heroBottomEdgeColor,
+        palette.isLightBottomEdge,
+    ) {
+        liquidSheetBackdropBrush(
+            topColor = palette.heroTopEdgeColor,
+            bottomColor = palette.heroBottomEdgeColor,
+            isLightBottom = palette.isLightBottomEdge,
+        )
+    }
 
     val backdrop = rememberLayerBackdrop()
     val containerCornerState = rememberTransitionCornerRadiusState(
@@ -211,19 +216,6 @@ internal fun NowPlayingSheetContent(
         label = "nowPlayingContainerCorner",
     )
     val containerOverlayClip = rememberDynamicOverlayClip { containerCornerState.value }
-
-    val modalEnter = remember {
-        slideInVertically(
-            animationSpec = spring(dampingRatio = 0.86f, stiffness = 360f),
-            initialOffsetY = { it },
-        ) + fadeIn(animationSpec = tween(durationMillis = 180))
-    }
-    val modalExit = remember {
-        slideOutVertically(
-            animationSpec = spring(dampingRatio = 0.92f, stiffness = 440f),
-            targetOffsetY = { it },
-        ) + fadeOut(animationSpec = tween(durationMillis = 150))
-    }
 
     Box(
         modifier = Modifier
@@ -250,10 +242,10 @@ internal fun NowPlayingSheetContent(
                         dragDownAccumulated = (dragDownAccumulated + dragAmount).coerceAtLeast(0f)
                     },
                     onDragEnd = {
-                        if (dragDownAccumulated > 140f) {
+                        val shouldDismiss = dragDownAccumulated > 140f
+                        dragDownAccumulated = 0f
+                        if (shouldDismiss) {
                             onDismiss()
-                        } else {
-                            dragDownAccumulated = 0f
                         }
                     },
                     onDragCancel = { dragDownAccumulated = 0f },
@@ -264,30 +256,31 @@ internal fun NowPlayingSheetContent(
             sharedTransitionScope = sharedTransitionScope,
             animatedVisibilityScope = animatedVisibilityScope,
         )
-        val showModalBackdropStage = isStageModalOpen || backdropScrimAlphaState.value > 0.01f
+        val showModalBackdropStage = isStageModalOpen || backdropMotion.scrimAlpha > 0.01f
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .nowPlayingStageBackdrop(
+                .liquidSheetBackdropStage(
+                    active = showModalBackdropStage,
+                    backdropBrush = backdropBrush,
                     backdrop = backdrop,
-                    showModalBackdropStage = showModalBackdropStage,
-                    isSharedTransitionActive = isSharedTransitionActive,
+                    captureLayer = !isSharedTransitionActive,
                 ),
         ) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .graphicsLayer {
-                        val s = backdropScaleState.value
+                        val s = backdropMotion.scale
                         scaleX = s
                         scaleY = s
-                        val cornerPx = backdropCornerRadiusState.value.toPx()
+                        val cornerPx = backdropMotion.cornerRadius.toPx()
                         if (cornerPx > 0.5f) {
                             shape = RoundedCornerShape(cornerPx)
                             clip = true
                         }
                     }
-                    .backdropBlurIfNeeded(backdropBlurRadiusState.value)
+                    .backdropBlurIfNeeded(backdropMotion.blurRadius)
                     .background(palette.heroBottomEdgeColor),
             ) {
                 NowPlayingArtworkStage(
@@ -337,8 +330,8 @@ internal fun NowPlayingSheetContent(
         }
 
         if (showModalBackdropStage) {
-            NowPlayingModalBackdropScrim(
-                alphaProvider = { backdropScrimAlphaState.value },
+            LiquidSheetScrim(
+                alpha = backdropMotion.scrimAlpha,
                 dismissible = isStageModalOpen,
                 onDismiss = { onSetStageMode(NowPlayingStageMode.Artwork) },
             )
@@ -375,8 +368,8 @@ internal fun NowPlayingSheetContent(
 
         AnimatedVisibility(
             visible = uiState.stageMode == NowPlayingStageMode.Chapters,
-            enter = modalEnter,
-            exit = modalExit,
+            enter = LiquidSheetEnter,
+            exit = LiquidSheetExit,
             modifier = Modifier.fillMaxSize(),
         ) {
             ChaptersModalView(
@@ -393,8 +386,8 @@ internal fun NowPlayingSheetContent(
 
         AnimatedVisibility(
             visible = uiState.stageMode == NowPlayingStageMode.UpNext,
-            enter = modalEnter,
-            exit = modalExit,
+            enter = LiquidSheetEnter,
+            exit = LiquidSheetExit,
             modifier = Modifier.fillMaxSize(),
         ) {
             UpNextModalView(
@@ -444,8 +437,8 @@ private fun NowPlayingArtworkStage(
         palette.topEdgeStops.firstOrNull()?.luminance() ?: 0f,
         palette.topEdgeStops.lastOrNull()?.luminance() ?: 0f,
     )
-    val topInkColor = if (isLightTopCanvas) Color(0xFF111111) else Color.White
-    val inkColor = if (isLightBottomCanvas) Color(0xFF111111) else Color.White
+    val topInkColor = if (isLightTopCanvas) BrinkLightCanvasInk else Color.White
+    val inkColor = if (isLightBottomCanvas) BrinkLightCanvasInk else Color.White
     val durationMs = snapshot.durationMs.coerceAtLeast(1L)
     val progress = (snapshot.positionMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f)
     val isSharedTransitionActive = isPlayerSharedTransitionActive(
@@ -649,12 +642,9 @@ private fun NowPlayingArtworkStage(
             NowPlayingBottomActionRow(
                 isLightCanvas = isLightBottomCanvas,
                 inkColor = inkColor,
-                playbackSpeed = snapshot.playbackSpeed,
                 onFavorite = onToggleFavorite,
-                onToggleSpeed = { onTogglePopover(ActiveNowPlayingPopover.SpeedAndEffects) },
                 onBookmark = onToggleBookmark,
                 onOpenQueue = onOpenQueue,
-                onOpenChapters = onOpenChapters,
                 isFavorite = uiState.isFavorite,
                 isBookmarked = uiState.isBookmarked,
             )
@@ -667,6 +657,7 @@ private fun NowPlayingArtworkStage(
             sleepTimerRemainingMs = snapshot.sleepTimerRemainingMs,
             onDismiss = onDismiss,
             onOpenPodcast = onOpenPodcast,
+            onOpenChapters = onOpenChapters,
             onOpenAudioOutput = onOpenAudioOutput,
             onOpenSleepTimer = { onTogglePopover(ActiveNowPlayingPopover.SleepTimer) },
             onOpenOptions = { onTogglePopover(ActiveNowPlayingPopover.SpeedAndEffects) },
@@ -765,37 +756,3 @@ private fun NowPlayingPopoverOverlay(
 
 private fun Modifier.backdropBlurIfNeeded(radius: Dp): Modifier =
     if (radius > 0.5.dp) blur(radius) else this
-
-private fun Modifier.nowPlayingStageBackdrop(
-    backdrop: LayerBackdrop,
-    showModalBackdropStage: Boolean,
-    isSharedTransitionActive: Boolean,
-): Modifier {
-    val withStageBg = if (showModalBackdropStage) background(Color.Black) else this
-    return if (isSharedTransitionActive) withStageBg else withStageBg.layerBackdrop(backdrop)
-}
-
-@Composable
-private fun NowPlayingModalBackdropScrim(
-    alphaProvider: () -> Float,
-    dismissible: Boolean,
-    onDismiss: () -> Unit,
-) {
-    val scrimInteractionSource = remember { MutableInteractionSource() }
-    val dismissModifier = if (dismissible) {
-        Modifier.clickable(
-            interactionSource = scrimInteractionSource,
-            indication = null,
-            onClick = onDismiss,
-        )
-    } else {
-        Modifier
-    }
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .graphicsLayer { alpha = alphaProvider() }
-            .background(Color.Black)
-            .then(dismissModifier),
-    )
-}

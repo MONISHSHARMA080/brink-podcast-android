@@ -1,6 +1,12 @@
 package com.brink.podcast.ui.library
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -9,9 +15,12 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -30,17 +39,13 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SwapVert
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
-import com.brink.podcast.ui.designsystem.liquid.LocalAdaptiveBottomScrimSetter
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -50,9 +55,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -62,9 +74,21 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.brink.podcast.model.Episode
 import com.brink.podcast.model.Podcast
+import com.brink.podcast.ui.designsystem.components.ArtworkCanvasPalette
 import com.brink.podcast.ui.designsystem.components.SystemPlatformActions
 import com.brink.podcast.ui.designsystem.components.rememberArtworkCanvasPalette
-import com.brink.podcast.ui.designsystem.theme.LocalBrinkColors
+import com.brink.podcast.ui.designsystem.liquid.LiquidGlassModalSheet
+import com.brink.podcast.ui.designsystem.liquid.LiquidSheetDonePill
+import com.brink.podcast.ui.designsystem.liquid.LiquidSheetEnter
+import com.brink.podcast.ui.designsystem.liquid.LiquidSheetExit
+import com.brink.podcast.ui.designsystem.liquid.LiquidSheetScrim
+import com.brink.podcast.ui.designsystem.liquid.LocalAdaptiveBottomScrimSetter
+import com.brink.podcast.ui.designsystem.liquid.liquidSheetBackdropBrush
+import com.brink.podcast.ui.designsystem.liquid.liquidSheetBackdropStage
+import com.brink.podcast.ui.designsystem.liquid.rememberLiquidSheetBackdropMotion
+import com.brink.podcast.ui.designsystem.theme.LocalIsDarkTheme
+import com.brink.podcast.ui.designsystem.theme.LocalLiquidGlassLevel
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import dev.zacsweers.metrox.viewmodel.metroViewModel
 import kotlinx.coroutines.flow.distinctUntilChanged
 
@@ -75,7 +99,6 @@ private enum class ShowEpisodeFilter(val label: String) {
     Completed("Completed"),
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PodcastDetailScreen(
     podcastId: String,
@@ -86,6 +109,7 @@ fun PodcastDetailScreen(
     authorHint: String? = null,
     artworkUrlHint: String? = null,
     bottomContentPadding: PaddingValues = PaddingValues(bottom = 172.dp),
+    onModalOverlayVisibilityChanged: (Boolean) -> Unit = {},
     viewModel: PodcastDetailViewModel = metroViewModel(key = "podcast_detail_$podcastId"),
 ) {
     LaunchedEffect(podcastId, feedUrl, titleHint, authorHint, artworkUrlHint) {
@@ -100,47 +124,139 @@ fun PodcastDetailScreen(
 
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    val isDark = LocalIsDarkTheme.current
+    val glassiness = LocalLiquidGlassLevel.current.coerceIn(0f, 1f)
     var showSettingsSheet by remember { mutableStateOf(false) }
+    var lastPodcast by remember { mutableStateOf(uiState.podcast) }
+    LaunchedEffect(uiState.podcast) {
+        uiState.podcast?.let { lastPodcast = it }
+    }
+    val sheetPodcast = uiState.podcast ?: lastPodcast
+    val showOverlay = showSettingsSheet && sheetPodcast != null
+    val latestOnModalOverlayVisibilityChanged by rememberUpdatedState(onModalOverlayVisibilityChanged)
 
-    if (showSettingsSheet) {
-        val podcast = uiState.podcast
-        if (podcast != null) {
-            ModalBottomSheet(
-                onDismissRequest = { showSettingsSheet = false },
-                sheetState = rememberBottomSheetState(initialValue = SheetValue.Hidden),
-                dragHandle = null,
-                containerColor = LocalBrinkColors.current.bgSheet,
+    LaunchedEffect(showOverlay) {
+        latestOnModalOverlayVisibilityChanged(showOverlay)
+    }
+    DisposableEffect(Unit) {
+        onDispose { latestOnModalOverlayVisibilityChanged(false) }
+    }
+
+    BackHandler(enabled = showOverlay) {
+        showSettingsSheet = false
+    }
+
+    val screenBackdrop = rememberLayerBackdrop()
+    val palette = rememberArtworkCanvasPalette(
+        artworkUrl = sheetPodcast?.artworkUrl,
+        fallbackTitle = sheetPodcast?.title.orEmpty(),
+        seedId = sheetPodcast?.id ?: "podcast",
+    )
+    val backdropBrush = remember(
+        palette.heroTopEdgeColor,
+        palette.heroBottomEdgeColor,
+        palette.isLightBottomEdge,
+    ) {
+        liquidSheetBackdropBrush(
+            topColor = palette.heroTopEdgeColor,
+            bottomColor = palette.heroBottomEdgeColor,
+            isLightBottom = palette.isLightBottomEdge,
+        )
+    }
+    val motion = rememberLiquidSheetBackdropMotion(
+        visible = showOverlay,
+        glassiness = glassiness,
+        isDark = isDark,
+    )
+    val showBackdropStage = showOverlay || motion.scrimAlpha > 0.01f
+    val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .liquidSheetBackdropStage(
+                    active = showBackdropStage,
+                    backdropBrush = backdropBrush,
+                    backdrop = screenBackdrop,
+                    captureLayer = showBackdropStage,
+                ),
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer {
+                        scaleX = motion.scale
+                        scaleY = motion.scale
+                        val cornerPx = motion.cornerRadius.toPx()
+                        if (cornerPx > 0.5f) {
+                            shape = RoundedCornerShape(cornerPx)
+                            clip = true
+                        }
+                    }
+                    .then(if (motion.blurRadius > 0.5.dp) Modifier.blur(motion.blurRadius) else Modifier),
             ) {
-                ShowSettingsSheetContent(
-                    podcast = podcast,
-                    onUpdateShowSettings = viewModel::updateShowSettings,
-                    onDone = { showSettingsSheet = false },
+                PodcastDetailContent(
+                    uiState = uiState,
+                    onBack = onBack,
+                    onOpenEpisode = { episodeId -> viewModel.openEpisode(episodeId, onOpenEpisode) },
+                    onToggleSubscription = viewModel::toggleSubscription,
+                    onToggleStarred = viewModel::toggleStarred,
+                    onRefresh = viewModel::refresh,
+                    onRetryPreview = viewModel::retryPreview,
+                    onUnsubscribe = {
+                        viewModel.unsubscribe()
+                        onBack()
+                    },
+                    onPlayEpisode = viewModel::playEpisode,
+                    onEnqueueNext = viewModel::enqueueNext,
+                    onToggleDownload = viewModel::toggleDownload,
+                    onToggleBookmark = viewModel::toggleBookmark,
+                    onSharePodcast = { podcast -> SystemPlatformActions.sharePodcast(context, podcast) },
+                    onShareEpisode = { episode -> SystemPlatformActions.shareEpisode(context, episode) },
+                    onOpenShowSettings = { showSettingsSheet = true },
+                    palette = palette,
+                    bottomContentPadding = bottomContentPadding,
                 )
             }
         }
-    }
 
-    PodcastDetailContent(
-        uiState = uiState,
-        onBack = onBack,
-        onOpenEpisode = { episodeId -> viewModel.openEpisode(episodeId, onOpenEpisode) },
-        onToggleSubscription = viewModel::toggleSubscription,
-        onToggleStarred = viewModel::toggleStarred,
-        onRefresh = viewModel::refresh,
-        onRetryPreview = viewModel::retryPreview,
-        onUnsubscribe = {
-            viewModel.unsubscribe()
-            onBack()
-        },
-        onPlayEpisode = viewModel::playEpisode,
-        onEnqueueNext = viewModel::enqueueNext,
-        onToggleDownload = viewModel::toggleDownload,
-        onToggleBookmark = viewModel::toggleBookmark,
-        onSharePodcast = { podcast -> SystemPlatformActions.sharePodcast(context, podcast) },
-        onShareEpisode = { episode -> SystemPlatformActions.shareEpisode(context, episode) },
-        onOpenShowSettings = { showSettingsSheet = true },
-        bottomContentPadding = bottomContentPadding,
-    )
+        if (showBackdropStage) {
+            LiquidSheetScrim(
+                alpha = motion.scrimAlpha,
+                dismissible = showOverlay,
+                onDismiss = { showSettingsSheet = false },
+            )
+        }
+
+        AnimatedVisibility(
+            visible = showOverlay,
+            enter = LiquidSheetEnter,
+            exit = LiquidSheetExit,
+            modifier = Modifier.fillMaxSize(),
+        ) {
+            if (sheetPodcast != null) {
+                LiquidGlassModalSheet(
+                    backdrop = screenBackdrop,
+                    tintColor = palette.topColor,
+                    isLightArtwork = palette.isLightCanvas,
+                    title = "Show Settings",
+                    onDismiss = { showSettingsSheet = false },
+                    topPadding = 24.dp,
+                    contentHorizontalPadding = 0.dp,
+                    headerTrailing = {
+                        LiquidSheetDonePill(onClick = { showSettingsSheet = false })
+                    },
+                ) {
+                    ShowSettingsSheetContent(
+                        podcast = sheetPodcast,
+                        onUpdateShowSettings = viewModel::updateShowSettings,
+                        bottomContentPadding = navBarBottom,
+                    )
+                }
+            }
+        }
+    }
 }
 
 @Composable
@@ -161,6 +277,11 @@ internal fun PodcastDetailContent(
     onSharePodcast: (Podcast) -> Unit = {},
     onShareEpisode: (Episode) -> Unit = {},
     onOpenShowSettings: () -> Unit = {},
+    palette: ArtworkCanvasPalette = rememberArtworkCanvasPalette(
+        artworkUrl = uiState.podcast?.artworkUrl,
+        fallbackTitle = uiState.podcast?.title.orEmpty(),
+        seedId = uiState.podcast?.id ?: "podcast",
+    ),
     bottomContentPadding: PaddingValues = PaddingValues(bottom = 172.dp),
 ) {
     val podcast = uiState.podcast
@@ -170,11 +291,6 @@ internal fun PodcastDetailContent(
     var searchExpanded by remember { mutableStateOf(false) }
     var searchQuery by remember { mutableStateOf("") }
 
-    val palette = rememberArtworkCanvasPalette(
-        artworkUrl = podcast?.artworkUrl,
-        fallbackTitle = podcast?.title.orEmpty(),
-        seedId = podcast?.id ?: "podcast",
-    )
     val detailTheme = remember(palette) {
         buildPodcastDetailTheme(palette)
     }
@@ -245,12 +361,6 @@ internal fun PodcastDetailContent(
                 )
             }
 
-            uiState.statusMessage?.let { message ->
-                item(key = "status") {
-                    StatusMessageCard(message = message, theme = detailTheme)
-                }
-            }
-
             item(key = "filter_row") {
                 PodcastFilterRow(
                     selectedFilter = selectedFilter,
@@ -315,6 +425,8 @@ internal fun PodcastDetailContent(
                             theme = detailTheme,
                             showDivider = index < filteredEpisodes.lastIndex,
                             isBookmarked = episode.id in uiState.bookmarkedEpisodeIds,
+                            isDownloading = episode.id in uiState.downloadingEpisodeIds,
+                            failureTick = uiState.downloadFailureTicks[episode.id] ?: 0,
                             onOpenEpisode = { onOpenEpisode(episode.id) },
                             onPlay = { onPlayEpisode(episode) },
                             onEnqueueNext = { onEnqueueNext(episode.id) },
@@ -324,6 +436,39 @@ internal fun PodcastDetailContent(
                         )
                     }
                 }
+            }
+        }
+
+        AnimatedVisibility(
+            visible = uiState.statusMessage != null,
+            enter = fadeIn(tween(durationMillis = 180)) +
+                slideInVertically(tween(durationMillis = 200)) { it / 2 },
+            exit = fadeOut(tween(durationMillis = 140)) +
+                slideOutVertically(tween(durationMillis = 160)) { it / 2 },
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(bottom = bottomContentPadding.calculateBottomPadding() + 12.dp),
+        ) {
+            uiState.statusMessage?.let { message ->
+                PodcastStatusCard(
+                    message = message,
+                    theme = detailTheme,
+                    isError = uiState.statusIsError,
+                    modifier = Modifier.drawBehind {
+                        val insetX = 16.dp.toPx()
+                        val insetY = 6.dp.toPx()
+                        val radius = 14.dp.toPx()
+                        drawRoundRect(
+                            color = detailTheme.canvasBottom.copy(alpha = 0.94f),
+                            topLeft = Offset(insetX, insetY),
+                            size = Size(
+                                width = (size.width - insetX * 2f).coerceAtLeast(0f),
+                                height = (size.height - insetY * 2f).coerceAtLeast(0f),
+                            ),
+                            cornerRadius = CornerRadius(radius, radius),
+                        )
+                    },
+                )
             }
         }
     }
@@ -355,27 +500,6 @@ private fun filterShowEpisodes(
         matched.sortedByDescending { it.publishedEpochMs }
     } else {
         matched.sortedBy { it.publishedEpochMs }
-    }
-}
-
-@Composable
-private fun StatusMessageCard(
-    message: String,
-    theme: PodcastDetailTheme,
-) {
-    Surface(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 6.dp),
-        shape = RoundedCornerShape(14.dp),
-        color = theme.surfaceTonal,
-    ) {
-        Text(
-            text = message,
-            style = MaterialTheme.typography.bodySmall,
-            color = theme.inkSecondary,
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-        )
     }
 }
 
