@@ -16,8 +16,10 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -48,8 +50,17 @@ class EpisodeDetailViewModel(
     val uiState: StateFlow<EpisodeDetailUiState> = activeEpisodeId
         .filterNotNull()
         .flatMapLatest { episodeId ->
-            combine(
+            val fallbackEpisodeFlow = playbackController.snapshot
+                .map { it.currentEpisode?.takeIf { episode -> episode.id == episodeId } }
+                .distinctUntilChanged()
+            val resolvedEpisodeFlow = combine(
                 episodeRepository.observeEpisode(episodeId),
+                fallbackEpisodeFlow,
+            ) { dbEpisode, fallbackEpisode ->
+                dbEpisode ?: fallbackEpisode
+            }
+            combine(
+                resolvedEpisodeFlow,
                 episodeRepository.observeBookmarks(episodeId),
                 episodeRepository.downloadingEpisodeIds,
                 downloadFailureTicks,
@@ -110,6 +121,8 @@ class EpisodeDetailViewModel(
 
         statusBanner.show("Downloading episode…", autoDismiss = false)
         viewModelScope.launch {
+            episodeRepository.ensureEpisodeStored(episode)
+            if (episode.id in episodeRepository.downloadingEpisodeIds.value) return@launch
             episodeRepository.downloadEpisode(episode.id)
                 .onSuccess {
                     if (activeEpisodeId.value == episode.id) {
@@ -129,9 +142,10 @@ class EpisodeDetailViewModel(
     }
 
     fun toggleStarred() {
-        val episodeId = activeEpisodeId.value ?: return
+        val episode = uiState.value.episode ?: return
         viewModelScope.launch {
-            episodeRepository.toggleStarred(episodeId)
+            episodeRepository.ensureEpisodeStored(episode)
+            episodeRepository.toggleStarred(episode.id)
         }
     }
 
@@ -151,6 +165,7 @@ class EpisodeDetailViewModel(
             episode.positionMs
         }
         viewModelScope.launch {
+            episodeRepository.ensureEpisodeStored(episode)
             val added = episodeRepository.toggleBookmark(
                 episodeId = episode.id,
                 positionMs = positionMs,

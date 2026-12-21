@@ -108,6 +108,7 @@ private enum class ActiveNowPlayingPopover {
 fun NowPlayingSheet(
     onDismiss: () -> Unit,
     onOpenPodcast: (String) -> Unit = {},
+    onOpenEpisode: (String) -> Unit = {},
     sharedTransitionScope: SharedTransitionScope? = null,
     animatedVisibilityScope: AnimatedVisibilityScope? = null,
     viewModel: NowPlayingViewModel = metroViewModel(),
@@ -118,6 +119,7 @@ fun NowPlayingSheet(
         uiState = uiState,
         onDismiss = onDismiss,
         onOpenPodcast = onOpenPodcast,
+        onOpenEpisode = onOpenEpisode,
         onTogglePlayPause = viewModel::togglePlayPause,
         onSeekTo = viewModel::seekTo,
         onSkipBackward = viewModel::skipBackward,
@@ -130,10 +132,11 @@ fun NowPlayingSheet(
         onToggleFavorite = viewModel::toggleFavoriteEpisode,
         onToggleBookmark = viewModel::toggleQuickBookmark,
         onAddBookmark = viewModel::addQuickBookmark,
+        onToggleDownload = viewModel::toggleDownloadCurrentEpisode,
+        onDismissDownloadError = viewModel::dismissDownloadError,
         onPlayQueueEpisode = viewModel::playQueueEpisode,
         onRemoveQueueEpisode = viewModel::removeQueueEpisode,
         onClearUpNext = viewModel::clearUpNext,
-        onDismissActionFeedback = viewModel::dismissActionFeedback,
         sharedTransitionScope = sharedTransitionScope,
         animatedVisibilityScope = animatedVisibilityScope,
     )
@@ -145,6 +148,7 @@ internal fun NowPlayingSheetContent(
     uiState: NowPlayingUiState,
     onDismiss: () -> Unit,
     onOpenPodcast: (String) -> Unit = {},
+    onOpenEpisode: (String) -> Unit = {},
     onTogglePlayPause: () -> Unit = {},
     onSeekTo: (Long) -> Unit = {},
     onSkipBackward: () -> Unit = {},
@@ -157,10 +161,11 @@ internal fun NowPlayingSheetContent(
     onToggleFavorite: () -> Unit = {},
     onToggleBookmark: () -> Unit = {},
     onAddBookmark: () -> Unit = {},
+    onToggleDownload: () -> Unit = {},
+    onDismissDownloadError: () -> Unit = {},
     onPlayQueueEpisode: (Episode) -> Unit = {},
     onRemoveQueueEpisode: (String) -> Unit = {},
     onClearUpNext: () -> Unit = {},
-    onDismissActionFeedback: () -> Unit = {},
     sharedTransitionScope: SharedTransitionScope? = null,
     animatedVisibilityScope: AnimatedVisibilityScope? = null,
 ) {
@@ -298,6 +303,13 @@ internal fun NowPlayingSheetContent(
                             onOpenPodcast(id)
                         }
                     },
+                    onOpenEpisodeDetails = {
+                        episode?.id?.let { id ->
+                            onDismiss()
+                            onOpenEpisode(id)
+                        }
+                    },
+                    onToggleDownload = onToggleDownload,
                     onTogglePlayPause = onTogglePlayPause,
                     onSeekTo = onSeekTo,
                     onSkipBackward = onSkipBackward,
@@ -356,14 +368,10 @@ internal fun NowPlayingSheetContent(
                 .padding(bottom = 84.dp),
         )
 
-        NowPlayingActionFeedbackOverlay(
+        NowPlayingDownloadErrorOverlay(
             backdrop = backdrop,
-            feedback = uiState.actionFeedback,
-            onOpenBookmarks = {
-                activePopover = ActiveNowPlayingPopover.None
-                onSetStageMode(NowPlayingStageMode.Chapters)
-            },
-            onDismiss = onDismissActionFeedback,
+            errorMessage = uiState.downloadErrorMessage,
+            onDismiss = onDismissDownloadError,
         )
 
         AnimatedVisibility(
@@ -418,6 +426,8 @@ private fun NowPlayingArtworkStage(
     animatedVisibilityScope: AnimatedVisibilityScope?,
     onDismiss: () -> Unit,
     onOpenPodcast: () -> Unit,
+    onOpenEpisodeDetails: () -> Unit,
+    onToggleDownload: () -> Unit,
     onTogglePlayPause: () -> Unit,
     onSeekTo: (Long) -> Unit,
     onSkipBackward: () -> Unit,
@@ -656,12 +666,15 @@ private fun NowPlayingArtworkStage(
             topCanvasLuminance = topButtonLuminance,
             sleepTimerRemainingMs = snapshot.sleepTimerRemainingMs,
             onDismiss = onDismiss,
-            onOpenPodcast = onOpenPodcast,
+            onOpenEpisodeDetails = onOpenEpisodeDetails,
             onOpenChapters = onOpenChapters,
             onOpenAudioOutput = onOpenAudioOutput,
             onOpenSleepTimer = { onTogglePopover(ActiveNowPlayingPopover.SleepTimer) },
             onOpenOptions = { onTogglePopover(ActiveNowPlayingPopover.SpeedAndEffects) },
             onShareEpisode = onShareEpisode,
+            isDownloaded = uiState.isDownloaded,
+            isDownloading = uiState.isDownloading,
+            onToggleDownload = onToggleDownload,
             modifier = Modifier
                 .align(Alignment.TopCenter)
                 .zIndex(10f)

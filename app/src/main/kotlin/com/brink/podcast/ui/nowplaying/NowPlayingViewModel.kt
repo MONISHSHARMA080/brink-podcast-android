@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.brink.podcast.data.repository.EpisodeRepository
 import com.brink.podcast.data.repository.QueueRepository
 import com.brink.podcast.data.repository.SettingsRepository
+import com.brink.podcast.data.repository.runCatchingCancellable
 import com.brink.podcast.ui.designsystem.components.formatDuration
 import com.brink.podcast.model.AppScope
 import com.brink.podcast.model.Bookmark
@@ -15,6 +16,7 @@ import com.brink.podcast.playback.PodcastPlaybackController
 import dev.zacsweers.metro.ContributesIntoMap
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metrox.viewmodel.ViewModelKey
+import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -37,13 +39,6 @@ enum class NowPlayingStageMode {
     UpNext,
 }
 
-data class NowPlayingActionFeedback(
-    val id: Long,
-    val isSaved: Boolean,
-    val label: String,
-    val detail: String? = null,
-)
-
 data class NowPlayingUiState(
     val snapshot: PlaybackSnapshot = PlaybackSnapshot(),
     val stageMode: NowPlayingStageMode = NowPlayingStageMode.Artwork,
@@ -51,17 +46,24 @@ data class NowPlayingUiState(
     val bookmarks: List<Bookmark> = emptyList(),
     val isFavorite: Boolean = false,
     val isBookmarked: Boolean = false,
-    val actionFeedback: NowPlayingActionFeedback? = null,
+    val isDownloaded: Boolean = false,
+    val isDownloading: Boolean = false,
+    val downloadErrorMessage: String? = null,
     val skipBackwardSeconds: Int = 15,
     val skipForwardSeconds: Int = 30,
 )
 
-private data class EpisodeToggleState(
+private data class DownloadState(
+    val downloadingIds: Set<String>,
+    val errorByEpisode: Pair<String, String>?,
+)
+
+private data class EpisodeMetadataState(
     val episode: Episode?,
     val bookmarks: List<Bookmark>,
     val optimisticFavorite: Pair<String, Boolean>?,
     val optimisticBookmark: Pair<String, Boolean>?,
-    val feedback: NowPlayingActionFeedback?,
+    val downloadState: DownloadState,
 )
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -78,9 +80,10 @@ class NowPlayingViewModel(
     private val stageMode = MutableStateFlow(NowPlayingStageMode.Artwork)
     private val optimisticFavorite = MutableStateFlow<Pair<String, Boolean>?>(null)
     private val optimisticBookmark = MutableStateFlow<Pair<String, Boolean>?>(null)
-    private val actionFeedback = MutableStateFlow<NowPlayingActionFeedback?>(null)
-    private var feedbackJob: Job? = null
-    private var feedbackCounter: Long = 0L
+    private val downloadErrorMessage = MutableStateFlow<Pair<String, String>?>(null)
+    private val pendingDownloadIds: MutableSet<String> = ConcurrentHashMap.newKeySet()
+    private var downloadErrorJob: Job? = null
+    private var downloadErrorSeq: Long = 0L
     private var favoriteRequestSeq: Long = 0L
     private var bookmarkRequestSeq: Long = 0L
 
@@ -106,19 +109,29 @@ class NowPlayingViewModel(
             }
         }
 
-    private val episodeToggleState = combine(
+    private val downloadState = combine(
+        episodeRepository.downloadingEpisodeIds,
+        downloadErrorMessage,
+    ) { downloadingIds, errorByEpisode ->
+        DownloadState(
+            downloadingIds = downloadingIds,
+            errorByEpisode = errorByEpisode,
+        )
+    }
+
+    private val episodeMetadataState = combine(
         currentEpisodeFromDb,
         currentBookmarks,
         optimisticFavorite,
         optimisticBookmark,
-        actionFeedback,
-    ) { dbEpisode, bookmarks, optFav, optBookmark, feedback ->
-        EpisodeToggleState(
+        downloadState,
+    ) { dbEpisode, bookmarks, optFav, optBookmark, dlState ->
+        EpisodeMetadataState(
             episode = dbEpisode,
             bookmarks = bookmarks,
             optimisticFavorite = optFav,
             optimisticBookmark = optBookmark,
-            feedback = feedback,
+            downloadState = dlState,
         )
     }
 
@@ -126,27 +139,35 @@ class NowPlayingViewModel(
         playbackController.snapshot,
         stageMode,
         queueRepository.observeQueue(),
-        episodeToggleState,
+        episodeMetadataState,
         settingsRepository.observeSettings(),
-    ) { snapshot, mode, queue, toggleState, settings ->
+    ) { snapshot, mode, queue, metadata, settings ->
         val episodeId = snapshot.currentEpisode?.id
-        val resolvedFavorite = toggleState.optimisticFavorite
+        val resolvedFavorite = metadata.optimisticFavorite
             ?.takeIf { it.first == episodeId }
             ?.second
-            ?: toggleState.episode?.isStarred
+            ?: metadata.episode?.isStarred
             ?: (snapshot.currentEpisode?.isStarred == true)
-        val resolvedBookmarked = toggleState.optimisticBookmark
+        val resolvedBookmarked = metadata.optimisticBookmark
             ?.takeIf { it.first == episodeId }
             ?.second
-            ?: toggleState.bookmarks.isNotEmpty()
+            ?: metadata.bookmarks.isNotEmpty()
+        val resolvedDownloaded = metadata.episode?.isDownloaded
+            ?: (snapshot.currentEpisode?.isDownloaded == true)
+        val isDownloading = episodeId != null && episodeId in metadata.downloadState.downloadingIds
+        val resolvedDownloadError = metadata.downloadState.errorByEpisode
+            ?.takeIf { it.first == episodeId }
+            ?.second
         NowPlayingUiState(
             snapshot = snapshot,
             stageMode = mode,
             upNext = queue,
-            bookmarks = toggleState.bookmarks,
+            bookmarks = metadata.bookmarks,
             isFavorite = resolvedFavorite,
             isBookmarked = resolvedBookmarked,
-            actionFeedback = toggleState.feedback,
+            isDownloaded = resolvedDownloaded,
+            isDownloading = isDownloading,
+            downloadErrorMessage = resolvedDownloadError,
             skipBackwardSeconds = settings.skipBackwardSeconds,
             skipForwardSeconds = settings.skipForwardSeconds,
         )
@@ -184,11 +205,19 @@ class NowPlayingViewModel(
         val episode = playbackController.snapshot.value.currentEpisode
             ?: uiState.value.snapshot.currentEpisode
             ?: return
-        val nextFavorite = !uiState.value.isFavorite
+        val currentFavorite = optimisticFavorite.value
+            ?.takeIf { it.first == episode.id }
+            ?.second
+            ?: if (uiState.value.snapshot.currentEpisode?.id == episode.id) {
+                uiState.value.isFavorite
+            } else {
+                episode.isStarred
+            }
+        val nextFavorite = !currentFavorite
         val requestSeq = ++favoriteRequestSeq
         optimisticFavorite.value = episode.id to nextFavorite
         viewModelScope.launch {
-            val _ = runCatching {
+            val _ = runCatchingCancellable {
                 episodeRepository.ensureEpisodeStored(episode)
                 episodeRepository.toggleStarred(episode.id)
                 withTimeoutOrNull(800L) {
@@ -206,17 +235,19 @@ class NowPlayingViewModel(
         val episode = snapshot.currentEpisode
             ?: uiState.value.snapshot.currentEpisode
             ?: return
-        val nextBookmarked = !uiState.value.isBookmarked
-        val timestamp = formatDuration(snapshot.positionMs)
+        val currentBookmarked = optimisticBookmark.value
+            ?.takeIf { it.first == episode.id }
+            ?.second
+            ?: if (uiState.value.snapshot.currentEpisode?.id == episode.id) {
+                uiState.value.isBookmarked
+            } else {
+                false
+            }
+        val nextBookmarked = !currentBookmarked
         val requestSeq = ++bookmarkRequestSeq
         optimisticBookmark.value = episode.id to nextBookmarked
-        showActionFeedback(
-            isSaved = nextBookmarked,
-            label = if (nextBookmarked) "Bookmarked" else "Bookmark removed",
-            detail = if (nextBookmarked) "Saved at $timestamp" else null,
-        )
         viewModelScope.launch {
-            val _ = runCatching {
+            val _ = runCatchingCancellable {
                 episodeRepository.ensureEpisodeStored(episode)
                 val added = episodeRepository.toggleBookmark(
                     episodeId = episode.id,
@@ -240,13 +271,8 @@ class NowPlayingViewModel(
         val positionMs = snapshot.positionMs
         val timestamp = formatDuration(positionMs)
         val title = "Bookmark at $timestamp"
-        showActionFeedback(
-            isSaved = true,
-            label = "Bookmarked",
-            detail = "Saved at $timestamp",
-        )
         viewModelScope.launch {
-            val _ = runCatching {
+            val _ = runCatchingCancellable {
                 episodeRepository.ensureEpisodeStored(episode)
                 episodeRepository.addBookmark(
                     episodeId = episode.id,
@@ -257,10 +283,52 @@ class NowPlayingViewModel(
         }
     }
 
-    fun dismissActionFeedback() {
-        feedbackJob?.cancel()
-        feedbackJob = null
-        actionFeedback.value = null
+    fun toggleDownloadCurrentEpisode() {
+        val episode = playbackController.snapshot.value.currentEpisode ?: return
+        if (episode.id in episodeRepository.downloadingEpisodeIds.value) return
+        if (!pendingDownloadIds.add(episode.id)) return
+        dismissDownloadError()
+        viewModelScope.launch {
+            try {
+                val isCurrentlyDownloaded = episodeRepository.observeEpisode(episode.id).first()?.isDownloaded
+                    ?: episode.isDownloaded
+                if (isCurrentlyDownloaded) {
+                    runCatchingCancellable {
+                        episodeRepository.deleteDownload(episode.id)
+                    }.onFailure { error ->
+                        showDownloadError(
+                            episodeId = episode.id,
+                            message = error.message?.takeIf { it.isNotBlank() } ?: "Couldn't remove download",
+                        )
+                    }
+                    return@launch
+                }
+                runCatchingCancellable {
+                    episodeRepository.ensureEpisodeStored(episode)
+                }.onFailure { error ->
+                    showDownloadError(
+                        episodeId = episode.id,
+                        message = error.message?.takeIf { it.isNotBlank() } ?: "Couldn't download episode",
+                    )
+                    return@launch
+                }
+                if (episode.id in episodeRepository.downloadingEpisodeIds.value) return@launch
+                episodeRepository.downloadEpisode(episode.id).onFailure { error ->
+                    showDownloadError(
+                        episodeId = episode.id,
+                        message = error.message?.takeIf { it.isNotBlank() } ?: "Couldn't download episode",
+                    )
+                }
+            } finally {
+                pendingDownloadIds.remove(episode.id)
+            }
+        }
+    }
+
+    fun dismissDownloadError() {
+        downloadErrorJob?.cancel()
+        downloadErrorJob = null
+        downloadErrorMessage.value = null
     }
 
     fun playQueueEpisode(episode: Episode) {
@@ -289,24 +357,15 @@ class NowPlayingViewModel(
         }
     }
 
-    private fun showActionFeedback(
-        isSaved: Boolean,
-        label: String,
-        detail: String?,
-    ) {
-        feedbackJob?.cancel()
-        feedbackCounter += 1L
-        val feedback = NowPlayingActionFeedback(
-            id = feedbackCounter,
-            isSaved = isSaved,
-            label = label,
-            detail = detail,
-        )
-        actionFeedback.value = feedback
-        feedbackJob = viewModelScope.launch {
-            delay(2_200L)
-            if (actionFeedback.value?.id == feedback.id) {
-                actionFeedback.value = null
+    private fun showDownloadError(episodeId: String, message: String) {
+        if (playbackController.snapshot.value.currentEpisode?.id != episodeId) return
+        downloadErrorJob?.cancel()
+        val requestSeq = ++downloadErrorSeq
+        downloadErrorMessage.value = episodeId to message
+        downloadErrorJob = viewModelScope.launch {
+            delay(3_500L)
+            if (downloadErrorSeq == requestSeq) {
+                downloadErrorMessage.value = null
             }
         }
     }

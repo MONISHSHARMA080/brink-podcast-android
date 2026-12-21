@@ -96,7 +96,7 @@ class PodcastDetailViewModel(
                     bookmarkedEpisodeIds = bookmarks.mapTo(mutableSetOf()) { it.episodeId },
                     downloadingEpisodeIds = downloadingIds,
                     downloadFailureTicks = failureTicks,
-                    isSubscribed = localPodcast != null,
+                    isSubscribed = localPodcast?.isSubscribed == true,
                 )
             }
             combine(
@@ -136,9 +136,10 @@ class PodcastDetailViewModel(
         updatingSub: Boolean,
     ): PodcastDetailUiState {
         val localPodcast = base.podcast
-        val effectiveFeedUrl = localPodcast?.feedUrl?.let(::normalizeFeedUrl) ?: currentHints.feedUrl
+        val effectiveFeedUrl = localPodcast?.feedUrl?.takeIf { it.isNotBlank() }?.let(::normalizeFeedUrl)
+            ?: currentHints.feedUrl
         val hintArtwork = currentHints.artworkUrlHint?.trim().orEmpty()
-        if (localPodcast != null) {
+        if (localPodcast?.isSubscribed == true) {
             val effectivePodcast = if (localPodcast.artworkUrl.isBlank() && hintArtwork.isNotBlank()) {
                 localPodcast.copy(artworkUrl = hintArtwork)
             } else {
@@ -163,7 +164,7 @@ class PodcastDetailViewModel(
             }
         }
         return base.copy(
-            podcast = previewPodcast ?: currentHints.toPlaceholderPodcast(podcastId),
+            podcast = previewPodcast ?: currentHints.toPlaceholderPodcast(podcastId) ?: localPodcast,
             episodes = preview.preview?.episodes.orEmpty(),
             isSubscribed = false,
             isRefreshing = refreshing,
@@ -229,7 +230,7 @@ class PodcastDetailViewModel(
         previewTriggerJob?.cancel()
         previewTriggerJob = viewModelScope.launch {
             val localPodcast = podcastRepository.observePodcast(podcastId).firstOrNull()
-            if (localPodcast == null && activePodcastId.value == podcastId) {
+            if (localPodcast?.isSubscribed != true && activePodcastId.value == podcastId) {
                 ensurePreviewLoaded(feedUrl)
             }
         }
@@ -279,7 +280,7 @@ class PodcastDetailViewModel(
         val current = uiState.value
         if (current.isSubscribed) return true
         val podcastId = activePodcastId.value
-        if (podcastId != null && podcastRepository.observePodcast(podcastId).firstOrNull() != null) {
+        if (podcastId != null && podcastRepository.observePodcast(podcastId).firstOrNull()?.isSubscribed == true) {
             return true
         }
         val targetFeedUrl = current.feedUrl ?: hints.value.feedUrl ?: current.podcast?.feedUrl

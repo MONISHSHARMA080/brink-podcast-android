@@ -21,7 +21,6 @@ import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -34,9 +33,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ListAlt
 import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.Bedtime
-import androidx.compose.material.icons.rounded.Bookmark
-import androidx.compose.material.icons.rounded.BookmarkBorder
+import androidx.compose.material.icons.rounded.DownloadDone
+import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Headphones
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.MoreHoriz
@@ -45,6 +45,7 @@ import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -89,7 +90,7 @@ internal fun NowPlayingTopBar(
     inkColor: Color,
     sleepTimerRemainingMs: Long?,
     onDismiss: () -> Unit,
-    onOpenPodcast: () -> Unit,
+    onOpenEpisodeDetails: () -> Unit,
     onOpenChapters: () -> Unit,
     onOpenAudioOutput: () -> Unit,
     onOpenSleepTimer: () -> Unit,
@@ -97,6 +98,9 @@ internal fun NowPlayingTopBar(
     onShareEpisode: () -> Unit,
     modifier: Modifier = Modifier,
     topCanvasLuminance: Float = if (isLightCanvas) 1f else 0f,
+    isDownloaded: Boolean = false,
+    isDownloading: Boolean = false,
+    onToggleDownload: () -> Unit = {},
 ) {
     var showMoreMenu by remember { mutableStateOf(false) }
     val circleFill = when {
@@ -110,7 +114,6 @@ internal fun NowPlayingTopBar(
         else -> Color.White.copy(alpha = 0.24f)
     }
     val accentBrink = LocalBrinkColors.current.accentBrink
-    val sleepLabel = sleepTimerRemainingMs?.let { "Sleep Timer · ${formatDuration(it)}" } ?: "Sleep Timer"
 
     Row(
         modifier = modifier
@@ -149,60 +152,109 @@ internal fun NowPlayingTopBar(
                         .background(accentBrink),
                 )
             }
-            LiquidGlassDropdownMenu(
+            NowPlayingMoreMenu(
                 expanded = showMoreMenu,
+                sleepTimerRemainingMs = sleepTimerRemainingMs,
+                isDownloaded = isDownloaded,
+                isDownloading = isDownloading,
                 onDismissRequest = { showMoreMenu = false },
-            ) {
-                LiquidGlassMenuItem(
-                    text = "Show Details",
-                    icon = Icons.Outlined.Info,
-                    onClick = {
-                        showMoreMenu = false
-                        onOpenPodcast()
-                    },
-                )
-                LiquidGlassMenuItem(
-                    text = "Chapters & Bookmarks",
-                    icon = Icons.AutoMirrored.Rounded.ListAlt,
-                    onClick = {
-                        showMoreMenu = false
-                        onOpenChapters()
-                    },
-                )
-                LiquidGlassMenuItem(
-                    text = "Playback Speed & Effects",
-                    icon = Icons.Rounded.Tune,
-                    onClick = {
-                        showMoreMenu = false
-                        onOpenOptions()
-                    },
-                )
-                LiquidGlassMenuItem(
-                    text = sleepLabel,
-                    icon = Icons.Rounded.Bedtime,
-                    onClick = {
-                        showMoreMenu = false
-                        onOpenSleepTimer()
-                    },
-                )
-                LiquidGlassMenuItem(
-                    text = "Audio Output",
-                    icon = Icons.Rounded.Headphones,
-                    onClick = {
-                        showMoreMenu = false
-                        onOpenAudioOutput()
-                    },
-                )
-                LiquidGlassMenuItem(
-                    text = "Share Episode",
-                    icon = Icons.Rounded.Share,
-                    onClick = {
-                        showMoreMenu = false
-                        onShareEpisode()
-                    },
-                )
-            }
+                onOpenEpisodeDetails = onOpenEpisodeDetails,
+                onToggleDownload = onToggleDownload,
+                onOpenChapters = onOpenChapters,
+                onOpenOptions = onOpenOptions,
+                onOpenSleepTimer = onOpenSleepTimer,
+                onOpenAudioOutput = onOpenAudioOutput,
+                onShareEpisode = onShareEpisode,
+            )
         }
+    }
+}
+
+@Composable
+private fun NowPlayingMoreMenu(
+    expanded: Boolean,
+    sleepTimerRemainingMs: Long?,
+    isDownloaded: Boolean,
+    isDownloading: Boolean,
+    onDismissRequest: () -> Unit,
+    onOpenEpisodeDetails: () -> Unit,
+    onToggleDownload: () -> Unit,
+    onOpenChapters: () -> Unit,
+    onOpenOptions: () -> Unit,
+    onOpenSleepTimer: () -> Unit,
+    onOpenAudioOutput: () -> Unit,
+    onShareEpisode: () -> Unit,
+) {
+    val sleepLabel = sleepTimerRemainingMs?.let { "Sleep Timer · ${formatDuration(it)}" } ?: "Sleep Timer"
+    LiquidGlassDropdownMenu(
+        expanded = expanded,
+        onDismissRequest = onDismissRequest,
+    ) {
+        LiquidGlassMenuItem(
+            text = "Episode Details",
+            icon = Icons.Outlined.Info,
+            onClick = {
+                onDismissRequest()
+                onOpenEpisodeDetails()
+            },
+        )
+        LiquidGlassMenuItem(
+            text = when {
+                isDownloading -> "Downloading…"
+                isDownloaded -> "Remove Download"
+                else -> "Download Episode"
+            },
+            icon = if (isDownloaded && !isDownloading) {
+                Icons.Rounded.DownloadDone
+            } else {
+                Icons.Rounded.ArrowDownward
+            },
+            enabled = !isDownloading,
+            onClick = {
+                onDismissRequest()
+                onToggleDownload()
+            },
+        )
+        LiquidGlassMenuItem(
+            text = "Chapters & Bookmarks",
+            icon = Icons.AutoMirrored.Rounded.ListAlt,
+            onClick = {
+                onDismissRequest()
+                onOpenChapters()
+            },
+        )
+        LiquidGlassMenuItem(
+            text = "Playback Speed & Effects",
+            icon = Icons.Rounded.Tune,
+            onClick = {
+                onDismissRequest()
+                onOpenOptions()
+            },
+        )
+        LiquidGlassMenuItem(
+            text = sleepLabel,
+            icon = Icons.Rounded.Bedtime,
+            onClick = {
+                onDismissRequest()
+                onOpenSleepTimer()
+            },
+        )
+        LiquidGlassMenuItem(
+            text = "Audio Output",
+            icon = Icons.Rounded.Headphones,
+            onClick = {
+                onDismissRequest()
+                onOpenAudioOutput()
+            },
+        )
+        LiquidGlassMenuItem(
+            text = "Share Episode",
+            icon = Icons.Rounded.Share,
+            onClick = {
+                onDismissRequest()
+                onShareEpisode()
+            },
+        )
     }
 }
 
@@ -312,18 +364,27 @@ internal fun BrinkFlatScrubber(
 }
 
 @Composable
-internal fun NowPlayingActionFeedbackOverlay(
+internal fun NowPlayingDownloadErrorOverlay(
     backdrop: Backdrop,
-    feedback: NowPlayingActionFeedback?,
-    onOpenBookmarks: () -> Unit,
+    errorMessage: String?,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val accentBrink = LocalBrinkColors.current.accentBrink
+    val colors = LocalBrinkColors.current
+    val isDark = LocalIsDarkTheme.current
+    var lastErrorMessage by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(errorMessage) {
+        if (errorMessage != null) {
+            lastErrorMessage = errorMessage
+        }
+    }
+    val displayedMessage = errorMessage ?: lastErrorMessage
+    val pillTint = colors.bgSheet.copy(alpha = if (isDark) 0.88f else 0.94f)
+    val rimColor = if (isDark) Color.White.copy(alpha = 0.22f) else Color.Black.copy(alpha = 0.10f)
 
     Box(modifier = modifier.fillMaxSize()) {
         AnimatedVisibility(
-            visible = feedback != null,
+            visible = errorMessage != null,
             enter = fadeIn(tween(180)) +
                 slideInVertically(
                     animationSpec = spring(dampingRatio = 0.80f, stiffness = 460f),
@@ -342,106 +403,40 @@ internal fun NowPlayingActionFeedbackOverlay(
                 .padding(horizontal = 20.dp)
                 .padding(bottom = 86.dp),
         ) {
-            feedback?.let { active ->
-                ActionFeedbackPreviewPill(
+            displayedMessage?.let { text ->
+                LiquidGlassSurface(
                     backdrop = backdrop,
-                    feedback = active,
-                    accentBrink = accentBrink,
-                    onOpenBookmarks = onOpenBookmarks,
-                    onDismiss = onDismiss,
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun ActionFeedbackPreviewPill(
-    backdrop: Backdrop,
-    feedback: NowPlayingActionFeedback,
-    accentBrink: Color,
-    onOpenBookmarks: () -> Unit,
-    onDismiss: () -> Unit,
-) {
-    val colors = LocalBrinkColors.current
-    val isDark = LocalIsDarkTheme.current
-    val isBookmarkSaved = feedback.isSaved
-    val icon = if (isBookmarkSaved) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder
-    val iconTint = if (isBookmarkSaved) accentBrink else colors.textPrimary.copy(alpha = 0.78f)
-    val pillTint = colors.bgSheet.copy(alpha = if (isDark) 0.86f else 0.92f)
-    val rimColor = if (isDark) Color.White.copy(alpha = 0.22f) else Color.Black.copy(alpha = 0.10f)
-    val viewChipBg = if (isDark) Color.White.copy(alpha = 0.14f) else Color.Black.copy(alpha = 0.08f)
-
-    LiquidGlassSurface(
-        backdrop = backdrop,
-        shape = CircleShape,
-        tintOverride = pillTint,
-        contentColor = colors.textPrimary,
-        modifier = Modifier
-            .border(0.75.dp, rimColor, CircleShape)
-            .clip(CircleShape)
-            .clickable {
-                onDismiss()
-                if (isBookmarkSaved) {
-                    onOpenBookmarks()
-                }
-            },
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = iconTint,
-                modifier = Modifier.size(19.dp),
-            )
-            Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                Text(
-                    text = feedback.label,
-                    style = TextStyle(
-                        fontSize = 13.5.sp,
-                        lineHeight = 16.sp,
-                        fontWeight = FontWeight.SemiBold,
-                    ),
-                    color = colors.textPrimary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                if (!feedback.detail.isNullOrBlank()) {
-                    Text(
-                        text = feedback.detail,
-                        style = tabularTextStyle(
-                            TextStyle(
-                                fontSize = 11.5.sp,
-                                lineHeight = 14.sp,
+                    shape = CircleShape,
+                    tintOverride = pillTint,
+                    contentColor = colors.textPrimary,
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .border(0.75.dp, rimColor, CircleShape)
+                            .clickable(role = Role.Button, onClick = onDismiss)
+                            .padding(horizontal = 16.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.ErrorOutline,
+                            contentDescription = null,
+                            tint = colors.textPrimary,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Text(
+                            text = text,
+                            style = TextStyle(
+                                fontSize = 13.sp,
+                                lineHeight = 16.sp,
                                 fontWeight = FontWeight.Medium,
                             ),
-                        ),
-                        color = colors.textPrimary.copy(alpha = 0.70f),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
-            if (isBookmarkSaved) {
-                Box(
-                    modifier = Modifier
-                        .clip(CircleShape)
-                        .background(viewChipBg)
-                        .padding(horizontal = 10.dp, vertical = 4.dp),
-                ) {
-                    Text(
-                        text = "View ›",
-                        style = TextStyle(
-                            fontSize = 11.5.sp,
-                            lineHeight = 14.sp,
-                            fontWeight = FontWeight.SemiBold,
-                        ),
-                        color = colors.textPrimary,
-                    )
+                            color = colors.textPrimary,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                 }
             }
         }
