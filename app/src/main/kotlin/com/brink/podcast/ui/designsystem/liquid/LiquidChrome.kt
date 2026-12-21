@@ -65,12 +65,14 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -492,6 +494,7 @@ fun LiquidBottomChromeScrim(
             ),
         )
     }
+
     Box(
         modifier = modifier
             .fillMaxWidth()
@@ -522,6 +525,10 @@ fun <T> LiquidBottomDock(
     val colors = LocalBrinkColors.current
     val activeTabItem = primaryTabs.firstOrNull { it.route == selectedRoute } ?: primaryTabs.first()
     val searchSlotEndPadding = 70.dp
+    val isPlayerTransitionActive = isPlayerSharedTransitionActive(
+        sharedTransitionScope = sharedTransitionScope,
+        animatedVisibilityScope = playerVisibilityScope,
+    )
 
     Box(modifier = modifier.fillMaxWidth()) {
         AnimatedContent(
@@ -552,6 +559,7 @@ fun <T> LiquidBottomDock(
                         onClick = onExpandDock,
                         size = 60.dp,
                         iconSize = 22.dp,
+                        bypassBackdrop = isPlayerTransitionActive,
                     )
 
                     if (hasActiveEpisode) {
@@ -595,6 +603,7 @@ fun <T> LiquidBottomDock(
                         primaryTabs = primaryTabs,
                         selectedRoute = selectedRoute,
                         onSelectRoute = onSelectRoute,
+                        bypassBackdrop = isPlayerTransitionActive,
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(end = searchSlotEndPadding),
@@ -611,6 +620,7 @@ fun <T> LiquidBottomDock(
             onClick = { onSelectRoute(searchTab.route) },
             size = 60.dp,
             iconSize = 22.dp,
+            bypassBackdrop = isPlayerTransitionActive,
             modifier = Modifier.align(Alignment.BottomEnd),
         )
     }
@@ -716,20 +726,14 @@ fun LiquidMiniPlayer(
     val currentOnSkipBackward by rememberUpdatedState(onSkipBackward)
     var dragAccumulated by remember { mutableFloatStateOf(0f) }
 
-    val containerCornerState = rememberTransitionCornerRadiusState(
-        animatedVisibilityScope = playerVisibilityScope,
-        visibleRadius = 29.dp,
-        hiddenRadius = 0.dp,
-        label = "miniPlayerContainerCorner",
+    val windowSize = LocalWindowInfo.current.containerSize
+    val density = LocalDensity.current
+    val expandedArtworkWidth = with(density) { windowSize.width.toDp() }.coerceAtLeast(120.dp)
+    val containerOverlayClip = rememberContainerPillOverlayClip(windowHeightPx = windowSize.height)
+    val artworkOverlayClip = rememberArtworkCornerOverlayClip(
+        expandedWidth = expandedArtworkWidth,
+        expandedRadius = 0.dp,
     )
-    val artworkCornerState = rememberTransitionCornerRadiusState(
-        animatedVisibilityScope = playerVisibilityScope,
-        visibleRadius = 12.dp,
-        hiddenRadius = 0.dp,
-        label = "miniPlayerArtworkCorner",
-    )
-    val containerOverlayClip = rememberDynamicOverlayClip { containerCornerState.value }
-    val artworkOverlayClip = rememberDynamicOverlayClip { artworkCornerState.value }
     val shape = RoundedCornerShape(29.dp)
     val artworkShape = RoundedCornerShape(12.dp)
     val subtitle = formatMiniPlayerSubtitle(episode = episode, snapshot = snapshot)
@@ -740,7 +744,7 @@ fun LiquidMiniPlayer(
     )
     LiquidGlassSurface(
         backdrop = backdrop,
-        shape = shape,
+        shape = if (isTransitionActive) RectangleShape else shape,
         glassinessOverride = glassinessOverride,
         contentColor = colors.textPrimary,
         bypassBackdrop = isTransitionActive,
