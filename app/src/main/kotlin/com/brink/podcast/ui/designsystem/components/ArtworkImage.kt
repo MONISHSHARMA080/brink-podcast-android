@@ -39,7 +39,6 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
@@ -196,7 +195,6 @@ fun ArtworkImage(
     contentDescription: String?,
     modifier: Modifier = Modifier,
     podcastTitle: String = "",
-    @Suppress("UNUSED_PARAMETER") fallbackIconSize: Dp = 32.dp,
 ) {
     val showLabel = podcastTitle.ifBlank { contentDescription.orEmpty() }
     val showKind = resolveEditorialShowKind(seedId = seedId, title = showLabel)

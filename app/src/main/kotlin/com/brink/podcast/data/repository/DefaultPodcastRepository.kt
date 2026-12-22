@@ -25,14 +25,11 @@ import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 import javax.xml.XMLConstants
 
-@Suppress("TooGenericExceptionCaught")
 internal inline fun <R> runCatchingCancellable(block: () -> R): Result<R> =
-    try {
-        Result.success(block())
-    } catch (ce: CancellationException) {
-        throw ce
-    } catch (e: Exception) {
-        Result.failure(e)
+    runCatching(block).onFailure { error ->
+        if (error is CancellationException || error !is Exception) {
+            throw error
+        }
     }
 
 @SingleIn(AppScope::class)
