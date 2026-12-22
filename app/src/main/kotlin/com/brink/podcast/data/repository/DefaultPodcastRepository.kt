@@ -14,7 +14,6 @@ import com.brink.podcast.data.source.network.PodcastNetworkDataSource
 import dev.zacsweers.metro.ContributesBinding
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOn
@@ -23,17 +22,6 @@ import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
-import javax.xml.XMLConstants
-
-@Suppress("TooGenericExceptionCaught")
-internal inline fun <R> runCatchingCancellable(block: () -> R): Result<R> =
-    try {
-        Result.success(block())
-    } catch (ce: CancellationException) {
-        throw ce
-    } catch (e: Exception) {
-        Result.failure(e)
-    }
 
 @SingleIn(AppScope::class)
 @ContributesBinding(AppScope::class)
@@ -62,7 +50,7 @@ class DefaultPodcastRepository(
 
     override suspend fun fetchPodcastPreview(feedUrl: String): Result<PodcastPreview> =
         withContext(ioDispatcher) {
-            runCatchingCancellable {
+            runCatching {
                 val parsed = networkDataSource.fetchFeed(normalizeFeedUrl(feedUrl))
                 PodcastPreview(
                     podcast = parsed.podcast.copy(isSubscribed = false),
@@ -73,7 +61,7 @@ class DefaultPodcastRepository(
 
     override suspend fun subscribeByFeedUrl(feedUrl: String): Result<Podcast> =
         withContext(ioDispatcher) {
-            runCatchingCancellable {
+            runCatching {
                 val parsed = networkDataSource.fetchFeed(normalizeFeedUrl(feedUrl))
                 val existingPodcast = podcastDao.getPodcast(parsed.podcast.id)
                 val mergedArtworkUrl = parsed.podcast.artworkUrl.ifBlank {
@@ -120,7 +108,7 @@ class DefaultPodcastRepository(
 
     override suspend fun refreshPodcast(podcastId: String): Result<Unit> =
         withContext(ioDispatcher) {
-            runCatchingCancellable {
+            runCatching {
                 val podcast = podcastDao.getPodcast(podcastId)
                     ?: error("Podcast not found: $podcastId")
                 val _ = subscribeByFeedUrl(podcast.feedUrl).getOrThrow()
@@ -130,7 +118,7 @@ class DefaultPodcastRepository(
 
     override suspend fun refreshAllPodcasts(): Result<Unit> =
         withContext(ioDispatcher) {
-            runCatchingCancellable {
+            runCatching {
                 val podcasts = podcastDao.getAllPodcasts()
                 var succeededCount = 0
                 var firstFailure: Throwable? = null
@@ -182,16 +170,16 @@ class DefaultPodcastRepository(
 
     override suspend fun searchDirectory(query: String): Result<List<DirectoryPodcast>> =
         withContext(ioDispatcher) {
-            runCatchingCancellable {
+            runCatching {
                 networkDataSource.searchDirectory(query)
             }
         }
 
     override suspend fun fetchTopPodcasts(countryCode: String, limit: Int): Result<List<ChartPodcast>> =
         withContext(ioDispatcher) {
-            runCatchingCancellable {
+            runCatching {
                 val key = "${countryCode.trim().lowercase()}_$limit"
-                topChartsCache[key]?.let { return@runCatchingCancellable it }
+                topChartsCache[key]?.let { return@runCatching it }
                 val fetched = networkDataSource.fetchTopPodcasts(countryCode = countryCode, limit = limit)
                 if (fetched.isNotEmpty()) {
                     topChartsCache[key] = fetched
@@ -202,8 +190,8 @@ class DefaultPodcastRepository(
 
     override suspend fun lookupPodcastById(appleId: String): Result<DirectoryPodcast> =
         withContext(ioDispatcher) {
-            runCatchingCancellable {
-                lookupCache[appleId]?.let { return@runCatchingCancellable it }
+            runCatching {
+                lookupCache[appleId]?.let { return@runCatching it }
                 val resolved = networkDataSource.lookupPodcastById(appleId)
                     ?: error("Could not resolve podcast feed")
                 lookupCache[appleId] = resolved

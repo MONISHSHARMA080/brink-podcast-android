@@ -5,7 +5,6 @@ import androidx.lifecycle.viewModelScope
 import com.brink.podcast.data.repository.EpisodeRepository
 import com.brink.podcast.data.repository.QueueRepository
 import com.brink.podcast.data.repository.SettingsRepository
-import com.brink.podcast.data.repository.runCatchingCancellable
 import com.brink.podcast.ui.designsystem.components.formatDuration
 import com.brink.podcast.model.AppScope
 import com.brink.podcast.model.Bookmark
@@ -217,7 +216,7 @@ class NowPlayingViewModel(
         val requestSeq = ++favoriteRequestSeq
         optimisticFavorite.value = episode.id to nextFavorite
         viewModelScope.launch {
-            val _ = runCatchingCancellable {
+            val _ = runCatching {
                 episodeRepository.ensureEpisodeStored(episode)
                 episodeRepository.toggleStarred(episode.id)
                 withTimeoutOrNull(800L) {
@@ -247,7 +246,7 @@ class NowPlayingViewModel(
         val requestSeq = ++bookmarkRequestSeq
         optimisticBookmark.value = episode.id to nextBookmarked
         viewModelScope.launch {
-            val _ = runCatchingCancellable {
+            val _ = runCatching {
                 episodeRepository.ensureEpisodeStored(episode)
                 val added = episodeRepository.toggleBookmark(
                     episodeId = episode.id,
@@ -272,7 +271,7 @@ class NowPlayingViewModel(
         val timestamp = formatDuration(positionMs)
         val title = "Bookmark at $timestamp"
         viewModelScope.launch {
-            val _ = runCatchingCancellable {
+            val _ = runCatching {
                 episodeRepository.ensureEpisodeStored(episode)
                 episodeRepository.addBookmark(
                     episodeId = episode.id,
@@ -293,7 +292,7 @@ class NowPlayingViewModel(
                 val isCurrentlyDownloaded = episodeRepository.observeEpisode(episode.id).first()?.isDownloaded
                     ?: episode.isDownloaded
                 if (isCurrentlyDownloaded) {
-                    runCatchingCancellable {
+                    runCatching {
                         episodeRepository.deleteDownload(episode.id)
                     }.onFailure { error ->
                         showDownloadError(
@@ -303,7 +302,7 @@ class NowPlayingViewModel(
                     }
                     return@launch
                 }
-                runCatchingCancellable {
+                runCatching {
                     episodeRepository.ensureEpisodeStored(episode)
                 }.onFailure { error ->
                     showDownloadError(

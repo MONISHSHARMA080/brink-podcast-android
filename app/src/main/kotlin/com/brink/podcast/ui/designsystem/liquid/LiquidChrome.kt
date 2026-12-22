@@ -1,5 +1,3 @@
-@file:Suppress("MatchingDeclarationName")
-
 package com.brink.podcast.ui.designsystem.liquid
 
 import android.os.Build
@@ -109,12 +107,6 @@ import com.kyant.backdrop.highlight.HighlightStyle
 import com.kyant.backdrop.shadow.InnerShadow
 import com.kyant.backdrop.shadow.Shadow
 import kotlin.math.roundToInt
-
-data class LiquidTabItem<T>(
-    val route: T,
-    val label: String,
-    val icon: ImageVector,
-)
 
 private val MiniPlayerShape = RoundedCornerShape(29.dp)
 private val MiniPlayerArtworkShape = RoundedCornerShape(12.dp)

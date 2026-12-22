@@ -47,6 +47,16 @@ if [ -d "$KOTLIN_ROOT" ]; then
     done < <(find "$KOTLIN_ROOT" -type f -name '*.kt' -print0 | sort -z)
 fi
 
+echo "==> Checking for forbidden @Suppress/@SuppressWarnings/@SuppressLint annotations under app/src"
+if [ -d "app/src" ]; then
+    while IFS= read -r -d '' kt_file; do
+        while IFS=: read -r lineno match_text; do
+            [ -n "$lineno" ] || continue
+            emit_error "$kt_file" "$lineno" "Forbidden suppression annotation (${match_text}); fix the underlying issue instead."
+        done < <(grep -Eno '@([A-Za-z]+:)?([A-Za-z0-9_.]+\.)?(Suppress|SuppressWarnings|SuppressLint)\b' "$kt_file" || true)
+    done < <(find "app/src" -type f -name '*.kt' -print0 | sort -z)
+fi
+
 check_line() {
     local file="$1"
     local lineno="$2"

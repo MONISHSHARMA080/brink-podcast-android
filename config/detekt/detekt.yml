@@ -37,11 +37,29 @@ complexity:
     allowedDepth: 4
 
 style:
+  ForbiddenAnnotation:
+    active: true
+    annotations:
+      - value: 'kotlin.Suppress'
+        reason: '@Suppress is forbidden in this codebase; fix the underlying issue instead.'
+      - value: 'java.lang.SuppressWarnings'
+        reason: '@SuppressWarnings is forbidden in this codebase; fix the underlying issue instead.'
+      - value: 'android.annotation.SuppressLint'
+        reason: '@SuppressLint is forbidden in this codebase; fix the underlying issue instead.'
   ForbiddenComment:
     active: true
     comments:
       - value: '.*'
         reason: 'Comments are forbidden in this codebase.'
+  ForbiddenSuppress:
+    active: true
+    rules:
+      - 'ForbiddenAnnotation'
+      - 'ForbiddenComment'
+      - 'ALL'
+      - 'all'
+      - 'All'
+      - 'style'
   MagicNumber:
     active: false
   MaxLineLength:
