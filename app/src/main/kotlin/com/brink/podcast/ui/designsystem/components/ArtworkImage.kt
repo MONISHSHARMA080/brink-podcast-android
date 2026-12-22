@@ -7,9 +7,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
@@ -57,7 +55,6 @@ private val EmeraldAcquired = Color(0xFF00633B)
 private val EmeraldAcquiredTop = Color(0xFF00683E)
 private val EmeraldAcquiredBottom = Color(0xFF005834)
 private val GoldRolex = Color(0xFFE5C158)
-private val GoldRolexShadow = Color(0xFFB5923D)
 private val DecoderSageTop = Color(0xFFD6DBD4)
 private val DecoderSageBottom = Color(0xFFC8CEC6)
 private val DecoderChartreuse = Color(0xFFC5DF00)
@@ -222,55 +219,6 @@ fun ArtworkImage(
             RemoteArtworkOverlay(
                 url = url,
                 contentDescription = contentDescription,
-                onLoadSuccess = { remoteLoaded = true },
-                onLoadError = { remoteLoaded = false },
-                modifier = Modifier.fillMaxSize(),
-            )
-        }
-    }
-}
-
-@Composable
-fun EpisodeHeroArtwork(
-    url: String,
-    seedId: String,
-    podcastTitle: String,
-    episodeTitle: String,
-    modifier: Modifier = Modifier,
-) {
-    val combinedTitle = "$podcastTitle $episodeTitle"
-    val showKind = resolveEditorialShowKind(seedId = seedId, title = combinedTitle)
-    val isRolexEpisode = "rolex" in episodeTitle.lowercase()
-    val hasRemoteUrl = url.isNotBlank()
-    var remoteLoaded by remember(url) { mutableStateOf(false) }
-
-    Box(
-        modifier = modifier,
-        contentAlignment = Alignment.Center,
-    ) {
-        if (!hasRemoteUrl || !remoteLoaded) {
-            if (showKind == EditorialShowKind.Acquired && isRolexEpisode) {
-                RolexSeamlessHeroEmblem(modifier = Modifier.fillMaxSize())
-            } else {
-                EditorialCoverArt(
-                    showKind = showKind,
-                    seedId = seedId,
-                    title = podcastTitle.ifBlank { episodeTitle },
-                    isRolexEpisode = isRolexEpisode,
-                    modifier = Modifier.fillMaxSize(),
-                )
-            }
-        } else {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(artworkAccentColorFor(seedId = seedId, title = combinedTitle)),
-            )
-        }
-        if (hasRemoteUrl) {
-            RemoteArtworkOverlay(
-                url = url,
-                contentDescription = episodeTitle,
                 onLoadSuccess = { remoteLoaded = true },
                 onLoadError = { remoteLoaded = false },
                 modifier = Modifier.fillMaxSize(),
@@ -498,88 +446,6 @@ private fun DecoderEditorialCover(modifier: Modifier = Modifier) {
                 }
             },
     )
-}
-
-@Composable
-private fun RolexSeamlessHeroEmblem(modifier: Modifier = Modifier) {
-    Column(
-        modifier = modifier.padding(top = 32.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
-    ) {
-        Spacer(
-            modifier = Modifier
-                .size(width = 82.dp, height = 70.dp)
-                .drawWithCache {
-                    val w = size.width
-                    val h = size.height
-                    val cx = w * 0.5f
-                    val baseY = h * 0.78f
-                    val baseRx = w * 0.25f
-                    val baseRy = h * 0.092f
-                    val tips = listOf(
-                        Offset(w * 0.11f, h * 0.24f),
-                        Offset(w * 0.30f, h * 0.15f),
-                        Offset(w * 0.50f, h * 0.11f),
-                        Offset(w * 0.70f, h * 0.15f),
-                        Offset(w * 0.89f, h * 0.24f),
-                    )
-                    val baseAnchors = floatArrayOf(
-                        cx - baseRx * 0.84f,
-                        cx - baseRx * 0.44f,
-                        cx,
-                        cx + baseRx * 0.44f,
-                        cx + baseRx * 0.84f,
-                    )
-                    val tipHalfW = w * 0.014f
-                    val rootHalfW = w * 0.052f
-                    val tinePaths = tips.mapIndexed { index, tip ->
-                        val rootX = baseAnchors[index]
-                        Path().apply {
-                            moveTo(rootX - rootHalfW, baseY)
-                            lineTo(tip.x - tipHalfW, tip.y)
-                            lineTo(tip.x + tipHalfW, tip.y)
-                            lineTo(rootX + rootHalfW, baseY)
-                            close()
-                        }
-                    }
-                    val tipBallRadius = w * 0.039f
-                    val tipBallCenters = tips.map { Offset(it.x, it.y - w * 0.012f) }
-                    val outerOvalTopLeft = Offset(cx - baseRx * 1.12f, baseY - baseRy * 0.85f)
-                    val outerOvalSize = Size(baseRx * 2.24f, baseRy * 1.95f)
-                    val midOvalTopLeft = Offset(cx - baseRx * 0.78f, baseY - baseRy * 0.22f)
-                    val midOvalSize = Size(baseRx * 1.56f, baseRy * 0.92f)
-                    val innerOvalTopLeft = Offset(cx - baseRx * 0.62f, baseY - baseRy * 0.06f)
-                    val innerOvalSize = Size(baseRx * 1.24f, baseRy * 0.62f)
-
-                    onDrawBehind {
-                        tinePaths.forEachIndexed { index, tinePath ->
-                            drawPath(path = tinePath, color = GoldRolex)
-                            drawCircle(
-                                color = GoldRolex,
-                                radius = tipBallRadius,
-                                center = tipBallCenters[index],
-                            )
-                        }
-                        drawOval(color = GoldRolex, topLeft = outerOvalTopLeft, size = outerOvalSize)
-                        drawOval(color = GoldRolexShadow, topLeft = midOvalTopLeft, size = midOvalSize)
-                        drawOval(color = EmeraldAcquired, topLeft = innerOvalTopLeft, size = innerOvalSize)
-                    }
-                },
-        )
-        Spacer(modifier = Modifier.height(14.dp))
-        Text(
-            text = "ROLEX",
-            color = Color.White,
-            fontFamily = FontFamily.Serif,
-            fontWeight = FontWeight.Bold,
-            fontSize = 36.sp,
-            lineHeight = 40.sp,
-            letterSpacing = 2.8.sp,
-            textAlign = TextAlign.Center,
-            maxLines = 1,
-        )
-    }
 }
 
 @Composable
