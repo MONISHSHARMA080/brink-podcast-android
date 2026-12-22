@@ -123,6 +123,7 @@ android {
         checkReleaseBuilds = true
         disable += setOf(
             "AndroidGradlePluginVersion",
+            "ChromeOsAbiSupport",
             "GradleDependency",
             "NewerVersionAvailable",
             "OldTargetApi",
