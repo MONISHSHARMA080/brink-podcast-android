@@ -8,11 +8,23 @@ import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.Renderer
 import androidx.media3.exoplayer.RenderersFactory
 import androidx.media3.exoplayer.audio.MediaCodecAudioRenderer
 import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
+import androidx.media3.exoplayer.source.MediaSource
+import androidx.media3.exoplayer.source.ProgressiveMediaSource
+import androidx.media3.extractor.ExtractorsFactory
+import androidx.media3.extractor.flac.FlacExtractor
+import androidx.media3.extractor.mp3.Mp3Extractor
+import androidx.media3.extractor.mp4.FragmentedMp4Extractor
+import androidx.media3.extractor.mp4.Mp4Extractor
+import androidx.media3.extractor.ogg.OggExtractor
+import androidx.media3.extractor.text.SubtitleParser
+import androidx.media3.extractor.ts.AdtsExtractor
+import androidx.media3.extractor.wav.WavExtractor
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
 import com.brink.podcast.MainActivity
@@ -36,6 +48,29 @@ internal fun createAudioOnlyRenderersFactory(context: Context): RenderersFactory
     }
 
 @OptIn(UnstableApi::class)
+internal fun createAudioOnlyMediaSourceFactory(context: Context): MediaSource.Factory =
+    ProgressiveMediaSource.Factory(
+        DefaultDataSource.Factory(context),
+        ExtractorsFactory {
+            arrayOf(
+                Mp3Extractor(),
+                Mp4Extractor(
+                    SubtitleParser.Factory.UNSUPPORTED,
+                    Mp4Extractor.FLAG_EMIT_RAW_SUBTITLE_DATA,
+                ),
+                FragmentedMp4Extractor(
+                    SubtitleParser.Factory.UNSUPPORTED,
+                    FragmentedMp4Extractor.FLAG_EMIT_RAW_SUBTITLE_DATA,
+                ),
+                OggExtractor(),
+                AdtsExtractor(),
+                WavExtractor(),
+                FlacExtractor(),
+            )
+        },
+    )
+
+@OptIn(UnstableApi::class)
 class PodcastPlaybackService : MediaSessionService() {
 
     private var mediaSession: MediaSession? = null
@@ -46,6 +81,7 @@ class PodcastPlaybackService : MediaSessionService() {
         val player: Player = PlaybackPlayerBridge.sharedPlayer ?: ExoPlayer.Builder(
             this,
             createAudioOnlyRenderersFactory(applicationContext),
+            createAudioOnlyMediaSourceFactory(applicationContext),
         )
             .setAudioAttributes(
                 AudioAttributes.Builder()

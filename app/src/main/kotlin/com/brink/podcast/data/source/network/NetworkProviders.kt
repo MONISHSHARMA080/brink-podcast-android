@@ -10,8 +10,6 @@ import io.ktor.client.engine.okhttp.OkHttp
 import io.ktor.client.plugins.DefaultRequest
 import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
-import io.ktor.client.plugins.logging.LogLevel
-import io.ktor.client.plugins.logging.Logging
 import io.ktor.client.request.header
 import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
@@ -44,9 +42,6 @@ object NetworkProviders {
             requestTimeoutMillis = 45_000L
             connectTimeoutMillis = 15_000L
             socketTimeoutMillis = 30_000L
-        }
-        install(Logging) {
-            level = LogLevel.HEADERS
         }
         followRedirects = true
     }

@@ -66,6 +66,7 @@ class Media3PodcastPlaybackController(
     private val exoPlayer: ExoPlayer = ExoPlayer.Builder(
         context.applicationContext,
         createAudioOnlyRenderersFactory(context.applicationContext),
+        createAudioOnlyMediaSourceFactory(context.applicationContext),
     )
         .setLooper(Looper.getMainLooper())
         .setAudioAttributes(
