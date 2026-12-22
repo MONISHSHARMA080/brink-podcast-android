@@ -76,7 +76,10 @@ import com.brink.podcast.ui.designsystem.components.ArtworkCanvasPalette
 import com.brink.podcast.ui.designsystem.components.ArtworkImage
 import com.brink.podcast.ui.designsystem.components.SystemPlatformActions
 import com.brink.podcast.ui.designsystem.components.formatDuration
+import com.brink.podcast.ui.designsystem.components.SeamlessArtworkBackdropCanvas
+import com.brink.podcast.ui.designsystem.components.SeamlessArtworkTopOffset
 import com.brink.podcast.ui.designsystem.components.rememberArtworkCanvasPalette
+import com.brink.podcast.ui.designsystem.components.seamlessArtworkVerticalFeather
 import com.brink.podcast.ui.designsystem.liquid.LiquidGlassTokens
 import com.brink.podcast.ui.designsystem.liquid.LiquidSheetEnter
 import com.brink.podcast.ui.designsystem.liquid.LiquidSheetExit
@@ -592,12 +595,12 @@ private fun NowPlayingArtworkStage(
         val bottomSafePadding = WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom)
             .asPaddingValues()
             .calculateBottomPadding()
-        val artworkTop = topSafePadding + 52.dp
+        val artworkTop = topSafePadding + SeamlessArtworkTopOffset
         val maxArtworkHeight = (maxHeight - artworkTop - bottomSafePadding - 316.dp).coerceAtLeast(120.dp)
         val artworkSize = minOf(maxWidth, maxArtworkHeight)
         val isFullBleedWidth = (maxWidth - artworkSize) < 1.dp
 
-        NowPlayingSeamlessBackdropCanvas(
+        SeamlessArtworkBackdropCanvas(
             palette = palette,
             artworkTop = artworkTop,
             artworkSize = artworkSize,

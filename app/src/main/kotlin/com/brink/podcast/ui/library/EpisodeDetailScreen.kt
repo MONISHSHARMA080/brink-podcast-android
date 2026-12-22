@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -73,7 +74,11 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.brink.podcast.model.Bookmark
 import com.brink.podcast.model.Chapter
-import com.brink.podcast.ui.designsystem.components.EpisodeHeroArtwork
+import com.brink.podcast.ui.designsystem.components.ArtworkCanvasPalette
+import com.brink.podcast.ui.designsystem.components.ArtworkImage
+import com.brink.podcast.ui.designsystem.components.SeamlessArtworkBackdropCanvas
+import com.brink.podcast.ui.designsystem.components.SeamlessArtworkTopOffset
+import com.brink.podcast.ui.designsystem.components.seamlessArtworkVerticalFeather
 import com.brink.podcast.ui.designsystem.components.LiquidDownloadButton
 import com.brink.podcast.ui.designsystem.components.SystemPlatformActions
 import com.brink.podcast.ui.designsystem.components.formatDuration
@@ -177,11 +182,6 @@ internal fun EpisodeDetailContent(
         )
     }
     val isDarkHero = palette.heroTopEdgeColor.luminance() <= 0.42f
-    val windowSize = LocalWindowInfo.current.containerSize
-    val density = LocalDensity.current
-    val adaptiveHeroHeight = with(density) {
-        minOf(windowSize.width.toDp() * 0.94f, windowSize.height.toDp() * 0.45f).coerceIn(260.dp, 460.dp)
-    }
 
     Box(
         modifier = Modifier
@@ -198,19 +198,13 @@ internal fun EpisodeDetailContent(
         ) {
             if (episode != null) {
                 item(key = "hero_emblem") {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(adaptiveHeroHeight),
-                    ) {
-                        EpisodeHeroArtwork(
-                            url = episode.effectiveArtworkUrl,
-                            seedId = episode.podcastId,
-                            podcastTitle = episode.podcastTitle,
-                            episodeTitle = episode.title,
-                            modifier = Modifier.fillMaxSize(),
-                        )
-                    }
+                    EpisodeSeamlessArtworkHero(
+                        palette = palette,
+                        artworkUrl = episode.effectiveArtworkUrl,
+                        podcastId = episode.podcastId,
+                        podcastTitle = episode.podcastTitle,
+                        episodeTitle = episode.title,
+                    )
                 }
 
                 item(key = "editorial_header") {
@@ -431,6 +425,63 @@ internal fun EpisodeDetailContent(
     }
 }
 
+
+@Composable
+private fun EpisodeSeamlessArtworkHero(
+    palette: ArtworkCanvasPalette,
+    artworkUrl: String,
+    podcastId: String,
+    podcastTitle: String,
+    episodeTitle: String,
+) {
+    val topSafePadding = WindowInsets.safeDrawing.only(WindowInsetsSides.Top)
+        .asPaddingValues()
+        .calculateTopPadding()
+    val artworkTop = topSafePadding + SeamlessArtworkTopOffset
+    val windowSize = LocalWindowInfo.current.containerSize
+    val density = LocalDensity.current
+    val windowWidth = with(density) { windowSize.width.toDp() }
+    val windowHeight = with(density) { windowSize.height.toDp() }
+    val maxArtworkHeight = (windowHeight - artworkTop - 220.dp).coerceAtLeast(180.dp)
+    val artworkSize = minOf(windowWidth, maxArtworkHeight)
+    val isFullBleedWidth = (windowWidth - artworkSize) < 1.dp
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(artworkTop + artworkSize + 16.dp),
+    ) {
+        SeamlessArtworkBackdropCanvas(
+            palette = palette,
+            artworkTop = artworkTop,
+            artworkSize = artworkSize,
+            fadeBottomToDeep = false,
+            modifier = Modifier.fillMaxSize(),
+        )
+        Box(
+            modifier = Modifier
+                .padding(top = artworkTop)
+                .size(artworkSize)
+                .align(Alignment.TopCenter),
+            contentAlignment = Alignment.Center,
+        ) {
+            val artworkShapeModifier = if (isFullBleedWidth) {
+                Modifier.seamlessArtworkVerticalFeather(enabled = true)
+            } else {
+                Modifier.clip(RoundedCornerShape(20.dp))
+            }
+            ArtworkImage(
+                url = artworkUrl,
+                seedId = podcastId,
+                podcastTitle = podcastTitle,
+                contentDescription = episodeTitle,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .then(artworkShapeModifier),
+            )
+        }
+    }
+}
+
 @Composable
 private fun EpisodeStatusPill(
     message: String,
@@ -554,7 +605,7 @@ private fun EpisodeTopFloatingBar(
             .windowInsetsPadding(
                 WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal),
             )
-            .padding(top = 12.dp, start = 16.dp, end = 16.dp),
+            .padding(top = 8.dp, start = 16.dp, end = 16.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
