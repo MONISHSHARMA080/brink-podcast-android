@@ -98,7 +98,7 @@ class DefaultEpisodeRepository(
         }
         return try {
             withContext(ioDispatcher) {
-                runCatchingCancellable {
+                runCatching {
                     val episode = episodeDao.getEpisode(episodeId)
                         ?: error("Episode unavailable for download")
                     val episodesDir = File(application.filesDir, "episodes")
