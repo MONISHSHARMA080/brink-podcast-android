@@ -6,7 +6,6 @@
     android:viewportWidth="108"
     android:viewportHeight="108">
 
-    <!-- Open 270-degree acoustic "C" dial arc (outer r=27.5, bounds [26.5, 81.5]) -->
     <path
         android:pathData="M71.68,36.32 A25,25 0 1,0 71.68,71.68"
         android:fillColor="#00000000"
@@ -25,7 +24,6 @@
         </aapt:attr>
     </path>
 
-    <!-- Resonant soundwave bars tapering into a right-pointing play silhouette -->
     <path
         android:pathData="M45.5,44.3 L45.5,63.7"
         android:fillColor="#00000000"
@@ -47,7 +45,6 @@
         android:strokeWidth="4.6"
         android:strokeLineCap="round" />
 
-    <!-- Tactile signal-orange playhead apex dot -->
     <path
         android:pathData="M66.6,54.0 A2.3,2.3 0 1,0 71.2,54.0 A2.3,2.3 0 1,0 66.6,54.0 Z">
         <aapt:attr name="android:fillColor">

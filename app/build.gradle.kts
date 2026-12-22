@@ -171,7 +171,6 @@ detekt {
 }
 
 dependencies {
-    // Jetpack Compose
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.compose.ui)
     implementation(libs.androidx.compose.ui.graphics)
@@ -181,7 +180,6 @@ dependencies {
     debugImplementation(libs.androidx.compose.ui.tooling)
     debugImplementation(libs.androidx.compose.ui.test.manifest)
 
-    // AndroidX Core, Lifecycle & DataStore
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.lifecycle.runtime.ktx)
@@ -189,38 +187,29 @@ dependencies {
     implementation(libs.androidx.lifecycle.viewmodel.compose)
     implementation(libs.androidx.datastore.preferences)
 
-    // Navigation 3
     implementation(libs.bundles.navigation3)
 
-    // Room (Local-first SSOT)
     implementation(libs.androidx.room.runtime)
     implementation(libs.androidx.room.ktx)
     ksp(libs.androidx.room.compiler)
 
-    // Media3 (ExoPlayer + MediaSession)
     implementation(libs.androidx.media3.common)
     implementation(libs.androidx.media3.exoplayer)
     implementation(libs.androidx.media3.session)
 
-    // Networking (Ktor 3)
     implementation(libs.bundles.ktor)
 
-    // Dependency Injection (Metro)
     implementation(libs.metro.viewmodel.compose)
 
-    // Liquid Glass (Kyant0/AndroidLiquidGlass)
     implementation(libs.kyant.backdrop)
 
-    // Images (Coil 3 + Ktor 3)
     implementation(libs.coil.compose)
     implementation(libs.coil.network.ktor3)
 
-    // KotlinX
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.kotlinx.coroutines.core)
     implementation(libs.kotlinx.coroutines.android)
 
-    // JVM Screenshot Testing (Roborazzi + Robolectric)
     testImplementation(libs.junit)
     testImplementation(platform(libs.androidx.compose.bom))
     testImplementation(libs.androidx.compose.ui.test.junit4)
@@ -229,6 +218,5 @@ dependencies {
     testImplementation(libs.roborazzi.compose)
     testImplementation(libs.roborazzi.junit.rule)
 
-    // Compose Static Analysis (Modifier ordering, parameter position, state hygiene)
     detektPlugins(libs.compose.rules.detekt)
 }

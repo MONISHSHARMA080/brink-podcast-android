@@ -5,7 +5,6 @@
     android:viewportWidth="108"
     android:viewportHeight="108">
 
-    <!-- Single-color silhouette for Android 13+ Material You themed icons -->
     <path
         android:pathData="M71.68,36.32 A25,25 0 1,0 71.68,71.68"
         android:fillColor="#00000000"
