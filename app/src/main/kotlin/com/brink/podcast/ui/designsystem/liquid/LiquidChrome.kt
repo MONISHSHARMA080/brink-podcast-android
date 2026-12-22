@@ -503,9 +503,12 @@ fun <T> LiquidBottomDock(
                     LiquidGlassCircleButton(
                         backdrop = backdrop,
                         icon = activeTabItem.icon,
-                        contentDescription = "Expand ${activeTabItem.label} tabs",
+                        contentDescription = activeTabItem.label,
                         tint = colors.textPrimary,
-                        onClick = onExpandDock,
+                        onClick = {
+                            onExpandDock()
+                            onSelectRoute(activeTabItem.route)
+                        },
                         size = 60.dp,
                         iconSize = 22.dp,
                     )
