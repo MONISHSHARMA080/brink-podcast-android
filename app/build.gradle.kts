@@ -19,7 +19,7 @@ android {
 
     defaultConfig {
         applicationId = "com.brink.podcast"
-        minSdk = 28
+        minSdk = 30
         targetSdk = 36
         versionCode = 48
         versionName = "1.0.1"
@@ -52,6 +52,9 @@ android {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
+            ndk {
+                abiFilters += listOf("arm64-v8a", "armeabi-v7a")
+            }
             val hasReleaseKeystore = !providers.gradleProperty("RELEASE_STORE_FILE").orNull.isNullOrBlank() ||
                 !providers.environmentVariable("RELEASE_STORE_FILE").orNull.isNullOrBlank()
             if (hasReleaseKeystore) {
@@ -65,6 +68,9 @@ android {
     }
 
     packaging {
+        dex {
+            useLegacyPackaging = true
+        }
         resources {
             excludes += setOf(
                 "META-INF/LICENSE*",
@@ -74,6 +80,7 @@ android {
                 "META-INF/LGPL2.1",
                 "DebugProbesKt.bin",
                 "kotlin-tooling-metadata.json",
+                "kotlin/*.kotlin_builtins",
                 "kotlin/**/*.kotlin_builtins",
                 "**/*.kotlin_metadata",
             )
