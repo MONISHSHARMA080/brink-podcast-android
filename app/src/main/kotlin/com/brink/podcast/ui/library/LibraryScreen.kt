@@ -38,15 +38,11 @@ import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.DownloadForOffline
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Star
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
-import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
-import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -74,6 +70,7 @@ import com.brink.podcast.ui.designsystem.components.ArtworkImage
 import com.brink.podcast.ui.designsystem.components.BrinkEpisodeCard
 import com.brink.podcast.ui.designsystem.components.BrinkIosSegmentedControl
 import com.brink.podcast.ui.designsystem.components.formatEditorialDate
+import com.brink.podcast.ui.designsystem.liquid.LiquidGlassPullToRefreshBox
 import com.brink.podcast.ui.designsystem.theme.BrinkBookmarksAccent
 import com.brink.podcast.ui.designsystem.theme.BrinkDownloadsAccent
 import com.brink.podcast.ui.designsystem.theme.BrinkPlaylistsAccent
@@ -101,7 +98,6 @@ private val LibraryModeOptions = listOf(
     LibraryLayoutMode.Grid,
 )
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun LibraryScreen(
     onOpenPodcast: (String) -> Unit,
@@ -137,7 +133,6 @@ fun LibraryScreen(
     )
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun LibraryScreenContent(
     uiState: LibraryUiState,
@@ -164,6 +159,7 @@ internal fun LibraryScreenContent(
     bottomContentPadding: PaddingValues = PaddingValues(bottom = 156.dp),
 ) {
     val colors = LocalBrinkColors.current
+    val isDark = LocalIsDarkTheme.current
     var showCreatePlaylistDialog by remember { mutableStateOf(false) }
     var renamingPlaylist by remember { mutableStateOf<Playlist?>(null) }
     var addToPlaylistEpisodeId by remember { mutableStateOf<String?>(null) }
@@ -205,21 +201,12 @@ internal fun LibraryScreenContent(
             emptyList()
         }
     }
-    val pullToRefreshState = rememberPullToRefreshState()
 
-    PullToRefreshBox(
+    LiquidGlassPullToRefreshBox(
         isRefreshing = uiState.isRefreshing,
         onRefresh = onRefresh,
-        state = pullToRefreshState,
-        indicator = {
-            PullToRefreshDefaults.Indicator(
-                state = pullToRefreshState,
-                isRefreshing = uiState.isRefreshing,
-                modifier = Modifier
-                    .align(Alignment.TopCenter)
-                    .statusBarsPadding(),
-            )
-        },
+        isLightCanvas = !isDark,
+        indicatorTint = colors.textPrimary,
         modifier = modifier
             .fillMaxSize()
             .background(colors.bgCanvas),
