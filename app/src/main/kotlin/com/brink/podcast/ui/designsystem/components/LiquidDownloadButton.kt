@@ -44,8 +44,8 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.brink.podcast.ui.designsystem.liquid.LiquidGlassCanvasButtonContainer
 import com.brink.podcast.ui.designsystem.liquid.LiquidGlassSurface
+import com.brink.podcast.ui.designsystem.liquid.brinkPressScale
 import com.brink.podcast.ui.designsystem.theme.LocalBrinkColors
 import com.brink.podcast.ui.designsystem.theme.LocalIsDarkTheme
 import com.kyant.backdrop.Backdrop
@@ -67,8 +67,7 @@ fun LiquidDownloadButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     backdrop: Backdrop? = null,
-    isLightCanvas: Boolean? = null,
-    canvasLuminance: Float? = null,
+    isDarkOverride: Boolean? = null,
     failureTick: Int = 0,
     size: Dp = 40.dp,
     iconSize: Dp = 20.dp,
@@ -77,6 +76,7 @@ fun LiquidDownloadButton(
     borderBrush: Brush? = null,
     contentDescription: String = defaultDownloadContentDescription(isDownloaded, isDownloading),
 ) {
+    val isDark = LocalIsDarkTheme.current
     val density = LocalDensity.current
     val shakeOffsetDp = remember { Animatable(0f) }
     var lastHandledTick by remember { mutableIntStateOf(failureTick) }
@@ -93,101 +93,24 @@ fun LiquidDownloadButton(
         isDownloaded -> DownloadButtonState.Downloaded
         else -> DownloadButtonState.Idle
     }
+    val rootModifier = modifier
+        .graphicsLayer { translationX = with(density) { shakeOffsetDp.value.dp.toPx() } }
+        .size(size)
 
-    LiquidDownloadButtonSurface(
-        visualState = visualState,
-        onClick = onClick,
-        backdrop = backdrop,
-        isLightCanvas = isLightCanvas,
-        canvasLuminance = canvasLuminance,
-        size = size,
-        iconSize = iconSize,
-        idleTint = idleTint,
-        fillColor = fillColor,
-        borderBrush = borderBrush,
-        contentDescription = contentDescription,
-        modifier = modifier.graphicsLayer {
-            translationX = with(density) { shakeOffsetDp.value.dp.toPx() }
-        },
-    )
-}
-
-@Composable
-private fun LiquidDownloadButtonSurface(
-    visualState: DownloadButtonState,
-    onClick: () -> Unit,
-    backdrop: Backdrop?,
-    isLightCanvas: Boolean?,
-    canvasLuminance: Float?,
-    size: Dp,
-    iconSize: Dp,
-    idleTint: Color,
-    fillColor: Color?,
-    borderBrush: Brush?,
-    contentDescription: String,
-    modifier: Modifier = Modifier,
-) {
-    val isDark = LocalIsDarkTheme.current
-    val enabled = visualState != DownloadButtonState.Downloading
-
-    when {
-        backdrop != null && isLightCanvas != null -> {
-            LiquidGlassCanvasButtonContainer(
-                backdrop = backdrop,
-                isLightCanvas = isLightCanvas,
-                onClick = onClick,
-                modifier = modifier,
-                canvasLuminance = canvasLuminance ?: if (isLightCanvas) 1f else 0f,
-                contentColor = idleTint,
-                size = size,
-                enabled = enabled,
-            ) {
-                DownloadButtonGlyph(
-                    visualState = visualState,
-                    iconSize = iconSize,
-                    iconTint = idleTint,
-                    contentDescription = contentDescription,
-                )
-            }
-        }
-
-        backdrop != null -> {
-            LiquidGlassSurface(
-                backdrop = backdrop,
-                shape = CircleShape,
-                tintOverride = fillColor,
-                contentColor = idleTint,
-                modifier = modifier.size(size),
-            ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .clip(CircleShape)
-                        .clickable(enabled = enabled, role = Role.Button, onClick = onClick),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    DownloadButtonGlyph(
-                        visualState = visualState,
-                        iconSize = iconSize,
-                        iconTint = idleTint,
-                        contentDescription = contentDescription,
-                    )
-                }
-            }
-        }
-
-        else -> {
-            val resolvedFill = fillColor ?: if (isDark) Color.White.copy(alpha = 0.14f) else Color.Black.copy(alpha = 0.08f)
-            val resolvedBorder = borderBrush ?: SolidColor(
-                if (isDark) Color.White.copy(alpha = 0.20f) else Color.Black.copy(alpha = 0.10f),
-            )
+    if (backdrop != null) {
+        LiquidGlassSurface(
+            backdrop = backdrop,
+            shape = CircleShape,
+            tintOverride = fillColor,
+            contentColor = idleTint,
+            isDarkOverride = isDarkOverride,
+            modifier = rootModifier.brinkPressScale(pressedScale = 0.90f, enabled = !isDownloading),
+        ) {
             Box(
-                modifier = modifier
-                    .size(size)
+                modifier = Modifier
+                    .fillMaxSize()
                     .clip(CircleShape)
-                    .background(resolvedFill)
-                    .border(1.dp, resolvedBorder, CircleShape)
-                    .clickable(enabled = enabled, role = Role.Button, onClick = onClick),
+                    .clickable(enabled = !isDownloading, role = Role.Button, onClick = onClick),
                 contentAlignment = Alignment.Center,
             ) {
                 DownloadButtonGlyph(
@@ -197,6 +120,26 @@ private fun LiquidDownloadButtonSurface(
                     contentDescription = contentDescription,
                 )
             }
+        }
+    } else {
+        val resolvedFill = fillColor ?: if (isDark) Color.White.copy(alpha = 0.14f) else Color.Black.copy(alpha = 0.08f)
+        val resolvedBorder = borderBrush ?: SolidColor(
+            if (isDark) Color.White.copy(alpha = 0.20f) else Color.Black.copy(alpha = 0.10f),
+        )
+        Box(
+            modifier = rootModifier
+                .clip(CircleShape)
+                .background(resolvedFill)
+                .border(1.dp, resolvedBorder, CircleShape)
+                .clickable(enabled = !isDownloading, role = Role.Button, onClick = onClick),
+            contentAlignment = Alignment.Center,
+        ) {
+            DownloadButtonGlyph(
+                visualState = visualState,
+                iconSize = iconSize,
+                iconTint = idleTint,
+                contentDescription = contentDescription,
+            )
         }
     }
 }

@@ -75,7 +75,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.brink.podcast.ui.designsystem.components.formatDuration
-import com.brink.podcast.ui.designsystem.liquid.LiquidGlassCanvasCircleButton
+import com.brink.podcast.ui.designsystem.liquid.LiquidGlassCircleButton
 import com.brink.podcast.ui.designsystem.liquid.LiquidGlassDropdownMenu
 import com.brink.podcast.ui.designsystem.liquid.LiquidGlassMenuItem
 import com.brink.podcast.ui.designsystem.liquid.LiquidGlassSurface
@@ -99,7 +99,6 @@ internal fun NowPlayingTopBar(
     onOpenOptions: () -> Unit,
     onShareEpisode: () -> Unit,
     modifier: Modifier = Modifier,
-    topCanvasLuminance: Float = if (isLightCanvas) 1f else 0f,
     isDownloaded: Boolean = false,
     isDownloading: Boolean = false,
     onToggleDownload: () -> Unit = {},
@@ -114,29 +113,26 @@ internal fun NowPlayingTopBar(
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        LiquidGlassCanvasCircleButton(
+        LiquidGlassCircleButton(
             backdrop = backdrop,
             icon = Icons.Rounded.KeyboardArrowDown,
             contentDescription = "Minimize player",
-            isLightCanvas = isLightCanvas,
             onClick = onDismiss,
-            canvasLuminance = topCanvasLuminance,
             tint = inkColor,
             size = 40.dp,
             iconSize = 22.dp,
+            isDarkOverride = !isLightCanvas,
         )
 
         Box {
-            LiquidGlassCanvasCircleButton(
+            LiquidGlassCircleButton(
                 backdrop = backdrop,
                 icon = Icons.Rounded.MoreHoriz,
                 contentDescription = "Playback options",
-                isLightCanvas = isLightCanvas,
                 onClick = { showMoreMenu = true },
-                canvasLuminance = topCanvasLuminance,
                 tint = inkColor,
                 size = 40.dp,
-                iconSize = 20.dp,
+                isDarkOverride = !isLightCanvas,
             )
             if (sleepTimerRemainingMs != null) {
                 Box(

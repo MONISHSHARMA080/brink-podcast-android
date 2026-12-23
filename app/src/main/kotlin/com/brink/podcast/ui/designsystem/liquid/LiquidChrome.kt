@@ -129,9 +129,10 @@ fun LiquidGlassSurface(
     bypassBackdrop: Boolean = false,
     includeShadow: Boolean = true,
     blurRadiusOverride: Dp? = null,
+    isDarkOverride: Boolean? = null,
     content: @Composable BoxScope.() -> Unit,
 ) {
-    val isDark = LocalIsDarkTheme.current
+    val isDark = isDarkOverride ?: LocalIsDarkTheme.current
     val effectiveGlassiness = (glassinessOverride ?: LocalLiquidGlassLevel.current).coerceIn(0f, 1f)
     val tokens = remember(effectiveGlassiness, isDark) {
         LiquidGlassTokens.from(glassiness = effectiveGlassiness, isDark = isDark)
@@ -304,6 +305,7 @@ fun LiquidGlassCircleButton(
     size: Dp = 44.dp,
     iconSize: Dp = 20.dp,
     bypassBackdrop: Boolean = false,
+    isDarkOverride: Boolean? = null,
 ) {
     LiquidGlassSurface(
         backdrop = backdrop,
@@ -312,7 +314,10 @@ fun LiquidGlassCircleButton(
         tintOverride = tintSurfaceOverride,
         contentColor = tint,
         bypassBackdrop = bypassBackdrop,
-        modifier = modifier.size(size),
+        isDarkOverride = isDarkOverride,
+        modifier = modifier
+            .size(size)
+            .brinkPressScale(pressedScale = 0.90f),
     ) {
         Box(
             modifier = Modifier
