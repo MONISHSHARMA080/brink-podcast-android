@@ -42,6 +42,7 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SwapVert
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -269,6 +270,7 @@ fun PodcastDetailScreen(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun PodcastDetailContent(
     uiState: PodcastDetailUiState,
@@ -340,6 +342,12 @@ internal fun PodcastDetailContent(
     val pullToRefreshState = rememberPullToRefreshState()
     val indicatorRefreshing = uiState.isRefreshing ||
         (uiState.isLoadingPreview && uiState.episodes.isNotEmpty())
+    val emptyState = resolvePodcastEmptyState(
+        uiState = uiState,
+        filteredEmpty = filteredEpisodes.isEmpty(),
+        searchQuery = searchQuery,
+        selectedFilter = selectedFilter,
+    )
 
     Box(
         modifier = modifier
@@ -363,143 +371,42 @@ internal fun PodcastDetailContent(
             },
             modifier = Modifier.fillMaxSize(),
         ) {
-        LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .imePadding(),
-            contentPadding = PaddingValues(bottom = bottomContentPadding.calculateBottomPadding()),
-        ) {
-            item(key = "hero") {
-                PodcastHeroHeader(
-                    podcast = podcast,
-                    palette = palette,
-                    theme = detailTheme,
-                    isSubscribed = uiState.isSubscribed,
-                    isUpdatingSubscription = uiState.isUpdatingSubscription,
-                    isRefreshing = uiState.isRefreshing,
-                    latestEpisode = latestEpisode,
-                    onBack = onBack,
-                    onSharePodcast = { podcast?.let(onSharePodcast) },
-                    onToggleSubscription = onToggleSubscription,
-                    onToggleStarred = onToggleStarred,
-                    onRefresh = onRefresh,
-                    onUnsubscribe = onUnsubscribe,
-                    onPlayLatest = { latestEpisode?.let(onPlayEpisode) },
-                    onOpenShowSettings = onOpenShowSettings,
-                )
-            }
-
-            item(key = "metadata_strip") {
-                PodcastMetadataStrip(
-                    podcast = podcast,
-                    episodes = uiState.episodes,
-                    theme = detailTheme,
-                )
-            }
-
-            item(key = "filter_row") {
-                PodcastFilterRow(
-                    selectedFilter = selectedFilter,
-                    sortNewestFirst = sortNewestFirst,
-                    searchExpanded = searchExpanded,
-                    theme = detailTheme,
-                    onSelectFilter = { selectedFilter = it },
-                    onToggleSort = { sortNewestFirst = !sortNewestFirst },
-                    onToggleSearch = {
-                        searchExpanded = !searchExpanded
-                        if (!searchExpanded) searchFieldState.clearText()
-                    },
-                )
-            }
-
-            item(key = "inline_search") {
-                AnimatedVisibility(visible = searchExpanded) {
-                    InlineEpisodeSearchField(
-                        state = searchFieldState,
-                        theme = detailTheme,
-                    )
-                }
-            }
-
-            when {
-                uiState.isLoadingPreview && uiState.episodes.isEmpty() -> {
-                    item(key = "preview_loading") { PreviewLoadingIndicator(theme = detailTheme) }
-                }
-                uiState.previewError != null && uiState.episodes.isEmpty() -> {
-                    item(key = "preview_error") {
-                        PreviewErrorCard(
-                            error = uiState.previewError,
-                            theme = detailTheme,
-                            onRetry = onRetryPreview,
-                            onBack = onBack,
-                        )
-                    }
-                }
-                uiState.podcast == null && uiState.episodes.isEmpty() && !uiState.isLoadingPreview -> {
-                    item(key = "podcast_missing") {
-                        PreviewErrorCard(
-                            error = "Show could not be loaded",
-                            theme = detailTheme,
-                            onRetry = onRetryPreview,
-                            onBack = onBack,
-                        )
-                    }
-                }
-                filteredEpisodes.isEmpty() && searchQuery.isNotBlank() -> {
-                    item(key = "search_empty") {
-                        PodcastEmptyStateMessage(
-                            message = "No episodes matching \"$searchQuery\"",
-                            actionLabel = "Clear search",
-                            theme = detailTheme,
-                            onAction = { searchFieldState.clearText() },
-                        )
-                    }
-                }
-                filteredEpisodes.isEmpty() && selectedFilter != ShowEpisodeFilter.Episodes -> {
-                    item(key = "filter_empty") {
-                        PodcastEmptyStateMessage(
-                            message = "No episodes in ${selectedFilter.label}",
-                            actionLabel = "Show all episodes",
-                            theme = detailTheme,
-                            onAction = { selectedFilter = ShowEpisodeFilter.Episodes },
-                        )
-                    }
-                }
-                filteredEpisodes.isEmpty() && uiState.episodes.isEmpty() -> {
-                    item(key = "feed_empty") {
-                        PreviewErrorCard(
-                            error = "No episodes found in this feed",
-                            theme = detailTheme,
-                            onRetry = onRetryPreview,
-                            onBack = onBack,
-                        )
-                    }
-                }
-                else -> {
-                    itemsIndexed(
-                        items = filteredEpisodes,
-                        key = { _, ep -> ep.id },
-                    ) { index, episode ->
-                        BorderlessPodcastEpisodeRow(
-                            episode = episode,
-                            podcastTitle = podcast?.title.orEmpty(),
-                            podcastArtworkUrl = podcast?.artworkUrl.orEmpty(),
-                            theme = detailTheme,
-                            showDivider = index < filteredEpisodes.lastIndex,
-                            isBookmarked = episode.id in uiState.bookmarkedEpisodeIds,
-                            isDownloading = episode.id in uiState.downloadingEpisodeIds,
-                            failureTick = uiState.downloadFailureTicks[episode.id] ?: 0,
-                            onOpenEpisode = { onOpenEpisode(episode.id) },
-                            onPlay = { onPlayEpisode(episode) },
-                            onEnqueueNext = { onEnqueueNext(episode.id) },
-                            onToggleBookmark = { onToggleBookmark(episode) },
-                            onToggleDownload = { onToggleDownload(episode) },
-                            onShareEpisode = { onShareEpisode(episode) },
-                        )
-                    }
-                }
-            }
-        }
+            PodcastDetailEpisodeList(
+                uiState = uiState,
+                podcast = podcast,
+                palette = palette,
+                detailTheme = detailTheme,
+                latestEpisode = latestEpisode,
+                filteredEpisodes = filteredEpisodes,
+                emptyState = emptyState,
+                selectedFilter = selectedFilter,
+                sortNewestFirst = sortNewestFirst,
+                searchExpanded = searchExpanded,
+                searchFieldState = searchFieldState,
+                bottomContentPadding = bottomContentPadding,
+                onBack = onBack,
+                onSharePodcast = onSharePodcast,
+                onToggleSubscription = onToggleSubscription,
+                onToggleStarred = onToggleStarred,
+                onRefresh = onRefresh,
+                onRetryPreview = onRetryPreview,
+                onUnsubscribe = onUnsubscribe,
+                onOpenShowSettings = onOpenShowSettings,
+                onSelectFilter = { selectedFilter = it },
+                onToggleSort = { sortNewestFirst = !sortNewestFirst },
+                onToggleSearch = {
+                    searchExpanded = !searchExpanded
+                    if (!searchExpanded) searchFieldState.clearText()
+                },
+                onClearSearch = { searchFieldState.clearText() },
+                onResetFilter = { selectedFilter = ShowEpisodeFilter.Episodes },
+                onOpenEpisode = onOpenEpisode,
+                onPlayEpisode = onPlayEpisode,
+                onEnqueueNext = onEnqueueNext,
+                onToggleBookmark = onToggleBookmark,
+                onToggleDownload = onToggleDownload,
+                onShareEpisode = onShareEpisode,
+            )
         }
 
         AnimatedVisibility(
@@ -558,6 +465,191 @@ private fun filterShowEpisodes(
         matched.sortedByDescending { it.publishedEpochMs }
     } else {
         matched.sortedBy { it.publishedEpochMs }
+    }
+}
+
+private sealed interface PodcastEmptyState {
+    data object Loading : PodcastEmptyState
+    data class Error(val key: String, val message: String) : PodcastEmptyState
+    data class ClearSearch(val query: String) : PodcastEmptyState
+    data class ResetFilter(val filterLabel: String) : PodcastEmptyState
+}
+
+private fun resolvePodcastEmptyState(
+    uiState: PodcastDetailUiState,
+    filteredEmpty: Boolean,
+    searchQuery: String,
+    selectedFilter: ShowEpisodeFilter,
+): PodcastEmptyState? = when {
+    uiState.isLoadingPreview && uiState.episodes.isEmpty() -> PodcastEmptyState.Loading
+    uiState.previewError != null && uiState.episodes.isEmpty() -> {
+        PodcastEmptyState.Error("preview_error", uiState.previewError)
+    }
+    uiState.podcast == null && uiState.episodes.isEmpty() -> {
+        PodcastEmptyState.Error("podcast_missing", "Show could not be loaded")
+    }
+    !filteredEmpty -> null
+    searchQuery.isNotBlank() -> PodcastEmptyState.ClearSearch(searchQuery)
+    selectedFilter != ShowEpisodeFilter.Episodes -> PodcastEmptyState.ResetFilter(selectedFilter.label)
+    uiState.episodes.isEmpty() -> PodcastEmptyState.Error("feed_empty", "No episodes found in this feed")
+    else -> null
+}
+
+@Composable
+private fun PodcastDetailEpisodeList(
+    uiState: PodcastDetailUiState,
+    podcast: Podcast?,
+    palette: ArtworkCanvasPalette,
+    detailTheme: PodcastDetailTheme,
+    latestEpisode: Episode?,
+    filteredEpisodes: List<Episode>,
+    emptyState: PodcastEmptyState?,
+    selectedFilter: ShowEpisodeFilter,
+    sortNewestFirst: Boolean,
+    searchExpanded: Boolean,
+    searchFieldState: TextFieldState,
+    bottomContentPadding: PaddingValues,
+    onBack: () -> Unit,
+    onSharePodcast: (Podcast) -> Unit,
+    onToggleSubscription: () -> Unit,
+    onToggleStarred: () -> Unit,
+    onRefresh: () -> Unit,
+    onRetryPreview: () -> Unit,
+    onUnsubscribe: () -> Unit,
+    onOpenShowSettings: () -> Unit,
+    onSelectFilter: (ShowEpisodeFilter) -> Unit,
+    onToggleSort: () -> Unit,
+    onToggleSearch: () -> Unit,
+    onClearSearch: () -> Unit,
+    onResetFilter: () -> Unit,
+    onOpenEpisode: (String) -> Unit,
+    onPlayEpisode: (Episode) -> Unit,
+    onEnqueueNext: (String) -> Unit,
+    onToggleBookmark: (Episode) -> Unit,
+    onToggleDownload: (Episode) -> Unit,
+    onShareEpisode: (Episode) -> Unit,
+) {
+    LazyColumn(
+        modifier = Modifier
+            .fillMaxSize()
+            .imePadding(),
+        contentPadding = PaddingValues(bottom = bottomContentPadding.calculateBottomPadding()),
+    ) {
+        item(key = "hero") {
+            PodcastHeroHeader(
+                podcast = podcast,
+                palette = palette,
+                theme = detailTheme,
+                isSubscribed = uiState.isSubscribed,
+                isUpdatingSubscription = uiState.isUpdatingSubscription,
+                isRefreshing = uiState.isRefreshing,
+                latestEpisode = latestEpisode,
+                onBack = onBack,
+                onSharePodcast = { podcast?.let(onSharePodcast) },
+                onToggleSubscription = onToggleSubscription,
+                onToggleStarred = onToggleStarred,
+                onRefresh = onRefresh,
+                onUnsubscribe = onUnsubscribe,
+                onPlayLatest = { latestEpisode?.let(onPlayEpisode) },
+                onOpenShowSettings = onOpenShowSettings,
+            )
+        }
+
+        item(key = "metadata_strip") {
+            PodcastMetadataStrip(
+                podcast = podcast,
+                episodes = uiState.episodes,
+                theme = detailTheme,
+            )
+        }
+
+        item(key = "filter_row") {
+            PodcastFilterRow(
+                selectedFilter = selectedFilter,
+                sortNewestFirst = sortNewestFirst,
+                searchExpanded = searchExpanded,
+                theme = detailTheme,
+                onSelectFilter = onSelectFilter,
+                onToggleSort = onToggleSort,
+                onToggleSearch = onToggleSearch,
+            )
+        }
+
+        item(key = "inline_search") {
+            AnimatedVisibility(visible = searchExpanded) {
+                InlineEpisodeSearchField(
+                    state = searchFieldState,
+                    theme = detailTheme,
+                )
+            }
+        }
+
+        if (emptyState != null) {
+            item(key = if (emptyState is PodcastEmptyState.Error) emptyState.key else "empty_state") {
+                PodcastEmptyStateSlot(
+                    emptyState = emptyState,
+                    theme = detailTheme,
+                    onRetry = onRetryPreview,
+                    onBack = onBack,
+                    onClearSearch = onClearSearch,
+                    onResetFilter = onResetFilter,
+                )
+            }
+        } else {
+            itemsIndexed(
+                items = filteredEpisodes,
+                key = { _, ep -> ep.id },
+            ) { index, episode ->
+                BorderlessPodcastEpisodeRow(
+                    episode = episode,
+                    podcastTitle = podcast?.title.orEmpty(),
+                    podcastArtworkUrl = podcast?.artworkUrl.orEmpty(),
+                    theme = detailTheme,
+                    showDivider = index < filteredEpisodes.lastIndex,
+                    isBookmarked = episode.id in uiState.bookmarkedEpisodeIds,
+                    isDownloading = episode.id in uiState.downloadingEpisodeIds,
+                    failureTick = uiState.downloadFailureTicks[episode.id] ?: 0,
+                    onOpenEpisode = { onOpenEpisode(episode.id) },
+                    onPlay = { onPlayEpisode(episode) },
+                    onEnqueueNext = { onEnqueueNext(episode.id) },
+                    onToggleBookmark = { onToggleBookmark(episode) },
+                    onToggleDownload = { onToggleDownload(episode) },
+                    onShareEpisode = { onShareEpisode(episode) },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun PodcastEmptyStateSlot(
+    emptyState: PodcastEmptyState,
+    theme: PodcastDetailTheme,
+    onRetry: () -> Unit,
+    onBack: () -> Unit,
+    onClearSearch: () -> Unit,
+    onResetFilter: () -> Unit,
+) {
+    when (emptyState) {
+        PodcastEmptyState.Loading -> PreviewLoadingIndicator(theme = theme)
+        is PodcastEmptyState.Error -> PreviewErrorCard(
+            error = emptyState.message,
+            theme = theme,
+            onRetry = onRetry,
+            onBack = onBack,
+        )
+        is PodcastEmptyState.ClearSearch -> PodcastEmptyStateMessage(
+            message = "No episodes matching \"${emptyState.query}\"",
+            actionLabel = "Clear search",
+            theme = theme,
+            onAction = onClearSearch,
+        )
+        is PodcastEmptyState.ResetFilter -> PodcastEmptyStateMessage(
+            message = "No episodes in ${emptyState.filterLabel}",
+            actionLabel = "Show all episodes",
+            theme = theme,
+            onAction = onResetFilter,
+        )
     }
 }
 
