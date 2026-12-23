@@ -68,7 +68,6 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.brink.podcast.model.Episode
@@ -77,6 +76,7 @@ import com.brink.podcast.ui.designsystem.components.ArtworkCanvasPalette
 import com.brink.podcast.ui.designsystem.components.ArtworkImage
 import com.brink.podcast.ui.designsystem.components.BrinkInlineProgressBar
 import com.brink.podcast.ui.designsystem.components.LiquidDownloadButton
+import com.brink.podcast.ui.designsystem.components.SeamlessArtworkHero
 import com.brink.podcast.ui.designsystem.components.formatCapsuleMinutes
 import com.brink.podcast.ui.designsystem.components.formatEditorialDate
 import com.brink.podcast.ui.designsystem.components.stripHtmlToPlainText
@@ -139,12 +139,12 @@ internal fun buildPodcastDetailTheme(palette: ArtworkCanvasPalette): PodcastDeta
 @Composable
 internal fun PodcastHeroHeader(
     podcast: Podcast?,
+    palette: ArtworkCanvasPalette,
     theme: PodcastDetailTheme,
     isSubscribed: Boolean,
     isUpdatingSubscription: Boolean,
     isRefreshing: Boolean,
     latestEpisode: Episode?,
-    heroHeight: Dp,
     onBack: () -> Unit,
     onSharePodcast: () -> Unit,
     onToggleSubscription: () -> Unit,
@@ -163,18 +163,15 @@ internal fun PodcastHeroHeader(
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(heroHeight),
+            modifier = Modifier.fillMaxWidth(),
         ) {
-            ArtworkImage(
-                url = podcast?.artworkUrl.orEmpty(),
+            SeamlessArtworkHero(
+                palette = palette,
+                artworkUrl = podcast?.artworkUrl.orEmpty(),
                 seedId = podcast?.id ?: "podcast",
                 podcastTitle = podcast?.title.orEmpty(),
                 contentDescription = podcast?.title,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .canvasLayerBackdrop(heroBackdrop, glassiness),
+                modifier = Modifier.canvasLayerBackdrop(heroBackdrop, glassiness),
             )
 
             Row(
@@ -184,7 +181,7 @@ internal fun PodcastHeroHeader(
                     .windowInsetsPadding(
                         WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal),
                     )
-                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                    .padding(top = 8.dp, start = 16.dp, end = 16.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -259,8 +256,6 @@ internal fun PodcastHeroHeader(
                 }
             }
         }
-
-        Spacer(Modifier.height(12.dp))
 
         Column(
             modifier = Modifier

@@ -1,9 +1,25 @@
 package com.brink.podcast.ui.designsystem.components
 
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
@@ -198,4 +214,61 @@ fun Modifier.seamlessArtworkVerticalFeather(enabled: Boolean): Modifier {
                 )
             }
         }
+}
+
+@Composable
+fun SeamlessArtworkHero(
+    palette: ArtworkCanvasPalette,
+    artworkUrl: String,
+    seedId: String,
+    podcastTitle: String,
+    contentDescription: String?,
+    modifier: Modifier = Modifier,
+) {
+    val topSafePadding = WindowInsets.safeDrawing.only(WindowInsetsSides.Top)
+        .asPaddingValues()
+        .calculateTopPadding()
+    val artworkTop = topSafePadding + SeamlessArtworkTopOffset
+    val windowSize = LocalWindowInfo.current.containerSize
+    val density = LocalDensity.current
+    val windowWidth = with(density) { windowSize.width.toDp() }
+    val windowHeight = with(density) { windowSize.height.toDp() }
+    val maxArtworkHeight = (windowHeight - artworkTop - 220.dp).coerceAtLeast(180.dp)
+    val artworkSize = minOf(windowWidth, maxArtworkHeight)
+    val isFullBleedWidth = (windowWidth - artworkSize) < 1.dp
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(artworkTop + artworkSize + 16.dp),
+    ) {
+        SeamlessArtworkBackdropCanvas(
+            palette = palette,
+            artworkTop = artworkTop,
+            artworkSize = artworkSize,
+            fadeBottomToDeep = false,
+            modifier = Modifier.fillMaxSize(),
+        )
+        Box(
+            modifier = Modifier
+                .padding(top = artworkTop)
+                .size(artworkSize)
+                .align(Alignment.TopCenter),
+            contentAlignment = Alignment.Center,
+        ) {
+            val artworkShapeModifier = if (isFullBleedWidth) {
+                Modifier.seamlessArtworkVerticalFeather(enabled = true)
+            } else {
+                Modifier.clip(RoundedCornerShape(20.dp))
+            }
+            ArtworkImage(
+                url = artworkUrl,
+                seedId = seedId,
+                podcastTitle = podcastTitle,
+                contentDescription = contentDescription,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .then(artworkShapeModifier),
+            )
+        }
+    }
 }
