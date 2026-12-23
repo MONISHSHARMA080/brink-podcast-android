@@ -4,8 +4,9 @@ import android.os.Build
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.animate
-import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.animateDp
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.updateTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -127,31 +128,34 @@ fun rememberLiquidSheetBackdropMotion(
     lightScrimAlpha: Float = 0.16f,
     maxBlurRadius: Dp = 18.dp,
 ): LiquidSheetBackdropMotion {
-    val scaleState = animateFloatAsState(
-        targetValue = if (visible) targetScale else 1f,
-        animationSpec = spring(dampingRatio = 0.86f, stiffness = 380f),
+    val transition = updateTransition(
+        targetState = visible,
+        label = "liquidSheetBackdropMotion",
+    )
+    val scaleState = transition.animateFloat(
+        transitionSpec = { spring(dampingRatio = 0.86f, stiffness = 380f) },
         label = "liquidSheetBackdropScale",
-    )
-    val scrimTarget = when {
-        !visible -> 0f
-        isDark -> darkScrimAlpha
-        else -> lightScrimAlpha
-    }
-    val scrimAlphaState = animateFloatAsState(
-        targetValue = scrimTarget,
-        animationSpec = tween(durationMillis = 220),
+    ) { isVisible -> if (isVisible) targetScale else 1f }
+    val scrimAlphaState = transition.animateFloat(
+        transitionSpec = { tween(durationMillis = 220) },
         label = "liquidSheetBackdropScrim",
-    )
-    val cornerRadiusState = animateDpAsState(
-        targetValue = if (visible) 26.dp else 0.dp,
-        animationSpec = spring(dampingRatio = 0.88f, stiffness = 400f),
+    ) { isVisible ->
+        when {
+            !isVisible -> 0f
+            isDark -> darkScrimAlpha
+            else -> lightScrimAlpha
+        }
+    }
+    val cornerRadiusState = transition.animateDp(
+        transitionSpec = { spring(dampingRatio = 0.88f, stiffness = 400f) },
         label = "liquidSheetBackdropCorner",
-    )
-    val blurRadiusState = animateDpAsState(
-        targetValue = if (visible && LiquidGlassTokens.isShaderActive(glassiness)) maxBlurRadius else 0.dp,
-        animationSpec = tween(durationMillis = 240),
+    ) { isVisible -> if (isVisible) 26.dp else 0.dp }
+    val blurRadiusState = transition.animateDp(
+        transitionSpec = { tween(durationMillis = 240) },
         label = "liquidSheetBackdropBlur",
-    )
+    ) { isVisible ->
+        if (isVisible && LiquidGlassTokens.isShaderActive(glassiness)) maxBlurRadius else 0.dp
+    }
     val isActiveState = remember(scrimAlphaState) {
         derivedStateOf { scrimAlphaState.value > 0.01f }
     }

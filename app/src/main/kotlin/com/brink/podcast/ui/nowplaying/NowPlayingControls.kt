@@ -99,7 +99,6 @@ internal fun NowPlayingTopBar(
     onOpenOptions: () -> Unit,
     onShareEpisode: () -> Unit,
     modifier: Modifier = Modifier,
-    topCanvasLuminance: Float = if (isLightCanvas) 1f else 0f,
     isDownloaded: Boolean = false,
     isDownloading: Boolean = false,
     onToggleDownload: () -> Unit = {},
@@ -132,7 +131,7 @@ internal fun NowPlayingTopBar(
                 contentDescription = "Playback options",
                 isLightCanvas = isLightCanvas,
                 onClick = { showMoreMenu = true },
-                    tint = inkColor,
+                tint = inkColor,
                 size = 40.dp,
                 iconSize = 20.dp,
             )
@@ -146,20 +145,22 @@ internal fun NowPlayingTopBar(
                         .background(accentBrink),
                 )
             }
-            NowPlayingMoreMenu(
-                expanded = showMoreMenu,
-                sleepTimerRemainingMs = sleepTimerRemainingMs,
-                isDownloaded = isDownloaded,
-                isDownloading = isDownloading,
-                onDismissRequest = { showMoreMenu = false },
-                onOpenEpisodeDetails = onOpenEpisodeDetails,
-                onToggleDownload = onToggleDownload,
-                onOpenChapters = onOpenChapters,
-                onOpenOptions = onOpenOptions,
-                onOpenSleepTimer = onOpenSleepTimer,
-                onOpenAudioOutput = onOpenAudioOutput,
-                onShareEpisode = onShareEpisode,
-            )
+            if (showMoreMenu) {
+                NowPlayingMoreMenu(
+                    expanded = true,
+                    sleepTimerRemainingMs = sleepTimerRemainingMs,
+                    isDownloaded = isDownloaded,
+                    isDownloading = isDownloading,
+                    onDismissRequest = { showMoreMenu = false },
+                    onOpenEpisodeDetails = onOpenEpisodeDetails,
+                    onToggleDownload = onToggleDownload,
+                    onOpenChapters = onOpenChapters,
+                    onOpenOptions = onOpenOptions,
+                    onOpenSleepTimer = onOpenSleepTimer,
+                    onOpenAudioOutput = onOpenAudioOutput,
+                    onShareEpisode = onShareEpisode,
+                )
+            }
         }
     }
 }

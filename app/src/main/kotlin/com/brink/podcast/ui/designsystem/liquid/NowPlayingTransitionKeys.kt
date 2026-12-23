@@ -22,7 +22,6 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.approachLayout
@@ -46,11 +45,8 @@ val NowPlayingBoundsTransform: BoundsTransform = BoundsTransform { _, _ ->
     )
 }
 
-@OptIn(ExperimentalSharedTransitionApi::class)
-val NowPlayingArtworkBoundsTransform: BoundsTransform = NowPlayingBoundsTransform
-
 val NowPlayingEnterTransition: EnterTransition = fadeIn(
-    animationSpec = tween(durationMillis = 150, easing = FastOutSlowInEasing),
+    animationSpec = tween(durationMillis = 180, delayMillis = 45, easing = FastOutSlowInEasing),
 )
 
 val NowPlayingExitTransition: ExitTransition = fadeOut(
@@ -62,7 +58,7 @@ val MiniPlayerEnterTransition: EnterTransition = fadeIn(
 )
 
 val MiniPlayerExitTransition: ExitTransition = fadeOut(
-    animationSpec = tween(durationMillis = 100, delayMillis = 70, easing = FastOutSlowInEasing),
+    animationSpec = tween(durationMillis = 80, easing = FastOutSlowInEasing),
 )
 
 val DockEnterTransition: EnterTransition = fadeIn(
@@ -160,17 +156,12 @@ fun Modifier.artworkAdaptiveCornerClip(
     val maxRadiusPx = minOf(size.width, size.height) * 0.5f
     val radiusPx = (collapsedRadiusPx + (expandedRadiusPx - collapsedRadiusPx) * expandFraction)
         .coerceIn(0f, maxRadiusPx)
-    if (radiusPx <= 0.5f) {
-        shape = RectangleShape
-        clip = false
-    } else {
-        shape = when {
-            expandFraction <= 0.001f && restingCollapsedShape != null -> restingCollapsedShape
-            expandFraction >= 0.999f && restingExpandedShape != null -> restingExpandedShape
-            else -> RoundedCornerShape(radiusPx)
-        }
-        clip = true
+    shape = when {
+        expandFraction <= 0.001f && restingCollapsedShape != null -> restingCollapsedShape
+        expandFraction >= 0.999f && restingExpandedShape != null -> restingExpandedShape
+        else -> RoundedCornerShape(radiusPx)
     }
+    clip = radiusPx > 0.5f
 }
 
 @OptIn(ExperimentalSharedTransitionApi::class)
@@ -228,7 +219,7 @@ fun Modifier.optionalSharedElement(
     key: String,
     sharedTransitionScope: SharedTransitionScope?,
     animatedVisibilityScope: AnimatedVisibilityScope?,
-    boundsTransform: BoundsTransform = NowPlayingArtworkBoundsTransform,
+    boundsTransform: BoundsTransform = NowPlayingBoundsTransform,
     placeholderSize: SharedTransitionScope.PlaceholderSize = SharedTransitionScope.PlaceholderSize.ContentSize,
     renderInOverlayDuringTransition: Boolean = true,
     zIndexInOverlay: Float = 0f,
@@ -286,8 +277,7 @@ fun rememberContainerPillOverlayClip(
                     ?: (pillHeightPx * 10f)
                 val collapseFraction = ((fullHeightPx - bounds.height) / (fullHeightPx - pillHeightPx))
                     .coerceIn(0f, 1f)
-                val inverse = 1f - collapseFraction
-                val easedFraction = 1f - inverse * inverse * inverse
+                val easedFraction = collapseFraction * collapseFraction * (3f - 2f * collapseFraction)
                 val minRadiusPx = minCornerRadiusPxProvider().coerceIn(0f, pillRadiusPx)
                 val maxRadiusPx = minOf(bounds.width, bounds.height) * 0.5f
                 val radiusPx = (minRadiusPx + (pillRadiusPx - minRadiusPx) * easedFraction)

@@ -752,7 +752,7 @@ fun LiquidMiniPlayer(
                             key = NowPlayingTransitionKeys.Artwork,
                             sharedTransitionScope = sharedTransitionScope,
                             animatedVisibilityScope = playerVisibilityScope,
-                            boundsTransform = NowPlayingArtworkBoundsTransform,
+                            boundsTransform = NowPlayingBoundsTransform,
                             placeholderSize = SharedTransitionScope.PlaceholderSize.ContentSize,
                             renderInOverlayDuringTransition = true,
                             zIndexInOverlay = 2f,

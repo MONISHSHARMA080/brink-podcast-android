@@ -15,7 +15,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -49,7 +48,6 @@ import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -83,7 +81,6 @@ import com.brink.podcast.ui.designsystem.liquid.LiquidGlassTokens
 import com.brink.podcast.ui.designsystem.liquid.LiquidSheetEnter
 import com.brink.podcast.ui.designsystem.liquid.LiquidSheetExit
 import com.brink.podcast.ui.designsystem.liquid.LiquidSheetScrim
-import com.brink.podcast.ui.designsystem.liquid.NowPlayingArtworkBoundsTransform
 import com.brink.podcast.ui.designsystem.liquid.NowPlayingBoundsTransform
 import com.brink.podcast.ui.designsystem.liquid.NowPlayingEnterTransition
 import com.brink.podcast.ui.designsystem.liquid.NowPlayingExitTransition
@@ -275,7 +272,7 @@ internal fun NowPlayingSheetContent(
             sharedTransitionScope = sharedTransitionScope,
             animatedVisibilityScope = animatedVisibilityScope,
         )
-        val showModalBackdropStage = isStageModalOpen || backdropMotion.scrimAlpha > 0.01f
+        val showModalBackdropStage = isStageModalOpen || backdropMotion.isActive
         val captureLayer = shouldCaptureNowPlayingBackdrop(
             showModalBackdropStage = showModalBackdropStage,
             activePopover = activePopover,
@@ -292,11 +289,12 @@ internal fun NowPlayingSheetContent(
                     captureLayer = captureLayer,
                 ),
         ) {
+            val stageBlurRadius = if (sheetShaderActive) 0.dp else backdropMotion.blurRadius
             Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .modalBackdropScaleClip(backdropMotion)
-                    .backdropBlurIfNeeded(if (sheetShaderActive) 0.dp else backdropMotion.blurRadius)
+                    .then(if (stageBlurRadius > 0.5.dp) Modifier.blur(stageBlurRadius) else Modifier)
                     .background(palette.heroBottomEdgeColor),
             ) {
                 NowPlayingArtworkStage(
@@ -314,6 +312,7 @@ internal fun NowPlayingSheetContent(
                     skipForwardSeconds = uiState.skipForwardSeconds,
                     sharedTransitionScope = sharedTransitionScope,
                     animatedVisibilityScope = animatedVisibilityScope,
+                    isSharedTransitionActive = isSharedTransitionActive,
                     onDismiss = onDismiss,
                     onOpenPodcast = {
                         episode?.podcastId?.let { id ->
@@ -349,7 +348,7 @@ internal fun NowPlayingSheetContent(
                         episode?.let { SystemPlatformActions.shareEpisode(context, it) }
                     },
                     onTogglePopover = { target ->
-                        activePopover = activePopover.toggled(target)
+                        activePopover = if (activePopover == target) ActiveNowPlayingPopover.None else target
                     },
                 )
             }
@@ -455,13 +454,8 @@ private fun isSheetBackdropShaderActive(glassiness: Float): Boolean =
 
 private fun Modifier.dragCornerClip(dragState: SheetDismissDragState): Modifier = graphicsLayer {
     val cornerPx = dragState.cornerRadiusPx
-    if (cornerPx > 0.5f) {
-        shape = RoundedCornerShape(cornerPx)
-        clip = true
-    } else {
-        shape = RectangleShape
-        clip = false
-    }
+    shape = RoundedCornerShape(cornerPx)
+    clip = cornerPx > 0.5f
 }
 
 private fun Modifier.modalBackdropScaleClip(
@@ -554,6 +548,7 @@ private fun NowPlayingArtworkStage(
     skipForwardSeconds: Int,
     sharedTransitionScope: SharedTransitionScope?,
     animatedVisibilityScope: AnimatedVisibilityScope?,
+    isSharedTransitionActive: Boolean,
     onDismiss: () -> Unit,
     onOpenPodcast: () -> Unit,
     onOpenEpisodeDetails: () -> Unit,
@@ -582,12 +577,13 @@ private fun NowPlayingArtworkStage(
             drawContent()
         },
     )
-    val isSharedTransitionActive = isPlayerSharedTransitionActive(
-        sharedTransitionScope = sharedTransitionScope,
-        animatedVisibilityScope = animatedVisibilityScope,
-    )
+    val windowSize = LocalWindowInfo.current.containerSize
+    val density = LocalDensity.current
+    val maxWidth = with(density) { windowSize.width.toDp() }
+    val maxHeight = with(density) { windowSize.height.toDp() }
+    val captureTopBarBackdrop = isSheetBackdropShaderActive(glassiness) && !isSharedTransitionActive
 
-    BoxWithConstraints(
+    Box(
         modifier = Modifier
             .fillMaxSize()
             .optionalSkipToLookaheadSize(sharedTransitionScope),
@@ -606,7 +602,7 @@ private fun NowPlayingArtworkStage(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .then(if (isSheetBackdropShaderActive(glassiness)) Modifier.layerBackdrop(topBarBackdrop) else Modifier),
+                .then(if (captureTopBarBackdrop) Modifier.layerBackdrop(topBarBackdrop) else Modifier),
         ) {
             SeamlessArtworkBackdropCanvas(
                 palette = palette,
@@ -644,7 +640,7 @@ private fun NowPlayingArtworkStage(
                             key = NowPlayingTransitionKeys.Artwork,
                             sharedTransitionScope = sharedTransitionScope,
                             animatedVisibilityScope = animatedVisibilityScope,
-                            boundsTransform = NowPlayingArtworkBoundsTransform,
+                            boundsTransform = NowPlayingBoundsTransform,
                             placeholderSize = SharedTransitionScope.PlaceholderSize.ContentSize,
                             renderInOverlayDuringTransition = true,
                             zIndexInOverlay = 2f,
@@ -655,7 +651,7 @@ private fun NowPlayingArtworkStage(
                             expandedRadius = expandedArtworkRadius,
                             restingExpandedShape = restingExpandedShape,
                         )
-                        .seamlessArtworkVerticalFeather(enabled = isFullBleedWidth && !isSharedTransitionActive),
+                        .seamlessArtworkVerticalFeather(enabled = isFullBleedWidth),
                 )
             }
 
@@ -925,9 +921,6 @@ private fun NowPlayingPopoverOverlay(
     }
 }
 
-private fun Modifier.backdropBlurIfNeeded(radius: Dp): Modifier =
-    if (radius > 0.5.dp) blur(radius) else this
-
 private data class StageBackdropSpec(
     val targetScale: Float,
     val scrimAlpha: Float,
@@ -951,8 +944,3 @@ private fun shouldCaptureNowPlayingBackdrop(
         activePopover != ActiveNowPlayingPopover.None ||
         downloadErrorMessage != null
     )
-
-private fun ActiveNowPlayingPopover.toggled(
-    target: ActiveNowPlayingPopover,
-): ActiveNowPlayingPopover =
-    if (this == target) ActiveNowPlayingPopover.None else target
