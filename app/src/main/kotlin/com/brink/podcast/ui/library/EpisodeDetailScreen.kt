@@ -82,8 +82,7 @@ import com.brink.podcast.ui.designsystem.components.formatEditorialDate
 import com.brink.podcast.ui.designsystem.components.formatEditorialDuration
 import com.brink.podcast.ui.designsystem.components.parseHtmlShowNotes
 import com.brink.podcast.ui.designsystem.components.rememberArtworkCanvasPalette
-import com.brink.podcast.ui.designsystem.liquid.LiquidGlassCanvasCircleButton
-import com.brink.podcast.ui.designsystem.liquid.resolveCanvasTopBarAppearance
+import com.brink.podcast.ui.designsystem.liquid.LiquidGlassCircleButton
 import com.brink.podcast.ui.designsystem.liquid.LiquidGlassDropdownMenu
 import com.brink.podcast.ui.designsystem.liquid.LiquidGlassMenuItem
 import com.brink.podcast.ui.designsystem.liquid.LiquidGlassSurface
@@ -179,11 +178,6 @@ internal fun EpisodeDetailContent(
             1.0f to canvasBottom,
         )
     }
-    val topBarAppearance = resolveCanvasTopBarAppearance(
-        isLightTopEdge = palette.isLightTopEdge,
-        heroTopEdgeColor = palette.heroTopEdgeColor,
-        topEdgeStops = palette.topEdgeStops,
-    )
 
     Box(
         modifier = Modifier
@@ -389,9 +383,7 @@ internal fun EpisodeDetailContent(
 
         EpisodeTopFloatingBar(
             backdrop = contentBackdrop,
-            isLightCanvas = topBarAppearance.isLightCanvas,
-            topCanvasLuminance = topBarAppearance.luminance,
-            inkColor = topBarAppearance.inkColor,
+            isLightCanvas = palette.isLightTopEdge,
             isDownloaded = episode?.isDownloaded == true,
             isDownloading = uiState.isDownloading,
             failureTick = uiState.downloadFailureTick,
@@ -567,8 +559,6 @@ private fun EpisodeStatusPill(
 private fun EpisodeTopFloatingBar(
     backdrop: Backdrop,
     isLightCanvas: Boolean,
-    topCanvasLuminance: Float,
-    inkColor: Color,
     isDownloaded: Boolean,
     isDownloading: Boolean,
     failureTick: Int,
@@ -587,6 +577,8 @@ private fun EpisodeTopFloatingBar(
     onToggleBookmark: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val inkColor = if (isLightCanvas) BrinkLightCanvasInk else Color.White
+
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -597,32 +589,29 @@ private fun EpisodeTopFloatingBar(
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        LiquidGlassCanvasCircleButton(
+        LiquidGlassCircleButton(
             backdrop = backdrop,
             icon = Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
             contentDescription = "Back",
-            isLightCanvas = isLightCanvas,
             onClick = onBack,
-            canvasLuminance = topCanvasLuminance,
             tint = inkColor,
             size = 40.dp,
             iconSize = 22.dp,
+            isDarkOverride = !isLightCanvas,
         )
 
         Row(
             horizontalArrangement = Arrangement.spacedBy(10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            LiquidGlassCanvasCircleButton(
+            LiquidGlassCircleButton(
                 backdrop = backdrop,
                 icon = Icons.Rounded.PlayArrow,
                 contentDescription = "Play episode",
-                isLightCanvas = isLightCanvas,
                 onClick = onPlayEpisode,
-                canvasLuminance = topCanvasLuminance,
                 tint = inkColor,
                 size = 40.dp,
-                iconSize = 20.dp,
+                isDarkOverride = !isLightCanvas,
             )
 
             LiquidDownloadButton(
@@ -630,8 +619,7 @@ private fun EpisodeTopFloatingBar(
                 isDownloading = isDownloading,
                 onClick = onToggleDownload,
                 backdrop = backdrop,
-                isLightCanvas = isLightCanvas,
-                canvasLuminance = topCanvasLuminance,
+                isDarkOverride = !isLightCanvas,
                 failureTick = failureTick,
                 size = 40.dp,
                 iconSize = 20.dp,
@@ -639,16 +627,14 @@ private fun EpisodeTopFloatingBar(
             )
 
             Box {
-                LiquidGlassCanvasCircleButton(
+                LiquidGlassCircleButton(
                     backdrop = backdrop,
                     icon = Icons.Rounded.MoreHoriz,
                     contentDescription = "More episode options",
-                    isLightCanvas = isLightCanvas,
                     onClick = { onShowMoreMenuChange(true) },
-                    canvasLuminance = topCanvasLuminance,
                     tint = inkColor,
                     size = 40.dp,
-                    iconSize = 20.dp,
+                    isDarkOverride = !isLightCanvas,
                 )
 
                 if (showMoreMenu) {

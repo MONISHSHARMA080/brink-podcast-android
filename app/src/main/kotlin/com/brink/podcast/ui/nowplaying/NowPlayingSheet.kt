@@ -80,8 +80,6 @@ import com.brink.podcast.ui.designsystem.components.SeamlessArtworkTopOffset
 import com.brink.podcast.ui.designsystem.components.rememberArtworkCanvasPalette
 import com.brink.podcast.ui.designsystem.components.seamlessArtworkVerticalFeather
 import com.brink.podcast.ui.designsystem.liquid.LiquidGlassTokens
-import com.brink.podcast.ui.designsystem.liquid.canvasLayerBackdrop
-import com.brink.podcast.ui.designsystem.liquid.resolveCanvasTopBarAppearance
 import com.brink.podcast.ui.designsystem.liquid.LiquidSheetEnter
 import com.brink.podcast.ui.designsystem.liquid.LiquidSheetExit
 import com.brink.podcast.ui.designsystem.liquid.LiquidSheetScrim
@@ -107,6 +105,7 @@ import com.brink.podcast.ui.designsystem.theme.BrinkLightCanvasInk
 import com.brink.podcast.ui.designsystem.theme.LocalLiquidGlassLevel
 import com.brink.podcast.ui.designsystem.theme.tabularTextStyle
 import com.kyant.backdrop.Backdrop
+import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import dev.zacsweers.metrox.viewmodel.metroViewModel
 import kotlin.math.roundToInt
@@ -571,12 +570,9 @@ private fun NowPlayingArtworkStage(
     onShareEpisode: () -> Unit,
     onTogglePopover: (ActiveNowPlayingPopover) -> Unit,
 ) {
-    val topBarAppearance = resolveCanvasTopBarAppearance(
-        isLightTopEdge = palette.isLightTopEdge,
-        heroTopEdgeColor = palette.heroTopEdgeColor,
-        topEdgeStops = palette.topEdgeStops,
-    )
+    val isLightTopCanvas = palette.isLightTopEdge
     val isLightBottomCanvas = palette.isLightBottomEdge
+    val topInkColor = if (isLightTopCanvas) BrinkLightCanvasInk else Color.White
     val inkColor = if (isLightBottomCanvas) BrinkLightCanvasInk else Color.White
     val glassiness = LocalLiquidGlassLevel.current.coerceIn(0f, 1f)
     val topEdgeColorState = rememberUpdatedState(palette.heroTopEdgeColor)
@@ -610,7 +606,7 @@ private fun NowPlayingArtworkStage(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .canvasLayerBackdrop(topBarBackdrop, glassiness),
+                .then(if (isSheetBackdropShaderActive(glassiness)) Modifier.layerBackdrop(topBarBackdrop) else Modifier),
         ) {
             SeamlessArtworkBackdropCanvas(
                 palette = palette,
@@ -759,9 +755,8 @@ private fun NowPlayingArtworkStage(
 
         NowPlayingTopBar(
             backdrop = topBarBackdrop,
-            isLightCanvas = topBarAppearance.isLightCanvas,
-            inkColor = topBarAppearance.inkColor,
-            topCanvasLuminance = topBarAppearance.luminance,
+            isLightCanvas = isLightTopCanvas,
+            inkColor = topInkColor,
             sleepTimerRemainingMs = sleepTimerRemainingMs,
             onDismiss = onDismiss,
             onOpenEpisodeDetails = onOpenEpisodeDetails,
