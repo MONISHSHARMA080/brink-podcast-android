@@ -59,6 +59,21 @@ class ArchitectureBoundaryTest {
     }
 
     @Test
+    fun boxWithConstraintsIsNeverUsedInUi() {
+        val forbidden = Regex("""\bBoxWithConstraints\b""")
+        val violations = findViolations(File(packageRoot, "ui"), forbidden)
+        assertTrue("BoxWithConstraints usages found:\n${violations.joinToString("\n")}", violations.isEmpty())
+    }
+
+    @Test
+    fun rawRunCatchingIsNeverUsedInRepositoriesOrPlayback() {
+        val forbidden = Regex("""(^|[^A-Za-z0-9_])runCatching\s*[\{\(]""")
+        val violations = findViolations(File(packageRoot, "data/repository"), forbidden) +
+            findViolations(File(packageRoot, "playback"), forbidden)
+        assertTrue("Raw runCatching usages found:\n${violations.joinToString("\n")}", violations.isEmpty())
+    }
+
+    @Test
     fun runSuspendCatchingCapturesRegularExceptions() {
         val result = runSuspendCatching { throw IllegalStateException("boom") }
         assertTrue(result.isFailure)

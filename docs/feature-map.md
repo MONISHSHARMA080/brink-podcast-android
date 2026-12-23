@@ -24,6 +24,7 @@ Defined in `app/src/main/kotlin/com/brink/podcast/navigation/BrinkRoute.kt`.
 | Floating Mini-Player Pill | `ui/designsystem/liquid/LiquidChrome.kt` | `NowPlayingViewModel` | `player_mini_pill` |
 | Full-Screen Now Playing Sheet | `ui/nowplaying/NowPlayingSheet.kt`, `NowPlayingControls.kt`, `NowPlayingActionButtons.kt` | `NowPlayingViewModel` | `player_full_sheet` |
 | Shared Element Transition Keys | `ui/designsystem/liquid/NowPlayingTransitionKeys.kt` | `BrinkAppShell` + `NowPlayingSheet` | `player_artwork_hero` |
+| Liquid Glass Pull-to-Refresh | `ui/designsystem/liquid/LiquidGlassPullToRefresh.kt` | `Home`, `Library`, `PodcastDetail` | `refresh_liquid_box` |
 
 ## 3. Modal Sheets & Popovers
 

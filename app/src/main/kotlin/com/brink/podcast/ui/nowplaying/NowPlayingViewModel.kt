@@ -11,6 +11,7 @@ import com.brink.podcast.model.Bookmark
 import com.brink.podcast.model.Episode
 import com.brink.podcast.model.PlaybackSnapshot
 import com.brink.podcast.model.QueueEntry
+import com.brink.podcast.model.runSuspendCatching
 import com.brink.podcast.playback.PodcastPlaybackController
 import dev.zacsweers.metro.ContributesIntoMap
 import dev.zacsweers.metro.Inject
@@ -216,7 +217,7 @@ class NowPlayingViewModel(
         val requestSeq = ++favoriteRequestSeq
         optimisticFavorite.value = episode.id to nextFavorite
         viewModelScope.launch {
-            val _ = runCatching {
+            val _ = runSuspendCatching {
                 episodeRepository.ensureEpisodeStored(episode)
                 episodeRepository.toggleStarred(episode.id)
                 withTimeoutOrNull(800L) {
@@ -246,7 +247,7 @@ class NowPlayingViewModel(
         val requestSeq = ++bookmarkRequestSeq
         optimisticBookmark.value = episode.id to nextBookmarked
         viewModelScope.launch {
-            val _ = runCatching {
+            val _ = runSuspendCatching {
                 episodeRepository.ensureEpisodeStored(episode)
                 val added = episodeRepository.toggleBookmark(
                     episodeId = episode.id,
@@ -271,7 +272,7 @@ class NowPlayingViewModel(
         val timestamp = formatDuration(positionMs)
         val title = "Bookmark at $timestamp"
         viewModelScope.launch {
-            val _ = runCatching {
+            val _ = runSuspendCatching {
                 episodeRepository.ensureEpisodeStored(episode)
                 episodeRepository.addBookmark(
                     episodeId = episode.id,
@@ -292,7 +293,7 @@ class NowPlayingViewModel(
                 val isCurrentlyDownloaded = episodeRepository.observeEpisode(episode.id).first()?.isDownloaded
                     ?: episode.isDownloaded
                 if (isCurrentlyDownloaded) {
-                    runCatching {
+                    runSuspendCatching {
                         episodeRepository.deleteDownload(episode.id)
                     }.onFailure { error ->
                         showDownloadError(
@@ -302,7 +303,7 @@ class NowPlayingViewModel(
                     }
                     return@launch
                 }
-                runCatching {
+                runSuspendCatching {
                     episodeRepository.ensureEpisodeStored(episode)
                 }.onFailure { error ->
                     showDownloadError(

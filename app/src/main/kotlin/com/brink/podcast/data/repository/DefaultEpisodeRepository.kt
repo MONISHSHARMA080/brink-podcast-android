@@ -10,6 +10,7 @@ import com.brink.podcast.data.source.local.PodcastEntity
 import com.brink.podcast.model.AppScope
 import com.brink.podcast.model.Bookmark
 import com.brink.podcast.model.Episode
+import com.brink.podcast.model.runSuspendCatching
 import com.brink.podcast.data.source.network.PodcastNetworkDataSource
 import dev.zacsweers.metro.ContributesBinding
 import dev.zacsweers.metro.Inject
@@ -98,7 +99,7 @@ class DefaultEpisodeRepository(
         }
         return try {
             withContext(ioDispatcher) {
-                runCatching {
+                runSuspendCatching {
                     val episode = episodeDao.getEpisode(episodeId)
                         ?: error("Episode unavailable for download")
                     val episodesDir = File(application.filesDir, "episodes")
@@ -130,7 +131,7 @@ class DefaultEpisodeRepository(
     override suspend fun deleteDownload(episodeId: String) = withContext(ioDispatcher) {
         val episode = episodeDao.getEpisode(episodeId)
         episode?.localFilePath?.let { path ->
-            val _ = runCatching { File(path).delete() }
+            val _ = runSuspendCatching { File(path).delete() }
         }
         episodeDao.updateLocalFilePath(episodeId = episodeId, localFilePath = null)
     }

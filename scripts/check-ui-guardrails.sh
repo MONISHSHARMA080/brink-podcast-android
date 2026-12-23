@@ -67,7 +67,7 @@ check_forbidden_pattern \
     '@([A-Za-z]+:)?([A-Za-z0-9_.]+\.)?(Suppress|SuppressWarnings|SuppressLint)\b' \
     "Forbidden suppression annotation; fix the underlying issue instead."
 
-echo "==> Checking layered architecture import boundaries and GlobalScope ban"
+echo "==> Checking layered architecture boundaries, GlobalScope, BoxWithConstraints, and coroutine runCatching bans"
 check_forbidden_pattern \
     "${UI_ROOT}" \
     '^[[:space:]]*import[[:space:]]+(com\.brink\.podcast\.data\.source|androidx\.room|io\.ktor|androidx\.media3)\.' \
@@ -98,6 +98,21 @@ check_forbidden_pattern \
     '\bGlobalScope\b' \
     "GlobalScope is forbidden; use an injected structured CoroutineScope."
 
+check_forbidden_pattern \
+    "${UI_ROOT}" \
+    '\bBoxWithConstraints\b' \
+    "BoxWithConstraints is forbidden in ui/**; use LocalWindowInfo.current.containerSize, onSizeChanged, Layout, or drawWithCache."
+
+check_forbidden_pattern \
+    "${PKG_ROOT}/data/repository" \
+    '(^|[^A-Za-z0-9_])runCatching[[:space:]]*[\{\(]' \
+    "Raw stdlib runCatching swallows CancellationException; use com.brink.podcast.model.runSuspendCatching instead."
+
+check_forbidden_pattern \
+    "${PKG_ROOT}/playback" \
+    '(^|[^A-Za-z0-9_])runCatching[[:space:]]*[\{\(]' \
+    "Raw stdlib runCatching swallows CancellationException; use com.brink.podcast.model.runSuspendCatching instead."
+
 check_line() {
     local file="$1"
     local lineno="$2"
@@ -111,20 +126,12 @@ check_line() {
         emit_error "$file" "$lineno" "fallbackToDestructiveMigration is forbidden; add an explicit Room Migration with exported schema."
     fi
 
-    if [[ "$file" == "${PKG_ROOT}/data/repository/"* ]] || \
-       [[ "$file" == "${PKG_ROOT}/playback/"* ]] || \
-       [[ "$file" == "${UI_ROOT}/"* ]]; then
-        if [[ "$content" =~ (^|[^A-Za-z0-9_])runCatching[[:space:]]*[\{\(] ]]; then
-            emit_error "$file" "$lineno" "Raw stdlib runCatching swallows CancellationException; use com.brink.podcast.model.runSuspendCatching instead."
-        fi
-    fi
-
     if [[ "$file" != "${UI_ROOT}/"* ]]; then
         return 0
     fi
 
-    if [[ "$content" =~ BoxWithConstraints ]]; then
-        emit_error "$file" "$lineno" "BoxWithConstraints is forbidden in new UI code; use LocalWindowInfo.current.containerSize, onSizeChanged, or drawWithCache."
+    if [[ "$content" =~ (^|[^A-Za-z0-9_])runCatching[[:space:]]*[\{\(] ]]; then
+        emit_error "$file" "$lineno" "Raw stdlib runCatching swallows CancellationException; use com.brink.podcast.model.runSuspendCatching instead."
     fi
 
     if [[ "$content" =~ (^|[^A-Za-z0-9_])delay[[:space:]]*\( ]] && \

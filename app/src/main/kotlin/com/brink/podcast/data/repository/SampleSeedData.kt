@@ -13,6 +13,7 @@ import com.brink.podcast.model.AppScope
 import com.brink.podcast.model.Chapter
 import com.brink.podcast.model.Episode
 import com.brink.podcast.model.Podcast
+import com.brink.podcast.model.runSuspendCatching
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
 import kotlinx.coroutines.CoroutineDispatcher
@@ -43,7 +44,7 @@ class SampleSeedData(
     fun seedOnStartup() {
         if (completedInProcess) return
         startupScope.launch {
-            val _ = runCatching { seedIfEmpty() }
+            val _ = runSuspendCatching { seedIfEmpty() }
         }
     }
 

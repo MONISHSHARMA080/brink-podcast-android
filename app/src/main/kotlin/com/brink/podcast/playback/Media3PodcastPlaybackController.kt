@@ -27,6 +27,7 @@ import com.brink.podcast.model.AppScope
 import com.brink.podcast.model.Episode
 import com.brink.podcast.model.PlaybackSnapshot
 import com.brink.podcast.model.PlaybackStatus
+import com.brink.podcast.model.runSuspendCatching
 import dev.zacsweers.metro.ContributesBinding
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
@@ -97,7 +98,7 @@ class Media3PodcastPlaybackController(
 
     init {
         scope.launch {
-            val initialSettings = runCatching { settingsRepository.observeSettings().first() }.getOrNull()
+            val initialSettings = runSuspendCatching { settingsRepository.observeSettings().first() }.getOrNull()
             if (initialSettings != null) {
                 applyPlaybackSpeed(initialSettings.defaultPlaybackSpeed)
                 applyTrimSilence(initialSettings.trimSilence)
@@ -112,8 +113,8 @@ class Media3PodcastPlaybackController(
         episodeEndedJob?.cancel()
         episodeEndedJob = null
         playEpisodeJob = scope.launch {
-            val settings = runCatching { settingsRepository.observeSettings().first() }.getOrNull()
-            val podcast = runCatching {
+            val settings = runSuspendCatching { settingsRepository.observeSettings().first() }.getOrNull()
+            val podcast = runSuspendCatching {
                 podcastRepository.observePodcast(episode.podcastId).firstOrNull()
             }.getOrNull()
 
@@ -196,7 +197,7 @@ class Media3PodcastPlaybackController(
         val clamped = speed.coerceIn(0.5f, 3.0f)
         applyPlaybackSpeed(clamped)
         scope.launch {
-            val _ = runCatching { settingsRepository.setDefaultPlaybackSpeed(clamped) }
+            val _ = runSuspendCatching { settingsRepository.setDefaultPlaybackSpeed(clamped) }
         }
     }
 
@@ -229,14 +230,14 @@ class Media3PodcastPlaybackController(
     override fun setTrimSilence(enabled: Boolean) = runOnMain {
         applyTrimSilence(enabled)
         scope.launch {
-            val _ = runCatching { settingsRepository.setTrimSilence(enabled) }
+            val _ = runSuspendCatching { settingsRepository.setTrimSilence(enabled) }
         }
     }
 
     override fun setVoiceBoost(enabled: Boolean) = runOnMain {
         applyVoiceBoost(enabled)
         scope.launch {
-            val _ = runCatching { settingsRepository.setVoiceBoost(enabled) }
+            val _ = runSuspendCatching { settingsRepository.setVoiceBoost(enabled) }
         }
     }
 
@@ -247,7 +248,7 @@ class Media3PodcastPlaybackController(
             appContext,
             ComponentName(appContext, PodcastPlaybackService::class.java),
         )
-        mediaControllerFuture = runCatching {
+        mediaControllerFuture = runSuspendCatching {
             MediaController.Builder(appContext, sessionToken).buildAsync()
         }.getOrNull()
     }
@@ -343,11 +344,11 @@ class Media3PodcastPlaybackController(
 
     private fun applyVoiceBoost(enabled: Boolean) {
         _snapshot.update { it.copy(voiceBoostEnabled = enabled) }
-        val _ = runCatching {
+        val _ = runSuspendCatching {
             val sessionId = exoPlayer.audioSessionId
             if (sessionId != C.AUDIO_SESSION_ID_UNSET && sessionId > 0) {
                 if (loudnessEnhancer != null && loudnessEnhancerSessionId != sessionId) {
-                    val _ = runCatching { loudnessEnhancer?.release() }
+                    val _ = runSuspendCatching { loudnessEnhancer?.release() }
                     loudnessEnhancer = null
                     loudnessEnhancerSessionId = C.AUDIO_SESSION_ID_UNSET
                 }
@@ -436,7 +437,7 @@ class Media3PodcastPlaybackController(
         val position = (explicitPositionMs ?: exoPlayer.currentPosition).coerceAtLeast(0L)
         lastPersistedPositionMs = position
         scope.launch {
-            val _ = runCatching {
+            val _ = runSuspendCatching {
                 episodeRepository.updatePlaybackProgress(
                     episodeId = episode.id,
                     positionMs = position,
@@ -456,7 +457,7 @@ class Media3PodcastPlaybackController(
 
         episodeEndedJob?.cancel()
         episodeEndedJob = scope.launch {
-            val _ = runCatching {
+            val _ = runSuspendCatching {
                 episodeRepository.updatePlaybackProgress(
                     episodeId = completed.id,
                     positionMs = duration,
