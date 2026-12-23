@@ -12,7 +12,9 @@ import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.Transition
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.updateTransition
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
@@ -230,6 +232,13 @@ fun BrinkAppShell(
     )
     val bottomPadding = rememberBottomDockPadding(hasNowPlaying = hasNowPlaying)
     val showBottomScrim = shouldShowBottomScrim(activeBackStack.lastOrNull())
+    val playerTransition = updateTransition(
+        targetState = nowPlayingExpanded,
+        label = "nowPlayingSharedTransition",
+    )
+    val dockVisibleOrTransitioning by remember(playerTransition) {
+        derivedStateOf { !playerTransition.currentState || !playerTransition.targetState }
+    }
 
     SharedTransitionLayout(
         modifier = Modifier
@@ -243,7 +252,7 @@ fun BrinkAppShell(
         ) {
             BackdropCaptureHost(
                 contentBackdrop = contentBackdrop,
-                enabled = !nowPlayingExpanded && !screenModalOverlayVisible,
+                enabled = dockVisibleOrTransitioning && !screenModalOverlayVisible,
                 modifier = Modifier.fillMaxSize(),
             ) {
                 NavDisplay(
@@ -346,7 +355,7 @@ fun BrinkAppShell(
                     contentBackdrop = contentBackdrop,
                     bottomScrimColor = colors.bgCanvas,
                     showBottomScrim = showBottomScrim,
-                    nowPlayingExpanded = nowPlayingExpanded,
+                    playerTransition = playerTransition,
                     dockMinimized = dockMinimized,
                     selectedTab = selectedTab,
                     skipForwardSeconds = skipForwardSeconds,
@@ -409,7 +418,7 @@ private fun BrinkBottomChromeAndPlayerOverlay(
     contentBackdrop: LayerBackdrop,
     bottomScrimColor: Color,
     showBottomScrim: Boolean,
-    nowPlayingExpanded: Boolean,
+    playerTransition: Transition<Boolean>,
     dockMinimized: Boolean,
     selectedTab: BrinkRoute,
     skipForwardSeconds: Int,
@@ -425,8 +434,7 @@ private fun BrinkBottomChromeAndPlayerOverlay(
     onOpenEpisode: (String) -> Unit,
     nowPlayingViewModel: NowPlayingViewModel,
 ) {
-    AnimatedContent(
-        targetState = nowPlayingExpanded,
+    playerTransition.AnimatedContent(
         transitionSpec = {
             if (targetState) {
                 ContentTransform(
@@ -445,7 +453,6 @@ private fun BrinkBottomChromeAndPlayerOverlay(
             }
         },
         modifier = Modifier.fillMaxSize(),
-        label = "nowPlayingSharedTransition",
     ) { expanded ->
         if (!expanded) {
             Box(
