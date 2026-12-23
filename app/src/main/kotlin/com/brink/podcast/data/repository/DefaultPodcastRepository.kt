@@ -10,11 +10,11 @@ import com.brink.podcast.model.DirectoryPodcast
 import com.brink.podcast.model.Podcast
 import com.brink.podcast.model.PodcastPreview
 import com.brink.podcast.model.normalizeFeedUrl
+import com.brink.podcast.model.runSuspendCatching
 import com.brink.podcast.data.source.network.PodcastNetworkDataSource
 import dev.zacsweers.metro.ContributesBinding
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOn
@@ -165,7 +165,7 @@ class DefaultPodcastRepository(
         val episodes = episodeDao.getEpisodesForPodcast(podcastId)
         episodes.forEach { episode ->
             episode.localFilePath?.let { path ->
-                val _ = runCatching { File(path).delete() }
+                val _ = runSuspendCatching { File(path).delete() }
             }
         }
         podcastDao.deletePodcast(podcastId)
@@ -173,16 +173,16 @@ class DefaultPodcastRepository(
 
     override suspend fun searchDirectory(query: String): Result<List<DirectoryPodcast>> =
         withContext(ioDispatcher) {
-            runCatching {
+            runSuspendCatching {
                 networkDataSource.searchDirectory(query)
             }
         }
 
     override suspend fun fetchTopPodcasts(countryCode: String, limit: Int): Result<List<ChartPodcast>> =
         withContext(ioDispatcher) {
-            runCatching {
+            runSuspendCatching {
                 val key = "${countryCode.trim().lowercase()}_$limit"
-                topChartsCache[key]?.let { return@runCatching it }
+                topChartsCache[key]?.let { return@runSuspendCatching it }
                 val fetched = networkDataSource.fetchTopPodcasts(countryCode = countryCode, limit = limit)
                 if (fetched.isNotEmpty()) {
                     topChartsCache[key] = fetched
@@ -193,17 +193,12 @@ class DefaultPodcastRepository(
 
     override suspend fun lookupPodcastById(appleId: String): Result<DirectoryPodcast> =
         withContext(ioDispatcher) {
-            runCatching {
-                lookupCache[appleId]?.let { return@runCatching it }
+            runSuspendCatching {
+                lookupCache[appleId]?.let { return@runSuspendCatching it }
                 val resolved = networkDataSource.lookupPodcastById(appleId)
                     ?: error("Could not resolve podcast feed")
                 lookupCache[appleId] = resolved
                 resolved
             }
-        }
-
-    private inline fun <T> runSuspendCatching(block: () -> T): Result<T> =
-        runCatching(block).onFailure { error ->
-            if (error is CancellationException) throw error
         }
 }

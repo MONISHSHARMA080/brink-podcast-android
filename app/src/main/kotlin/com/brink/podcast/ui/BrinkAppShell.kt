@@ -93,7 +93,6 @@ import com.kyant.backdrop.backdrops.LayerBackdrop
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import dev.zacsweers.metrox.viewmodel.metroViewModel
-import kotlinx.coroutines.delay
 import kotlin.math.roundToLong
 
 private val PrimaryDockTabs: List<LiquidTabItem<BrinkRoute>> = listOf(
@@ -215,13 +214,6 @@ fun BrinkAppShell(
         nowPlayingExpanded = false
     }
 
-    LaunchedEffect(nowPlayingExpanded) {
-        if (!nowPlayingExpanded) {
-            delay(450L)
-            nowPlayingViewModel.setStageMode(NowPlayingStageMode.Artwork)
-        }
-    }
-
     val colors = LocalBrinkColors.current
     val canvasColorState = rememberUpdatedState(colors.bgCanvas)
     val contentBackdrop = rememberLayerBackdrop(
@@ -236,6 +228,11 @@ fun BrinkAppShell(
         targetState = nowPlayingExpanded,
         label = "nowPlayingSharedTransition",
     )
+    LaunchedEffect(playerTransition.currentState, playerTransition.targetState) {
+        if (!playerTransition.currentState && !playerTransition.targetState) {
+            nowPlayingViewModel.setStageMode(NowPlayingStageMode.Artwork)
+        }
+    }
     val dockVisibleOrTransitioning by remember(playerTransition) {
         derivedStateOf { !playerTransition.currentState || !playerTransition.targetState }
     }
