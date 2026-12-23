@@ -64,8 +64,6 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -336,12 +334,6 @@ internal fun PodcastDetailContent(
         )
     }
 
-    val windowSize = LocalWindowInfo.current.containerSize
-    val density = LocalDensity.current
-    val adaptiveHeroHeight = with(density) {
-        minOf(windowSize.width.toDp() * 0.92f, windowSize.height.toDp() * 0.44f).coerceIn(260.dp, 460.dp)
-    }
-
     Box(
         modifier = modifier
             .fillMaxSize()
@@ -356,12 +348,12 @@ internal fun PodcastDetailContent(
             item(key = "hero") {
                 PodcastHeroHeader(
                     podcast = podcast,
+                    palette = palette,
                     theme = detailTheme,
                     isSubscribed = uiState.isSubscribed,
                     isUpdatingSubscription = uiState.isUpdatingSubscription,
                     isRefreshing = uiState.isRefreshing,
                     latestEpisode = latestEpisode,
-                    heroHeight = adaptiveHeroHeight,
                     onBack = onBack,
                     onSharePodcast = { podcast?.let(onSharePodcast) },
                     onToggleSubscription = onToggleSubscription,
