@@ -2,6 +2,7 @@ package com.brink.podcast.ui.library
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.brink.podcast.data.repository.DefaultDispatcher
 import com.brink.podcast.data.repository.EpisodeRepository
 import com.brink.podcast.data.repository.PlaylistRepository
 import com.brink.podcast.data.repository.PodcastRepository
@@ -16,7 +17,7 @@ import com.brink.podcast.playback.PodcastPlaybackController
 import dev.zacsweers.metro.ContributesIntoMap
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metrox.viewmodel.ViewModelKey
-import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -67,6 +68,7 @@ class LibraryViewModel(
     private val queueRepository: QueueRepository,
     private val playlistRepository: PlaylistRepository,
     private val playbackController: PodcastPlaybackController,
+    @DefaultDispatcher defaultDispatcher: CoroutineDispatcher,
 ) : ViewModel() {
 
     private val selectedFilter = MutableStateFlow(LibraryFilter.All)
@@ -111,7 +113,7 @@ class LibraryViewModel(
             error = status.second,
         )
     }
-        .flowOn(Dispatchers.Default)
+        .flowOn(defaultDispatcher)
         .distinctUntilChanged()
         .stateIn(
             scope = viewModelScope,

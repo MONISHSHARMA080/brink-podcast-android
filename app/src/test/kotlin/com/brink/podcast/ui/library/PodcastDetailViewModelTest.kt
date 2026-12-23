@@ -87,6 +87,7 @@ class PodcastDetailViewModelTest {
             episodeRepository = episodeRepo,
             queueRepository = queueRepo,
             playbackController = playbackController,
+            defaultDispatcher = Dispatchers.Main.immediate,
         )
         collectorScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
         collectorScope.launch { viewModel.uiState.collect() }

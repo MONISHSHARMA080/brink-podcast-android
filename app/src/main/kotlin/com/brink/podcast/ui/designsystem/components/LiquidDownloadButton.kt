@@ -68,7 +68,6 @@ fun LiquidDownloadButton(
     modifier: Modifier = Modifier,
     backdrop: Backdrop? = null,
     isLightCanvas: Boolean? = null,
-    canvasLuminance: Float? = null,
     failureTick: Int = 0,
     size: Dp = 40.dp,
     iconSize: Dp = 20.dp,
@@ -99,7 +98,6 @@ fun LiquidDownloadButton(
         onClick = onClick,
         backdrop = backdrop,
         isLightCanvas = isLightCanvas,
-        canvasLuminance = canvasLuminance,
         size = size,
         iconSize = iconSize,
         idleTint = idleTint,
@@ -118,7 +116,6 @@ private fun LiquidDownloadButtonSurface(
     onClick: () -> Unit,
     backdrop: Backdrop?,
     isLightCanvas: Boolean?,
-    canvasLuminance: Float?,
     size: Dp,
     iconSize: Dp,
     idleTint: Color,
@@ -217,11 +214,11 @@ private suspend fun triggerDownloadFailureShake(
         targetValue = 0f,
         animationSpec = keyframes {
             durationMillis = FAILURE_SHAKE_MS
-            -7.5f at 44 using FastOutSlowInEasing
+            (-7.5f) at 44 using FastOutSlowInEasing
             7.5f at 88 using FastOutSlowInEasing
-            -5f at 132 using FastOutSlowInEasing
+            (-5f) at 132 using FastOutSlowInEasing
             5f at 176 using FastOutSlowInEasing
-            -2.5f at 220 using FastOutSlowInEasing
+            (-2.5f) at 220 using FastOutSlowInEasing
             1.5f at 264 using FastOutSlowInEasing
             0f at FAILURE_SHAKE_MS
         },

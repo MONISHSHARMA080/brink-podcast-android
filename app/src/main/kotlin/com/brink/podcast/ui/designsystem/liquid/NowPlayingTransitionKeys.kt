@@ -82,7 +82,6 @@ fun isPlayerSharedTransitionActive(
 }
 
 @OptIn(ExperimentalSharedTransitionApi::class)
-@Composable
 fun Modifier.optionalSkipToLookaheadSize(
     sharedTransitionScope: SharedTransitionScope?,
 ): Modifier {

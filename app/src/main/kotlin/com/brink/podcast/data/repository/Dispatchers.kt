@@ -12,6 +12,10 @@ import kotlinx.coroutines.Dispatchers
 @Retention(AnnotationRetention.RUNTIME)
 annotation class IoDispatcher
 
+@Qualifier
+@Retention(AnnotationRetention.RUNTIME)
+annotation class DefaultDispatcher
+
 @BindingContainer
 @ContributesTo(AppScope::class)
 object DispatcherProviders {
@@ -19,4 +23,8 @@ object DispatcherProviders {
     @IoDispatcher
     @Provides
     fun provideIoDispatcher(): CoroutineDispatcher = Dispatchers.IO
+
+    @DefaultDispatcher
+    @Provides
+    fun provideDefaultDispatcher(): CoroutineDispatcher = Dispatchers.Default
 }

@@ -58,6 +58,7 @@ import com.brink.podcast.ui.designsystem.liquid.LiquidGlassSlider
 import com.brink.podcast.ui.designsystem.theme.LocalBrinkColors
 import com.brink.podcast.ui.designsystem.theme.tabularTextStyle
 import dev.zacsweers.metrox.viewmodel.metroViewModel
+import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -335,7 +336,7 @@ private fun PlaybackSection(
                 onClick = onToggleSpeedExpanded,
                 trailing = {
                     SettingsValuePill(
-                        label = "${"%.1f".format(matchedSpeed)}×",
+                        label = "${"%.1f".format(Locale.US, matchedSpeed)}×",
                         expanded = speedExpanded,
                         tabular = true,
                     )
@@ -354,7 +355,7 @@ private fun PlaybackSection(
                     BrinkIosSegmentedControl(
                         options = PlaybackSpeedOptions,
                         selectedOption = matchedSpeed,
-                        labelFor = { "${"%.1f".format(it)}×" },
+                        labelFor = { "${"%.1f".format(Locale.US, it)}×" },
                         onSelect = onSetDefaultPlaybackSpeed,
                         tabular = true,
                     )

@@ -266,14 +266,16 @@ internal fun LibraryScreenContent(
             if (uiState.selectedFilter == LibraryFilter.Playlists) {
                 playlistsLazySection(
                     uiState = uiState,
-                    onSelectPlaylist = onSelectPlaylist,
-                    onCreatePlaylist = { showCreatePlaylistDialog = true },
-                    onRenamePlaylist = { renamingPlaylist = it },
-                    onDeletePlaylist = onDeletePlaylist,
-                    onPlayPlaylist = onPlayPlaylist,
-                    onPlayEpisode = onPlayEpisode,
-                    onOpenEpisode = onOpenEpisode,
-                    onRemoveEpisodeFromPlaylist = onRemoveEpisodeFromPlaylist,
+                    callbacks = PlaylistSectionCallbacks(
+                        onSelectPlaylist = onSelectPlaylist,
+                        onCreatePlaylist = { showCreatePlaylistDialog = true },
+                        onRenamePlaylist = { renamingPlaylist = it },
+                        onDeletePlaylist = onDeletePlaylist,
+                        onPlayPlaylist = onPlayPlaylist,
+                        onPlayEpisode = onPlayEpisode,
+                        onOpenEpisode = onOpenEpisode,
+                        onRemoveEpisodeFromPlaylist = onRemoveEpisodeFromPlaylist,
+                    ),
                 )
             } else if (uiState.layoutMode == LibraryLayoutMode.Grid) {
                 if (uiState.podcasts.isEmpty()) {
@@ -875,16 +877,20 @@ private fun LibraryFilter.displayLabel(): String = when (this) {
     LibraryFilter.Starred -> "Starred"
 }
 
+private data class PlaylistSectionCallbacks(
+    val onSelectPlaylist: (String?) -> Unit,
+    val onCreatePlaylist: () -> Unit,
+    val onRenamePlaylist: (Playlist) -> Unit,
+    val onDeletePlaylist: (String) -> Unit,
+    val onPlayPlaylist: (List<Episode>) -> Unit,
+    val onPlayEpisode: (Episode) -> Unit,
+    val onOpenEpisode: (String) -> Unit,
+    val onRemoveEpisodeFromPlaylist: (String, String) -> Unit,
+)
+
 private fun LazyListScope.playlistsLazySection(
     uiState: LibraryUiState,
-    onSelectPlaylist: (String?) -> Unit,
-    onCreatePlaylist: () -> Unit,
-    onRenamePlaylist: (Playlist) -> Unit,
-    onDeletePlaylist: (String) -> Unit,
-    onPlayPlaylist: (List<Episode>) -> Unit,
-    onPlayEpisode: (Episode) -> Unit,
-    onOpenEpisode: (String) -> Unit,
-    onRemoveEpisodeFromPlaylist: (String, String) -> Unit,
+    callbacks: PlaylistSectionCallbacks,
 ) {
     val activePlaylist = uiState.selectedPlaylistId?.let { id ->
         uiState.playlists.firstOrNull { it.id == id }
@@ -895,8 +901,8 @@ private fun LazyListScope.playlistsLazySection(
             PlaylistDetailHeader(
                 playlistName = activePlaylist.name,
                 hasEpisodes = playlistEpisodes.isNotEmpty(),
-                onBack = { onSelectPlaylist(null) },
-                onPlayAll = { onPlayPlaylist(playlistEpisodes) },
+                onBack = { callbacks.onSelectPlaylist(null) },
+                onPlayAll = { callbacks.onPlayPlaylist(playlistEpisodes) },
             )
             Spacer(Modifier.height(10.dp))
         }
@@ -918,9 +924,9 @@ private fun LazyListScope.playlistsLazySection(
                 PlaylistEpisodeRow(
                     episode = episode,
                     showDivider = index < playlistEpisodes.lastIndex,
-                    onClick = { onOpenEpisode(episode.id) },
-                    onPlay = { onPlayEpisode(episode) },
-                    onRemove = { onRemoveEpisodeFromPlaylist(activePlaylist.id, episode.id) },
+                    onClick = { callbacks.onOpenEpisode(episode.id) },
+                    onPlay = { callbacks.onPlayEpisode(episode) },
+                    onRemove = { callbacks.onRemoveEpisodeFromPlaylist(activePlaylist.id, episode.id) },
                 )
             }
         }
@@ -930,13 +936,13 @@ private fun LazyListScope.playlistsLazySection(
     item(key = "playlists_header") {
         PlaylistsHeaderRow(
             playlistCount = uiState.playlists.size,
-            onCreatePlaylist = onCreatePlaylist,
+            onCreatePlaylist = callbacks.onCreatePlaylist,
         )
         Spacer(Modifier.height(6.dp))
     }
     if (uiState.playlists.isEmpty()) {
         item(key = "playlists_empty") {
-            PlaylistsEmptyCard(onCreatePlaylist = onCreatePlaylist)
+            PlaylistsEmptyCard(onCreatePlaylist = callbacks.onCreatePlaylist)
         }
     } else {
         itemsIndexed(
@@ -945,9 +951,9 @@ private fun LazyListScope.playlistsLazySection(
         ) { _, playlist ->
             PlaylistRowCard(
                 playlist = playlist,
-                onClick = { onSelectPlaylist(playlist.id) },
-                onRename = { onRenamePlaylist(playlist) },
-                onDelete = { onDeletePlaylist(playlist.id) },
+                onClick = { callbacks.onSelectPlaylist(playlist.id) },
+                onRename = { callbacks.onRenamePlaylist(playlist) },
+                onDelete = { callbacks.onDeletePlaylist(playlist.id) },
             )
         }
     }
