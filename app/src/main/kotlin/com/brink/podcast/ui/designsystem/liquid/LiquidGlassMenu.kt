@@ -36,7 +36,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -48,10 +47,8 @@ import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.PopupProperties
-import com.brink.podcast.ui.designsystem.theme.BrinkDarkFallbackGlassSurface
 import com.brink.podcast.ui.designsystem.theme.BrinkDestructive
 import com.brink.podcast.ui.designsystem.theme.BrinkDestructiveLight
-import com.brink.podcast.ui.designsystem.theme.BrinkLightGlassBase
 import com.brink.podcast.ui.designsystem.theme.LocalBrinkColors
 import com.brink.podcast.ui.designsystem.theme.LocalIsDarkTheme
 import com.brink.podcast.ui.designsystem.theme.LocalLiquidGlassLevel
@@ -119,62 +116,23 @@ fun LiquidGlassDropdownMenu(
     ) {
         val isDark = LocalIsDarkTheme.current
         val glassiness = LocalLiquidGlassLevel.current.coerceIn(0f, 1f)
-        val bodyFill = remember(isDark, glassiness) {
-            val alpha = if (isDark) {
-                0.94f - (0.14f * glassiness)
-            } else {
-                0.96f - (0.12f * glassiness)
-            }
-            if (isDark) {
-                BrinkDarkFallbackGlassSurface.copy(alpha = alpha)
-            } else {
-                BrinkLightGlassBase.copy(alpha = alpha)
-            }
+        val tokens = remember(glassiness, isDark) {
+            LiquidGlassTokens.from(glassiness = glassiness, isDark = isDark)
         }
-        val innerGloss = remember(isDark, glassiness) {
-            if (isDark) {
-                Brush.verticalGradient(
-                    colorStops = arrayOf(
-                        0.0f to Color.White.copy(alpha = 0.06f * glassiness),
-                        0.40f to Color.Transparent,
-                        1.0f to Color.Black.copy(alpha = 0.08f * glassiness),
-                    ),
-                )
-            } else {
-                Brush.verticalGradient(
-                    colorStops = arrayOf(
-                        0.0f to Color.White.copy(alpha = 0.14f * glassiness),
-                        0.42f to Color.Transparent,
-                        1.0f to Color.Black.copy(alpha = 0.03f * glassiness),
-                    ),
-                )
-            }
-        }
-        val specularRim = remember(isDark, glassiness) {
-            if (isDark) {
-                Brush.verticalGradient(
-                    colors = listOf(
-                        Color.White.copy(alpha = 0.20f * glassiness),
-                        Color.White.copy(alpha = 0.06f * glassiness),
-                    ),
-                )
-            } else {
-                Brush.verticalGradient(
-                    colors = listOf(
-                        Color.White.copy(alpha = 0.50f * glassiness),
-                        Color.Black.copy(alpha = 0.09f * glassiness),
-                    ),
-                )
-            }
+        val specularRim = remember(isDark, tokens.glassiness) {
+            LiquidGlassTokens.fallbackRimBrush(glassiness = tokens.glassiness, isDark = isDark)
         }
         val shadowColor = remember(isDark) {
             Color.Black.copy(alpha = if (isDark) 0.45f else 0.16f)
         }
-        val rimModifier = if (LiquidGlassTokens.isShaderActive(glassiness)) {
+        val rimModifier = if (tokens.useBackdropShader) {
             Modifier.border(width = 1.dp, brush = specularRim, shape = LiquidMenuShape)
         } else {
             Modifier
         }
+        val outerHairlineModifier = tokens.outerHairline?.let { hairlineColor ->
+            Modifier.border(width = 0.5.dp, color = hairlineColor, shape = LiquidMenuShape)
+        } ?: Modifier
 
         Box(
             modifier = Modifier
@@ -186,9 +144,10 @@ fun LiquidGlassDropdownMenu(
                     spotColor = shadowColor,
                 )
                 .clip(LiquidMenuShape)
-                .background(bodyFill)
-                .background(innerGloss)
-                .then(rimModifier),
+                .background(tokens.fallbackBodyFill)
+                .background(tokens.innerGloss)
+                .then(rimModifier)
+                .then(outerHairlineModifier),
         ) {
             Column(
                 modifier = Modifier

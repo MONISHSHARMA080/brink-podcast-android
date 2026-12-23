@@ -82,7 +82,8 @@ import com.brink.podcast.ui.designsystem.components.formatEditorialDate
 import com.brink.podcast.ui.designsystem.components.formatEditorialDuration
 import com.brink.podcast.ui.designsystem.components.parseHtmlShowNotes
 import com.brink.podcast.ui.designsystem.components.rememberArtworkCanvasPalette
-import com.brink.podcast.ui.designsystem.liquid.LiquidGlassCircleButton
+import com.brink.podcast.ui.designsystem.liquid.LiquidGlassCanvasCircleButton
+import com.brink.podcast.ui.designsystem.liquid.resolveCanvasTopBarAppearance
 import com.brink.podcast.ui.designsystem.liquid.LiquidGlassDropdownMenu
 import com.brink.podcast.ui.designsystem.liquid.LiquidGlassMenuItem
 import com.brink.podcast.ui.designsystem.liquid.LiquidGlassSurface
@@ -178,6 +179,11 @@ internal fun EpisodeDetailContent(
             1.0f to canvasBottom,
         )
     }
+    val topBarAppearance = resolveCanvasTopBarAppearance(
+        isLightTopEdge = palette.isLightTopEdge,
+        heroTopEdgeColor = palette.heroTopEdgeColor,
+        topEdgeStops = palette.topEdgeStops,
+    )
 
     Box(
         modifier = Modifier
@@ -383,7 +389,9 @@ internal fun EpisodeDetailContent(
 
         EpisodeTopFloatingBar(
             backdrop = contentBackdrop,
-            isLightCanvas = palette.isLightTopEdge,
+            isLightCanvas = topBarAppearance.isLightCanvas,
+            topCanvasLuminance = topBarAppearance.luminance,
+            inkColor = topBarAppearance.inkColor,
             isDownloaded = episode?.isDownloaded == true,
             isDownloading = uiState.isDownloading,
             failureTick = uiState.downloadFailureTick,
@@ -490,28 +498,24 @@ private fun EpisodeStatusPill(
     modifier: Modifier = Modifier,
 ) {
     val glassiness = LocalLiquidGlassLevel.current.coerceIn(0f, 1f)
-    val useShaderAlpha = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-        LiquidGlassTokens.isShaderActive(glassiness)
-    val basePillColor = if (isLightCanvas) LightBrinkColors.surfaceElevated else DarkBrinkColors.surfaceElevated
-    val surfaceAlpha = when {
-        useShaderAlpha && isLightCanvas -> 0.56f
-        useShaderAlpha -> 0.62f
-        else -> 0.94f
+    val tokens = remember(glassiness, isLightCanvas) {
+        LiquidGlassTokens.from(glassiness = glassiness, isDark = !isLightCanvas)
     }
     val pillTint = if (isError) {
         lerp(
-            basePillColor.copy(alpha = surfaceAlpha),
-            BrinkDestructive.copy(alpha = if (useShaderAlpha) 0.86f else 0.96f),
-            if (useShaderAlpha) 0.28f else 0.22f,
+            tokens.bodyFill,
+            BrinkDestructive.copy(alpha = tokens.bodyFill.alpha.coerceAtLeast(0.72f)),
+            0.28f,
         )
     } else {
-        basePillColor.copy(alpha = surfaceAlpha)
+        null
     }
 
     LiquidGlassSurface(
         backdrop = backdrop,
         shape = CircleShape,
         tintOverride = pillTint,
+        isDarkOverride = !isLightCanvas,
         contentColor = inkColor,
         modifier = modifier.widthIn(max = 320.dp),
     ) {
@@ -559,6 +563,8 @@ private fun EpisodeStatusPill(
 private fun EpisodeTopFloatingBar(
     backdrop: Backdrop,
     isLightCanvas: Boolean,
+    topCanvasLuminance: Float,
+    inkColor: Color,
     isDownloaded: Boolean,
     isDownloading: Boolean,
     failureTick: Int,
@@ -577,8 +583,6 @@ private fun EpisodeTopFloatingBar(
     onToggleBookmark: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val inkColor = if (isLightCanvas) BrinkLightCanvasInk else Color.White
-
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -589,29 +593,30 @@ private fun EpisodeTopFloatingBar(
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        LiquidGlassCircleButton(
+        LiquidGlassCanvasCircleButton(
             backdrop = backdrop,
             icon = Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
             contentDescription = "Back",
+            isLightCanvas = isLightCanvas,
             onClick = onBack,
             tint = inkColor,
             size = 40.dp,
             iconSize = 22.dp,
-            isDarkOverride = !isLightCanvas,
         )
 
         Row(
             horizontalArrangement = Arrangement.spacedBy(10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            LiquidGlassCircleButton(
+            LiquidGlassCanvasCircleButton(
                 backdrop = backdrop,
                 icon = Icons.Rounded.PlayArrow,
                 contentDescription = "Play episode",
+                isLightCanvas = isLightCanvas,
                 onClick = onPlayEpisode,
-                tint = inkColor,
+                    tint = inkColor,
                 size = 40.dp,
-                isDarkOverride = !isLightCanvas,
+                iconSize = 20.dp,
             )
 
             LiquidDownloadButton(
@@ -619,22 +624,23 @@ private fun EpisodeTopFloatingBar(
                 isDownloading = isDownloading,
                 onClick = onToggleDownload,
                 backdrop = backdrop,
-                isDarkOverride = !isLightCanvas,
-                failureTick = failureTick,
+                isLightCanvas = isLightCanvas,
+                    failureTick = failureTick,
                 size = 40.dp,
                 iconSize = 20.dp,
                 idleTint = inkColor,
             )
 
             Box {
-                LiquidGlassCircleButton(
+                LiquidGlassCanvasCircleButton(
                     backdrop = backdrop,
                     icon = Icons.Rounded.MoreHoriz,
                     contentDescription = "More episode options",
+                    isLightCanvas = isLightCanvas,
                     onClick = { onShowMoreMenuChange(true) },
-                    tint = inkColor,
+                            tint = inkColor,
                     size = 40.dp,
-                    isDarkOverride = !isLightCanvas,
+                    iconSize = 20.dp,
                 )
 
                 if (showMoreMenu) {

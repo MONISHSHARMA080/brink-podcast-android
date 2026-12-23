@@ -125,11 +125,11 @@ fun LiquidGlassSurface(
     shape: Shape = MiniPlayerShape,
     glassinessOverride: Float? = null,
     tintOverride: Color? = null,
+    isDarkOverride: Boolean? = null,
     contentColor: Color = LocalBrinkColors.current.textPrimary,
     bypassBackdrop: Boolean = false,
     includeShadow: Boolean = true,
     blurRadiusOverride: Dp? = null,
-    isDarkOverride: Boolean? = null,
     content: @Composable BoxScope.() -> Unit,
 ) {
     val isDark = isDarkOverride ?: LocalIsDarkTheme.current
@@ -174,16 +174,7 @@ fun LiquidGlassSurface(
     }
 
     val hoistedFallbackRim = remember(isDark, tokens.glassiness) {
-        val g = tokens.glassiness.coerceIn(0f, 1f)
-        if (isDark) {
-            Brush.verticalGradient(
-                colors = listOf(Color.White.copy(alpha = 0.18f * g), Color.White.copy(alpha = 0.05f * g)),
-            )
-        } else {
-            Brush.verticalGradient(
-                colors = listOf(Color.White.copy(alpha = 0.45f * g), Color.Black.copy(alpha = 0.08f * g)),
-            )
-        }
+        LiquidGlassTokens.fallbackRimBrush(glassiness = tokens.glassiness, isDark = isDark)
     }
 
     val glassModifier = if (
@@ -305,7 +296,6 @@ fun LiquidGlassCircleButton(
     size: Dp = 44.dp,
     iconSize: Dp = 20.dp,
     bypassBackdrop: Boolean = false,
-    isDarkOverride: Boolean? = null,
 ) {
     LiquidGlassSurface(
         backdrop = backdrop,
@@ -314,10 +304,7 @@ fun LiquidGlassCircleButton(
         tintOverride = tintSurfaceOverride,
         contentColor = tint,
         bypassBackdrop = bypassBackdrop,
-        isDarkOverride = isDarkOverride,
-        modifier = modifier
-            .size(size)
-            .brinkPressScale(pressedScale = 0.90f),
+        modifier = modifier.size(size),
     ) {
         Box(
             modifier = Modifier

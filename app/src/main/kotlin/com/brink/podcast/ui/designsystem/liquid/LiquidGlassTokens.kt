@@ -46,6 +46,19 @@ data class LiquidGlassTokens(
 
         fun isShaderActive(glassiness: Float): Boolean = glassiness >= SHADER_BYPASS_THRESHOLD
 
+        fun fallbackRimBrush(glassiness: Float, isDark: Boolean): Brush {
+            val g = if (glassiness.isNaN()) 0f else glassiness.coerceIn(0f, 1f)
+            return if (isDark) {
+                Brush.verticalGradient(
+                    colors = listOf(Color.White.copy(alpha = 0.18f * g), Color.White.copy(alpha = 0.05f * g)),
+                )
+            } else {
+                Brush.verticalGradient(
+                    colors = listOf(Color.White.copy(alpha = 0.45f * g), Color.Black.copy(alpha = 0.08f * g)),
+                )
+            }
+        }
+
         fun from(glassiness: Float, isDark: Boolean): LiquidGlassTokens {
             val g = if (glassiness.isNaN()) 0f else glassiness.coerceIn(0f, 1f)
             val useBackdropShader = isShaderActive(g)
@@ -71,8 +84,14 @@ data class LiquidGlassTokens(
                 innerShadowRadius = (5f * g).dp,
                 innerShadowColor = Color.Black.copy(alpha = if (isDark) 0.16f else 0.06f),
                 innerShadowAlpha = g,
-                outerHairline = if (!isDark && useBackdropShader) Color.Black.copy(alpha = 0.08f) else null,
+                outerHairline = computeOuterHairline(isDark = isDark, useBackdropShader = useBackdropShader),
             )
+        }
+
+        private fun computeOuterHairline(isDark: Boolean, useBackdropShader: Boolean): Color? = when {
+            !isDark -> Color.Black.copy(alpha = 0.08f)
+            !useBackdropShader -> Color.White.copy(alpha = 0.10f)
+            else -> null
         }
 
         private fun computeBodyFill(g: Float, isDark: Boolean, useBackdropShader: Boolean): Color {
