@@ -41,16 +41,11 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SwapVert
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
-import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
-import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -65,6 +60,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
@@ -80,7 +76,9 @@ import com.brink.podcast.ui.designsystem.components.ArtworkCanvasPalette
 import com.brink.podcast.ui.designsystem.components.SystemPlatformActions
 import com.brink.podcast.ui.designsystem.components.rememberArtworkCanvasPalette
 import com.brink.podcast.ui.designsystem.components.stripHtmlToPlainText
+import com.brink.podcast.ui.designsystem.liquid.LiquidActivityIndicator
 import com.brink.podcast.ui.designsystem.liquid.LiquidGlassModalSheet
+import com.brink.podcast.ui.designsystem.liquid.LiquidGlassPullToRefreshBox
 import com.brink.podcast.ui.designsystem.liquid.LiquidGlassTokens
 import com.brink.podcast.ui.designsystem.liquid.LiquidSheetDonePill
 import com.brink.podcast.ui.designsystem.liquid.LiquidSheetEnter
@@ -89,6 +87,7 @@ import com.brink.podcast.ui.designsystem.liquid.LiquidSheetScrim
 import com.brink.podcast.ui.designsystem.liquid.liquidSheetBackdropBrush
 import com.brink.podcast.ui.designsystem.liquid.liquidSheetBackdropStage
 import com.brink.podcast.ui.designsystem.liquid.rememberLiquidSheetBackdropMotion
+import com.brink.podcast.ui.designsystem.theme.BrinkLightCanvasInk
 import com.brink.podcast.ui.designsystem.theme.LocalIsDarkTheme
 import com.brink.podcast.ui.designsystem.theme.LocalLiquidGlassLevel
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
@@ -270,7 +269,6 @@ fun PodcastDetailScreen(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun PodcastDetailContent(
     uiState: PodcastDetailUiState,
@@ -339,7 +337,6 @@ internal fun PodcastDetailContent(
         )
     }
 
-    val pullToRefreshState = rememberPullToRefreshState()
     val indicatorRefreshing = uiState.isRefreshing ||
         (uiState.isLoadingPreview && uiState.episodes.isNotEmpty())
     val emptyState = resolvePodcastEmptyState(
@@ -348,27 +345,18 @@ internal fun PodcastDetailContent(
         searchQuery = searchQuery,
         selectedFilter = selectedFilter,
     )
+    val refreshIndicatorTint = if (detailTheme.isLightHeroTop) BrinkLightCanvasInk else Color.White
 
     Box(
         modifier = modifier
             .fillMaxSize()
             .background(backgroundBrush),
     ) {
-        PullToRefreshBox(
+        LiquidGlassPullToRefreshBox(
             isRefreshing = indicatorRefreshing,
             onRefresh = onRefresh,
-            state = pullToRefreshState,
-            indicator = {
-                PullToRefreshDefaults.Indicator(
-                    state = pullToRefreshState,
-                    isRefreshing = indicatorRefreshing,
-                    containerColor = detailTheme.canvasTop,
-                    color = detailTheme.inkPrimary,
-                    modifier = Modifier
-                        .align(Alignment.TopCenter)
-                        .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top)),
-                )
-            },
+            isLightCanvas = detailTheme.isLightHeroTop,
+            indicatorTint = refreshIndicatorTint,
             modifier = Modifier.fillMaxSize(),
         ) {
             PodcastDetailEpisodeList(
@@ -687,10 +675,9 @@ private fun PreviewLoadingIndicator(theme: PodcastDetailTheme) {
             .padding(vertical = 36.dp),
         contentAlignment = Alignment.Center,
     ) {
-        CircularProgressIndicator(
+        LiquidActivityIndicator(
             color = theme.inkPrimary,
-            strokeWidth = 2.dp,
-            modifier = Modifier.size(26.dp),
+            size = 24.dp,
         )
     }
 }
