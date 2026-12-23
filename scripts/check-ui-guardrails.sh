@@ -7,7 +7,8 @@ cd "$REPO_ROOT"
 BASE_REF="${1:-origin/main}"
 MAX_LINES=1000
 KOTLIN_ROOT="app/src/main/kotlin"
-UI_ROOT="app/src/main/kotlin/com/brink/podcast/ui"
+PKG_ROOT="${KOTLIN_ROOT}/com/brink/podcast"
+UI_ROOT="${PKG_ROOT}/ui"
 IS_GHA="${GITHUB_ACTIONS:-false}"
 
 failures=0
@@ -37,6 +38,19 @@ emit_warning() {
     fi
 }
 
+check_forbidden_pattern() {
+    local search_dir="$1"
+    local regex="$2"
+    local message="$3"
+    [ -d "$search_dir" ] || return 0
+    while IFS= read -r -d '' kt_file; do
+        while IFS=: read -r lineno match_text; do
+            [ -n "$lineno" ] || continue
+            emit_error "$kt_file" "$lineno" "${message} (${match_text})"
+        done < <(grep -Eno "$regex" "$kt_file" || true)
+    done < <(find "$search_dir" -type f -name '*.kt' -print0 | sort -z)
+}
+
 echo "==> Checking Kotlin file line ceiling (<= ${MAX_LINES} lines) under ${KOTLIN_ROOT}"
 if [ -d "$KOTLIN_ROOT" ]; then
     while IFS= read -r -d '' kt_file; do
@@ -48,14 +62,41 @@ if [ -d "$KOTLIN_ROOT" ]; then
 fi
 
 echo "==> Checking for forbidden @Suppress/@SuppressWarnings/@SuppressLint annotations under app/src"
-if [ -d "app/src" ]; then
-    while IFS= read -r -d '' kt_file; do
-        while IFS=: read -r lineno match_text; do
-            [ -n "$lineno" ] || continue
-            emit_error "$kt_file" "$lineno" "Forbidden suppression annotation (${match_text}); fix the underlying issue instead."
-        done < <(grep -Eno '@([A-Za-z]+:)?([A-Za-z0-9_.]+\.)?(Suppress|SuppressWarnings|SuppressLint)\b' "$kt_file" || true)
-    done < <(find "app/src" -type f -name '*.kt' -print0 | sort -z)
-fi
+check_forbidden_pattern \
+    "app/src" \
+    '@([A-Za-z]+:)?([A-Za-z0-9_.]+\.)?(Suppress|SuppressWarnings|SuppressLint)\b' \
+    "Forbidden suppression annotation; fix the underlying issue instead."
+
+echo "==> Checking layered architecture import boundaries and GlobalScope ban"
+check_forbidden_pattern \
+    "${UI_ROOT}" \
+    '^[[:space:]]*import[[:space:]]+(com\.brink\.podcast\.data\.source|androidx\.room|io\.ktor|androidx\.media3)\.' \
+    "Architecture violation: ui/** must not import data.source, Room, Ktor, or Media3 internals."
+
+check_forbidden_pattern \
+    "${PKG_ROOT}/data" \
+    '^[[:space:]]*import[[:space:]]+(com\.brink\.podcast\.ui|androidx\.compose)\.' \
+    "Architecture violation: data/** must not import UI or Compose packages."
+
+check_forbidden_pattern \
+    "${PKG_ROOT}/playback" \
+    '^[[:space:]]*import[[:space:]]+(com\.brink\.podcast\.ui|androidx\.compose)\.' \
+    "Architecture violation: playback/** must not import UI or Compose packages."
+
+check_forbidden_pattern \
+    "${PKG_ROOT}/model" \
+    '^[[:space:]]*import[[:space:]]+(android|androidx|io\.ktor)\.' \
+    "Architecture violation: model/** must remain pure Kotlin with zero Android/Ktor imports."
+
+check_forbidden_pattern \
+    "${UI_ROOT}/designsystem" \
+    '^[[:space:]]*import[[:space:]]+com\.brink\.podcast\.ui\.(home|library|search|settings|nowplaying)\.' \
+    "Architecture violation: ui/designsystem/** must not depend on feature packages."
+
+check_forbidden_pattern \
+    "${KOTLIN_ROOT}" \
+    '\bGlobalScope\b' \
+    "GlobalScope is forbidden; use an injected structured CoroutineScope."
 
 check_line() {
     local file="$1"
@@ -66,8 +107,36 @@ check_line() {
         return 0
     fi
 
+    if [[ "$content" =~ fallbackToDestructiveMigration ]]; then
+        emit_error "$file" "$lineno" "fallbackToDestructiveMigration is forbidden; add an explicit Room Migration with exported schema."
+    fi
+
+    if [[ "$file" == "${PKG_ROOT}/data/repository/"* ]] || \
+       [[ "$file" == "${PKG_ROOT}/playback/"* ]] || \
+       [[ "$file" == "${UI_ROOT}/"* ]]; then
+        if [[ "$content" =~ (^|[^A-Za-z0-9_])runCatching[[:space:]]*[\{\(] ]]; then
+            emit_error "$file" "$lineno" "Raw stdlib runCatching swallows CancellationException; use com.brink.podcast.model.runSuspendCatching instead."
+        fi
+    fi
+
+    if [[ "$file" != "${UI_ROOT}/"* ]]; then
+        return 0
+    fi
+
     if [[ "$content" =~ BoxWithConstraints ]]; then
-        emit_warning "$file" "$lineno" "BoxWithConstraints introduced; prefer LocalWindowInfo.current.containerSize, onSizeChanged, or drawWithCache."
+        emit_error "$file" "$lineno" "BoxWithConstraints is forbidden in new UI code; use LocalWindowInfo.current.containerSize, onSizeChanged, or drawWithCache."
+    fi
+
+    if [[ "$content" =~ (^|[^A-Za-z0-9_])delay[[:space:]]*\( ]] && \
+       [[ "$file" != *ViewModel.kt ]] && \
+       [[ "$file" != */StatusBannerController.kt ]]; then
+        emit_error "$file" "$lineno" "Raw delay() in UI composables causes transition race conditions; key off Transition settlement or route banners through StatusBannerController."
+    fi
+
+    if [[ "$content" =~ Color\(0x ]] && \
+       [[ "$file" != "${UI_ROOT}/designsystem/theme/"* ]] && \
+       [[ "$file" != "${UI_ROOT}/designsystem/liquid/"* ]]; then
+        emit_error "$file" "$lineno" "Hardcoded hex Color(0x...) outside theme/liquid; define semantic color tokens in BrinkTheme.kt."
     fi
 
     if [[ "$content" =~ bypassBackdrop[[:space:]]*=[[:space:]]*is.*Transition ]]; then
@@ -98,34 +167,25 @@ scan_diff() {
         elif [[ "$diff_line" =~ ^@@[[:space:]]-[0-9,]+[[:space:]]\+([0-9]+)(,[0-9]+)?[[:space:]]@@ ]]; then
             current_line="${BASH_REMATCH[1]}"
         elif [[ "$diff_line" == +* ]] && [[ "$diff_line" != +++* ]]; then
-            if [ -n "$current_file" ]; then
+            if [ -n "$current_file" ] && [[ "$current_file" == *.kt ]]; then
                 check_line "$current_file" "$current_line" "${diff_line:1}"
             fi
             current_line=$((current_line + 1))
         elif [[ "$diff_line" != -* ]]; then
             current_line=$((current_line + 1))
         fi
-    done < <("${diff_cmd[@]}" -- "$UI_ROOT")
+    done < <("${diff_cmd[@]}" -- "$KOTLIN_ROOT")
 }
 
 if git rev-parse --verify --quiet "${BASE_REF}^{commit}" >/dev/null 2>&1; then
-    echo "==> Scanning added UI diff lines against ${BASE_REF} under ${UI_ROOT}"
+    echo "==> Scanning added Kotlin diff lines against ${BASE_REF} under ${KOTLIN_ROOT}"
     MERGE_BASE="$(git merge-base "$BASE_REF" HEAD 2>/dev/null || echo "$BASE_REF")"
     scan_diff git diff --unified=0 --no-color "$MERGE_BASE"
 else
-    echo "==> Base ref '${BASE_REF}' not found; scanning all UI files under ${UI_ROOT}"
-    if [ -d "$UI_ROOT" ]; then
-        while IFS= read -r -d '' ui_file; do
-            lineno=0
-            while IFS= read -r line_content || [ -n "$line_content" ]; do
-                lineno=$((lineno + 1))
-                check_line "$ui_file" "$lineno" "$line_content"
-            done < "$ui_file"
-        done < <(find "$UI_ROOT" -type f -name '*.kt' -print0 | sort -z)
-    fi
+    echo "==> Base ref '${BASE_REF}' not found; skipping diff-scoped checks."
 fi
 
-echo "==> UI guardrails summary: ${failures} error(s), ${warnings} warning(s)"
+echo "==> Guardrails summary: ${failures} error(s), ${warnings} warning(s)"
 if [ "$failures" -gt 0 ]; then
     exit 1
 fi
