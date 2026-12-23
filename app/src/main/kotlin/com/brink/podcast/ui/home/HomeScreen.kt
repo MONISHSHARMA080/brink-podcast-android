@@ -40,13 +40,11 @@ import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Share
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -86,6 +84,7 @@ import com.brink.podcast.ui.designsystem.components.formatEditorialDate
 import com.brink.podcast.ui.designsystem.components.rememberArtworkCanvasPalette
 import com.brink.podcast.ui.designsystem.liquid.LiquidGlassDropdownMenu
 import com.brink.podcast.ui.designsystem.liquid.LiquidGlassMenuItem
+import com.brink.podcast.ui.designsystem.liquid.LiquidGlassPullToRefreshBox
 import com.brink.podcast.ui.designsystem.theme.BrinkLightCanvasInk
 import com.brink.podcast.ui.designsystem.theme.LocalBrinkColors
 import com.brink.podcast.ui.designsystem.theme.LocalIsDarkTheme
@@ -98,7 +97,6 @@ import kotlin.math.abs
 private val HeroCardShape = RoundedCornerShape(26.dp)
 private val HeroTitleLinkShape = RoundedCornerShape(4.dp)
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HomeScreen(
     onOpenPodcast: (String) -> Unit,
@@ -127,7 +125,6 @@ fun HomeScreen(
     )
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun HomeScreenContent(
     uiState: HomeUiState,
@@ -145,6 +142,7 @@ internal fun HomeScreenContent(
     bottomContentPadding: PaddingValues = PaddingValues(bottom = 172.dp),
 ) {
     val colors = LocalBrinkColors.current
+    val isDark = LocalIsDarkTheme.current
     val pagerState = rememberPagerState(
         initialPage = 0,
         pageCount = { uiState.upNextCards.size },
@@ -173,16 +171,18 @@ internal fun HomeScreenContent(
     }
 
     Box(modifier = modifier.fillMaxSize()) {
-        HomeAmbientBackground(
-            upNextCards = uiState.upNextCards,
-            currentPageProvider = { pagerState.currentPage },
-        )
-
-        PullToRefreshBox(
+        LiquidGlassPullToRefreshBox(
             isRefreshing = uiState.isRefreshing,
             onRefresh = onRefresh,
+            isLightCanvas = !isDark,
+            indicatorTint = colors.textPrimary,
             modifier = Modifier.fillMaxSize(),
         ) {
+            HomeAmbientBackground(
+                upNextCards = uiState.upNextCards,
+                currentPageProvider = { pagerState.currentPage },
+            )
+
             LazyColumn(
                 state = listState,
                 modifier = Modifier.fillMaxSize(),

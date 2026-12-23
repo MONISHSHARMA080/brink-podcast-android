@@ -14,6 +14,7 @@ import com.brink.podcast.data.source.network.PodcastNetworkDataSource
 import dev.zacsweers.metro.ContributesBinding
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOn
@@ -50,7 +51,7 @@ class DefaultPodcastRepository(
 
     override suspend fun fetchPodcastPreview(feedUrl: String): Result<PodcastPreview> =
         withContext(ioDispatcher) {
-            runCatching {
+            runSuspendCatching {
                 val parsed = networkDataSource.fetchFeed(normalizeFeedUrl(feedUrl))
                 PodcastPreview(
                     podcast = parsed.podcast.copy(isSubscribed = false),
@@ -61,7 +62,7 @@ class DefaultPodcastRepository(
 
     override suspend fun subscribeByFeedUrl(feedUrl: String): Result<Podcast> =
         withContext(ioDispatcher) {
-            runCatching {
+            runSuspendCatching {
                 val parsed = networkDataSource.fetchFeed(normalizeFeedUrl(feedUrl))
                 val existingPodcast = podcastDao.getPodcast(parsed.podcast.id)
                 val mergedArtworkUrl = parsed.podcast.artworkUrl.ifBlank {
@@ -108,17 +109,19 @@ class DefaultPodcastRepository(
 
     override suspend fun refreshPodcast(podcastId: String): Result<Unit> =
         withContext(ioDispatcher) {
-            runCatching {
+            runSuspendCatching {
                 val podcast = podcastDao.getPodcast(podcastId)
                     ?: error("Podcast not found: $podcastId")
-                val _ = subscribeByFeedUrl(podcast.feedUrl).getOrThrow()
+                val feedUrl = podcast.feedUrl.trim()
+                if (feedUrl.isEmpty()) error("Missing RSS feed URL")
+                val _ = subscribeByFeedUrl(feedUrl).getOrThrow()
                 Unit
             }
         }
 
     override suspend fun refreshAllPodcasts(): Result<Unit> =
         withContext(ioDispatcher) {
-            runCatching {
+            runSuspendCatching {
                 val podcasts = podcastDao.getAllPodcasts()
                 var succeededCount = 0
                 var firstFailure: Throwable? = null
@@ -197,5 +200,10 @@ class DefaultPodcastRepository(
                 lookupCache[appleId] = resolved
                 resolved
             }
+        }
+
+    private inline fun <T> runSuspendCatching(block: () -> T): Result<T> =
+        runCatching(block).onFailure { error ->
+            if (error is CancellationException) throw error
         }
 }
