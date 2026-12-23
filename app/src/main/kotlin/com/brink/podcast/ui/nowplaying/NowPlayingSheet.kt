@@ -51,7 +51,6 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -81,6 +80,8 @@ import com.brink.podcast.ui.designsystem.components.SeamlessArtworkTopOffset
 import com.brink.podcast.ui.designsystem.components.rememberArtworkCanvasPalette
 import com.brink.podcast.ui.designsystem.components.seamlessArtworkVerticalFeather
 import com.brink.podcast.ui.designsystem.liquid.LiquidGlassTokens
+import com.brink.podcast.ui.designsystem.liquid.canvasLayerBackdrop
+import com.brink.podcast.ui.designsystem.liquid.resolveCanvasTopBarAppearance
 import com.brink.podcast.ui.designsystem.liquid.LiquidSheetEnter
 import com.brink.podcast.ui.designsystem.liquid.LiquidSheetExit
 import com.brink.podcast.ui.designsystem.liquid.LiquidSheetScrim
@@ -106,7 +107,6 @@ import com.brink.podcast.ui.designsystem.theme.BrinkLightCanvasInk
 import com.brink.podcast.ui.designsystem.theme.LocalLiquidGlassLevel
 import com.brink.podcast.ui.designsystem.theme.tabularTextStyle
 import com.kyant.backdrop.Backdrop
-import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import dev.zacsweers.metrox.viewmodel.metroViewModel
 import kotlin.math.roundToInt
@@ -571,18 +571,14 @@ private fun NowPlayingArtworkStage(
     onShareEpisode: () -> Unit,
     onTogglePopover: (ActiveNowPlayingPopover) -> Unit,
 ) {
-    val isLightTopCanvas = palette.isLightTopEdge
-    val isLightBottomCanvas = palette.isLightBottomEdge
-    val topButtonLuminance = maxOf(
-        palette.heroTopEdgeColor.luminance(),
-        palette.topEdgeStops.firstOrNull()?.luminance() ?: 0f,
-        palette.topEdgeStops.lastOrNull()?.luminance() ?: 0f,
+    val topBarAppearance = resolveCanvasTopBarAppearance(
+        isLightTopEdge = palette.isLightTopEdge,
+        heroTopEdgeColor = palette.heroTopEdgeColor,
+        topEdgeStops = palette.topEdgeStops,
     )
-    val topInkColor = if (isLightTopCanvas) BrinkLightCanvasInk else Color.White
+    val isLightBottomCanvas = palette.isLightBottomEdge
     val inkColor = if (isLightBottomCanvas) BrinkLightCanvasInk else Color.White
     val glassiness = LocalLiquidGlassLevel.current.coerceIn(0f, 1f)
-    val useTopBarBackdrop = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-        LiquidGlassTokens.isShaderActive(glassiness)
     val topEdgeColorState = rememberUpdatedState(palette.heroTopEdgeColor)
     val topBarBackdrop = rememberLayerBackdrop(
         onDraw = {
@@ -614,7 +610,7 @@ private fun NowPlayingArtworkStage(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .then(if (useTopBarBackdrop) Modifier.layerBackdrop(topBarBackdrop) else Modifier),
+                .canvasLayerBackdrop(topBarBackdrop, glassiness),
         ) {
             SeamlessArtworkBackdropCanvas(
                 palette = palette,
@@ -763,9 +759,9 @@ private fun NowPlayingArtworkStage(
 
         NowPlayingTopBar(
             backdrop = topBarBackdrop,
-            isLightCanvas = isLightTopCanvas,
-            inkColor = topInkColor,
-            topCanvasLuminance = topButtonLuminance,
+            isLightCanvas = topBarAppearance.isLightCanvas,
+            inkColor = topBarAppearance.inkColor,
+            topCanvasLuminance = topBarAppearance.luminance,
             sleepTimerRemainingMs = sleepTimerRemainingMs,
             onDismiss = onDismiss,
             onOpenEpisodeDetails = onOpenEpisodeDetails,

@@ -21,6 +21,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.Dp
@@ -29,6 +30,8 @@ import androidx.compose.ui.unit.dp
 import com.brink.podcast.ui.designsystem.theme.BrinkLightCanvasInk
 import com.brink.podcast.ui.designsystem.theme.LocalLiquidGlassLevel
 import com.kyant.backdrop.Backdrop
+import com.kyant.backdrop.backdrops.LayerBackdrop
+import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.drawBackdrop
 import com.kyant.backdrop.effects.blur
 import com.kyant.backdrop.effects.lens
@@ -39,6 +42,41 @@ import com.kyant.backdrop.shadow.InnerShadow
 import com.kyant.backdrop.shadow.Shadow
 
 private const val MID_CANVAS_LUMINANCE_THRESHOLD = 0.14f
+
+data class CanvasTopBarAppearance(
+    val isLightCanvas: Boolean,
+    val luminance: Float,
+    val inkColor: Color,
+)
+
+fun resolveCanvasTopBarAppearance(
+    isLightTopEdge: Boolean,
+    heroTopEdgeColor: Color,
+    topEdgeStops: List<Color>,
+): CanvasTopBarAppearance {
+    val topLuminance = maxOf(
+        heroTopEdgeColor.luminance(),
+        topEdgeStops.firstOrNull()?.luminance() ?: 0f,
+        topEdgeStops.lastOrNull()?.luminance() ?: 0f,
+    )
+    return CanvasTopBarAppearance(
+        isLightCanvas = isLightTopEdge,
+        luminance = topLuminance,
+        inkColor = if (isLightTopEdge) BrinkLightCanvasInk else Color.White,
+    )
+}
+
+fun Modifier.canvasLayerBackdrop(
+    backdrop: LayerBackdrop,
+    glassiness: Float,
+): Modifier = if (
+    Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+    LiquidGlassTokens.isShaderActive(glassiness)
+) {
+    layerBackdrop(backdrop)
+} else {
+    this
+}
 
 @Composable
 fun LiquidGlassCanvasCircleButton(

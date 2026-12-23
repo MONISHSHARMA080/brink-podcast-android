@@ -83,6 +83,7 @@ import com.brink.podcast.ui.designsystem.components.formatEditorialDuration
 import com.brink.podcast.ui.designsystem.components.parseHtmlShowNotes
 import com.brink.podcast.ui.designsystem.components.rememberArtworkCanvasPalette
 import com.brink.podcast.ui.designsystem.liquid.LiquidGlassCanvasCircleButton
+import com.brink.podcast.ui.designsystem.liquid.resolveCanvasTopBarAppearance
 import com.brink.podcast.ui.designsystem.liquid.LiquidGlassDropdownMenu
 import com.brink.podcast.ui.designsystem.liquid.LiquidGlassMenuItem
 import com.brink.podcast.ui.designsystem.liquid.LiquidGlassSurface
@@ -178,13 +179,11 @@ internal fun EpisodeDetailContent(
             1.0f to canvasBottom,
         )
     }
-    val isLightTopCanvas = palette.isLightTopEdge
-    val topButtonLuminance = maxOf(
-        palette.heroTopEdgeColor.luminance(),
-        palette.topEdgeStops.firstOrNull()?.luminance() ?: 0f,
-        palette.topEdgeStops.lastOrNull()?.luminance() ?: 0f,
+    val topBarAppearance = resolveCanvasTopBarAppearance(
+        isLightTopEdge = palette.isLightTopEdge,
+        heroTopEdgeColor = palette.heroTopEdgeColor,
+        topEdgeStops = palette.topEdgeStops,
     )
-    val topInkColor = if (isLightTopCanvas) BrinkLightCanvasInk else Color.White
 
     Box(
         modifier = Modifier
@@ -390,9 +389,9 @@ internal fun EpisodeDetailContent(
 
         EpisodeTopFloatingBar(
             backdrop = contentBackdrop,
-            isLightCanvas = isLightTopCanvas,
-            topCanvasLuminance = topButtonLuminance,
-            inkColor = topInkColor,
+            isLightCanvas = topBarAppearance.isLightCanvas,
+            topCanvasLuminance = topBarAppearance.luminance,
+            inkColor = topBarAppearance.inkColor,
             isDownloaded = episode?.isDownloaded == true,
             isDownloading = uiState.isDownloading,
             failureTick = uiState.downloadFailureTick,
@@ -703,7 +702,6 @@ private fun EpisodeTopFloatingBar(
         }
     }
 }
-
 
 @Composable
 private fun FullBleedChapterRow(
