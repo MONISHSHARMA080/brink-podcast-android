@@ -30,7 +30,6 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ListAlt
 import androidx.compose.material.icons.outlined.Info
@@ -65,7 +64,6 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.semantics.Role
@@ -74,10 +72,10 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.brink.podcast.ui.designsystem.components.formatDuration
+import com.brink.podcast.ui.designsystem.liquid.LiquidGlassCanvasCircleButton
 import com.brink.podcast.ui.designsystem.liquid.LiquidGlassDropdownMenu
 import com.brink.podcast.ui.designsystem.liquid.LiquidGlassMenuItem
 import com.brink.podcast.ui.designsystem.liquid.LiquidGlassSurface
@@ -89,6 +87,7 @@ import kotlinx.coroutines.launch
 
 @Composable
 internal fun NowPlayingTopBar(
+    backdrop: Backdrop,
     isLightCanvas: Boolean,
     inkColor: Color,
     sleepTimerRemainingMs: Long?,
@@ -106,16 +105,6 @@ internal fun NowPlayingTopBar(
     onToggleDownload: () -> Unit = {},
 ) {
     var showMoreMenu by remember { mutableStateOf(false) }
-    val circleFill = when {
-        isLightCanvas -> Color.White.copy(alpha = 0.56f)
-        topCanvasLuminance > 0.14f -> Color.Black.copy(alpha = 0.26f)
-        else -> Color.White.copy(alpha = 0.16f)
-    }
-    val rimColor = when {
-        isLightCanvas -> Color.White.copy(alpha = 0.72f)
-        topCanvasLuminance > 0.14f -> Color.White.copy(alpha = 0.26f)
-        else -> Color.White.copy(alpha = 0.24f)
-    }
     val accentBrink = LocalBrinkColors.current.accentBrink
 
     Row(
@@ -125,25 +114,29 @@ internal fun NowPlayingTopBar(
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        FrostedTopCircleButton(
+        LiquidGlassCanvasCircleButton(
+            backdrop = backdrop,
             icon = Icons.Rounded.KeyboardArrowDown,
             contentDescription = "Minimize player",
-            fillColor = circleFill,
-            rimColor = rimColor,
-            tint = inkColor,
-            iconSize = 22.dp,
+            isLightCanvas = isLightCanvas,
             onClick = onDismiss,
+            canvasLuminance = topCanvasLuminance,
+            tint = inkColor,
+            size = 40.dp,
+            iconSize = 22.dp,
         )
 
         Box {
-            FrostedTopCircleButton(
+            LiquidGlassCanvasCircleButton(
+                backdrop = backdrop,
                 icon = Icons.Rounded.MoreHoriz,
                 contentDescription = "Playback options",
-                fillColor = circleFill,
-                rimColor = rimColor,
-                tint = inkColor,
-                iconSize = 20.dp,
+                isLightCanvas = isLightCanvas,
                 onClick = { showMoreMenu = true },
+                canvasLuminance = topCanvasLuminance,
+                tint = inkColor,
+                size = 40.dp,
+                iconSize = 20.dp,
             )
             if (sleepTimerRemainingMs != null) {
                 Box(
@@ -257,34 +250,6 @@ private fun NowPlayingMoreMenu(
                 onDismissRequest()
                 onShareEpisode()
             },
-        )
-    }
-}
-
-@Composable
-private fun FrostedTopCircleButton(
-    icon: ImageVector,
-    contentDescription: String,
-    fillColor: Color,
-    rimColor: Color,
-    tint: Color,
-    iconSize: Dp,
-    onClick: () -> Unit,
-) {
-    Box(
-        modifier = Modifier
-            .size(40.dp)
-            .clip(CircleShape)
-            .background(fillColor)
-            .border(0.5.dp, rimColor, CircleShape)
-            .clickable(role = Role.Button, onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = contentDescription,
-            tint = tint,
-            modifier = Modifier.size(iconSize),
         )
     }
 }

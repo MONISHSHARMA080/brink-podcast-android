@@ -51,7 +51,6 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -81,6 +80,8 @@ import com.brink.podcast.ui.designsystem.components.SeamlessArtworkTopOffset
 import com.brink.podcast.ui.designsystem.components.rememberArtworkCanvasPalette
 import com.brink.podcast.ui.designsystem.components.seamlessArtworkVerticalFeather
 import com.brink.podcast.ui.designsystem.liquid.LiquidGlassTokens
+import com.brink.podcast.ui.designsystem.liquid.canvasLayerBackdrop
+import com.brink.podcast.ui.designsystem.liquid.resolveCanvasTopBarAppearance
 import com.brink.podcast.ui.designsystem.liquid.LiquidSheetEnter
 import com.brink.podcast.ui.designsystem.liquid.LiquidSheetExit
 import com.brink.podcast.ui.designsystem.liquid.LiquidSheetScrim
@@ -570,15 +571,21 @@ private fun NowPlayingArtworkStage(
     onShareEpisode: () -> Unit,
     onTogglePopover: (ActiveNowPlayingPopover) -> Unit,
 ) {
-    val isLightTopCanvas = palette.isLightTopEdge
-    val isLightBottomCanvas = palette.isLightBottomEdge
-    val topButtonLuminance = maxOf(
-        palette.heroTopEdgeColor.luminance(),
-        palette.topEdgeStops.firstOrNull()?.luminance() ?: 0f,
-        palette.topEdgeStops.lastOrNull()?.luminance() ?: 0f,
+    val topBarAppearance = resolveCanvasTopBarAppearance(
+        isLightTopEdge = palette.isLightTopEdge,
+        heroTopEdgeColor = palette.heroTopEdgeColor,
+        topEdgeStops = palette.topEdgeStops,
     )
-    val topInkColor = if (isLightTopCanvas) BrinkLightCanvasInk else Color.White
+    val isLightBottomCanvas = palette.isLightBottomEdge
     val inkColor = if (isLightBottomCanvas) BrinkLightCanvasInk else Color.White
+    val glassiness = LocalLiquidGlassLevel.current.coerceIn(0f, 1f)
+    val topEdgeColorState = rememberUpdatedState(palette.heroTopEdgeColor)
+    val topBarBackdrop = rememberLayerBackdrop(
+        onDraw = {
+            drawRect(topEdgeColorState.value)
+            drawContent()
+        },
+    )
     val isSharedTransitionActive = isPlayerSharedTransitionActive(
         sharedTransitionScope = sharedTransitionScope,
         animatedVisibilityScope = animatedVisibilityScope,
@@ -600,19 +607,24 @@ private fun NowPlayingArtworkStage(
         val artworkSize = minOf(maxWidth, maxArtworkHeight)
         val isFullBleedWidth = (maxWidth - artworkSize) < 1.dp
 
-        SeamlessArtworkBackdropCanvas(
-            palette = palette,
-            artworkTop = artworkTop,
-            artworkSize = artworkSize,
-            modifier = Modifier.fillMaxSize(),
-        )
-
-        Column(
+        Box(
             modifier = Modifier
                 .fillMaxSize()
-                .navigationBarsPadding(),
-            horizontalAlignment = Alignment.CenterHorizontally,
+                .canvasLayerBackdrop(topBarBackdrop, glassiness),
         ) {
+            SeamlessArtworkBackdropCanvas(
+                palette = palette,
+                artworkTop = artworkTop,
+                artworkSize = artworkSize,
+                modifier = Modifier.fillMaxSize(),
+            )
+
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .navigationBarsPadding(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
             Spacer(modifier = Modifier.height(artworkTop))
 
             Box(
@@ -742,12 +754,14 @@ private fun NowPlayingArtworkStage(
                 isFavorite = isFavorite,
                 isBookmarked = isBookmarked,
             )
+            }
         }
 
         NowPlayingTopBar(
-            isLightCanvas = isLightTopCanvas,
-            inkColor = topInkColor,
-            topCanvasLuminance = topButtonLuminance,
+            backdrop = topBarBackdrop,
+            isLightCanvas = topBarAppearance.isLightCanvas,
+            inkColor = topBarAppearance.inkColor,
+            topCanvasLuminance = topBarAppearance.luminance,
             sleepTimerRemainingMs = sleepTimerRemainingMs,
             onDismiss = onDismiss,
             onOpenEpisodeDetails = onOpenEpisodeDetails,
