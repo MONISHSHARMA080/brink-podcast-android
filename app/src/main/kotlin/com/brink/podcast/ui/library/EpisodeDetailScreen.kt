@@ -2,7 +2,6 @@ package com.brink.podcast.ui.library
 
 import android.os.Build
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -58,14 +57,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -86,6 +82,7 @@ import com.brink.podcast.ui.designsystem.components.formatEditorialDate
 import com.brink.podcast.ui.designsystem.components.formatEditorialDuration
 import com.brink.podcast.ui.designsystem.components.parseHtmlShowNotes
 import com.brink.podcast.ui.designsystem.components.rememberArtworkCanvasPalette
+import com.brink.podcast.ui.designsystem.liquid.LiquidGlassCanvasCircleButton
 import com.brink.podcast.ui.designsystem.liquid.LiquidGlassDropdownMenu
 import com.brink.podcast.ui.designsystem.liquid.LiquidGlassMenuItem
 import com.brink.podcast.ui.designsystem.liquid.LiquidGlassSurface
@@ -181,7 +178,13 @@ internal fun EpisodeDetailContent(
             1.0f to canvasBottom,
         )
     }
-    val isDarkHero = palette.heroTopEdgeColor.luminance() <= 0.42f
+    val isLightTopCanvas = palette.isLightTopEdge
+    val topButtonLuminance = maxOf(
+        palette.heroTopEdgeColor.luminance(),
+        palette.topEdgeStops.firstOrNull()?.luminance() ?: 0f,
+        palette.topEdgeStops.lastOrNull()?.luminance() ?: 0f,
+    )
+    val topInkColor = if (isLightTopCanvas) BrinkLightCanvasInk else Color.White
 
     Box(
         modifier = Modifier
@@ -387,7 +390,9 @@ internal fun EpisodeDetailContent(
 
         EpisodeTopFloatingBar(
             backdrop = contentBackdrop,
-            isDarkHero = isDarkHero,
+            isLightCanvas = isLightTopCanvas,
+            topCanvasLuminance = topButtonLuminance,
+            inkColor = topInkColor,
             isDownloaded = episode?.isDownloaded == true,
             isDownloading = uiState.isDownloading,
             failureTick = uiState.downloadFailureTick,
@@ -562,7 +567,9 @@ private fun EpisodeStatusPill(
 @Composable
 private fun EpisodeTopFloatingBar(
     backdrop: Backdrop,
-    isDarkHero: Boolean,
+    isLightCanvas: Boolean,
+    topCanvasLuminance: Float,
+    inkColor: Color,
     isDownloaded: Boolean,
     isDownloading: Boolean,
     failureTick: Int,
@@ -581,24 +588,6 @@ private fun EpisodeTopFloatingBar(
     onToggleBookmark: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val controlFillColor = if (isDarkHero) {
-        Color.White.copy(alpha = 0.16f)
-    } else {
-        Color.Black.copy(alpha = 0.24f)
-    }
-    val controlBorderBrush = remember(isDarkHero) {
-        if (isDarkHero) {
-            Brush.verticalGradient(
-                listOf(
-                    Color.White.copy(alpha = 0.34f),
-                    Color.White.copy(alpha = 0.14f),
-                ),
-            )
-        } else {
-            SolidColor(Color.White.copy(alpha = 0.30f))
-        }
-    }
-
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -609,24 +598,32 @@ private fun EpisodeTopFloatingBar(
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        EpisodeTopCircleButton(
+        LiquidGlassCanvasCircleButton(
+            backdrop = backdrop,
             icon = Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
             contentDescription = "Back",
-            fillColor = controlFillColor,
-            borderBrush = controlBorderBrush,
+            isLightCanvas = isLightCanvas,
             onClick = onBack,
+            canvasLuminance = topCanvasLuminance,
+            tint = inkColor,
+            size = 40.dp,
+            iconSize = 22.dp,
         )
 
         Row(
             horizontalArrangement = Arrangement.spacedBy(10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            EpisodeTopCircleButton(
+            LiquidGlassCanvasCircleButton(
+                backdrop = backdrop,
                 icon = Icons.Rounded.PlayArrow,
                 contentDescription = "Play episode",
-                fillColor = controlFillColor,
-                borderBrush = controlBorderBrush,
+                isLightCanvas = isLightCanvas,
                 onClick = onPlayEpisode,
+                canvasLuminance = topCanvasLuminance,
+                tint = inkColor,
+                size = 40.dp,
+                iconSize = 20.dp,
             )
 
             LiquidDownloadButton(
@@ -634,21 +631,25 @@ private fun EpisodeTopFloatingBar(
                 isDownloading = isDownloading,
                 onClick = onToggleDownload,
                 backdrop = backdrop,
+                isLightCanvas = isLightCanvas,
+                canvasLuminance = topCanvasLuminance,
                 failureTick = failureTick,
                 size = 40.dp,
                 iconSize = 20.dp,
-                idleTint = Color.White,
-                fillColor = controlFillColor,
-                borderBrush = controlBorderBrush,
+                idleTint = inkColor,
             )
 
             Box {
-                EpisodeTopCircleButton(
+                LiquidGlassCanvasCircleButton(
+                    backdrop = backdrop,
                     icon = Icons.Rounded.MoreHoriz,
                     contentDescription = "More episode options",
-                    fillColor = controlFillColor,
-                    borderBrush = controlBorderBrush,
+                    isLightCanvas = isLightCanvas,
                     onClick = { onShowMoreMenuChange(true) },
+                    canvasLuminance = topCanvasLuminance,
+                    tint = inkColor,
+                    size = 40.dp,
+                    iconSize = 20.dp,
                 )
 
                 if (showMoreMenu) {
@@ -703,31 +704,6 @@ private fun EpisodeTopFloatingBar(
     }
 }
 
-@Composable
-private fun EpisodeTopCircleButton(
-    icon: ImageVector,
-    contentDescription: String,
-    fillColor: Color,
-    borderBrush: Brush,
-    onClick: () -> Unit,
-) {
-    Box(
-        modifier = Modifier
-            .size(40.dp)
-            .clip(CircleShape)
-            .background(fillColor)
-            .border(1.dp, borderBrush, CircleShape)
-            .clickable(role = Role.Button, onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = contentDescription,
-            tint = Color.White,
-            modifier = Modifier.size(20.dp),
-        )
-    }
-}
 
 @Composable
 private fun FullBleedChapterRow(

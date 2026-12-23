@@ -106,6 +106,7 @@ import com.brink.podcast.ui.designsystem.theme.BrinkLightCanvasInk
 import com.brink.podcast.ui.designsystem.theme.LocalLiquidGlassLevel
 import com.brink.podcast.ui.designsystem.theme.tabularTextStyle
 import com.kyant.backdrop.Backdrop
+import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import dev.zacsweers.metrox.viewmodel.metroViewModel
 import kotlin.math.roundToInt
@@ -579,6 +580,16 @@ private fun NowPlayingArtworkStage(
     )
     val topInkColor = if (isLightTopCanvas) BrinkLightCanvasInk else Color.White
     val inkColor = if (isLightBottomCanvas) BrinkLightCanvasInk else Color.White
+    val glassiness = LocalLiquidGlassLevel.current.coerceIn(0f, 1f)
+    val useTopBarBackdrop = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+        LiquidGlassTokens.isShaderActive(glassiness)
+    val topEdgeColorState = rememberUpdatedState(palette.heroTopEdgeColor)
+    val topBarBackdrop = rememberLayerBackdrop(
+        onDraw = {
+            drawRect(topEdgeColorState.value)
+            drawContent()
+        },
+    )
     val isSharedTransitionActive = isPlayerSharedTransitionActive(
         sharedTransitionScope = sharedTransitionScope,
         animatedVisibilityScope = animatedVisibilityScope,
@@ -600,19 +611,24 @@ private fun NowPlayingArtworkStage(
         val artworkSize = minOf(maxWidth, maxArtworkHeight)
         val isFullBleedWidth = (maxWidth - artworkSize) < 1.dp
 
-        SeamlessArtworkBackdropCanvas(
-            palette = palette,
-            artworkTop = artworkTop,
-            artworkSize = artworkSize,
-            modifier = Modifier.fillMaxSize(),
-        )
-
-        Column(
+        Box(
             modifier = Modifier
                 .fillMaxSize()
-                .navigationBarsPadding(),
-            horizontalAlignment = Alignment.CenterHorizontally,
+                .then(if (useTopBarBackdrop) Modifier.layerBackdrop(topBarBackdrop) else Modifier),
         ) {
+            SeamlessArtworkBackdropCanvas(
+                palette = palette,
+                artworkTop = artworkTop,
+                artworkSize = artworkSize,
+                modifier = Modifier.fillMaxSize(),
+            )
+
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .navigationBarsPadding(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
             Spacer(modifier = Modifier.height(artworkTop))
 
             Box(
@@ -742,9 +758,11 @@ private fun NowPlayingArtworkStage(
                 isFavorite = isFavorite,
                 isBookmarked = isBookmarked,
             )
+            }
         }
 
         NowPlayingTopBar(
+            backdrop = topBarBackdrop,
             isLightCanvas = isLightTopCanvas,
             inkColor = topInkColor,
             topCanvasLuminance = topButtonLuminance,

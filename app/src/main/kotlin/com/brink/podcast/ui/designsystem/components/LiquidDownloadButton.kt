@@ -44,6 +44,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.brink.podcast.ui.designsystem.liquid.LiquidGlassCanvasButtonContainer
 import com.brink.podcast.ui.designsystem.liquid.LiquidGlassSurface
 import com.brink.podcast.ui.designsystem.theme.LocalBrinkColors
 import com.brink.podcast.ui.designsystem.theme.LocalIsDarkTheme
@@ -66,6 +67,8 @@ fun LiquidDownloadButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     backdrop: Backdrop? = null,
+    isLightCanvas: Boolean? = null,
+    canvasLuminance: Float? = null,
     failureTick: Int = 0,
     size: Dp = 40.dp,
     iconSize: Dp = 20.dp,
@@ -91,11 +94,29 @@ fun LiquidDownloadButton(
         isDownloaded -> DownloadButtonState.Downloaded
         else -> DownloadButtonState.Idle
     }
-    val rootModifier = modifier
+    val shakeModifier = modifier
         .graphicsLayer { translationX = with(density) { shakeOffsetDp.value.dp.toPx() } }
-        .size(size)
+    val rootModifier = shakeModifier.size(size)
 
-    if (backdrop != null) {
+    if (backdrop != null && isLightCanvas != null) {
+        LiquidGlassCanvasButtonContainer(
+            backdrop = backdrop,
+            isLightCanvas = isLightCanvas,
+            onClick = onClick,
+            modifier = shakeModifier,
+            canvasLuminance = canvasLuminance ?: if (isLightCanvas) 1f else 0f,
+            contentColor = idleTint,
+            size = size,
+            enabled = !isDownloading,
+        ) {
+            DownloadButtonGlyph(
+                visualState = visualState,
+                iconSize = iconSize,
+                iconTint = idleTint,
+                contentDescription = contentDescription,
+            )
+        }
+    } else if (backdrop != null) {
         LiquidGlassSurface(
             backdrop = backdrop,
             shape = CircleShape,
