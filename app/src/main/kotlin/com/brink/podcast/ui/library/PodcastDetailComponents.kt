@@ -80,12 +80,16 @@ import com.brink.podcast.ui.designsystem.components.LiquidDownloadButton
 import com.brink.podcast.ui.designsystem.components.formatCapsuleMinutes
 import com.brink.podcast.ui.designsystem.components.formatEditorialDate
 import com.brink.podcast.ui.designsystem.components.stripHtmlToPlainText
+import com.brink.podcast.ui.designsystem.liquid.LiquidGlassCanvasCircleButton
 import com.brink.podcast.ui.designsystem.liquid.LiquidGlassDropdownMenu
 import com.brink.podcast.ui.designsystem.liquid.LiquidGlassMenuDivider
 import com.brink.podcast.ui.designsystem.liquid.LiquidGlassMenuItem
+import com.brink.podcast.ui.designsystem.liquid.canvasLayerBackdrop
 import com.brink.podcast.ui.designsystem.theme.BrinkDestructive
 import com.brink.podcast.ui.designsystem.theme.BrinkLightCanvasInk
 import com.brink.podcast.ui.designsystem.theme.LocalBrinkColors
+import com.brink.podcast.ui.designsystem.theme.LocalLiquidGlassLevel
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -151,6 +155,8 @@ internal fun PodcastHeroHeader(
     onOpenShowSettings: () -> Unit,
 ) {
     var showOverflowMenu by remember { mutableStateOf(false) }
+    val glassiness = LocalLiquidGlassLevel.current.coerceIn(0f, 1f)
+    val heroBackdrop = rememberLayerBackdrop()
 
     Column(
         modifier = Modifier.fillMaxWidth(),
@@ -166,7 +172,9 @@ internal fun PodcastHeroHeader(
                 seedId = podcast?.id ?: "podcast",
                 podcastTitle = podcast?.title.orEmpty(),
                 contentDescription = podcast?.title,
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .canvasLayerBackdrop(heroBackdrop, glassiness),
             )
 
             Row(
@@ -180,23 +188,25 @@ internal fun PodcastHeroHeader(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                HeroGlassCircleButton(
+                LiquidGlassCanvasCircleButton(
+                    backdrop = heroBackdrop,
                     icon = Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
                     contentDescription = "Back",
-                    onClick = onBack,
-                    size = 36.dp,
-                    iconSize = 22.dp,
                     isLightCanvas = theme.isLightHeroTop,
+                    onClick = onBack,
+                    size = 40.dp,
+                    iconSize = 22.dp,
                 )
                 Box {
-                    HeroGlassCircleButton(
+                    LiquidGlassCanvasCircleButton(
+                        backdrop = heroBackdrop,
                         icon = Icons.Rounded.MoreHoriz,
                         contentDescription = "Show actions",
+                        isLightCanvas = theme.isLightHeroTop,
                         onClick = { showOverflowMenu = true },
                         enabled = podcast != null,
-                        size = 36.dp,
-                        iconSize = 18.dp,
-                        isLightCanvas = theme.isLightHeroTop,
+                        size = 40.dp,
+                        iconSize = 20.dp,
                     )
                     if (showOverflowMenu) {
                         LiquidGlassDropdownMenu(
@@ -526,45 +536,6 @@ private fun ExpandableShowDescription(
                     .padding(vertical = 2.dp),
             )
         }
-    }
-}
-
-@Composable
-internal fun HeroGlassCircleButton(
-    icon: ImageVector,
-    contentDescription: String,
-    onClick: () -> Unit,
-    size: Dp,
-    iconSize: Dp,
-    enabled: Boolean = true,
-    isLightCanvas: Boolean = false,
-) {
-    val resolvedTint = if (isLightCanvas) BrinkLightCanvasInk else Color.White
-    val containerColor = if (isLightCanvas) {
-        Color.Black.copy(alpha = 0.08f)
-    } else {
-        Color.Black.copy(alpha = 0.28f)
-    }
-    val borderColor = if (isLightCanvas) {
-        Color.Black.copy(alpha = 0.10f)
-    } else {
-        Color.White.copy(alpha = 0.16f)
-    }
-    Box(
-        modifier = Modifier
-            .size(size)
-            .clip(CircleShape)
-            .background(containerColor)
-            .border(0.75.dp, borderColor, CircleShape)
-            .clickable(enabled = enabled, onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = contentDescription,
-            tint = resolvedTint,
-            modifier = Modifier.size(iconSize),
-        )
     }
 }
 
