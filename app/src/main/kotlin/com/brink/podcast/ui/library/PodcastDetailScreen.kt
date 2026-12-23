@@ -47,6 +47,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
+import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -209,8 +212,8 @@ fun PodcastDetailScreen(
                     onOpenEpisode = { episodeId -> viewModel.openEpisode(episodeId, onOpenEpisode) },
                     onToggleSubscription = viewModel::toggleSubscription,
                     onToggleStarred = viewModel::toggleStarred,
-                    onRefresh = viewModel::refresh,
-                    onRetryPreview = viewModel::retryPreview,
+                    onRefresh = { viewModel.refresh() },
+                    onRetryPreview = { viewModel.refresh(force = true) },
                     onUnsubscribe = {
                         viewModel.unsubscribe()
                         onBack()
@@ -334,11 +337,32 @@ internal fun PodcastDetailContent(
         )
     }
 
+    val pullToRefreshState = rememberPullToRefreshState()
+    val indicatorRefreshing = uiState.isRefreshing ||
+        (uiState.isLoadingPreview && uiState.episodes.isNotEmpty())
+
     Box(
         modifier = modifier
             .fillMaxSize()
             .background(backgroundBrush),
     ) {
+        PullToRefreshBox(
+            isRefreshing = indicatorRefreshing,
+            onRefresh = onRefresh,
+            state = pullToRefreshState,
+            indicator = {
+                PullToRefreshDefaults.Indicator(
+                    state = pullToRefreshState,
+                    isRefreshing = indicatorRefreshing,
+                    containerColor = detailTheme.canvasTop,
+                    color = detailTheme.inkPrimary,
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top)),
+                )
+            },
+            modifier = Modifier.fillMaxSize(),
+        ) {
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
@@ -407,19 +431,47 @@ internal fun PodcastDetailContent(
                             error = uiState.previewError,
                             theme = detailTheme,
                             onRetry = onRetryPreview,
+                            onBack = onBack,
+                        )
+                    }
+                }
+                uiState.podcast == null && uiState.episodes.isEmpty() && !uiState.isLoadingPreview -> {
+                    item(key = "podcast_missing") {
+                        PreviewErrorCard(
+                            error = "Show could not be loaded",
+                            theme = detailTheme,
+                            onRetry = onRetryPreview,
+                            onBack = onBack,
                         )
                     }
                 }
                 filteredEpisodes.isEmpty() && searchQuery.isNotBlank() -> {
                     item(key = "search_empty") {
-                        Text(
-                            text = "No episodes matching \"$searchQuery\"",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = detailTheme.inkSecondary,
-                            textAlign = TextAlign.Center,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 24.dp, vertical = 32.dp),
+                        PodcastEmptyStateMessage(
+                            message = "No episodes matching \"$searchQuery\"",
+                            actionLabel = "Clear search",
+                            theme = detailTheme,
+                            onAction = { searchFieldState.clearText() },
+                        )
+                    }
+                }
+                filteredEpisodes.isEmpty() && selectedFilter != ShowEpisodeFilter.Episodes -> {
+                    item(key = "filter_empty") {
+                        PodcastEmptyStateMessage(
+                            message = "No episodes in ${selectedFilter.label}",
+                            actionLabel = "Show all episodes",
+                            theme = detailTheme,
+                            onAction = { selectedFilter = ShowEpisodeFilter.Episodes },
+                        )
+                    }
+                }
+                filteredEpisodes.isEmpty() && uiState.episodes.isEmpty() -> {
+                    item(key = "feed_empty") {
+                        PreviewErrorCard(
+                            error = "No episodes found in this feed",
+                            theme = detailTheme,
+                            onRetry = onRetryPreview,
+                            onBack = onBack,
                         )
                     }
                 }
@@ -447,6 +499,7 @@ internal fun PodcastDetailContent(
                     }
                 }
             }
+        }
         }
 
         AnimatedVisibility(
@@ -509,6 +562,32 @@ private fun filterShowEpisodes(
 }
 
 @Composable
+private fun PodcastEmptyStateMessage(
+    message: String,
+    actionLabel: String,
+    theme: PodcastDetailTheme,
+    onAction: () -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 24.dp, vertical = 32.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Text(
+            text = message,
+            style = MaterialTheme.typography.bodyMedium,
+            color = theme.inkSecondary,
+            textAlign = TextAlign.Center,
+        )
+        TextButton(onClick = onAction) {
+            Text(actionLabel, color = theme.inkPrimary)
+        }
+    }
+}
+
+@Composable
 private fun PreviewLoadingIndicator(theme: PodcastDetailTheme) {
     Box(
         modifier = Modifier
@@ -529,6 +608,7 @@ private fun PreviewErrorCard(
     error: String,
     theme: PodcastDetailTheme,
     onRetry: () -> Unit,
+    onBack: (() -> Unit)? = null,
 ) {
     Surface(
         modifier = Modifier
@@ -553,8 +633,15 @@ private fun PreviewErrorCard(
                 color = theme.inkSecondary,
                 textAlign = TextAlign.Center,
             )
-            TextButton(onClick = onRetry) {
-                Text("Retry", color = theme.inkPrimary)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                TextButton(onClick = onRetry) {
+                    Text("Retry", color = theme.inkPrimary)
+                }
+                if (onBack != null) {
+                    TextButton(onClick = onBack) {
+                        Text("Go Back", color = theme.inkSecondary)
+                    }
+                }
             }
         }
     }

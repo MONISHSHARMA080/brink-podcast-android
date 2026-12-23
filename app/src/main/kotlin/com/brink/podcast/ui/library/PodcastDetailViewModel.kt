@@ -14,9 +14,11 @@ import com.brink.podcast.playback.PodcastPlaybackController
 import dev.zacsweers.metro.ContributesIntoMap
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metrox.viewmodel.ViewModelKey
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -252,13 +254,23 @@ class PodcastDetailViewModel(
     }
 
     private fun triggerPreviewIfUnsubscribed(podcastId: String, feedUrl: String?) {
-        if (feedUrl.isNullOrBlank()) return
         previewTriggerJob?.cancel()
         previewTriggerJob = viewModelScope.launch {
             val localPodcast = podcastRepository.observePodcast(podcastId).firstOrNull()
-            if (localPodcast?.isSubscribed != true && activePodcastId.value == podcastId) {
-                ensurePreviewLoaded(feedUrl)
+            if (activePodcastId.value != podcastId || localPodcast?.isSubscribed == true) return@launch
+            val effectiveUrl = feedUrl?.takeIf { it.isNotBlank() }
+                ?: localPodcast?.feedUrl?.takeIf { it.isNotBlank() }
+            if (effectiveUrl.isNullOrBlank()) {
+                if (localPodcast == null) {
+                    previewState.value = PreviewState(
+                        error = "Missing RSS feed URL",
+                        isLoading = false,
+                        requestedFeedUrl = null,
+                    )
+                }
+                return@launch
             }
+            ensurePreviewLoaded(effectiveUrl)
         }
     }
 
@@ -266,8 +278,9 @@ class PodcastDetailViewModel(
         val normalized = normalizeFeedUrl(feedUrl)
         if (!force && previewState.value.requestedFeedUrl == normalized) return
         previewJob?.cancel()
+        val existingPreview = previewState.value.preview
         previewState.value = PreviewState(
-            preview = if (force) null else previewState.value.preview,
+            preview = existingPreview,
             isLoading = true,
             error = null,
             requestedFeedUrl = normalized,
@@ -282,23 +295,56 @@ class PodcastDetailViewModel(
                             error = null,
                             requestedFeedUrl = normalized,
                         )
+                        if (force && existingPreview != null) {
+                            statusBanner.show("Episodes refreshed")
+                        }
                     }
                 }
                 .onFailure { error ->
-                    if (previewState.value.requestedFeedUrl == normalized) {
-                        previewState.value = PreviewState(
-                            preview = null,
-                            isLoading = false,
-                            error = error.message ?: "Could not load episodes for this feed",
-                            requestedFeedUrl = normalized,
-                        )
-                    }
+                    handlePreviewFailure(
+                        normalized = normalized,
+                        existingPreview = existingPreview,
+                        error = error,
+                    )
                 }
         }
     }
 
+    private fun handlePreviewFailure(
+        normalized: String,
+        existingPreview: PodcastPreview?,
+        error: Throwable,
+    ) {
+        if (error is CancellationException) throw error
+        if (previewState.value.requestedFeedUrl != normalized) return
+        val message = error.message ?: "Could not load episodes for this feed"
+        previewState.value = PreviewState(
+            preview = existingPreview,
+            isLoading = false,
+            error = if (existingPreview == null) message else null,
+            requestedFeedUrl = normalized,
+        )
+        if (existingPreview != null) {
+            statusBanner.show(message, isError = true)
+        }
+    }
+
     fun retryPreview() {
-        val targetFeedUrl = uiState.value.feedUrl ?: hints.value.feedUrl ?: return
+        val targetFeedUrl = uiState.value.feedUrl ?: hints.value.feedUrl
+        if (targetFeedUrl.isNullOrBlank()) {
+            val message = "Missing RSS feed URL"
+            if (uiState.value.episodes.isEmpty()) {
+                previewState.value = PreviewState(
+                    preview = null,
+                    isLoading = false,
+                    error = message,
+                    requestedFeedUrl = null,
+                )
+            } else {
+                statusBanner.show(message, isError = true)
+            }
+            return
+        }
         ensurePreviewLoaded(targetFeedUrl, force = true)
     }
 
@@ -378,22 +424,31 @@ class PodcastDetailViewModel(
         statusBanner.show("Unfollowed ${savedPodcast?.title ?: "show"}")
     }
 
-    fun refresh() {
+    fun refresh(force: Boolean = false) {
         val current = uiState.value
         if (!current.isSubscribed) {
             retryPreview()
             return
         }
         val podcastId = activePodcastId.value ?: return
-        if (isRefreshing.value) return
+        if (isRefreshing.value && !force) return
+        if (force) {
+            refreshJob?.cancel()
+        }
         refreshJob = viewModelScope.launch {
+            val activeJob = currentCoroutineContext()[Job]
             isRefreshing.value = true
             try {
                 podcastRepository.refreshPodcast(podcastId)
                     .onSuccess { statusBanner.show("Episodes refreshed") }
-                    .onFailure { statusBanner.show(it.message ?: "Feed refresh failed", isError = true) }
+                    .onFailure { error ->
+                        if (error is CancellationException) throw error
+                        statusBanner.show(error.message ?: "Feed refresh failed", isError = true)
+                    }
             } finally {
-                isRefreshing.value = false
+                if (refreshJob === activeJob) {
+                    isRefreshing.value = false
+                }
             }
         }
     }

@@ -33,7 +33,11 @@ class PodcastNetworkDataSource(
 ) {
 
     suspend fun fetchFeed(feedUrl: String): ParsedFeed {
-        val xml = httpClient.get(feedUrl).bodyAsText()
+        val response = httpClient.get(feedUrl)
+        if (!response.status.isSuccess()) {
+            throw IOException("Feed unavailable (HTTP ${response.status.value})")
+        }
+        val xml = response.bodyAsText()
         return rssParser.parse(xml = xml, feedUrl = feedUrl)
     }
 
