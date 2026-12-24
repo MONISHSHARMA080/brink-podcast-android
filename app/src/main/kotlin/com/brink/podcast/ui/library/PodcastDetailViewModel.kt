@@ -2,6 +2,7 @@ package com.brink.podcast.ui.library
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.brink.podcast.data.repository.DefaultDispatcher
 import com.brink.podcast.data.repository.EpisodeRepository
 import com.brink.podcast.data.repository.PodcastRepository
 import com.brink.podcast.data.repository.QueueRepository
@@ -15,7 +16,7 @@ import dev.zacsweers.metro.ContributesIntoMap
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metrox.viewmodel.ViewModelKey
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
@@ -71,6 +72,7 @@ class PodcastDetailViewModel(
     private val episodeRepository: EpisodeRepository,
     private val queueRepository: QueueRepository,
     private val playbackController: PodcastPlaybackController,
+    @DefaultDispatcher defaultDispatcher: CoroutineDispatcher,
 ) : ViewModel() {
 
     private val activePodcastId = MutableStateFlow<String?>(null)
@@ -148,7 +150,7 @@ class PodcastDetailViewModel(
                 )
             }
         }
-        .flowOn(Dispatchers.Default)
+        .flowOn(defaultDispatcher)
         .stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(5_000),

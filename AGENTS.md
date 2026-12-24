@@ -2,7 +2,7 @@
 
 ## 1. Mandatory Post-Feature Gates
 Every change must pass these deterministic gates before finalizing:
-1. **Guardrails & Static Analysis**: `bash scripts/verify-runtime.sh --static` (`scripts/check-ui-guardrails.sh`, `:app:detekt`, `:app:lintDebug`, `:app:assembleDebug`) — 0 compile errors, 0 Detekt findings (`config/detekt/detekt.yml`), 0 Android Lint errors, 0 architecture boundary violations, and 0 file-ceiling violations.
+1. **Guardrails & Static Analysis**: `bash scripts/verify-runtime.sh --static` (`scripts/check-ui-guardrails.sh`, `:app:detektDebug`, `:app:lintDebug`, `:app:assembleDebug`) — 0 compile errors, 0 Detekt findings (`config/detekt/detekt.yml`), 0 Android Lint errors, 0 architecture boundary violations, and 0 file-ceiling violations.
 2. **Unit & Architecture Tests**: `bash scripts/verify-runtime.sh --unit` (`:app:testDebugUnitTest`) — must pass, including `ArchitectureBoundaryTest`. Add unit/property tests whenever modifying repositories, parsers, playback state, or ViewModels.
 3. **Visual Regression & Runtime Verification**: Run `bash scripts/verify-runtime.sh --snapshots` (`:app:verifyRoborazziDebug`) whenever modifying UI or Liquid Glass components; use `bash scripts/verify-runtime.sh --device` when an emulator/device is attached to capture `gfxinfo` framestats and screenshots.
 4. **Code Quality & Compose Runtime Review**: Keep files modular (~1,000-line ceiling), avoid duplicate controls, hardcoded theme hex colors outside `theme/` & `liquid/`, `BoxWithConstraints`, raw `delay()` in UI composables, and raw stdlib `runCatching` in `suspend`/coroutine code (use `com.brink.podcast.model.runSuspendCatching`).

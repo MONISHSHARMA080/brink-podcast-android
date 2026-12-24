@@ -22,6 +22,7 @@ import coil3.request.SuccessResult
 import coil3.request.allowHardware
 import coil3.toBitmap
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlin.math.abs
@@ -342,10 +343,12 @@ private fun sanitizeArtworkUrl(artworkUrl: String?): String =
 private suspend fun loadAndCachePalette(
     context: Context,
     cleanedUrl: String,
+    ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+    defaultDispatcher: CoroutineDispatcher = Dispatchers.Default,
 ): ArtworkCanvasPalette? {
     if (cleanedUrl.isBlank()) return null
     ArtworkPaletteCache.get(cleanedUrl)?.let { return it }
-    val extracted = withContext(Dispatchers.IO) {
+    val extracted = withContext(ioDispatcher) {
         runCatching {
             val loader = SingletonImageLoader.get(context)
             val request = ImageRequest.Builder(context)
@@ -355,7 +358,7 @@ private suspend fun loadAndCachePalette(
                 .build()
             val result = loader.execute(request) as? SuccessResult ?: return@runCatching null
             val bitmap = result.image.toBitmap()
-            withContext(Dispatchers.Default) {
+            withContext(defaultDispatcher) {
                 extractArtworkCanvasPalette(bitmap)
             }
         }.onFailure { if (it is CancellationException) throw it }.getOrNull()

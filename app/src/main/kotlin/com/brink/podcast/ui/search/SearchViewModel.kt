@@ -2,6 +2,7 @@ package com.brink.podcast.ui.search
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.brink.podcast.data.repository.DefaultDispatcher
 import com.brink.podcast.data.repository.EpisodeRepository
 import com.brink.podcast.data.repository.PodcastRepository
 import com.brink.podcast.model.AppScope
@@ -15,7 +16,7 @@ import com.brink.podcast.playback.PodcastPlaybackController
 import dev.zacsweers.metro.ContributesIntoMap
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metrox.viewmodel.ViewModelKey
-import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -69,6 +70,7 @@ class SearchViewModel(
     private val podcastRepository: PodcastRepository,
     private val episodeRepository: EpisodeRepository,
     private val playbackController: PodcastPlaybackController,
+    @DefaultDispatcher defaultDispatcher: CoroutineDispatcher,
 ) : ViewModel() {
 
     private val query = MutableStateFlow("")
@@ -166,7 +168,7 @@ class SearchViewModel(
             resolvingAppleId = charts.resolvingAppleId,
         )
     }
-        .flowOn(Dispatchers.Default)
+        .flowOn(defaultDispatcher)
         .distinctUntilChanged()
         .stateIn(
             scope = viewModelScope,

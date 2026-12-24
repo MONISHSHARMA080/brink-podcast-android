@@ -13,7 +13,7 @@ OUT_DIR="app/build/verification"
 run_static() {
     echo "==> [1/3] Running guardrails, Detekt, Android Lint, and Debug Assemble"
     bash scripts/check-ui-guardrails.sh "$BASE_REF"
-    ./gradlew :app:detekt :app:lintDebug :app:assembleDebug --no-daemon
+    ./gradlew :app:detektDebug :app:lintDebug :app:assembleDebug --no-daemon
 }
 
 run_unit() {

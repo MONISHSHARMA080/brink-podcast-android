@@ -81,6 +81,11 @@ exceptions:
   TooGenericExceptionCaught:
     active: true
 
+coroutines:
+  InjectDispatcher:
+    excludes:
+      - '**/data/repository/Dispatchers.kt'
+
 Compose:
   ComposableNestingDepth:
     active: true

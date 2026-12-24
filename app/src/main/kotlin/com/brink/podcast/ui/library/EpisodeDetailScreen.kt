@@ -83,8 +83,6 @@ import com.brink.podcast.ui.designsystem.liquid.LiquidGlassSurface
 import com.brink.podcast.ui.designsystem.liquid.LiquidGlassTokens
 import com.brink.podcast.ui.designsystem.theme.BrinkDestructive
 import com.brink.podcast.ui.designsystem.theme.BrinkLightCanvasInk
-import com.brink.podcast.ui.designsystem.theme.DarkBrinkColors
-import com.brink.podcast.ui.designsystem.theme.LightBrinkColors
 import com.brink.podcast.ui.designsystem.theme.LocalLiquidGlassLevel
 import com.brink.podcast.ui.designsystem.theme.tabularTextStyle
 import com.kyant.backdrop.Backdrop
@@ -383,7 +381,6 @@ internal fun EpisodeDetailContent(
         EpisodeTopFloatingBar(
             backdrop = contentBackdrop,
             isLightCanvas = topBarAppearance.isLightCanvas,
-            topCanvasLuminance = topBarAppearance.luminance,
             inkColor = topBarAppearance.inkColor,
             isDownloaded = episode?.isDownloaded == true,
             isDownloading = uiState.isDownloading,
@@ -499,7 +496,6 @@ private fun EpisodeStatusPill(
 private fun EpisodeTopFloatingBar(
     backdrop: Backdrop,
     isLightCanvas: Boolean,
-    topCanvasLuminance: Float,
     inkColor: Color,
     isDownloaded: Boolean,
     isDownloading: Boolean,

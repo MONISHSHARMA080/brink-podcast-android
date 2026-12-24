@@ -74,7 +74,7 @@ class NowPlayingViewModel(
     private val playbackController: PodcastPlaybackController,
     private val episodeRepository: EpisodeRepository,
     private val queueRepository: QueueRepository,
-    private val settingsRepository: SettingsRepository,
+    settingsRepository: SettingsRepository,
 ) : ViewModel() {
 
     private val stageMode = MutableStateFlow(NowPlayingStageMode.Artwork)

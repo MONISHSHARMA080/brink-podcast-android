@@ -14,7 +14,7 @@ concurrency:
 
 jobs:
   verify:
-    name: UI Guardrails, Detekt, Lint & Debug Build
+    name: UI Guardrails, Detekt, Lint, Build & Tests
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -52,4 +52,19 @@ jobs:
         uses: gradle/actions/setup-gradle@v6
 
       - name: Run Detekt, Android Lint & Debug Assemble
-        run: ./gradlew :app:detekt :app:lintDebug :app:assembleDebug --no-daemon
+        run: ./gradlew :app:detektDebug :app:lintDebug :app:assembleDebug --no-daemon
+
+      - name: Run Unit Tests & Roborazzi Visual Verification
+        run: ./gradlew :app:testDebugUnitTest :app:verifyRoborazziDebug -Drobolectric.offline=false --no-daemon
+
+      - name: Upload Roborazzi Visual Diffs
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: roborazzi-snapshot-diffs
+          retention-days: 14
+          if-no-files-found: ignore
+          path: |
+            app/build/outputs/roborazzi/
+            app/src/test/snapshots/**/*_compare.png
+            app/src/test/snapshots/**/*_actual.png

@@ -68,7 +68,7 @@ class PodcastNetworkDataSource(
 
     suspend fun fetchTopPodcasts(countryCode: String, limit: Int = 25): List<ChartPodcast> {
         val code = countryCode.trim().lowercase().ifBlank { "us" }
-        val url = APPLE_TOP_PODCASTS_URL.format(code, limit.coerceIn(1, 100))
+        val url = APPLE_TOP_PODCASTS_URL.format(Locale.ROOT, code, limit.coerceIn(1, 100))
         val rawJson = httpClient.get(url).bodyAsText()
         val response = NetworkJson.decodeFromString<AppleChartResponse>(rawJson)
         return response.feed.results.mapIndexedNotNull { index, item ->
@@ -154,9 +154,7 @@ class PodcastNetworkDataSource(
         val trimmed = url.trim()
         val hasHttpScheme = trimmed.startsWith("http://", ignoreCase = true) ||
             trimmed.startsWith("https://", ignoreCase = true)
-        if (trimmed.isBlank() || !hasHttpScheme) {
-            throw IllegalArgumentException("Invalid download URL")
-        }
+        require(trimmed.isNotBlank() && hasHttpScheme) { "Invalid download URL" }
         return trimmed
     }
 
