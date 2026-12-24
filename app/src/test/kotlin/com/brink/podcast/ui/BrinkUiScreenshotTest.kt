@@ -55,6 +55,7 @@ import com.brink.podcast.ui.settings.SettingsScreenContent
 import coil3.SingletonImageLoader
 import coil3.request.ImageRequest
 import coil3.request.allowHardware
+import com.github.takahirom.roborazzi.RoborazziOptions
 import com.github.takahirom.roborazzi.captureRoboImage
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
@@ -75,6 +76,13 @@ class BrinkUiScreenshotTest {
     @get:Rule
     val composeRule = createAndroidComposeRule<ComponentActivity>()
 
+    private fun captureSnapshot(fileName: String) {
+        composeRule.activity.window.decorView.captureRoboImage(
+            filePath = "$SNAPSHOT_DIR/$fileName",
+            roborazziOptions = SnapshotRoborazziOptions,
+        )
+    }
+
     @Test
     fun captureLibraryDarkWithFloatingDock() {
         composeRule.setContent {
@@ -83,9 +91,7 @@ class BrinkUiScreenshotTest {
             }
         }
         composeRule.waitForIdle()
-        composeRule.activity.window.decorView.captureRoboImage(
-            filePath = "$SNAPSHOT_DIR/brink_library_dark.png",
-        )
+        captureSnapshot("brink_library_dark.png")
     }
 
     @Test
@@ -96,9 +102,7 @@ class BrinkUiScreenshotTest {
             }
         }
         composeRule.waitForIdle()
-        composeRule.activity.window.decorView.captureRoboImage(
-            filePath = "$SNAPSHOT_DIR/brink_library_light.png",
-        )
+        captureSnapshot("brink_library_light.png")
     }
 
     @Test
@@ -109,9 +113,7 @@ class BrinkUiScreenshotTest {
             }
         }
         composeRule.waitForIdle()
-        composeRule.activity.window.decorView.captureRoboImage(
-            filePath = "$SNAPSHOT_DIR/brink_library_shows_dark.png",
-        )
+        captureSnapshot("brink_library_shows_dark.png")
     }
 
     @OptIn(ExperimentalSharedTransitionApi::class)
@@ -127,9 +129,7 @@ class BrinkUiScreenshotTest {
             }
         }
         composeRule.waitForIdle()
-        composeRule.activity.window.decorView.captureRoboImage(
-            filePath = "$SNAPSHOT_DIR/brink_now_playing_dark.png",
-        )
+        captureSnapshot("brink_now_playing_dark.png")
     }
 
     @OptIn(ExperimentalSharedTransitionApi::class)
@@ -149,9 +149,7 @@ class BrinkUiScreenshotTest {
             }
         }
         settleAsyncArtworkAndPalette()
-        composeRule.activity.window.decorView.captureRoboImage(
-            filePath = "$SNAPSHOT_DIR/brink_now_playing_jensen_huang.png",
-        )
+        captureSnapshot("brink_now_playing_jensen_huang.png")
     }
 
     @OptIn(ExperimentalSharedTransitionApi::class)
@@ -168,9 +166,7 @@ class BrinkUiScreenshotTest {
             }
         }
         settleAsyncArtworkAndPalette()
-        composeRule.activity.window.decorView.captureRoboImage(
-            filePath = "$SNAPSHOT_DIR/brink_now_playing_unhedged.png",
-        )
+        captureSnapshot("brink_now_playing_unhedged.png")
     }
 
     private fun stageAndPreloadTestArtwork(resourcePath: String): String {
@@ -225,9 +221,7 @@ class BrinkUiScreenshotTest {
             }
         }
         composeRule.waitForIdle()
-        composeRule.activity.window.decorView.captureRoboImage(
-            filePath = "$SNAPSHOT_DIR/brink_episode_detail_fullbleed.png",
-        )
+        captureSnapshot("brink_episode_detail_fullbleed.png")
     }
 
     @OptIn(ExperimentalSharedTransitionApi::class)
@@ -243,9 +237,7 @@ class BrinkUiScreenshotTest {
             }
         }
         composeRule.waitForIdle()
-        composeRule.activity.window.decorView.captureRoboImage(
-            filePath = "$SNAPSHOT_DIR/brink_chapters_dark.png",
-        )
+        captureSnapshot("brink_chapters_dark.png")
     }
 
     @Test
@@ -266,9 +258,7 @@ class BrinkUiScreenshotTest {
             }
         }
         composeRule.waitForIdle()
-        composeRule.activity.window.decorView.captureRoboImage(
-            filePath = "$SNAPSHOT_DIR/brink_show_settings_dark.png",
-        )
+        captureSnapshot("brink_show_settings_dark.png")
     }
 
     @Test
@@ -291,9 +281,7 @@ class BrinkUiScreenshotTest {
             }
         }
         composeRule.waitForIdle()
-        composeRule.activity.window.decorView.captureRoboImage(
-            filePath = "$SNAPSHOT_DIR/brink_settings_glassiness.png",
-        )
+        captureSnapshot("brink_settings_glassiness.png")
     }
 
     @Test
@@ -316,9 +304,7 @@ class BrinkUiScreenshotTest {
             }
         }
         composeRule.waitForIdle()
-        composeRule.activity.window.decorView.captureRoboImage(
-            filePath = "$SNAPSHOT_DIR/brink_podcast_detail_dark.png",
-        )
+        captureSnapshot("brink_podcast_detail_dark.png")
     }
 
     @Test
@@ -342,9 +328,7 @@ class BrinkUiScreenshotTest {
             }
         }
         composeRule.waitForIdle()
-        composeRule.activity.window.decorView.captureRoboImage(
-            filePath = "$SNAPSHOT_DIR/brink_player_queue_dark.png",
-        )
+        captureSnapshot("brink_player_queue_dark.png")
     }
 
     @Test
@@ -376,9 +360,7 @@ class BrinkUiScreenshotTest {
             }
         }
         composeRule.waitForIdle()
-        composeRule.activity.window.decorView.captureRoboImage(
-            filePath = "$SNAPSHOT_DIR/brink_library_playlists_dark.png",
-        )
+        captureSnapshot("brink_library_playlists_dark.png")
     }
 
     @Test
@@ -389,9 +371,7 @@ class BrinkUiScreenshotTest {
             }
         }
         composeRule.waitForIdle()
-        composeRule.activity.window.decorView.captureRoboImage(
-            filePath = "$SNAPSHOT_DIR/brink_search_directory_dark.png",
-        )
+        captureSnapshot("brink_search_directory_dark.png")
     }
 
     @Test
@@ -404,9 +384,7 @@ class BrinkUiScreenshotTest {
             }
         }
         composeRule.waitForIdle()
-        composeRule.activity.window.decorView.captureRoboImage(
-            filePath = "$SNAPSHOT_DIR/brink_search_empty_dark.png",
-        )
+        captureSnapshot("brink_search_empty_dark.png")
     }
 
     @Test
@@ -419,9 +397,7 @@ class BrinkUiScreenshotTest {
             }
         }
         composeRule.waitForIdle()
-        composeRule.activity.window.decorView.captureRoboImage(
-            filePath = "$SNAPSHOT_DIR/brink_search_empty_light.png",
-        )
+        captureSnapshot("brink_search_empty_light.png")
     }
 
     @Test
@@ -432,9 +408,7 @@ class BrinkUiScreenshotTest {
             }
         }
         composeRule.waitForIdle()
-        composeRule.activity.window.decorView.captureRoboImage(
-            filePath = "$SNAPSHOT_DIR/brink_home_dark.png",
-        )
+        captureSnapshot("brink_home_dark.png")
     }
 
     @Test
@@ -445,9 +419,7 @@ class BrinkUiScreenshotTest {
             }
         }
         composeRule.waitForIdle()
-        composeRule.activity.window.decorView.captureRoboImage(
-            filePath = "$SNAPSHOT_DIR/brink_home_light.png",
-        )
+        captureSnapshot("brink_home_light.png")
     }
 
     @Test
@@ -458,9 +430,7 @@ class BrinkUiScreenshotTest {
             }
         }
         composeRule.waitForIdle()
-        composeRule.activity.window.decorView.captureRoboImage(
-            filePath = "$SNAPSHOT_DIR/brink_podcast_detail_docked_dark.png",
-        )
+        captureSnapshot("brink_podcast_detail_docked_dark.png")
     }
 
     @Test
@@ -484,9 +454,7 @@ class BrinkUiScreenshotTest {
             }
         }
         composeRule.waitForIdle()
-        composeRule.activity.window.decorView.captureRoboImage(
-            filePath = "$SNAPSHOT_DIR/brink_podcast_detail_unsubscribed_dark.png",
-        )
+        captureSnapshot("brink_podcast_detail_unsubscribed_dark.png")
     }
 }
 
@@ -557,6 +525,11 @@ private fun LibraryWithFloatingDockPreview(
 }
 
 private const val SNAPSHOT_DIR = "src/test/snapshots"
+private val SnapshotRoborazziOptions = RoborazziOptions(
+    compareOptions = RoborazziOptions.CompareOptions(
+        changeThreshold = 0.003f,
+    ),
+)
 
 private fun samplePodcasts(): List<Podcast> = listOf(
     Podcast(
