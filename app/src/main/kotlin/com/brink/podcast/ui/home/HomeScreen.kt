@@ -38,7 +38,6 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -62,13 +61,11 @@ import com.brink.podcast.ui.designsystem.theme.LocalBrinkColors
 import com.brink.podcast.ui.designsystem.theme.LocalIsDarkTheme
 import com.brink.podcast.ui.designsystem.theme.tabularTextStyle
 import dev.zacsweers.metrox.viewmodel.metroViewModel
-import kotlinx.coroutines.launch
 
 @Composable
 fun HomeScreen(
     onOpenPodcast: (String) -> Unit,
     onOpenEpisode: (String) -> Unit,
-    onOpenUpNext: () -> Unit,
     onOpenLibrary: () -> Unit,
     onOpenSearch: () -> Unit,
     bottomContentPadding: PaddingValues = PaddingValues(bottom = 172.dp),
@@ -80,7 +77,6 @@ fun HomeScreen(
         uiState = uiState,
         onOpenPodcast = onOpenPodcast,
         onOpenEpisode = onOpenEpisode,
-        onOpenUpNext = onOpenUpNext,
         onOpenLibrary = onOpenLibrary,
         onOpenSearch = onOpenSearch,
         onRefresh = viewModel::refreshAll,
@@ -97,7 +93,6 @@ internal fun HomeScreenContent(
     uiState: HomeUiState,
     onOpenPodcast: (String) -> Unit,
     onOpenEpisode: (String) -> Unit,
-    onOpenUpNext: () -> Unit,
     onOpenLibrary: () -> Unit,
     onOpenSearch: () -> Unit,
     onRefresh: () -> Unit,
@@ -121,21 +116,9 @@ internal fun HomeScreenContent(
     val containerSize = LocalWindowInfo.current.containerSize
     val maxWidth = with(density) { containerSize.width.toDp() }
     val maxHeight = with(density) { containerSize.height.toDp() }
-    val heroStageHeight = (maxWidth + 156.dp).coerceIn(480.dp, (maxHeight * 0.63f).coerceAtLeast(480.dp))
+    val heroStageHeight = (maxWidth + 212.dp).coerceIn(528.dp, (maxHeight * 0.70f).coerceAtLeast(528.dp))
     val continueCardWidth = (maxWidth * 0.68f).coerceIn(220.dp, 300.dp)
     val listState = rememberLazyListState()
-    val coroutineScope = rememberCoroutineScope()
-
-    val scrollToEpisodesBelow: () -> Unit = {
-        val targetIndex = computeBelowEpisodesItemIndex(uiState)
-        if (targetIndex != null) {
-            coroutineScope.launch {
-                listState.animateScrollToItem(targetIndex)
-            }
-        } else {
-            onOpenUpNext()
-        }
-    }
 
     Box(
         modifier = modifier
@@ -161,14 +144,13 @@ internal fun HomeScreenContent(
                             bookmarkedEpisodeIds = uiState.bookmarkedEpisodeIds,
                             pagerState = pagerState,
                             stageHeight = heroStageHeight,
-                            onScrollToUpNext = scrollToEpisodesBelow,
                             onOpenEpisode = onOpenEpisode,
                             onOpenPodcast = onOpenPodcast,
                             onPlayEpisode = onPlayEpisode,
                             onEnqueueNext = onEnqueueNext,
                             onToggleBookmark = onToggleBookmark,
                         )
-                        Spacer(Modifier.height(14.dp))
+                        Spacer(Modifier.height(12.dp))
                     }
                 } else {
                     item(key = "home_header") {
@@ -186,7 +168,7 @@ internal fun HomeScreenContent(
                 if (uiState.upNextCards.isEmpty()) {
                     item(key = "home_empty") {
                         HomeEmptyCard(onOpenSearch = onOpenSearch)
-                        Spacer(Modifier.height(20.dp))
+                        Spacer(Modifier.height(16.dp))
                     }
                 }
 
@@ -202,7 +184,7 @@ internal fun HomeScreenContent(
                         inProgressArtwork = inProgressArtwork,
                         onOpenLibrary = onOpenLibrary,
                     )
-                    Spacer(Modifier.height(20.dp))
+                    Spacer(Modifier.height(16.dp))
                 }
 
                 if (uiState.continueListening.isNotEmpty()) {
@@ -298,19 +280,6 @@ internal fun HomeScreenContent(
             }
         }
     }
-}
-
-private fun computeBelowEpisodesItemIndex(uiState: HomeUiState): Int? {
-    var index = 1
-    if (uiState.errorMessage != null) index += 1
-    if (uiState.upNextCards.isEmpty()) index += 1
-    index += 1
-    if (uiState.continueListening.isNotEmpty()) {
-        val continueHeaderIndex = index
-        index += 2
-        if (uiState.recentReleases.isEmpty()) return continueHeaderIndex
-    }
-    return if (uiState.recentReleases.isNotEmpty()) index else null
 }
 
 @Composable

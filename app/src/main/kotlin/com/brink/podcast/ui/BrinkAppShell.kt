@@ -266,9 +266,6 @@ fun BrinkAppShell(
                                     onOpenEpisode = { episodeId ->
                                         navigateTo(BrinkRoute.EpisodeDetail(episodeId))
                                     },
-                                    onOpenUpNext = {
-                                        selectTab(BrinkRoute.Library)
-                                    },
                                     onOpenLibrary = { selectTab(BrinkRoute.Library) },
                                     onOpenSearch = { selectTab(BrinkRoute.Search) },
                                     bottomContentPadding = bottomPadding,

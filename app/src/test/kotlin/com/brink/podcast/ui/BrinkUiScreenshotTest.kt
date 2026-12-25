@@ -913,7 +913,6 @@ private fun HomeWithFloatingDockPreview() {
                 uiState = homeState,
                 onOpenPodcast = {},
                 onOpenEpisode = {},
-                onOpenUpNext = {},
                 onOpenLibrary = {},
                 onOpenSearch = {},
                 onRefresh = {},
