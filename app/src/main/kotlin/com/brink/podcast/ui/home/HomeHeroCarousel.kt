@@ -49,14 +49,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalContext
@@ -72,10 +72,10 @@ import com.brink.podcast.ui.designsystem.components.ArtworkImage
 import com.brink.podcast.ui.designsystem.components.SystemPlatformActions
 import com.brink.podcast.ui.designsystem.components.formatCapsuleMinutes
 import com.brink.podcast.ui.designsystem.components.formatEditorialDate
+import com.brink.podcast.ui.designsystem.components.rememberArtworkCanvasPalette
 import com.brink.podcast.ui.designsystem.liquid.LiquidGlassDropdownMenu
 import com.brink.podcast.ui.designsystem.liquid.LiquidGlassMenuItem
 import com.brink.podcast.ui.designsystem.theme.BrinkLightCanvasInk
-import com.brink.podcast.ui.designsystem.theme.LocalBrinkColors
 import com.brink.podcast.ui.designsystem.theme.LocalIsDarkTheme
 import com.brink.podcast.ui.designsystem.theme.tabularTextStyle
 import kotlin.math.abs
@@ -84,13 +84,23 @@ private const val HERO_LOOP_MULTIPLIER = 400
 private const val ARTWORK_PARALLAX_FACTOR = 0.24f
 private const val FOREGROUND_PARALLAX_FACTOR = 0.05f
 private const val ARTWORK_BASE_OVERSCAN = 1.06f
-private const val MAX_DIM_SCRIM_ALPHA = 0.64f
+private const val MAX_DIM_SCRIM_ALPHA = 0.62f
 private const val DIM_DEADZONE = 0.14f
 private const val FOREGROUND_FADE_DEADZONE = 0.18f
 
 private val HeroBadgeShape = RoundedCornerShape(999.dp)
 private val HeroShowLinkShape = RoundedCornerShape(6.dp)
 private val LightHeroStageShape = RoundedCornerShape(bottomStart = 28.dp, bottomEnd = 28.dp)
+private val HeroTextShadow = Shadow(
+    color = Color.Black.copy(alpha = 0.55f),
+    offset = Offset(0f, 2f),
+    blurRadius = 10f,
+)
+private val HeroSubtleTextShadow = Shadow(
+    color = Color.Black.copy(alpha = 0.45f),
+    offset = Offset(0f, 1.5f),
+    blurRadius = 6f,
+)
 
 internal fun resolveLoopRealIndex(virtualPage: Int, realCount: Int): Int {
     if (realCount <= 0) return 0
@@ -133,22 +143,14 @@ internal fun AppleTvHeroStage(
     onToggleBookmark: (Episode) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val colors = LocalBrinkColors.current
     val isDark = LocalIsDarkTheme.current
     val realCount = episodes.size
     val stageShape = if (isDark) RectangleShape else LightHeroStageShape
     val topHeaderScrim = remember {
         Brush.verticalGradient(
-            0.0f to Color.Black.copy(alpha = 0.54f),
-            0.55f to Color.Black.copy(alpha = 0.22f),
+            0.0f to Color.Black.copy(alpha = 0.42f),
+            0.55f to Color.Black.copy(alpha = 0.16f),
             1.0f to Color.Transparent,
-        )
-    }
-    val darkBottomBlend = remember(colors.bgCanvas) {
-        Brush.verticalGradient(
-            0.0f to Color.Transparent,
-            0.60f to colors.bgCanvas.copy(alpha = 0.72f),
-            1.0f to colors.bgCanvas,
         )
     }
 
@@ -156,8 +158,7 @@ internal fun AppleTvHeroStage(
         modifier = modifier
             .fillMaxWidth()
             .height(stageHeight)
-            .clip(stageShape)
-            .background(Color.Black),
+            .clip(stageShape),
     ) {
         HorizontalPager(
             state = pagerState,
@@ -170,7 +171,6 @@ internal fun AppleTvHeroStage(
             val episode = episodes.getOrNull(realIndex) ?: return@HorizontalPager
             AppleTvHeroPage(
                 episode = episode,
-                stageHeight = stageHeight,
                 isBookmarked = episode.id in bookmarkedEpisodeIds,
                 pageOffsetProvider = {
                     ((pagerState.currentPage - virtualPage) + pagerState.currentPageOffsetFraction)
@@ -187,20 +187,10 @@ internal fun AppleTvHeroStage(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(104.dp)
+                .height(92.dp)
                 .align(Alignment.TopCenter)
                 .background(topHeaderScrim),
         )
-
-        if (isDark) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(36.dp)
-                    .align(Alignment.BottomCenter)
-                    .background(darkBottomBlend),
-            )
-        }
 
         AppleTvPinnedHeader(
             onUpNextClick = onScrollToUpNext,
@@ -241,6 +231,7 @@ private fun AppleTvPinnedHeader(
                 lineHeight = 34.sp,
                 fontWeight = FontWeight.Bold,
                 letterSpacing = (-0.6).sp,
+                shadow = HeroSubtleTextShadow,
             ),
             color = Color.White,
         )
@@ -249,7 +240,7 @@ private fun AppleTvPinnedHeader(
             modifier = Modifier
                 .clip(HeroBadgeShape)
                 .background(Color.Black.copy(alpha = 0.34f))
-                .border(0.75.dp, Color.White.copy(alpha = 0.22f), HeroBadgeShape)
+                .border(0.75.dp, Color.White.copy(alpha = 0.24f), HeroBadgeShape)
                 .clickable(onClick = onUpNextClick)
                 .padding(start = 12.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -267,7 +258,7 @@ private fun AppleTvPinnedHeader(
             Icon(
                 imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
                 contentDescription = null,
-                tint = Color.White.copy(alpha = 0.82f),
+                tint = Color.White.copy(alpha = 0.84f),
                 modifier = Modifier.size(16.dp),
             )
         }
@@ -277,7 +268,6 @@ private fun AppleTvPinnedHeader(
 @Composable
 private fun AppleTvHeroPage(
     episode: Episode,
-    stageHeight: Dp,
     isBookmarked: Boolean,
     pageOffsetProvider: () -> Float,
     onOpenEpisode: () -> Unit,
@@ -286,31 +276,36 @@ private fun AppleTvHeroPage(
     onEnqueueNext: () -> Unit,
     onToggleBookmark: () -> Unit,
 ) {
-    val artworkFrameHeight = stageHeight * 0.72f
-    val artworkFeatherMask = remember {
-        Brush.verticalGradient(
-            0.0f to Color.Black,
-            0.54f to Color.Black,
-            0.76f to Color.Black.copy(alpha = 0.52f),
-            0.92f to Color.Black.copy(alpha = 0.12f),
-            1.0f to Color.Transparent,
-        )
-    }
-    val bottomLegibilityScrim = remember {
-        Brush.verticalGradient(
-            0.0f to Color.Transparent,
-            0.38f to Color.Transparent,
-            0.54f to Color.Black.copy(alpha = 0.52f),
-            0.68f to Color.Black.copy(alpha = 0.86f),
-            0.84f to Color.Black.copy(alpha = 0.96f),
-            1.0f to Color.Black,
-        )
+    val palette = rememberArtworkCanvasPalette(
+        artworkUrl = episode.effectiveArtworkUrl,
+        fallbackTitle = episode.podcastTitle,
+        seedId = episode.podcastId,
+        episodeTitle = episode.title,
+    )
+    val isLightBottom = palette.isLightBottomEdge
+    val adaptiveLegibilityScrim = remember(isLightBottom) {
+        if (isLightBottom) {
+            Brush.verticalGradient(
+                0.0f to Color.Transparent,
+                0.48f to Color.Transparent,
+                0.72f to Color.Black.copy(alpha = 0.38f),
+                0.90f to Color.Black.copy(alpha = 0.56f),
+                1.0f to Color.Black.copy(alpha = 0.68f),
+            )
+        } else {
+            Brush.verticalGradient(
+                0.0f to Color.Transparent,
+                0.58f to Color.Transparent,
+                0.80f to Color.Black.copy(alpha = 0.24f),
+                0.94f to Color.Black.copy(alpha = 0.40f),
+                1.0f to Color.Black.copy(alpha = 0.52f),
+            )
+        }
     }
 
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color.Black)
             .clipToBounds()
             .clickable(onClick = onOpenEpisode)
             .drawWithContent {
@@ -330,28 +325,21 @@ private fun AppleTvHeroPage(
             podcastTitle = episode.podcastTitle,
             contentDescription = episode.title,
             modifier = Modifier
-                .fillMaxWidth()
-                .height(artworkFrameHeight)
-                .align(Alignment.TopCenter)
+                .fillMaxSize()
                 .graphicsLayer {
-                    compositingStrategy = CompositingStrategy.Offscreen
                     val offset = pageOffsetProvider()
                     val absOffset = abs(offset)
                     val scale = ARTWORK_BASE_OVERSCAN + (0.04f * absOffset)
                     scaleX = scale
                     scaleY = scale
                     translationX = offset * size.width * ARTWORK_PARALLAX_FACTOR
-                }
-                .drawWithContent {
-                    drawContent()
-                    drawRect(brush = artworkFeatherMask, blendMode = BlendMode.DstIn)
                 },
         )
 
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(bottomLegibilityScrim),
+                .background(adaptiveLegibilityScrim),
         )
 
         AppleTvHeroMetadataOverlay(
@@ -411,8 +399,8 @@ private fun AppleTvHeroMetadataOverlay(
         Box(
             modifier = Modifier
                 .clip(HeroBadgeShape)
-                .background(Color.Black.copy(alpha = 0.56f))
-                .border(0.75.dp, Color.White.copy(alpha = 0.24f), HeroBadgeShape)
+                .background(Color.Black.copy(alpha = 0.46f))
+                .border(0.75.dp, Color.White.copy(alpha = 0.26f), HeroBadgeShape)
                 .padding(horizontal = 12.dp, vertical = 4.dp),
         ) {
             Text(
@@ -422,7 +410,7 @@ private fun AppleTvHeroMetadataOverlay(
                     lineHeight = 15.sp,
                     fontWeight = FontWeight.Medium,
                 ),
-                color = Color.White.copy(alpha = 0.94f),
+                color = Color.White.copy(alpha = 0.96f),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -433,11 +421,12 @@ private fun AppleTvHeroMetadataOverlay(
         Text(
             text = episode.title,
             style = TextStyle(
-                fontSize = 24.sp,
-                lineHeight = 29.sp,
+                fontSize = 25.sp,
+                lineHeight = 30.sp,
                 fontWeight = FontWeight.ExtraBold,
                 letterSpacing = (-0.45).sp,
                 textAlign = TextAlign.Center,
+                shadow = HeroTextShadow,
             ),
             color = Color.White,
             maxLines = 2,
@@ -461,8 +450,9 @@ private fun AppleTvHeroMetadataOverlay(
                     lineHeight = 17.sp,
                     fontWeight = FontWeight.Medium,
                     textAlign = TextAlign.Center,
+                    shadow = HeroSubtleTextShadow,
                 ),
-                color = Color.White.copy(alpha = 0.78f),
+                color = Color.White.copy(alpha = 0.92f),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -501,8 +491,14 @@ private fun AppleTvHeroActionRow(
     ) {
         Row(
             modifier = Modifier
-                .widthIn(min = 196.dp, max = 256.dp)
-                .height(46.dp)
+                .widthIn(min = 204.dp, max = 264.dp)
+                .height(48.dp)
+                .shadow(
+                    elevation = 8.dp,
+                    shape = CircleShape,
+                    ambientColor = Color.Black.copy(alpha = 0.28f),
+                    spotColor = Color.Black.copy(alpha = 0.36f),
+                )
                 .clip(CircleShape)
                 .background(Color.White)
                 .clickable(onClick = onPlay)
@@ -535,9 +531,9 @@ private fun AppleTvHeroActionRow(
         Box {
             Box(
                 modifier = Modifier
-                    .size(46.dp)
+                    .size(48.dp)
                     .clip(CircleShape)
-                    .background(Color.White.copy(alpha = 0.22f))
+                    .background(Color.Black.copy(alpha = 0.36f))
                     .border(0.75.dp, Color.White.copy(alpha = 0.28f), CircleShape)
                     .clickable { showMenu = true },
                 contentAlignment = Alignment.Center,
@@ -629,7 +625,7 @@ private fun AppleTvPillPageIndicator(
             val focus = (1f - circularDist).coerceIn(0f, 1f)
             val pillWidth = inactivePx + (activePx - inactivePx) * focus
             val dotColor = lerp(
-                Color.White.copy(alpha = 0.36f),
+                Color.White.copy(alpha = 0.42f),
                 Color.White.copy(alpha = 0.96f),
                 focus,
             )

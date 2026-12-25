@@ -121,7 +121,7 @@ internal fun HomeScreenContent(
     val containerSize = LocalWindowInfo.current.containerSize
     val maxWidth = with(density) { containerSize.width.toDp() }
     val maxHeight = with(density) { containerSize.height.toDp() }
-    val heroStageHeight = (maxHeight * 0.57f).coerceIn(440.dp, 540.dp)
+    val heroStageHeight = (maxHeight * 0.69f).coerceIn(520.dp, 650.dp)
     val continueCardWidth = (maxWidth * 0.68f).coerceIn(220.dp, 300.dp)
     val listState = rememberLazyListState()
     val coroutineScope = rememberCoroutineScope()
