@@ -246,37 +246,19 @@ private fun PlaylistCoverTile(playlist: Playlist) {
                 .size(52.dp)
                 .clip(shape),
         ) {
-            Row(modifier = Modifier.weight(1f)) {
-                ArtworkImage(
-                    url = urls[0],
-                    seedId = "${playlist.id}_0",
-                    podcastTitle = playlist.name,
-                    contentDescription = null,
-                    modifier = Modifier.weight(1f).fillMaxSize(),
-                )
-                ArtworkImage(
-                    url = urls[1],
-                    seedId = "${playlist.id}_1",
-                    podcastTitle = playlist.name,
-                    contentDescription = null,
-                    modifier = Modifier.weight(1f).fillMaxSize(),
-                )
-            }
-            Row(modifier = Modifier.weight(1f)) {
-                ArtworkImage(
-                    url = urls[2],
-                    seedId = "${playlist.id}_2",
-                    podcastTitle = playlist.name,
-                    contentDescription = null,
-                    modifier = Modifier.weight(1f).fillMaxSize(),
-                )
-                ArtworkImage(
-                    url = urls[3],
-                    seedId = "${playlist.id}_3",
-                    podcastTitle = playlist.name,
-                    contentDescription = null,
-                    modifier = Modifier.weight(1f).fillMaxSize(),
-                )
+            repeat(2) { row ->
+                Row(modifier = Modifier.weight(1f)) {
+                    repeat(2) { col ->
+                        val index = row * 2 + col
+                        ArtworkImage(
+                            url = urls[index],
+                            seedId = "${playlist.id}_$index",
+                            podcastTitle = playlist.name,
+                            contentDescription = null,
+                            modifier = Modifier.weight(1f).fillMaxSize(),
+                        )
+                    }
+                }
             }
         }
     }

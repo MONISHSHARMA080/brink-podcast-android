@@ -68,6 +68,7 @@ import com.brink.podcast.model.Playlist
 import com.brink.podcast.model.Podcast
 import com.brink.podcast.ui.designsystem.components.ArtworkImage
 import com.brink.podcast.ui.designsystem.components.BrinkEpisodeCard
+import com.brink.podcast.ui.designsystem.components.BrinkErrorBanner
 import com.brink.podcast.ui.designsystem.components.BrinkIosSegmentedControl
 import com.brink.podcast.ui.designsystem.components.formatEditorialDate
 import com.brink.podcast.ui.designsystem.liquid.LiquidGlassPullToRefreshBox
@@ -262,7 +263,7 @@ internal fun LibraryScreenContent(
 
             uiState.errorMessage?.let { error ->
                 item(key = "error") {
-                    LibraryErrorBanner(error = error, onDismiss = onDismissError)
+                    BrinkErrorBanner(error = error, onDismiss = onDismissError)
                     Spacer(Modifier.height(12.dp))
                 }
             }
@@ -788,37 +789,6 @@ private fun FilterCapsuleRow(
                 .height(36.dp)
                 .background(edgeFadeBrush),
         )
-    }
-}
-
-@Composable
-private fun LibraryErrorBanner(
-    error: String,
-    onDismiss: () -> Unit,
-) {
-    val colors = LocalBrinkColors.current
-    Surface(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp),
-        shape = RoundedCornerShape(14.dp),
-        color = colors.surfaceGrouped,
-        border = BorderStroke(0.5.dp, colors.accentBrink.copy(alpha = 0.5f)),
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = error,
-                style = MaterialTheme.typography.bodyMedium,
-                color = colors.textPrimary,
-                modifier = Modifier.weight(1f),
-            )
-            TextButton(onClick = onDismiss) {
-                Text("Dismiss", color = colors.accentBrink)
-            }
-        }
     }
 }
 

@@ -33,7 +33,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.brink.podcast.model.Podcast
@@ -103,10 +102,17 @@ internal fun ShowSettingsSheetContent(
         outroSkipSeconds: Int,
     ) -> Unit,
     modifier: Modifier = Modifier,
-    bottomContentPadding: Dp = 0.dp,
 ) {
     val colors = LocalBrinkColors.current
     val chrome = rememberShowSettingsChromeColors()
+
+    fun update(
+        speed: Float? = podcast.customPlaybackSpeed,
+        trim: Boolean? = podcast.customTrimSilence,
+        boost: Boolean? = podcast.customVoiceBoost,
+        intro: Int = podcast.introSkipSeconds,
+        outro: Int = podcast.outroSkipSeconds,
+    ) = onUpdateShowSettings(speed, trim, boost, intro, outro)
 
     Column(
         modifier = modifier
@@ -127,16 +133,7 @@ internal fun ShowSettingsSheetContent(
             ShowOverridePickerRow(
                 label = "Playback Speed",
                 valueLabel = formatSpeedOverride(podcast.customPlaybackSpeed),
-                onClick = {
-                    val nextSpeed = nextSpeedOption(podcast.customPlaybackSpeed)
-                    onUpdateShowSettings(
-                        nextSpeed,
-                        podcast.customTrimSilence,
-                        podcast.customVoiceBoost,
-                        podcast.introSkipSeconds,
-                        podcast.outroSkipSeconds,
-                    )
-                },
+                onClick = { update(speed = nextSpeedOption(podcast.customPlaybackSpeed)) },
             )
             HorizontalDivider(
                 modifier = Modifier.padding(horizontal = 16.dp),
@@ -146,16 +143,7 @@ internal fun ShowSettingsSheetContent(
             ShowOverridePickerRow(
                 label = "Trim Silence",
                 valueLabel = formatBooleanOverride(podcast.customTrimSilence),
-                onClick = {
-                    val nextTrim = nextBooleanOption(podcast.customTrimSilence)
-                    onUpdateShowSettings(
-                        podcast.customPlaybackSpeed,
-                        nextTrim,
-                        podcast.customVoiceBoost,
-                        podcast.introSkipSeconds,
-                        podcast.outroSkipSeconds,
-                    )
-                },
+                onClick = { update(trim = nextBooleanOption(podcast.customTrimSilence)) },
             )
             HorizontalDivider(
                 modifier = Modifier.padding(horizontal = 16.dp),
@@ -165,16 +153,7 @@ internal fun ShowSettingsSheetContent(
             ShowOverridePickerRow(
                 label = "Voice Boost",
                 valueLabel = formatBooleanOverride(podcast.customVoiceBoost),
-                onClick = {
-                    val nextBoost = nextBooleanOption(podcast.customVoiceBoost)
-                    onUpdateShowSettings(
-                        podcast.customPlaybackSpeed,
-                        podcast.customTrimSilence,
-                        nextBoost,
-                        podcast.introSkipSeconds,
-                        podcast.outroSkipSeconds,
-                    )
-                },
+                onClick = { update(boost = nextBooleanOption(podcast.customVoiceBoost)) },
             )
         }
 
@@ -217,15 +196,7 @@ internal fun ShowSettingsSheetContent(
                     options = ShowSkipOptions,
                     selectedOption = closestSkipOption(podcast.introSkipSeconds),
                     labelFor = ::formatSkipSegmentLabel,
-                    onSelect = { seconds ->
-                        onUpdateShowSettings(
-                            podcast.customPlaybackSpeed,
-                            podcast.customTrimSilence,
-                            podcast.customVoiceBoost,
-                            seconds,
-                            podcast.outroSkipSeconds,
-                        )
-                    },
+                    onSelect = { seconds -> update(intro = seconds) },
                     tabular = true,
                 )
             }
@@ -249,15 +220,7 @@ internal fun ShowSettingsSheetContent(
                     options = ShowSkipOptions,
                     selectedOption = closestSkipOption(podcast.outroSkipSeconds),
                     labelFor = ::formatSkipSegmentLabel,
-                    onSelect = { seconds ->
-                        onUpdateShowSettings(
-                            podcast.customPlaybackSpeed,
-                            podcast.customTrimSilence,
-                            podcast.customVoiceBoost,
-                            podcast.introSkipSeconds,
-                            seconds,
-                        )
-                    },
+                    onSelect = { seconds -> update(outro = seconds) },
                     tabular = true,
                 )
             }
@@ -285,7 +248,7 @@ internal fun ShowSettingsSheetContent(
             )
         }
 
-        Spacer(Modifier.height(bottomContentPadding + 28.dp))
+        Spacer(Modifier.height(28.dp))
     }
 }
 
