@@ -1,7 +1,6 @@
 package com.brink.podcast.ui.designsystem.liquid
 
 import androidx.compose.animation.core.MutableTransitionState
-import androidx.compose.animation.core.animateDp
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.rememberTransition
@@ -29,6 +28,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -39,17 +40,24 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
@@ -59,6 +67,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.util.lerp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
@@ -67,15 +76,17 @@ import com.brink.podcast.ui.designsystem.theme.BrinkDestructiveLight
 import com.brink.podcast.ui.designsystem.theme.LocalBrinkColors
 import com.brink.podcast.ui.designsystem.theme.LocalIsDarkTheme
 import com.brink.podcast.ui.designsystem.theme.LocalLiquidGlassLevel
+import kotlin.math.min
 import kotlin.math.roundToInt
 
-private const val MENU_COLLAPSED_SCALE_X = 0.20f
-private const val MENU_COLLAPSED_SCALE_Y = 0.14f
 private val MENU_SCREEN_EDGE_MARGIN = 12.dp
-private val MENU_ENTER_SCALE_X_SPRING = spring<Float>(dampingRatio = 0.78f, stiffness = 420f)
-private val MENU_ENTER_SCALE_Y_SPRING = spring<Float>(dampingRatio = 0.76f, stiffness = 400f)
-private val MENU_EXIT_SCALE_SPRING = spring<Float>(dampingRatio = 0.88f, stiffness = 540f)
-private val MENU_TRIGGER_MORPH_SPRING = spring<Float>(dampingRatio = 0.76f, stiffness = 480f)
+private val MENU_EXPANDED_CORNER_RADIUS = 22.dp
+private val MENU_ENTER_WIDTH_SPRING = spring<Float>(dampingRatio = 0.74f, stiffness = 360f)
+private val MENU_ENTER_HEIGHT_SPRING = spring<Float>(dampingRatio = 0.72f, stiffness = 300f)
+private val MENU_ENTER_MORPH_SPRING = spring<Float>(dampingRatio = 0.76f, stiffness = 360f)
+private val MENU_EXIT_WIDTH_SPRING = spring<Float>(dampingRatio = 0.88f, stiffness = 520f)
+private val MENU_EXIT_HEIGHT_SPRING = spring<Float>(dampingRatio = 0.88f, stiffness = 500f)
+private val MENU_EXIT_MORPH_SPRING = spring<Float>(dampingRatio = 0.88f, stiffness = 520f)
 
 @Composable
 fun Modifier.brinkPressScale(
@@ -120,27 +131,31 @@ fun Modifier.brinkPressScale(
 fun Modifier.liquidMenuTriggerMorph(
     expanded: Boolean,
 ): Modifier {
-    val scale by animateFloatAsState(
-        targetValue = if (expanded) 0.90f else 1f,
-        animationSpec = MENU_TRIGGER_MORPH_SPRING,
-        label = "liquidMenuTriggerScale",
-    )
     val alpha by animateFloatAsState(
-        targetValue = if (expanded) 0.72f else 1f,
-        animationSpec = tween(durationMillis = if (expanded) 110 else 160),
-        label = "liquidMenuTriggerAlpha",
+        targetValue = if (expanded) 0f else 1f,
+        animationSpec = if (expanded) {
+            tween(durationMillis = 16)
+        } else {
+            tween(durationMillis = 48, delayMillis = 165)
+        },
+        label = "liquidMenuTriggerHandoffAlpha",
     )
     return this.graphicsLayer {
-        scaleX = scale
-        scaleY = scale
         this.alpha = alpha
     }
 }
 
+private data class LiquidMenuAnchorGeometry(
+    val anchorSizePx: IntSize = IntSize(120, 120),
+    val anchorOffsetInPopupPx: IntOffset = IntOffset.Zero,
+    val placedAbove: Boolean = false,
+    val rightAligned: Boolean = true,
+)
+
 private class LiquidGlassMorphMenuPositionProvider(
     private val contentOffset: DpOffset,
     private val density: Density,
-    private val onPlacementResolved: (TransformOrigin, Boolean) -> Unit,
+    private val onGeometryResolved: (LiquidMenuAnchorGeometry) -> Unit,
 ) : PopupPositionProvider {
     override fun calculatePosition(
         anchorBounds: IntRect,
@@ -162,19 +177,27 @@ private class LiquidGlassMorphMenuPositionProvider(
         val maxX = (windowSize.width - popupContentSize.width - marginPx).coerceAtLeast(marginPx)
         val x = rawX.coerceIn(marginPx, maxX)
 
-        val anchorGapPx = with(density) { 6.dp.roundToPx() }
-        val expandDownY = anchorBounds.bottom + anchorGapPx + offsetYPx
-        val expandUpY = anchorBounds.top - popupContentSize.height - anchorGapPx - offsetYPx
+        val expandDownY = anchorBounds.top + offsetYPx
+        val expandUpY = anchorBounds.bottom - popupContentSize.height - offsetYPx
         val fitsBelow = expandDownY + popupContentSize.height + marginPx <= windowSize.height
         val fitsAbove = expandUpY >= marginPx
         val placedAbove = !fitsBelow && fitsAbove
         val maxY = (windowSize.height - popupContentSize.height - marginPx).coerceAtLeast(marginPx)
         val y = (if (placedAbove) expandUpY else expandDownY).coerceIn(marginPx, maxY)
 
-        val pivotX = ((anchorCenterX - x).toFloat() / popupContentSize.width.coerceAtLeast(1).toFloat())
-            .coerceIn(0.08f, 0.92f)
-        val pivotY = if (placedAbove) 1f else 0f
-        onPlacementResolved(TransformOrigin(pivotX, pivotY), placedAbove)
+        val anchorW = anchorBounds.width.coerceAtLeast(1)
+        val anchorH = anchorBounds.height.coerceAtLeast(1)
+        val anchorOffsetX = (anchorBounds.left - x).coerceIn(0, (popupContentSize.width - anchorW).coerceAtLeast(0))
+        val anchorOffsetY = (anchorBounds.top - y).coerceIn(0, (popupContentSize.height - anchorH).coerceAtLeast(0))
+
+        onGeometryResolved(
+            LiquidMenuAnchorGeometry(
+                anchorSizePx = IntSize(anchorW, anchorH),
+                anchorOffsetInPopupPx = IntOffset(anchorOffsetX, anchorOffsetY),
+                placedAbove = placedAbove,
+                rightAligned = preferRightAligned,
+            ),
+        )
         return IntOffset(x, y)
     }
 }
@@ -194,16 +217,12 @@ fun LiquidGlassDropdownMenu(
     if (!expandedState.currentState && !expandedState.targetState) return
 
     val density = LocalDensity.current
-    var transformOrigin by remember { mutableStateOf(TransformOrigin(0.92f, 0.08f)) }
-    var placedAbove by remember { mutableStateOf(false) }
+    var anchorGeometry by remember { mutableStateOf(LiquidMenuAnchorGeometry()) }
     val positionProvider = remember(offset, density) {
         LiquidGlassMorphMenuPositionProvider(
             contentOffset = offset,
             density = density,
-            onPlacementResolved = { origin, above ->
-                transformOrigin = origin
-                placedAbove = above
-            },
+            onGeometryResolved = { geometry -> anchorGeometry = geometry },
         )
     }
 
@@ -214,8 +233,7 @@ fun LiquidGlassDropdownMenu(
     ) {
         LiquidGlassMorphMenuContent(
             expandedState = expandedState,
-            transformOrigin = transformOrigin,
-            placedAbove = placedAbove,
+            anchorGeometry = anchorGeometry,
             modifier = modifier,
             content = content,
         )
@@ -223,73 +241,57 @@ fun LiquidGlassDropdownMenu(
 }
 
 private data class LiquidMenuMorphMotion(
-    val scaleX: Float,
-    val scaleY: Float,
-    val containerAlpha: Float,
+    val widthProgress: Float,
+    val heightProgress: Float,
+    val morphProgress: Float,
     val contentAlpha: Float,
-    val cornerRadius: Dp,
-    val contentSlideY: Float,
+    val glyphAlpha: Float,
 )
 
 @Composable
 private fun rememberLiquidMenuMorphMotion(
     expandedState: MutableTransitionState<Boolean>,
-    placedAbove: Boolean,
 ): LiquidMenuMorphMotion {
     val transition = rememberTransition(expandedState, label = "liquidGlassMenuMorph")
-    val scaleX by transition.animateFloat(
-        transitionSpec = { if (targetState) MENU_ENTER_SCALE_X_SPRING else MENU_EXIT_SCALE_SPRING },
-        label = "menuScaleX",
-    ) { isOpen -> if (isOpen) 1f else MENU_COLLAPSED_SCALE_X }
-    val scaleY by transition.animateFloat(
-        transitionSpec = { if (targetState) MENU_ENTER_SCALE_Y_SPRING else MENU_EXIT_SCALE_SPRING },
-        label = "menuScaleY",
-    ) { isOpen -> if (isOpen) 1f else MENU_COLLAPSED_SCALE_Y }
-    val containerAlpha by transition.animateFloat(
-        transitionSpec = { tween(durationMillis = if (targetState) 85 else 130) },
-        label = "menuContainerAlpha",
+    val widthProgress by transition.animateFloat(
+        transitionSpec = { if (targetState) MENU_ENTER_WIDTH_SPRING else MENU_EXIT_WIDTH_SPRING },
+        label = "menuWidthProgress",
+    ) { isOpen -> if (isOpen) 1f else 0f }
+    val heightProgress by transition.animateFloat(
+        transitionSpec = { if (targetState) MENU_ENTER_HEIGHT_SPRING else MENU_EXIT_HEIGHT_SPRING },
+        label = "menuHeightProgress",
+    ) { isOpen -> if (isOpen) 1f else 0f }
+    val morphProgress by transition.animateFloat(
+        transitionSpec = { if (targetState) MENU_ENTER_MORPH_SPRING else MENU_EXIT_MORPH_SPRING },
+        label = "menuMorphProgress",
     ) { isOpen -> if (isOpen) 1f else 0f }
     val contentAlpha by transition.animateFloat(
         transitionSpec = {
-            if (targetState) tween(durationMillis = 95, delayMillis = 15) else tween(durationMillis = 65)
+            if (targetState) tween(durationMillis = 120, delayMillis = 50) else tween(durationMillis = 65)
         },
         label = "menuContentAlpha",
     ) { isOpen -> if (isOpen) 1f else 0f }
-    val cornerRadius by transition.animateDp(
+    val glyphAlpha by transition.animateFloat(
         transitionSpec = {
-            if (targetState) spring(dampingRatio = 0.80f, stiffness = 420f) else tween(durationMillis = 120)
+            if (targetState) tween(durationMillis = 70) else tween(durationMillis = 85, delayMillis = 85)
         },
-        label = "menuCornerRadius",
-    ) { isOpen -> if (isOpen) 22.dp else 30.dp }
-    val collapsedSlideY = if (placedAbove) 8f else -8f
-    val contentSlideY by transition.animateFloat(
-        transitionSpec = {
-            if (targetState) spring(dampingRatio = 0.82f, stiffness = 420f) else tween(durationMillis = 90)
-        },
-        label = "menuContentSlideY",
-    ) { isOpen -> if (isOpen) 0f else collapsedSlideY }
+        label = "menuGlyphAlpha",
+    ) { isOpen -> if (isOpen) 0f else 1f }
     return LiquidMenuMorphMotion(
-        scaleX = scaleX,
-        scaleY = scaleY,
-        containerAlpha = containerAlpha,
+        widthProgress = widthProgress,
+        heightProgress = heightProgress,
+        morphProgress = morphProgress,
         contentAlpha = contentAlpha,
-        cornerRadius = cornerRadius,
-        contentSlideY = contentSlideY,
+        glyphAlpha = glyphAlpha,
     )
 }
 
 @Composable
-private fun LiquidGlassMorphMenuContent(
-    expandedState: MutableTransitionState<Boolean>,
-    transformOrigin: TransformOrigin,
-    placedAbove: Boolean,
+private fun LiquidGlassMorphSurface(
+    cornerRadius: Dp,
+    morphProgress: Float,
     modifier: Modifier = Modifier,
-    content: @Composable ColumnScope.() -> Unit,
 ) {
-    val motion = rememberLiquidMenuMorphMotion(
-        expandedState = expandedState,
-        placedAbove = placedAbove,
-    )
     val isDark = LocalIsDarkTheme.current
     val glassiness = LocalLiquidGlassLevel.current.coerceIn(0f, 1f)
     val surfaceFill = remember(isDark, glassiness) {
@@ -314,19 +316,12 @@ private fun LiquidGlassMorphMenuContent(
     val shadowColor = remember(isDark) {
         Color.Black.copy(alpha = if (isDark) 0.56f else 0.20f)
     }
-    val morphShape = RoundedCornerShape(motion.cornerRadius)
+    val morphShape = RoundedCornerShape(cornerRadius)
 
     Box(
         modifier = modifier
-            .graphicsLayer {
-                this.transformOrigin = transformOrigin
-                this.scaleX = motion.scaleX
-                this.scaleY = motion.scaleY
-                this.alpha = motion.containerAlpha
-            }
-            .widthIn(min = 204.dp, max = 264.dp)
             .shadow(
-                elevation = (20f * motion.containerAlpha).roundToInt().dp,
+                elevation = lerp(4f, 20f, morphProgress).roundToInt().dp,
                 shape = morphShape,
                 ambientColor = shadowColor,
                 spotColor = shadowColor,
@@ -336,17 +331,110 @@ private fun LiquidGlassMorphMenuContent(
             .background(topGlossBrush)
             .border(width = 1.dp, brush = specularRim, shape = morphShape)
             .border(width = 0.5.dp, color = outerHairline, shape = morphShape),
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .graphicsLayer {
-                    this.alpha = motion.contentAlpha
-                    this.translationY = motion.contentSlideY.dp.toPx()
-                }
-                .padding(vertical = 6.dp),
-            content = content,
-        )
+    )
+}
+
+@Composable
+private fun LiquidGlassMorphMenuContent(
+    expandedState: MutableTransitionState<Boolean>,
+    anchorGeometry: LiquidMenuAnchorGeometry,
+    modifier: Modifier = Modifier,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    val motion = rememberLiquidMenuMorphMotion(expandedState = expandedState)
+    val density = LocalDensity.current
+    val colors = LocalBrinkColors.current
+
+    val clampedMorph = motion.morphProgress.coerceIn(0f, 1f)
+    val anchorW = anchorGeometry.anchorSizePx.width.coerceAtLeast(1)
+    val anchorH = anchorGeometry.anchorSizePx.height.coerceAtLeast(1)
+    val collapsedRadiusDp = with(density) { (min(anchorW, anchorH) / 2f).toDp() }
+    val currentCornerRadius = lerp(
+        collapsedRadiusDp.value,
+        MENU_EXPANDED_CORNER_RADIUS.value,
+        clampedMorph,
+    ).dp
+    val wFraction = motion.widthProgress.coerceIn(0f, 1f)
+    val hFraction = motion.heightProgress.coerceIn(0f, 1f)
+    val contentOriginX = if (anchorGeometry.rightAligned) 1f else 0f
+    val contentOriginY = if (anchorGeometry.placedAbove) 1f else 0f
+    val contentScale = lerp(0.74f, 1f, clampedMorph)
+
+    Layout(
+        modifier = modifier,
+        content = {
+            LiquidGlassMorphSurface(
+                cornerRadius = currentCornerRadius,
+                morphProgress = clampedMorph,
+            )
+            Box(
+                modifier = Modifier.graphicsLayer {
+                    alpha = motion.glyphAlpha
+                    val glyphScale = lerp(1f, 0.55f, clampedMorph)
+                    scaleX = glyphScale
+                    scaleY = glyphScale
+                },
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.MoreHoriz,
+                    contentDescription = null,
+                    tint = colors.textPrimary,
+                    modifier = Modifier.size(19.dp),
+                )
+            }
+            Column(
+                modifier = Modifier
+                    .widthIn(min = 204.dp, max = 264.dp)
+                    .drawWithContent {
+                        val curW = lerp(anchorW.toFloat(), size.width, wFraction).coerceIn(anchorW.toFloat(), size.width)
+                        val curH = lerp(anchorH.toFloat(), size.height, hFraction).coerceIn(anchorH.toFloat(), size.height)
+                        val curX = lerp(anchorGeometry.anchorOffsetInPopupPx.x.toFloat(), 0f, wFraction)
+                        val curY = lerp(anchorGeometry.anchorOffsetInPopupPx.y.toFloat(), 0f, hFraction)
+                        val radiusPx = currentCornerRadius.toPx()
+                        val clipBounds = Path().apply {
+                            addRoundRect(
+                                RoundRect(
+                                    left = curX,
+                                    top = curY,
+                                    right = curX + curW,
+                                    bottom = curY + curH,
+                                    cornerRadius = CornerRadius(radiusPx, radiusPx),
+                                ),
+                            )
+                        }
+                        clipPath(clipBounds) {
+                            this@drawWithContent.drawContent()
+                        }
+                    }
+                    .graphicsLayer {
+                        transformOrigin = TransformOrigin(contentOriginX, contentOriginY)
+                        alpha = motion.contentAlpha
+                        scaleX = contentScale
+                        scaleY = contentScale
+                    }
+                    .padding(vertical = 6.dp),
+                content = content,
+            )
+        },
+    ) { measurables, constraints ->
+        val menuPlaceable = measurables[2].measure(constraints.copy(minWidth = 0, minHeight = 0))
+        val fullW = menuPlaceable.width.coerceAtLeast(anchorW)
+        val fullH = menuPlaceable.height.coerceAtLeast(anchorH)
+        val curW = lerp(anchorW.toFloat(), fullW.toFloat(), wFraction).roundToInt().coerceIn(anchorW, fullW)
+        val curH = lerp(anchorH.toFloat(), fullH.toFloat(), hFraction).roundToInt().coerceIn(anchorH, fullH)
+        val curX = lerp(anchorGeometry.anchorOffsetInPopupPx.x.toFloat(), 0f, wFraction).roundToInt()
+        val curY = lerp(anchorGeometry.anchorOffsetInPopupPx.y.toFloat(), 0f, hFraction).roundToInt()
+        val surfacePlaceable = measurables[0].measure(Constraints.fixed(curW, curH))
+        val glyphPlaceable = measurables[1].measure(Constraints.fixed(anchorW, anchorH))
+        layout(fullW, fullH) {
+            surfacePlaceable.placeRelative(curX, curY)
+            glyphPlaceable.placeRelative(
+                anchorGeometry.anchorOffsetInPopupPx.x,
+                anchorGeometry.anchorOffsetInPopupPx.y,
+            )
+            menuPlaceable.placeRelative(0, 0)
+        }
     }
 }
 
