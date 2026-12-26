@@ -9,7 +9,6 @@ import com.brink.podcast.data.repository.QueueRepository
 import com.brink.podcast.model.AppScope
 import com.brink.podcast.model.Bookmark
 import com.brink.podcast.model.Episode
-import com.brink.podcast.model.Podcast
 import com.brink.podcast.model.QueueEntry
 import com.brink.podcast.playback.PodcastPlaybackController
 import dev.zacsweers.metro.ContributesIntoMap
@@ -30,7 +29,6 @@ data class HomeUiState(
     val continueListening: List<Episode> = emptyList(),
     val quickListens: List<Episode> = emptyList(),
     val recentReleases: List<Episode> = emptyList(),
-    val followedShows: List<Podcast> = emptyList(),
     val bookmarkedEpisodeIds: Set<String> = emptySet(),
     val isRefreshing: Boolean = false,
     val errorMessage: String? = null,
@@ -54,13 +52,11 @@ class HomeViewModel(
         queueRepository.observeQueue(),
         episodeRepository.observeAllEpisodes(),
         episodeRepository.observeAllBookmarks(),
-        podcastRepository.observePodcasts(),
-    ) { queue, episodes, bookmarks, podcasts ->
+    ) { queue, episodes, bookmarks ->
         HomeDataSnapshot(
             queue = queue,
             episodes = episodes,
             bookmarks = bookmarks,
-            podcasts = podcasts,
         )
     }
 
@@ -73,7 +69,6 @@ class HomeViewModel(
             queue = data.queue,
             allEpisodes = data.episodes,
             bookmarks = data.bookmarks,
-            podcasts = data.podcasts,
             refreshing = refreshing,
             error = error,
         )
@@ -122,14 +117,12 @@ private data class HomeDataSnapshot(
     val queue: List<QueueEntry>,
     val episodes: List<Episode>,
     val bookmarks: List<Bookmark>,
-    val podcasts: List<Podcast>,
 )
 
 internal fun buildHomeUiState(
     queue: List<QueueEntry>,
     allEpisodes: List<Episode>,
     bookmarks: List<Bookmark>,
-    podcasts: List<Podcast> = emptyList(),
     refreshing: Boolean = false,
     error: String? = null,
 ): HomeUiState {
@@ -156,14 +149,11 @@ internal fun buildHomeUiState(
         .sortedBy { it.durationMs }
         .take(MAX_QUICK_LISTENS)
 
-    val subscribedShows = podcasts.filter { it.isSubscribed }
-
     return HomeUiState(
         upNextCards = upNextCards,
         continueListening = deduplicatedContinueListening,
         quickListens = quickListens,
         recentReleases = allEpisodes.take(10),
-        followedShows = subscribedShows,
         bookmarkedEpisodeIds = bookmarks.asSequence().map { it.episodeId }.toSet(),
         isRefreshing = refreshing,
         errorMessage = error,

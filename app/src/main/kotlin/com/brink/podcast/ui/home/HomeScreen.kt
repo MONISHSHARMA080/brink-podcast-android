@@ -164,17 +164,6 @@ internal fun HomeScreenContent(
                     }
                 }
 
-                if (uiState.followedShows.isNotEmpty()) {
-                    item(key = "your_shows_shelf") {
-                        YourShowsShelf(
-                            shows = uiState.followedShows,
-                            onOpenPodcast = onOpenPodcast,
-                            onOpenLibrary = onOpenLibrary,
-                        )
-                        Spacer(Modifier.height(22.dp))
-                    }
-                }
-
                 if (uiState.continueListening.isNotEmpty()) {
                     item(key = "continue_listening_section") {
                         ContinueListeningSection(

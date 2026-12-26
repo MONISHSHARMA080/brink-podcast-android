@@ -23,6 +23,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
@@ -60,7 +61,6 @@ import com.github.takahirom.roborazzi.captureRoboImage
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import kotlinx.coroutines.runBlocking
-import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -81,13 +81,11 @@ class BrinkRedesignShowcaseTest {
 
     @Test
     fun verifyHomeUiStateDeduplicatesContinueListeningAndPopulatesShelves() {
-        val shows = showcasePodcasts("", "")
         val episodes = showcaseEpisodes("", "")
         val state = buildHomeUiState(
             queue = emptyList(),
             allEpisodes = episodes,
             bookmarks = emptyList(),
-            podcasts = shows,
         )
 
         val heroIds = state.upNextCards.map { it.id }.toSet()
@@ -103,7 +101,6 @@ class BrinkRedesignShowcaseTest {
             "Continue Listening should still surface distinct in-progress episodes",
             state.continueListening.isNotEmpty(),
         )
-        assertEquals(3, state.followedShows.size)
         assertTrue(
             "Quick Listens should contain unplayed episodes <= 45 min",
             state.quickListens.isNotEmpty() && state.quickListens.all { it.durationMs <= 45L * 60_000L },
@@ -213,7 +210,6 @@ class BrinkRedesignShowcaseTest {
             queue = emptyList(),
             allEpisodes = episodes,
             bookmarks = emptyList(),
-            podcasts = shows,
         )
 
         var activeScreen by mutableStateOf(ShowcaseScreen.HomeDark)
@@ -292,7 +288,7 @@ class BrinkRedesignShowcaseTest {
         }
         settleAsyncArtwork()
 
-        // 1. Redesigned Home Dark (Hero + Your Shows + Deduplicated Continue Listening)
+        // 1. Redesigned Home Dark (Hero + Deduplicated Continue Listening + Quick Listens)
         snap(repeatCount = 7)
         captureNamedPng("$REVIEW_DIR/imp2_home_dark.png")
 
@@ -312,7 +308,7 @@ class BrinkRedesignShowcaseTest {
         snap(repeatCount = 5)
 
         // 3. Scroll Home down to reveal Continue Listening + Quick Listens
-        composeRule.onNodeWithTag("home_your_shows_shelf").performTouchInput {
+        composeRule.onRoot().performTouchInput {
             swipe(
                 start = Offset(centerX, centerY),
                 end = Offset(centerX, centerY - 620f),
