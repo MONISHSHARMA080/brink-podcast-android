@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.brink.podcast.data.repository.DefaultDispatcher
 import com.brink.podcast.data.repository.EpisodeRepository
 import com.brink.podcast.data.repository.PodcastRepository
+import com.brink.podcast.data.repository.SettingsRepository
 import com.brink.podcast.model.AppScope
 import com.brink.podcast.model.ChartCountry
 import com.brink.podcast.model.ChartPodcast
@@ -43,6 +44,7 @@ data class ResolvedChartPodcastEvent(
 
 data class SearchUiState(
     val query: String = "",
+    val recentSearches: List<String> = emptyList(),
     val subscribedPodcastIdsByFeedUrl: Map<String, String> = emptyMap(),
     val localPodcasts: List<Podcast> = emptyList(),
     val localEpisodes: List<Episode> = emptyList(),
@@ -69,6 +71,7 @@ data class SearchUiState(
 class SearchViewModel(
     private val podcastRepository: PodcastRepository,
     private val episodeRepository: EpisodeRepository,
+    private val settingsRepository: SettingsRepository,
     private val playbackController: PodcastPlaybackController,
     @DefaultDispatcher defaultDispatcher: CoroutineDispatcher,
 ) : ViewModel() {
@@ -106,8 +109,14 @@ class SearchViewModel(
         podcastRepository.observePodcasts(),
         episodesForQuery,
         episodeRepository.observeAllBookmarks(),
-    ) { podcasts, episodes, bookmarks ->
-        Triple(podcasts, episodes, bookmarks.asSequence().map { it.episodeId }.toSet())
+        settingsRepository.observeRecentSearches(),
+    ) { podcasts, episodes, bookmarks, recent ->
+        LibrarySearchSnapshot(
+            podcasts = podcasts,
+            episodes = episodes,
+            bookmarkedIds = bookmarks.asSequence().map { it.episodeId }.toSet(),
+            recentSearches = recent,
+        )
     }
 
     private val topChartsFlow = combine(
@@ -128,12 +137,12 @@ class SearchViewModel(
             SearchStatusSnapshot(s, sub, msg, err)
         },
         topChartsFlow,
-    ) { currentQuery, (podcasts, episodes, bookmarkedIds), directory, status, charts ->
+    ) { currentQuery, library, directory, status, charts ->
         val trimmed = currentQuery.trim()
         val matchingPodcasts = if (trimmed.isEmpty()) {
             emptyList()
         } else {
-            podcasts.filter {
+            library.podcasts.filter {
                 it.title.contains(trimmed, ignoreCase = true) ||
                     it.author.contains(trimmed, ignoreCase = true) ||
                     it.category.contains(trimmed, ignoreCase = true)
@@ -142,7 +151,7 @@ class SearchViewModel(
         val matchingEpisodes = if (trimmed.isEmpty()) {
             emptyList()
         } else {
-            episodes.filter {
+            library.episodes.filter {
                 it.title.contains(trimmed, ignoreCase = true) ||
                     it.podcastTitle.contains(trimmed, ignoreCase = true)
             }.take(15)
@@ -150,12 +159,13 @@ class SearchViewModel(
 
         SearchUiState(
             query = currentQuery,
-            subscribedPodcastIdsByFeedUrl = podcasts.associate {
+            recentSearches = library.recentSearches,
+            subscribedPodcastIdsByFeedUrl = library.podcasts.associate {
                 normalizeFeedUrl(it.feedUrl) to it.id
             },
             localPodcasts = matchingPodcasts,
             localEpisodes = matchingEpisodes,
-            bookmarkedEpisodeIds = bookmarkedIds,
+            bookmarkedEpisodeIds = library.bookmarkedIds,
             directoryResults = directory,
             isSearchingDirectory = status.isSearchingDirectory,
             isSubmittingFeed = status.isSubmittingFeed,
@@ -248,7 +258,40 @@ class SearchViewModel(
         if (trimmed.isHttpUrl()) {
             subscribeByFeedUrl(trimmed)
         } else {
+            recordSearch(trimmed)
             scheduleDirectorySearch(trimmed, immediate = true)
+        }
+    }
+
+    fun selectRecentSearch(recentQuery: String) {
+        val cleaned = recentQuery.trim()
+        if (cleaned.isEmpty()) return
+        query.value = cleaned
+        errorMessage.value = null
+        recordSearch(cleaned)
+        scheduleDirectorySearch(cleaned, immediate = true)
+    }
+
+    fun recordCurrentSearch() {
+        recordSearch(query.value.trim())
+    }
+
+    fun removeRecentSearch(recentQuery: String) {
+        viewModelScope.launch {
+            settingsRepository.removeRecentSearch(recentQuery)
+        }
+    }
+
+    fun clearRecentSearches() {
+        viewModelScope.launch {
+            settingsRepository.clearRecentSearches()
+        }
+    }
+
+    private fun recordSearch(trimmed: String) {
+        if (trimmed.length < 2 || trimmed.isHttpUrl()) return
+        viewModelScope.launch {
+            settingsRepository.addRecentSearch(trimmed)
         }
     }
 
@@ -317,6 +360,13 @@ class SearchViewModel(
 
 private fun String.isHttpUrl(): Boolean =
     startsWith("http://", ignoreCase = true) || startsWith("https://", ignoreCase = true)
+
+private data class LibrarySearchSnapshot(
+    val podcasts: List<Podcast>,
+    val episodes: List<Episode>,
+    val bookmarkedIds: Set<String>,
+    val recentSearches: List<String>,
+)
 
 private data class SearchStatusSnapshot(
     val isSearchingDirectory: Boolean,

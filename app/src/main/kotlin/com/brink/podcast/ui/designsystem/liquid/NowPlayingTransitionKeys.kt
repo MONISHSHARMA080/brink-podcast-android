@@ -8,15 +8,19 @@ import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.VisibilityThreshold
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Rect
@@ -39,35 +43,58 @@ object NowPlayingTransitionKeys {
 @OptIn(ExperimentalSharedTransitionApi::class)
 val NowPlayingBoundsTransform: BoundsTransform = BoundsTransform { _, _ ->
     spring(
-        dampingRatio = Spring.DampingRatioNoBouncy,
-        stiffness = 450f,
+        dampingRatio = 0.90f,
+        stiffness = 380f,
         visibilityThreshold = Rect.VisibilityThreshold,
     )
 }
 
 val NowPlayingEnterTransition: EnterTransition = fadeIn(
-    animationSpec = tween(durationMillis = 180, delayMillis = 45, easing = FastOutSlowInEasing),
+    animationSpec = tween(durationMillis = 100, delayMillis = 0, easing = FastOutSlowInEasing),
 )
 
 val NowPlayingExitTransition: ExitTransition = fadeOut(
-    animationSpec = tween(durationMillis = 130, delayMillis = 110, easing = FastOutSlowInEasing),
+    animationSpec = tween(durationMillis = 95, delayMillis = 165, easing = FastOutSlowInEasing),
 )
 
 val MiniPlayerEnterTransition: EnterTransition = fadeIn(
-    animationSpec = tween(durationMillis = 100, easing = FastOutSlowInEasing),
+    animationSpec = tween(durationMillis = 110, delayMillis = 140, easing = FastOutSlowInEasing),
 )
 
 val MiniPlayerExitTransition: ExitTransition = fadeOut(
-    animationSpec = tween(durationMillis = 80, easing = FastOutSlowInEasing),
+    animationSpec = tween(durationMillis = 90, easing = FastOutSlowInEasing),
 )
 
 val DockEnterTransition: EnterTransition = fadeIn(
-    animationSpec = tween(durationMillis = 180, delayMillis = 50, easing = FastOutSlowInEasing),
-)
+    animationSpec = tween(durationMillis = 200, delayMillis = 70, easing = FastOutSlowInEasing),
+) + slideInVertically(
+    animationSpec = tween(durationMillis = 240, delayMillis = 50, easing = FastOutSlowInEasing),
+) { fullHeight -> fullHeight / 10 }
 
 val DockExitTransition: ExitTransition = fadeOut(
-    animationSpec = tween(durationMillis = 120, easing = FastOutSlowInEasing),
-)
+    animationSpec = tween(durationMillis = 150, easing = FastOutSlowInEasing),
+) + slideOutVertically(
+    animationSpec = tween(durationMillis = 200, easing = FastOutSlowInEasing),
+) { fullHeight -> fullHeight / 10 }
+
+@Composable
+fun rememberNowPlayingChromeReveal(
+    animatedVisibilityScope: AnimatedVisibilityScope?,
+): State<Float> {
+    val transition = animatedVisibilityScope?.transition ?: return rememberUpdatedState(1f)
+    return transition.animateFloat(
+        transitionSpec = {
+            if (targetState == EnterExitState.Visible) {
+                tween(durationMillis = 160, delayMillis = 55, easing = FastOutSlowInEasing)
+            } else {
+                tween(durationMillis = 85, easing = FastOutSlowInEasing)
+            }
+        },
+        label = "nowPlayingChromeReveal",
+    ) { state ->
+        if (state == EnterExitState.Visible) 1f else 0f
+    }
+}
 
 @OptIn(ExperimentalSharedTransitionApi::class)
 fun isPlayerSharedTransitionActive(
@@ -138,6 +165,11 @@ fun Modifier.scaleLookaheadSurfaceToFillBounds(
     }
 }
 
+private fun smoothstep(t: Float): Float {
+    val clamped = t.coerceIn(0f, 1f)
+    return clamped * clamped * (3f - 2f * clamped)
+}
+
 fun Modifier.artworkAdaptiveCornerClip(
     expandedWidth: Dp,
     expandedRadius: Dp,
@@ -150,14 +182,15 @@ fun Modifier.artworkAdaptiveCornerClip(
     val expandedWidthPx = expandedWidth.toPx().coerceAtLeast(collapsedWidthPx + 1f)
     val collapsedRadiusPx = collapsedRadius.toPx().coerceAtLeast(0f)
     val expandedRadiusPx = expandedRadius.toPx().coerceAtLeast(0f)
-    val expandFraction = ((size.width - collapsedWidthPx) / (expandedWidthPx - collapsedWidthPx))
+    val rawFraction = ((size.width - collapsedWidthPx) / (expandedWidthPx - collapsedWidthPx))
         .coerceIn(0f, 1f)
+    val easedFraction = smoothstep(rawFraction)
     val maxRadiusPx = minOf(size.width, size.height) * 0.5f
-    val radiusPx = (collapsedRadiusPx + (expandedRadiusPx - collapsedRadiusPx) * expandFraction)
+    val radiusPx = (collapsedRadiusPx + (expandedRadiusPx - collapsedRadiusPx) * easedFraction)
         .coerceIn(0f, maxRadiusPx)
     shape = when {
-        expandFraction <= 0.001f && restingCollapsedShape != null -> restingCollapsedShape
-        expandFraction >= 0.999f && restingExpandedShape != null -> restingExpandedShape
+        rawFraction <= 0.001f && restingCollapsedShape != null -> restingCollapsedShape
+        rawFraction >= 0.999f && restingExpandedShape != null -> restingExpandedShape
         else -> RoundedCornerShape(radiusPx)
     }
     clip = radiusPx > 0.5f
@@ -276,7 +309,7 @@ fun rememberContainerPillOverlayClip(
                     ?: (pillHeightPx * 10f)
                 val collapseFraction = ((fullHeightPx - bounds.height) / (fullHeightPx - pillHeightPx))
                     .coerceIn(0f, 1f)
-                val easedFraction = collapseFraction * collapseFraction * (3f - 2f * collapseFraction)
+                val easedFraction = 1f - (1f - collapseFraction) * (1f - collapseFraction)
                 val minRadiusPx = minCornerRadiusPxProvider().coerceIn(0f, pillRadiusPx)
                 val maxRadiusPx = minOf(bounds.width, bounds.height) * 0.5f
                 val radiusPx = (minRadiusPx + (pillRadiusPx - minRadiusPx) * easedFraction)
@@ -311,10 +344,11 @@ fun rememberArtworkCornerOverlayClip(
                     .coerceAtLeast(collapsedWidthPx + 1f)
                 val collapsedRadiusPx = with(density) { collapsedRadius.toPx() }.coerceAtLeast(0f)
                 val expandedRadiusPx = with(density) { expandedRadius.toPx() }.coerceAtLeast(0f)
-                val expandFraction = ((bounds.width - collapsedWidthPx) / (expandedWidthPx - collapsedWidthPx))
+                val rawFraction = ((bounds.width - collapsedWidthPx) / (expandedWidthPx - collapsedWidthPx))
                     .coerceIn(0f, 1f)
+                val easedFraction = smoothstep(rawFraction)
                 val maxRadiusPx = minOf(bounds.width, bounds.height) * 0.5f
-                val radiusPx = (collapsedRadiusPx + (expandedRadiusPx - collapsedRadiusPx) * expandFraction)
+                val radiusPx = (collapsedRadiusPx + (expandedRadiusPx - collapsedRadiusPx) * easedFraction)
                     .coerceIn(0f, maxRadiusPx)
                 clipPath.rewind()
                 clipPath.addRoundRect(RoundRect(bounds, CornerRadius(radiusPx, radiusPx)))

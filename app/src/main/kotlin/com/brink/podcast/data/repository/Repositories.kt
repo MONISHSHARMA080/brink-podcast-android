@@ -13,6 +13,7 @@ import com.brink.podcast.model.UserSettings
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.flowOf
 
 private val emptyDownloadingEpisodeIds: StateFlow<Set<String>> = MutableStateFlow(emptySet())
 
@@ -79,6 +80,10 @@ interface SettingsRepository {
     suspend fun setVoiceBoost(enabled: Boolean)
     suspend fun getLastPlayedEpisodeId(): String? = null
     suspend fun setLastPlayedEpisodeId(episodeId: String?) {}
+    fun observeRecentSearches(): Flow<List<String>> = flowOf(emptyList())
+    suspend fun addRecentSearch(query: String) {}
+    suspend fun removeRecentSearch(query: String) {}
+    suspend fun clearRecentSearches() {}
 }
 
 interface PlaylistRepository {
