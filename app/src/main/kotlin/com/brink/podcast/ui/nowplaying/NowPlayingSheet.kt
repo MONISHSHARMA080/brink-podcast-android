@@ -81,7 +81,6 @@ import com.brink.podcast.ui.designsystem.liquid.LiquidGlassTokens
 import com.brink.podcast.ui.designsystem.liquid.LiquidSheetEnter
 import com.brink.podcast.ui.designsystem.liquid.LiquidSheetExit
 import com.brink.podcast.ui.designsystem.liquid.LiquidSheetScrim
-import com.brink.podcast.ui.designsystem.liquid.NowPlayingArtworkBoundsTransform
 import com.brink.podcast.ui.designsystem.liquid.NowPlayingBoundsTransform
 import com.brink.podcast.ui.designsystem.liquid.NowPlayingEnterTransition
 import com.brink.podcast.ui.designsystem.liquid.NowPlayingExitTransition
@@ -643,7 +642,7 @@ private fun NowPlayingArtworkStage(
                             key = NowPlayingTransitionKeys.Artwork,
                             sharedTransitionScope = sharedTransitionScope,
                             animatedVisibilityScope = animatedVisibilityScope,
-                            boundsTransform = NowPlayingArtworkBoundsTransform,
+                            boundsTransform = NowPlayingBoundsTransform,
                             placeholderSize = SharedTransitionScope.PlaceholderSize.ContentSize,
                             renderInOverlayDuringTransition = true,
                             zIndexInOverlay = 2f,

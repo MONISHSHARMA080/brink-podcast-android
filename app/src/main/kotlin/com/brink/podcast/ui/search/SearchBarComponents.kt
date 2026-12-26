@@ -56,7 +56,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
@@ -68,7 +67,6 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -94,6 +92,31 @@ private val SearchInputBaseStyle = TextStyle(
 )
 
 private val RecentSearchesCardShape = RoundedCornerShape(18.dp)
+
+private val SearchCancelStyle = TextStyle(
+    fontSize = 15.sp,
+    lineHeight = 20.sp,
+    fontWeight = FontWeight.Medium,
+)
+
+private val RecentSectionHeaderStyle = TextStyle(
+    fontSize = 13.sp,
+    lineHeight = 16.sp,
+    fontWeight = FontWeight.SemiBold,
+    letterSpacing = 0.1.sp,
+)
+
+private val RecentClearActionStyle = TextStyle(
+    fontSize = 13.sp,
+    lineHeight = 16.sp,
+    fontWeight = FontWeight.SemiBold,
+)
+
+private val RecentQueryRowStyle = TextStyle(
+    fontSize = 15.sp,
+    lineHeight = 20.sp,
+    fontWeight = FontWeight.Medium,
+)
 
 private val SearchPlaceholderHints = listOf(
     "Search shows…",
@@ -149,7 +172,6 @@ internal fun StaticSearchHeader(
     }
 
     var hintIndex by remember { mutableIntStateOf(0) }
-    var hasSeenFocusCallback by remember { mutableStateOf(false) }
     val isQueryEmpty = textState.text.isEmpty()
     LaunchedEffect(isQueryEmpty) {
         if (!isQueryEmpty) return@LaunchedEffect
@@ -238,12 +260,7 @@ internal fun StaticSearchHeader(
                     },
                     modifier = Modifier
                         .weight(1f)
-                        .testTag("search_input_field")
-                        .onFocusChanged { focusState ->
-                            val shouldEmit = hasSeenFocusCallback || focusState.isFocused
-                            hasSeenFocusCallback = true
-                            if (shouldEmit) onFocusChange(focusState.isFocused)
-                        },
+                        .onFocusChanged { onFocusChange(it.isFocused) },
                 )
 
                 SearchInputTrailingAction(
@@ -263,11 +280,7 @@ internal fun StaticSearchHeader(
             ) {
                 Text(
                     text = "Cancel",
-                    style = TextStyle(
-                        fontSize = 15.sp,
-                        lineHeight = 20.sp,
-                        fontWeight = FontWeight.Medium,
-                    ),
+                    style = SearchCancelStyle,
                     color = colors.accentBrink,
                     modifier = Modifier
                         .padding(start = 10.dp)
@@ -279,7 +292,6 @@ internal fun StaticSearchHeader(
         }
     }
 }
-
 
 @Composable
 private fun SearchInputTrailingAction(
@@ -329,8 +341,7 @@ internal fun RecentSearchesDropdown(
     Surface(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp)
-            .testTag("recent_searches_dropdown"),
+            .padding(horizontal = 16.dp),
         shape = RecentSearchesCardShape,
         color = colors.surfaceGrouped,
         border = BorderStroke(0.5.dp, borderColor),
@@ -346,22 +357,13 @@ internal fun RecentSearchesDropdown(
             ) {
                 Text(
                     text = "Recent Searches",
-                    style = TextStyle(
-                        fontSize = 13.sp,
-                        lineHeight = 16.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        letterSpacing = 0.1.sp,
-                    ),
+                    style = RecentSectionHeaderStyle,
                     color = colors.textSecondary,
                 )
                 if (showClearAll) {
                     Text(
                         text = "Clear",
-                        style = TextStyle(
-                            fontSize = 13.sp,
-                            lineHeight = 16.sp,
-                            fontWeight = FontWeight.SemiBold,
-                        ),
+                        style = RecentClearActionStyle,
                         color = colors.accentBrink,
                         modifier = Modifier
                             .clip(RoundedCornerShape(6.dp))
@@ -388,11 +390,7 @@ internal fun RecentSearchesDropdown(
                     Spacer(Modifier.width(12.dp))
                     Text(
                         text = recentQuery,
-                        style = TextStyle(
-                            fontSize = 15.sp,
-                            lineHeight = 20.sp,
-                            fontWeight = FontWeight.Medium,
-                        ),
+                        style = RecentQueryRowStyle,
                         color = colors.textPrimary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,

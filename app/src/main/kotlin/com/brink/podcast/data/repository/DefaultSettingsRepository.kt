@@ -179,7 +179,6 @@ class DefaultSettingsRepository(
     }
 
     companion object {
-        private const val MAX_RECENT_SEARCHES = 10
         private val KEY_LIQUID_GLASS_LEVEL = floatPreferencesKey("liquid_glass_level")
         private val KEY_THEME_MODE = stringPreferencesKey("theme_mode")
         private val KEY_DEFAULT_PLAYBACK_SPEED = floatPreferencesKey("default_playback_speed")
@@ -191,6 +190,8 @@ class DefaultSettingsRepository(
         private val KEY_RECENT_SEARCHES = stringPreferencesKey("recent_search_queries")
     }
 }
+
+private const val MAX_RECENT_SEARCHES = 10
 
 internal fun sanitizeRecentSearchQuery(raw: String): String? {
     val cleaned = raw
@@ -213,6 +214,6 @@ internal fun decodeRecentSearches(encoded: String?): List<String> =
         ?.map { it.trim() }
         ?.filter { it.isNotEmpty() }
         ?.distinctBy { it.lowercase() }
-        ?.take(10)
+        ?.take(MAX_RECENT_SEARCHES)
         ?.toList()
         .orEmpty()

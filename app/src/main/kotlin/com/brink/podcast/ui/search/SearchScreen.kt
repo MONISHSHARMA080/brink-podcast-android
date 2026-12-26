@@ -154,12 +154,11 @@ internal fun SearchScreenContent(
     onRetryTopPodcasts: () -> Unit = {},
     onOpenChartPodcast: (ChartPodcast) -> Unit = {},
     bottomContentPadding: PaddingValues = PaddingValues(bottom = 172.dp),
-    initialSearchFocused: Boolean = false,
 ) {
     val colors = LocalBrinkColors.current
     val focusManager = LocalFocusManager.current
     val keyboardController = LocalSoftwareKeyboardController.current
-    var isSearchFocused by remember { mutableStateOf(initialSearchFocused) }
+    var isSearchFocused by remember { mutableStateOf(false) }
     val bannerText = uiState.errorMessage ?: uiState.statusMessage
     val trimmedQuery = uiState.query.trim()
     val filteredRecentSearches = remember(uiState.recentSearches, trimmedQuery) {

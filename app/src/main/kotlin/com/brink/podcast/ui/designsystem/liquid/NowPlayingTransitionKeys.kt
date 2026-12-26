@@ -49,9 +49,6 @@ val NowPlayingBoundsTransform: BoundsTransform = BoundsTransform { _, _ ->
     )
 }
 
-@OptIn(ExperimentalSharedTransitionApi::class)
-val NowPlayingArtworkBoundsTransform: BoundsTransform = NowPlayingBoundsTransform
-
 val NowPlayingEnterTransition: EnterTransition = fadeIn(
     animationSpec = tween(durationMillis = 100, delayMillis = 0, easing = FastOutSlowInEasing),
 )
