@@ -31,6 +31,11 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -92,6 +97,7 @@ import com.brink.podcast.model.PlaybackSnapshot
 import com.brink.podcast.model.PlaybackStatus
 import com.brink.podcast.ui.designsystem.components.AnimatedPlayPauseGlyph
 import com.brink.podcast.ui.designsystem.components.ArtworkImage
+import com.brink.podcast.ui.designsystem.components.SeamlessArtworkTopOffset
 import com.brink.podcast.ui.designsystem.components.formatRemaining
 import com.brink.podcast.ui.designsystem.theme.LocalBrinkColors
 import com.brink.podcast.ui.designsystem.theme.LocalIsDarkTheme
@@ -674,9 +680,16 @@ fun LiquidMiniPlayer(
     val density = LocalDensity.current
     val windowWidthDp = with(density) { windowSize.width.toDp() }
     val windowHeightDp = with(density) { windowSize.height.toDp() }
+    val topSafePadding = WindowInsets.safeDrawing.only(WindowInsetsSides.Top)
+        .asPaddingValues()
+        .calculateTopPadding()
+    val bottomSafePadding = WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom)
+        .asPaddingValues()
+        .calculateBottomPadding()
     val expandedArtworkWidth = minOf(
         windowWidthDp,
-        (windowHeightDp - 368.dp).coerceAtLeast(120.dp),
+        (windowHeightDp - topSafePadding - SeamlessArtworkTopOffset - bottomSafePadding - 316.dp)
+            .coerceAtLeast(120.dp),
     ).coerceAtLeast(120.dp)
     val expandedArtworkRadius = if ((windowWidthDp - expandedArtworkWidth) < 1.dp) 0.dp else 20.dp
     val containerOverlayClip = rememberContainerPillOverlayClip(windowHeightPx = windowSize.height)
@@ -752,7 +765,7 @@ fun LiquidMiniPlayer(
                             key = NowPlayingTransitionKeys.Artwork,
                             sharedTransitionScope = sharedTransitionScope,
                             animatedVisibilityScope = playerVisibilityScope,
-                            boundsTransform = NowPlayingBoundsTransform,
+                            boundsTransform = NowPlayingArtworkBoundsTransform,
                             placeholderSize = SharedTransitionScope.PlaceholderSize.ContentSize,
                             renderInOverlayDuringTransition = true,
                             zIndexInOverlay = 2f,

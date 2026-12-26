@@ -81,6 +81,7 @@ import com.brink.podcast.ui.designsystem.liquid.LiquidGlassTokens
 import com.brink.podcast.ui.designsystem.liquid.LiquidSheetEnter
 import com.brink.podcast.ui.designsystem.liquid.LiquidSheetExit
 import com.brink.podcast.ui.designsystem.liquid.LiquidSheetScrim
+import com.brink.podcast.ui.designsystem.liquid.NowPlayingArtworkBoundsTransform
 import com.brink.podcast.ui.designsystem.liquid.NowPlayingBoundsTransform
 import com.brink.podcast.ui.designsystem.liquid.NowPlayingEnterTransition
 import com.brink.podcast.ui.designsystem.liquid.NowPlayingExitTransition
@@ -97,6 +98,7 @@ import com.brink.podcast.ui.designsystem.liquid.optionalSkipToLookaheadSize
 import com.brink.podcast.ui.designsystem.liquid.rememberArtworkCornerOverlayClip
 import com.brink.podcast.ui.designsystem.liquid.rememberContainerPillOverlayClip
 import com.brink.podcast.ui.designsystem.liquid.rememberLiquidSheetBackdropMotion
+import com.brink.podcast.ui.designsystem.liquid.rememberNowPlayingChromeReveal
 import com.brink.podcast.ui.designsystem.liquid.verticalDismissDrag
 import com.brink.podcast.ui.designsystem.theme.BrinkLightCanvasInk
 import com.brink.podcast.ui.designsystem.theme.LocalLiquidGlassLevel
@@ -582,6 +584,7 @@ private fun NowPlayingArtworkStage(
     val maxWidth = with(density) { windowSize.width.toDp() }
     val maxHeight = with(density) { windowSize.height.toDp() }
     val captureTopBarBackdrop = isSheetBackdropShaderActive(glassiness) && !isSharedTransitionActive
+    val chromeReveal by rememberNowPlayingChromeReveal(animatedVisibilityScope)
 
     Box(
         modifier = Modifier
@@ -640,7 +643,7 @@ private fun NowPlayingArtworkStage(
                             key = NowPlayingTransitionKeys.Artwork,
                             sharedTransitionScope = sharedTransitionScope,
                             animatedVisibilityScope = animatedVisibilityScope,
-                            boundsTransform = NowPlayingBoundsTransform,
+                            boundsTransform = NowPlayingArtworkBoundsTransform,
                             placeholderSize = SharedTransitionScope.PlaceholderSize.ContentSize,
                             renderInOverlayDuringTransition = true,
                             zIndexInOverlay = 2f,
@@ -651,7 +654,7 @@ private fun NowPlayingArtworkStage(
                             expandedRadius = expandedArtworkRadius,
                             restingExpandedShape = restingExpandedShape,
                         )
-                        .seamlessArtworkVerticalFeather(enabled = isFullBleedWidth),
+                        .seamlessArtworkVerticalFeather(enabled = isFullBleedWidth && !isSharedTransitionActive),
                 )
             }
 
@@ -660,6 +663,10 @@ private fun NowPlayingArtworkStage(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .graphicsLayer {
+                        alpha = chromeReveal
+                        translationY = (1f - chromeReveal) * 18.dp.toPx()
+                    }
                     .padding(horizontal = 24.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
@@ -697,18 +704,30 @@ private fun NowPlayingArtworkStage(
 
             Spacer(modifier = Modifier.height(16.dp))
 
-            NowPlayingScrubberSection(
-                episodeId = episode?.id,
-                durationMs = durationMs,
-                positionMsProvider = positionMsProvider,
-                inkColor = inkColor,
-                onSeekTo = onSeekTo,
-            )
+            Box(
+                modifier = Modifier.graphicsLayer {
+                    alpha = chromeReveal
+                    translationY = (1f - chromeReveal) * 14.dp.toPx()
+                },
+            ) {
+                NowPlayingScrubberSection(
+                    episodeId = episode?.id,
+                    durationMs = durationMs,
+                    positionMsProvider = positionMsProvider,
+                    inkColor = inkColor,
+                    onSeekTo = onSeekTo,
+                )
+            }
 
             Spacer(modifier = Modifier.height(18.dp))
 
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .graphicsLayer {
+                        alpha = chromeReveal
+                        translationY = (1f - chromeReveal) * 14.dp.toPx()
+                    },
                 horizontalArrangement = Arrangement.spacedBy(26.dp, Alignment.CenterHorizontally),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -767,6 +786,10 @@ private fun NowPlayingArtworkStage(
             modifier = Modifier
                 .align(Alignment.TopCenter)
                 .zIndex(10f)
+                .graphicsLayer {
+                    alpha = chromeReveal
+                    translationY = -(1f - chromeReveal) * 10.dp.toPx()
+                }
                 .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top)),
         )
     }
