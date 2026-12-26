@@ -197,21 +197,6 @@ fun Modifier.liquidSheetBackdropStage(
 
 @Composable
 fun LiquidSheetScrim(
-    alpha: Float,
-    onDismiss: () -> Unit,
-    modifier: Modifier = Modifier,
-    dismissible: Boolean = true,
-) {
-    LiquidSheetScrim(
-        alphaProvider = { alpha },
-        onDismiss = onDismiss,
-        modifier = modifier,
-        dismissible = dismissible,
-    )
-}
-
-@Composable
-fun LiquidSheetScrim(
     alphaProvider: () -> Float,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,

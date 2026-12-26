@@ -457,8 +457,7 @@ private fun LiquidGlassMorphMenuContent(
 
     val cornerRadiusPxProvider = remember(collapsedRadiusPx, expandedRadiusPx, motion) {
         {
-            val clamped = motion.morphProgress.value.coerceIn(0f, 1f)
-            val smooth = clamped * clamped * (3f - 2f * clamped)
+            val smooth = smoothstep(motion.morphProgress.value)
             lerp(collapsedRadiusPx, expandedRadiusPx, smooth)
         }
     }
