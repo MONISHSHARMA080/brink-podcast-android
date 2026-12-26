@@ -653,7 +653,10 @@ private fun NowPlayingArtworkStage(
                             expandedRadius = expandedArtworkRadius,
                             restingExpandedShape = restingExpandedShape,
                         )
-                        .seamlessArtworkVerticalFeather(enabled = isFullBleedWidth && !isSharedTransitionActive),
+                        .seamlessArtworkVerticalFeather(
+                            enabled = isFullBleedWidth,
+                            expandedWidth = artworkSize,
+                        ),
                 )
             }
 
