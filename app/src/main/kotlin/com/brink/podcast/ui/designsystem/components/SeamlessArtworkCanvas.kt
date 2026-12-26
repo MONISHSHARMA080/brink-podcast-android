@@ -1,5 +1,7 @@
 package com.brink.podcast.ui.designsystem.components
 
+import com.brink.podcast.ui.designsystem.liquid.smoothstep
+
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -186,11 +188,6 @@ fun SeamlessArtworkBackdropCanvas(
     )
 }
 
-private fun featherSmoothstep(t: Float): Float {
-    val clamped = t.coerceIn(0f, 1f)
-    return clamped * clamped * (3f - 2f * clamped)
-}
-
 fun Modifier.seamlessArtworkVerticalFeather(
     enabled: Boolean,
     expandedWidth: Dp? = null,
@@ -209,7 +206,7 @@ fun Modifier.seamlessArtworkVerticalFeather(
                 val expandedPx = expandedWidth.toPx().coerceAtLeast(collapsedPx + 1f)
                 val widthFraction = ((size.width - collapsedPx) / (expandedPx - collapsedPx))
                     .coerceIn(0f, 1f)
-                featherSmoothstep((widthFraction - 0.55f) / 0.41f)
+                smoothstep((widthFraction - 0.55f) / 0.41f)
             }
             val maskBrush = if (featherStrength > 0.005f) {
                 val edgeAlpha = (1f - featherStrength).coerceIn(0f, 1f)

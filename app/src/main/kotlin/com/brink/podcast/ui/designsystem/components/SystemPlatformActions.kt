@@ -26,17 +26,7 @@ object SystemPlatformActions {
                 append(episode.audioUrl)
             }
         }
-        val sendIntent = Intent(Intent.ACTION_SEND).apply {
-            type = "text/plain"
-            putExtra(Intent.EXTRA_SUBJECT, episode.title)
-            putExtra(Intent.EXTRA_TEXT, body)
-        }
-        val chooser = Intent.createChooser(sendIntent, "Share Episode").apply {
-            if (context !is Activity) {
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            }
-        }
-        val _ = runCatching { context.startActivity(chooser) }
+        launchShareSheet(context, subject = episode.title, body = body, chooserTitle = "Share Episode")
     }
 
     fun sharePodcast(context: Context, podcast: Podcast) {
@@ -48,12 +38,21 @@ object SystemPlatformActions {
                 append(podcast.feedUrl)
             }
         }
+        launchShareSheet(context, subject = podcast.title, body = body, chooserTitle = "Share Podcast")
+    }
+
+    private fun launchShareSheet(
+        context: Context,
+        subject: String,
+        body: String,
+        chooserTitle: String,
+    ) {
         val sendIntent = Intent(Intent.ACTION_SEND).apply {
             type = "text/plain"
-            putExtra(Intent.EXTRA_SUBJECT, podcast.title)
+            putExtra(Intent.EXTRA_SUBJECT, subject)
             putExtra(Intent.EXTRA_TEXT, body)
         }
-        val chooser = Intent.createChooser(sendIntent, "Share Podcast").apply {
+        val chooser = Intent.createChooser(sendIntent, chooserTitle).apply {
             if (context !is Activity) {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }

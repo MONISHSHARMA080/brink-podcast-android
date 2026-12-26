@@ -254,6 +254,9 @@ fun BrinkAppShell(
                     },
                     modifier = Modifier.fillMaxSize(),
                     entryProvider = entryProvider {
+                        val openPodcast: (String) -> Unit = { navigateTo(BrinkRoute.PodcastDetail(it)) }
+                        val openEpisode: (String) -> Unit = { navigateTo(BrinkRoute.EpisodeDetail(it)) }
+
                         entry<BrinkRoute.Home> {
                             Box(
                                 modifier = Modifier
@@ -261,12 +264,8 @@ fun BrinkAppShell(
                                     .background(colors.bgCanvas),
                             ) {
                                 HomeScreen(
-                                    onOpenPodcast = { podcastId ->
-                                        navigateTo(BrinkRoute.PodcastDetail(podcastId))
-                                    },
-                                    onOpenEpisode = { episodeId ->
-                                        navigateTo(BrinkRoute.EpisodeDetail(episodeId))
-                                    },
+                                    onOpenPodcast = openPodcast,
+                                    onOpenEpisode = openEpisode,
                                     onOpenLibrary = { selectTab(BrinkRoute.Library) },
                                     onOpenContinueListening = { navigateTo(BrinkRoute.ContinueListening) },
                                     onOpenSearch = { selectTab(BrinkRoute.Search) },
@@ -278,24 +277,16 @@ fun BrinkAppShell(
                         entry<BrinkRoute.ContinueListening> {
                             ContinueListeningScreen(
                                 onBack = ::navigateBack,
-                                onOpenPodcast = { podcastId ->
-                                    navigateTo(BrinkRoute.PodcastDetail(podcastId))
-                                },
-                                onOpenEpisode = { episodeId ->
-                                    navigateTo(BrinkRoute.EpisodeDetail(episodeId))
-                                },
+                                onOpenPodcast = openPodcast,
+                                onOpenEpisode = openEpisode,
                                 bottomContentPadding = bottomPadding,
                             )
                         }
 
                         entry<BrinkRoute.Library> {
                             LibraryScreen(
-                                onOpenPodcast = { podcastId ->
-                                    navigateTo(BrinkRoute.PodcastDetail(podcastId))
-                                },
-                                onOpenEpisode = { episodeId ->
-                                    navigateTo(BrinkRoute.EpisodeDetail(episodeId))
-                                },
+                                onOpenPodcast = openPodcast,
+                                onOpenEpisode = openEpisode,
                                 onOpenSearch = { selectTab(BrinkRoute.Search) },
                                 bottomContentPadding = bottomPadding,
                             )
@@ -307,15 +298,11 @@ fun BrinkAppShell(
 
                         entry<BrinkRoute.Search> {
                             SearchScreen(
-                                onOpenPodcast = { podcastId ->
-                                    navigateTo(BrinkRoute.PodcastDetail(podcastId))
-                                },
+                                onOpenPodcast = openPodcast,
                                 onOpenDirectoryPodcast = { directoryPodcast, localId ->
                                     navigateTo(directoryPodcast.toDetailRoute(localId))
                                 },
-                                onOpenEpisode = { episodeId ->
-                                    navigateTo(BrinkRoute.EpisodeDetail(episodeId))
-                                },
+                                onOpenEpisode = openEpisode,
                                 bottomContentPadding = bottomPadding,
                             )
                         }
@@ -328,9 +315,7 @@ fun BrinkAppShell(
                                 authorHint = route.authorHint,
                                 artworkUrlHint = route.artworkUrlHint,
                                 onBack = ::navigateBack,
-                                onOpenEpisode = { episodeId ->
-                                    navigateTo(BrinkRoute.EpisodeDetail(episodeId))
-                                },
+                                onOpenEpisode = openEpisode,
                                 bottomContentPadding = bottomPadding,
                                 onModalOverlayVisibilityChanged = { screenModalOverlayVisible = it },
                             )
@@ -340,9 +325,7 @@ fun BrinkAppShell(
                             EpisodeDetailScreen(
                                 episodeId = route.episodeId,
                                 onBack = ::navigateBack,
-                                onOpenPodcast = { podcastId ->
-                                    navigateTo(BrinkRoute.PodcastDetail(podcastId))
-                                },
+                                onOpenPodcast = openPodcast,
                                 bottomContentPadding = bottomPadding,
                             )
                         }

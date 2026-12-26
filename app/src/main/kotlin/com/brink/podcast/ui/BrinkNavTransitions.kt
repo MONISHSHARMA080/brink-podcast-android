@@ -98,40 +98,29 @@ internal object BrinkNavTransitions {
         }
 
     fun pop(isTabSwitch: Boolean): ContentTransform =
-        if (isTabSwitch) {
-            tabSwitch()
-        } else {
-            ContentTransform(
-                targetContentEnter = slideInHorizontally(
-                    animationSpec = NavSlideSpringSpec,
-                    initialOffsetX = { fullWidth -> parallaxOffset(fullWidth) },
-                ) + fadeIn(
-                    animationSpec = NavDepthFadeSpringSpec,
-                    initialAlpha = UNDERLAY_DIM_ALPHA,
-                ),
-                initialContentExit = slideOutHorizontally(
-                    animationSpec = NavSlideSpringSpec,
-                    targetOffsetX = { fullWidth -> fullWidth },
-                ),
-                targetContentZIndex = POP_TARGET_Z_INDEX,
-                sizeTransform = null,
-            )
-        }
+        popTransform(isTabSwitch, NavSlideSpringSpec, NavDepthFadeSpringSpec)
 
     fun predictivePop(isTabSwitch: Boolean): ContentTransform =
+        popTransform(isTabSwitch, PredictivePopSlideSpec, PredictivePopFadeSpec)
+
+    private fun popTransform(
+        isTabSwitch: Boolean,
+        slideSpec: androidx.compose.animation.core.FiniteAnimationSpec<androidx.compose.ui.unit.IntOffset>,
+        fadeSpec: androidx.compose.animation.core.FiniteAnimationSpec<Float>,
+    ): ContentTransform =
         if (isTabSwitch) {
             tabSwitch()
         } else {
             ContentTransform(
                 targetContentEnter = slideInHorizontally(
-                    animationSpec = PredictivePopSlideSpec,
+                    animationSpec = slideSpec,
                     initialOffsetX = { fullWidth -> parallaxOffset(fullWidth) },
                 ) + fadeIn(
-                    animationSpec = PredictivePopFadeSpec,
+                    animationSpec = fadeSpec,
                     initialAlpha = UNDERLAY_DIM_ALPHA,
                 ),
                 initialContentExit = slideOutHorizontally(
-                    animationSpec = PredictivePopSlideSpec,
+                    animationSpec = slideSpec,
                     targetOffsetX = { fullWidth -> fullWidth },
                 ),
                 targetContentZIndex = POP_TARGET_Z_INDEX,

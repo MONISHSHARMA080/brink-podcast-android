@@ -45,7 +45,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.brink.podcast.ui.designsystem.liquid.LiquidGlassCanvasButtonContainer
-import com.brink.podcast.ui.designsystem.liquid.LiquidGlassSurface
 import com.brink.podcast.ui.designsystem.theme.LocalBrinkColors
 import com.brink.podcast.ui.designsystem.theme.LocalIsDarkTheme
 import com.kyant.backdrop.Backdrop
@@ -144,31 +143,6 @@ private fun LiquidDownloadButtonSurface(
                     iconTint = idleTint,
                     contentDescription = contentDescription,
                 )
-            }
-        }
-
-        backdrop != null -> {
-            LiquidGlassSurface(
-                backdrop = backdrop,
-                shape = CircleShape,
-                tintOverride = fillColor,
-                contentColor = idleTint,
-                modifier = modifier.size(size),
-            ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .clip(CircleShape)
-                        .clickable(enabled = enabled, role = Role.Button, onClick = onClick),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    DownloadButtonGlyph(
-                        visualState = visualState,
-                        iconSize = iconSize,
-                        iconTint = idleTint,
-                        contentDescription = contentDescription,
-                    )
-                }
             }
         }
 
