@@ -9,7 +9,6 @@ import com.brink.podcast.data.repository.QueueRepository
 import com.brink.podcast.model.AppScope
 import com.brink.podcast.model.Bookmark
 import com.brink.podcast.model.Episode
-import com.brink.podcast.model.Podcast
 import com.brink.podcast.model.QueueEntry
 import com.brink.podcast.playback.PodcastPlaybackController
 import dev.zacsweers.metro.ContributesIntoMap
@@ -29,7 +28,6 @@ data class HomeUiState(
     val upNextCards: List<Episode> = emptyList(),
     val continueListening: List<Episode> = emptyList(),
     val recentReleases: List<Episode> = emptyList(),
-    val followedShows: List<Podcast> = emptyList(),
     val bookmarkedEpisodeIds: Set<String> = emptySet(),
     val isRefreshing: Boolean = false,
     val errorMessage: String? = null,

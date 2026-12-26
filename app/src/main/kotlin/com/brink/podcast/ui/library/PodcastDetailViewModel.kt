@@ -30,7 +30,6 @@ import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 data class PodcastDetailUiState(
@@ -80,8 +79,8 @@ class PodcastDetailViewModel(
     private val previewState = MutableStateFlow(PreviewState())
     private val isRefreshing = MutableStateFlow(false)
     private val isUpdatingSubscription = MutableStateFlow(false)
-    private val downloadFailureTicks = MutableStateFlow<Map<String, Int>>(emptyMap())
     private val statusBanner = StatusBannerController(viewModelScope)
+    private val downloadController = EpisodeDownloadController(episodeRepository, statusBanner, viewModelScope)
 
     private var refreshJob: Job? = null
     private var previewJob: Job? = null
@@ -117,7 +116,7 @@ class PodcastDetailViewModel(
                 localEpisodesFlow,
                 scopedBookmarksFlow,
                 episodeRepository.downloadingEpisodeIds,
-                downloadFailureTicks,
+                downloadController.failureTicks,
             ) { localPodcast, localEpisodes, bookmarkedIds, downloadingIds, failureTicks ->
                 PodcastDetailUiState(
                     podcast = localPodcast,
@@ -350,6 +349,22 @@ class PodcastDetailViewModel(
         ensurePreviewLoaded(targetFeedUrl, force = true)
     }
 
+    private suspend fun subscribeFromCurrentHints(): Podcast? {
+        val current = uiState.value
+        val targetFeedUrl = current.feedUrl ?: hints.value.feedUrl ?: current.podcast?.feedUrl
+        if (targetFeedUrl.isNullOrBlank()) {
+            statusBanner.show("Missing RSS feed URL", isError = true)
+            return null
+        }
+        previewJob?.cancel()
+        previewJob = null
+        return podcastRepository.subscribeByFeedUrl(normalizeFeedUrl(targetFeedUrl))
+            .onFailure { error ->
+                statusBanner.show(error.message ?: "Could not follow show", isError = true)
+            }
+            .getOrNull()
+    }
+
     private suspend fun ensureSubscribedForEpisodeAction(): Boolean {
         val current = uiState.value
         if (current.isSubscribed) return true
@@ -357,21 +372,7 @@ class PodcastDetailViewModel(
         if (podcastId != null && podcastRepository.observePodcast(podcastId).firstOrNull()?.isSubscribed == true) {
             return true
         }
-        val targetFeedUrl = current.feedUrl ?: hints.value.feedUrl ?: current.podcast?.feedUrl
-        if (targetFeedUrl.isNullOrBlank()) {
-            statusBanner.show("Missing RSS feed URL", isError = true)
-            return false
-        }
-        previewJob?.cancel()
-        previewJob = null
-        val result = podcastRepository.subscribeByFeedUrl(normalizeFeedUrl(targetFeedUrl))
-        return result.fold(
-            onSuccess = { true },
-            onFailure = { error ->
-                statusBanner.show(error.message ?: "Could not follow show", isError = true)
-                false
-            },
-        )
+        return subscribeFromCurrentHints() != null
     }
 
     fun toggleSubscription() {
@@ -385,20 +386,9 @@ class PodcastDetailViewModel(
                 if (current.isSubscribed) {
                     performUnsubscribe(podcastId, current.podcast, current.episodes)
                 } else {
-                    previewJob?.cancel()
-                    previewJob = null
-                    val targetFeedUrl = current.feedUrl ?: hints.value.feedUrl ?: current.podcast?.feedUrl
-                    if (targetFeedUrl.isNullOrBlank()) {
-                        statusBanner.show("Missing RSS feed URL", isError = true)
-                        return@launch
+                    subscribeFromCurrentHints()?.let { subscribed ->
+                        statusBanner.show("Following ${subscribed.title}")
                     }
-                    podcastRepository.subscribeByFeedUrl(normalizeFeedUrl(targetFeedUrl))
-                        .onSuccess { subscribed ->
-                            statusBanner.show("Following ${subscribed.title}")
-                        }
-                        .onFailure { error ->
-                            statusBanner.show(error.message ?: "Could not follow show", isError = true)
-                        }
                 }
             } finally {
                 isUpdatingSubscription.value = false
@@ -520,35 +510,10 @@ class PodcastDetailViewModel(
     }
 
     fun toggleDownload(episode: Episode) {
-        if (episode.isDownloaded) {
-            viewModelScope.launch {
-                if (!ensureSubscribedForEpisodeAction()) return@launch
-                episodeRepository.deleteDownload(episode.id)
-                statusBanner.show("Removed download")
-            }
-            return
-        }
-        if (episode.id in episodeRepository.downloadingEpisodeIds.value) return
-
-        viewModelScope.launch {
-            if (!ensureSubscribedForEpisodeAction()) return@launch
-            if (episode.id in episodeRepository.downloadingEpisodeIds.value) return@launch
-            statusBanner.show("Downloading episode…", autoDismiss = false)
-            episodeRepository.downloadEpisode(episode.id)
-                .onSuccess {
-                    if (episodeRepository.downloadingEpisodeIds.value.isEmpty()) {
-                        statusBanner.show("Downloaded episode")
-                    } else {
-                        statusBanner.show("Downloading episode…", autoDismiss = false)
-                    }
-                }
-                .onFailure { error ->
-                    downloadFailureTicks.update { current ->
-                        current + (episode.id to ((current[episode.id] ?: 0) + 1))
-                    }
-                    val reason = error.message?.takeIf { it.isNotBlank() } ?: "Couldn't download episode"
-                    statusBanner.show(reason, isError = true)
-                }
-        }
+        downloadController.toggleDownload(
+            episode = episode,
+            beforeDelete = ::ensureSubscribedForEpisodeAction,
+            beforeDownload = ::ensureSubscribedForEpisodeAction,
+        )
     }
 }

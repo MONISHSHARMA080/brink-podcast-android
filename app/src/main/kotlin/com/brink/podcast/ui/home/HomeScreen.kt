@@ -50,6 +50,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.brink.podcast.model.Episode
 import com.brink.podcast.ui.designsystem.components.ArtworkImage
 import com.brink.podcast.ui.designsystem.components.BrinkEpisodeCard
+import com.brink.podcast.ui.designsystem.components.BrinkErrorBanner
 import com.brink.podcast.ui.designsystem.components.SeamlessArtworkTopOffset
 import com.brink.podcast.ui.designsystem.liquid.LiquidGlassPullToRefreshBox
 import com.brink.podcast.ui.designsystem.theme.LocalBrinkColors
@@ -164,7 +165,7 @@ internal fun HomeScreenContent(
 
                 uiState.errorMessage?.let { error ->
                     item(key = "home_error") {
-                        HomeErrorBanner(error = error, onDismiss = onDismissError)
+                        BrinkErrorBanner(error = error, onDismiss = onDismissError)
                         Spacer(Modifier.height(10.dp))
                     }
                 }
@@ -419,37 +420,6 @@ private fun HomeEmptyCard(onOpenSearch: () -> Unit) {
             )
             TextButton(onClick = onOpenSearch) {
                 Text("Discover Podcasts", color = colors.accentBrink)
-            }
-        }
-    }
-}
-
-@Composable
-private fun HomeErrorBanner(
-    error: String,
-    onDismiss: () -> Unit,
-) {
-    val colors = LocalBrinkColors.current
-    Surface(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp),
-        shape = RoundedCornerShape(14.dp),
-        color = colors.surfaceGrouped,
-        border = BorderStroke(0.5.dp, colors.accentBrink.copy(alpha = 0.5f)),
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = error,
-                style = MaterialTheme.typography.bodyMedium,
-                color = colors.textPrimary,
-                modifier = Modifier.weight(1f),
-            )
-            TextButton(onClick = onDismiss) {
-                Text("Dismiss", color = colors.accentBrink)
             }
         }
     }

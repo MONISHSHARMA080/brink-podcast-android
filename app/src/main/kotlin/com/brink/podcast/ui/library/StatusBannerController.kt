@@ -15,6 +15,7 @@ internal data class StatusBannerMessage(
 
 internal class StatusBannerController(
     private val scope: CoroutineScope,
+    private val infoDurationMs: Long = INFO_STATUS_DURATION_MS,
 ) {
     private val _state = MutableStateFlow<StatusBannerMessage?>(null)
     val state: StateFlow<StatusBannerMessage?> = _state.asStateFlow()
@@ -30,7 +31,7 @@ internal class StatusBannerController(
         val next = StatusBannerMessage(text = message, isError = isError)
         _state.value = next
         if (autoDismiss) {
-            val durationMs = if (isError) ERROR_STATUS_DURATION_MS else INFO_STATUS_DURATION_MS
+            val durationMs = if (isError) ERROR_STATUS_DURATION_MS else infoDurationMs
             dismissJob = scope.launch {
                 delay(durationMs)
                 if (_state.value == next) {

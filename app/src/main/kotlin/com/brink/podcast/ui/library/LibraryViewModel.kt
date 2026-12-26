@@ -40,13 +40,11 @@ data class LibraryQuickCounts(
     val bookmarks: Int = 0,
     val playlists: Int = 0,
     val starred: Int = 0,
-    val inProgress: Int = 0,
 )
 
 data class LibraryUiState(
     val podcasts: List<Podcast> = emptyList(),
     val filteredEpisodes: List<Episode> = emptyList(),
-    val continueListening: List<Episode> = emptyList(),
     val playlists: List<Playlist> = emptyList(),
     val selectedPlaylistId: String? = null,
     val selectedPlaylistEpisodes: List<Episode> = emptyList(),
@@ -129,11 +127,7 @@ class LibraryViewModel(
     }
 
     fun toggleQuickFilter(filter: LibraryFilter) {
-        val next = if (selectedFilter.value == filter) LibraryFilter.All else filter
-        selectedFilter.value = next
-        if (next != LibraryFilter.Playlists) {
-            selectedPlaylistId.value = null
-        }
+        selectFilter(if (selectedFilter.value == filter) LibraryFilter.All else filter)
     }
 
     fun toggleLayoutMode() {

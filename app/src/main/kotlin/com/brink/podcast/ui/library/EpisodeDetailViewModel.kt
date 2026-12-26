@@ -23,7 +23,6 @@ import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 data class EpisodeDetailUiState(
@@ -48,8 +47,8 @@ class EpisodeDetailViewModel(
 ) : ViewModel() {
 
     private val activeEpisodeId = MutableStateFlow<String?>(null)
-    private val downloadFailureTicks = MutableStateFlow<Map<String, Int>>(emptyMap())
     private val statusBanner = StatusBannerController(viewModelScope)
+    private val downloadController = EpisodeDownloadController(episodeRepository, statusBanner, viewModelScope)
 
     val uiState: StateFlow<EpisodeDetailUiState> = activeEpisodeId
         .filterNotNull()
@@ -70,7 +69,7 @@ class EpisodeDetailViewModel(
                     playlistRepository.observePlaylists(),
                 ) { bookmarks, playlists -> bookmarks to playlists },
                 episodeRepository.downloadingEpisodeIds,
-                downloadFailureTicks,
+                downloadController.failureTicks,
                 statusBanner.state,
             ) { episode, bookmarksAndPlaylists, downloadingIds, failureTicks, status ->
                 EpisodeDetailUiState(
@@ -118,35 +117,20 @@ class EpisodeDetailViewModel(
 
     fun toggleDownload() {
         val episode = uiState.value.episode ?: return
-        if (episode.isDownloaded) {
-            viewModelScope.launch {
-                episodeRepository.deleteDownload(episode.id)
-                statusBanner.show("Download deleted")
-            }
-            return
-        }
-        if (episode.id in episodeRepository.downloadingEpisodeIds.value) return
-
-        viewModelScope.launch {
-            episodeRepository.ensureEpisodeStored(episode)
-            if (episode.id in episodeRepository.downloadingEpisodeIds.value) return@launch
-            statusBanner.show("Downloading episode…", autoDismiss = false)
-            episodeRepository.downloadEpisode(episode.id)
-                .onSuccess {
-                    if (activeEpisodeId.value == episode.id) {
-                        statusBanner.show("Episode downloaded")
-                    }
+        downloadController.toggleDownload(
+            episode = episode,
+            beforeDownload = {
+                episodeRepository.ensureEpisodeStored(episode)
+                true
+            },
+            deletedMessage = "Download deleted",
+            onSuccess = {
+                if (activeEpisodeId.value == episode.id) {
+                    statusBanner.show("Episode downloaded")
                 }
-                .onFailure { error ->
-                    downloadFailureTicks.update { current ->
-                        current + (episode.id to ((current[episode.id] ?: 0) + 1))
-                    }
-                    if (activeEpisodeId.value == episode.id) {
-                        val reason = error.message?.takeIf { it.isNotBlank() } ?: "Couldn't download episode"
-                        statusBanner.show(reason, isError = true)
-                    }
-                }
-        }
+            },
+            shouldShowFailureBanner = { activeEpisodeId.value == episode.id },
+        )
     }
 
     fun toggleStarred() {
