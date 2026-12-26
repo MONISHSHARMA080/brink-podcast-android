@@ -6,6 +6,7 @@ import android.util.LruCache
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -394,6 +395,19 @@ private fun extractPaletteFromCoilImage(image: Image): ArtworkCanvasPalette? {
     }
 }
 
+private suspend fun extractAndCacheFromImage(
+    cleanedUrl: String,
+    image: Image,
+    defaultDispatcher: CoroutineDispatcher = Dispatchers.Default,
+) {
+    val extracted = withContext(defaultDispatcher) {
+        extractPaletteFromCoilImage(image)
+    }
+    if (extracted != null) {
+        ArtworkPaletteCache.put(cleanedUrl, extracted)
+    }
+}
+
 internal fun hasCachedArtworkPalette(artworkUrl: String?): Boolean {
     val cleanedUrl = sanitizeArtworkUrl(artworkUrl)
     return cleanedUrl.isNotBlank() && ArtworkPaletteCache.get(cleanedUrl) != null
@@ -402,16 +416,10 @@ internal fun hasCachedArtworkPalette(artworkUrl: String?): Boolean {
 internal suspend fun cacheArtworkPaletteFromImage(
     artworkUrl: String?,
     image: Image,
-    defaultDispatcher: CoroutineDispatcher = Dispatchers.Default,
 ) {
     val cleanedUrl = sanitizeArtworkUrl(artworkUrl)
     if (cleanedUrl.isBlank() || ArtworkPaletteCache.get(cleanedUrl) != null) return
-    val extracted = withContext(defaultDispatcher) {
-        extractPaletteFromCoilImage(image)
-    }
-    if (extracted != null) {
-        ArtworkPaletteCache.put(cleanedUrl, extracted)
-    }
+    extractAndCacheFromImage(cleanedUrl = cleanedUrl, image = image)
 }
 
 private fun resolveCachedPaletteSynchronously(
@@ -469,28 +477,19 @@ private fun lerpPalette(
     )
 }
 
+@Immutable
 private data class PaletteResolution(
     val palette: ArtworkCanvasPalette,
     val isPending: Boolean,
     val resolvedSynchronously: Boolean = false,
 )
 
-@Composable
-private fun rememberNeutralLoadingPalette(): ArtworkCanvasPalette {
-    val brinkColors = LocalBrinkColors.current
-    return remember(brinkColors.bgCanvas, brinkColors.surfaceGrouped, brinkColors.accentBrink) {
-        val base = brinkColors.bgCanvas
-        val isLight = base.luminance() > LIGHT_CANVAS_LUMINANCE_THRESHOLD
-        ArtworkCanvasPalette(
-            topColor = base,
-            bottomColor = brinkColors.surfaceGrouped,
-            playAccentColor = brinkColors.accentBrink,
-            isLightCanvas = isLight,
-            heroTopEdgeColor = base,
-            heroBottomEdgeColor = base,
-        )
-    }
-}
+@Immutable
+private data class PaletteTransitionState(
+    val startPalette: ArtworkCanvasPalette,
+    val endPalette: ArtworkCanvasPalette,
+    val lastWasPending: Boolean,
+)
 
 private fun resolveInitialPalette(
     context: Context,
@@ -529,7 +528,22 @@ fun rememberArtworkCanvasPalette(
     episodeTitle: String = "",
 ): ArtworkCanvasPalette {
     val context = LocalContext.current
-    val neutralLoadingPalette = rememberNeutralLoadingPalette()
+    val brinkColors = LocalBrinkColors.current
+    val neutralLoadingPalette = remember(
+        brinkColors.bgCanvas,
+        brinkColors.surfaceGrouped,
+        brinkColors.accentBrink,
+    ) {
+        val base = brinkColors.bgCanvas
+        ArtworkCanvasPalette(
+            topColor = base,
+            bottomColor = brinkColors.surfaceGrouped,
+            playAccentColor = brinkColors.accentBrink,
+            isLightCanvas = base.luminance() > LIGHT_CANVAS_LUMINANCE_THRESHOLD,
+            heroTopEdgeColor = base,
+            heroBottomEdgeColor = base,
+        )
+    }
     val cleanedUrl = remember(artworkUrl) { sanitizeArtworkUrl(artworkUrl) }
     val fallback = remember(seedId, fallbackTitle, episodeTitle) {
         artworkCanvasPaletteFor(
@@ -538,7 +552,7 @@ fun rememberArtworkCanvasPalette(
             episodeTitle = episodeTitle,
         )
     }
-    var resolution by remember(artworkUrl, cleanedUrl, fallback, neutralLoadingPalette) {
+    var resolution by remember(artworkUrl, fallback, neutralLoadingPalette) {
         mutableStateOf(
             resolveInitialPalette(
                 context = context,
@@ -550,7 +564,7 @@ fun rememberArtworkCanvasPalette(
         )
     }
 
-    LaunchedEffect(artworkUrl, cleanedUrl, fallback, neutralLoadingPalette) {
+    LaunchedEffect(artworkUrl, fallback, neutralLoadingPalette) {
         if (artworkUrl != null && cleanedUrl.isNotBlank() && resolution.isPending) {
             val extracted = loadAndCachePalette(context = context, cleanedUrl = cleanedUrl)
             resolution = PaletteResolution(
@@ -561,27 +575,39 @@ fun rememberArtworkCanvasPalette(
         }
     }
 
-    var startPalette by remember { mutableStateOf(resolution.palette) }
-    var endPalette by remember { mutableStateOf(resolution.palette) }
-    var lastWasPending by remember { mutableStateOf(resolution.isPending) }
+    var transitionState by remember {
+        mutableStateOf(
+            PaletteTransitionState(
+                startPalette = resolution.palette,
+                endPalette = resolution.palette,
+                lastWasPending = resolution.isPending,
+            ),
+        )
+    }
     val progress = remember { Animatable(1f) }
 
     LaunchedEffect(resolution) {
         val targetPalette = resolution.palette
+        val current = transitionState
         when {
-            targetPalette == endPalette -> {
-                lastWasPending = resolution.isPending
+            targetPalette == current.endPalette -> {
+                transitionState = current.copy(lastWasPending = resolution.isPending)
             }
-            lastWasPending && resolution.resolvedSynchronously -> {
-                startPalette = targetPalette
-                endPalette = targetPalette
-                lastWasPending = false
+            current.lastWasPending && resolution.resolvedSynchronously -> {
+                transitionState = PaletteTransitionState(
+                    startPalette = targetPalette,
+                    endPalette = targetPalette,
+                    lastWasPending = false,
+                )
                 progress.snapTo(1f)
             }
             else -> {
-                startPalette = lerpPalette(startPalette, endPalette, progress.value)
-                endPalette = targetPalette
-                lastWasPending = resolution.isPending
+                val currentPalette = lerpPalette(current.startPalette, current.endPalette, progress.value)
+                transitionState = PaletteTransitionState(
+                    startPalette = currentPalette,
+                    endPalette = targetPalette,
+                    lastWasPending = resolution.isPending,
+                )
                 progress.snapTo(0f)
                 progress.animateTo(
                     targetValue = 1f,
@@ -591,9 +617,9 @@ fun rememberArtworkCanvasPalette(
         }
     }
 
-    return if (lastWasPending && resolution.resolvedSynchronously) {
+    return if (transitionState.lastWasPending && resolution.resolvedSynchronously) {
         resolution.palette
     } else {
-        lerpPalette(startPalette, endPalette, progress.value)
+        lerpPalette(transitionState.startPalette, transitionState.endPalette, progress.value)
     }
 }
