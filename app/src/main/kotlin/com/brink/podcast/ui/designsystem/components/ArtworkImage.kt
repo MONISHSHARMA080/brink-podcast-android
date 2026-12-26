@@ -15,6 +15,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -45,6 +46,7 @@ import coil3.memory.MemoryCache
 import coil3.request.ImageRequest
 import coil3.request.crossfade
 import com.brink.podcast.ui.designsystem.theme.BrinkAccent
+import kotlinx.coroutines.launch
 import kotlin.math.PI
 import kotlin.math.absoluteValue
 import kotlin.math.cos
@@ -253,6 +255,7 @@ private fun RemoteArtworkOverlay(
     if (activeUrl.isBlank()) return
 
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val request = remember(context, activeUrl) {
         ImageRequest.Builder(context)
             .data(activeUrl)
@@ -266,7 +269,18 @@ private fun RemoteArtworkOverlay(
         model = request,
         contentDescription = contentDescription,
         contentScale = ContentScale.Crop,
-        onSuccess = { onLoadSuccess() },
+        onSuccess = { state ->
+            onLoadSuccess()
+            val loadedImage = state.result.image
+            if (!hasCachedArtworkPalette(cleanedUrl)) {
+                scope.launch {
+                    cacheArtworkPaletteFromImage(
+                        artworkUrl = cleanedUrl,
+                        image = loadedImage,
+                    )
+                }
+            }
+        },
         onError = { state ->
             Log.w(
                 "ArtworkImage",
