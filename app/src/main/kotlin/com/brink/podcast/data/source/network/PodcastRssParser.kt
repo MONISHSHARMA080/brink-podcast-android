@@ -3,6 +3,7 @@ package com.brink.podcast.data.source.network
 import com.brink.podcast.model.Chapter
 import com.brink.podcast.model.Episode
 import com.brink.podcast.model.Podcast
+import com.brink.podcast.model.normalizeFeedUrl
 import com.brink.podcast.model.stablePodcastId
 import dev.zacsweers.metro.Inject
 import org.w3c.dom.Element
@@ -44,7 +45,7 @@ class PodcastRssParser {
         val channel = document.getElementsByTagName("channel").item(0) as? Element
             ?: error("RSS feed is missing <channel> element")
 
-        val normalizedFeedUrl = com.brink.podcast.model.normalizeFeedUrl(feedUrl)
+        val normalizedFeedUrl = normalizeFeedUrl(feedUrl)
         val podcastId = stablePodcastId(normalizedFeedUrl)
         val podcastTitle = channel.directChildText("title").ifBlank { normalizedFeedUrl }
         val podcastAuthor = channel.directChildText("author", ITUNES_NS)
@@ -144,7 +145,7 @@ class PodcastRssParser {
         }
     }
 
-    internal fun parseDurationMs(raw: String?): Long {
+    private fun parseDurationMs(raw: String?): Long {
         val cleaned = raw?.trim().orEmpty()
         if (cleaned.isBlank()) return 0L
 
@@ -171,7 +172,7 @@ class PodcastRssParser {
         return ((totalSeconds ?: 0.0) * 1_000.0).toLong().coerceAtLeast(0L)
     }
 
-    internal fun parsePubDateEpochMs(raw: String?): Long {
+    private fun parsePubDateEpochMs(raw: String?): Long {
         val cleaned = raw?.trim().orEmpty()
         if (cleaned.isBlank()) return 0L
 

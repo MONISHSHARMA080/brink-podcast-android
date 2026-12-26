@@ -3,6 +3,7 @@ package com.brink.podcast.playback
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.os.Looper
 import androidx.annotation.OptIn
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
@@ -71,6 +72,27 @@ internal fun createAudioOnlyMediaSourceFactory(context: Context): MediaSource.Fa
     )
 
 @OptIn(UnstableApi::class)
+internal fun buildPodcastExoPlayer(context: Context, looper: Looper? = null): ExoPlayer {
+    val appContext = context.applicationContext
+    return ExoPlayer.Builder(
+        appContext,
+        createAudioOnlyRenderersFactory(appContext),
+        createAudioOnlyMediaSourceFactory(appContext),
+    ).apply {
+        if (looper != null) setLooper(looper)
+    }
+        .setAudioAttributes(
+            AudioAttributes.Builder()
+                .setUsage(C.USAGE_MEDIA)
+                .setContentType(C.AUDIO_CONTENT_TYPE_SPEECH)
+                .build(),
+            true,
+        )
+        .setHandleAudioBecomingNoisy(true)
+        .build()
+}
+
+@OptIn(UnstableApi::class)
 class PodcastPlaybackService : MediaSessionService() {
 
     private var mediaSession: MediaSession? = null
@@ -78,21 +100,8 @@ class PodcastPlaybackService : MediaSessionService() {
 
     override fun onCreate() {
         super.onCreate()
-        val player: Player = PlaybackPlayerBridge.sharedPlayer ?: ExoPlayer.Builder(
-            this,
-            createAudioOnlyRenderersFactory(applicationContext),
-            createAudioOnlyMediaSourceFactory(applicationContext),
-        )
-            .setAudioAttributes(
-                AudioAttributes.Builder()
-                    .setUsage(C.USAGE_MEDIA)
-                    .setContentType(C.AUDIO_CONTENT_TYPE_SPEECH)
-                    .build(),
-                true,
-            )
-            .setHandleAudioBecomingNoisy(true)
-            .build()
-            .also { ownedFallbackPlayer = it }
+        val player: Player = PlaybackPlayerBridge.sharedPlayer
+            ?: buildPodcastExoPlayer(this).also { ownedFallbackPlayer = it }
 
         val launchIntent = Intent(this, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP

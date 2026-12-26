@@ -7,7 +7,6 @@ import android.net.Uri
 import android.os.Looper
 import androidx.annotation.OptIn
 import androidx.core.net.toUri
-import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
@@ -32,7 +31,6 @@ import dev.zacsweers.metro.ContributesBinding
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
 import java.io.File
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -64,21 +62,7 @@ class Media3PodcastPlaybackController(
     private val _snapshot = MutableStateFlow(PlaybackSnapshot())
     override val snapshot: StateFlow<PlaybackSnapshot> = _snapshot.asStateFlow()
 
-    private val exoPlayer: ExoPlayer = ExoPlayer.Builder(
-        context.applicationContext,
-        createAudioOnlyRenderersFactory(context.applicationContext),
-        createAudioOnlyMediaSourceFactory(context.applicationContext),
-    )
-        .setLooper(Looper.getMainLooper())
-        .setAudioAttributes(
-            AudioAttributes.Builder()
-                .setUsage(C.USAGE_MEDIA)
-                .setContentType(C.AUDIO_CONTENT_TYPE_SPEECH)
-                .build(),
-            true,
-        )
-        .setHandleAudioBecomingNoisy(true)
-        .build()
+    private val exoPlayer: ExoPlayer = buildPodcastExoPlayer(context, Looper.getMainLooper())
         .also { player ->
             PlaybackPlayerBridge.sharedPlayer = player
             player.addListener(PlayerEventListener())
@@ -196,9 +180,7 @@ class Media3PodcastPlaybackController(
     override fun setPlaybackSpeed(speed: Float) = runOnMain {
         val clamped = speed.coerceIn(0.5f, 3.0f)
         applyPlaybackSpeed(clamped)
-        scope.launch {
-            val _ = runSuspendCatching { settingsRepository.setDefaultPlaybackSpeed(clamped) }
-        }
+        persistSetting { settingsRepository.setDefaultPlaybackSpeed(clamped) }
     }
 
     override fun setSleepTimer(minutes: Int?) = runOnMain {
@@ -229,15 +211,17 @@ class Media3PodcastPlaybackController(
 
     override fun setTrimSilence(enabled: Boolean) = runOnMain {
         applyTrimSilence(enabled)
-        scope.launch {
-            val _ = runSuspendCatching { settingsRepository.setTrimSilence(enabled) }
-        }
+        persistSetting { settingsRepository.setTrimSilence(enabled) }
     }
 
     override fun setVoiceBoost(enabled: Boolean) = runOnMain {
         applyVoiceBoost(enabled)
+        persistSetting { settingsRepository.setVoiceBoost(enabled) }
+    }
+
+    private fun persistSetting(block: suspend () -> Unit) {
         scope.launch {
-            val _ = runSuspendCatching { settingsRepository.setVoiceBoost(enabled) }
+            val _ = runSuspendCatching { block() }
         }
     }
 
@@ -254,28 +238,17 @@ class Media3PodcastPlaybackController(
     }
 
     private fun persistLastPlayedEpisodeId(episodeId: String?) {
-        scope.launch {
-            try {
-                settingsRepository.setLastPlayedEpisodeId(episodeId)
-            } catch (ce: CancellationException) {
-                throw ce
-            } catch (_: Throwable) {
-            }
-        }
+        persistSetting { settingsRepository.setLastPlayedEpisodeId(episodeId) }
     }
 
     private suspend fun restoreLastPlayedEpisode() {
         if (_snapshot.value.currentEpisode != null) return
-        val restored = try {
+        val restored = runSuspendCatching {
             val savedId = settingsRepository.getLastPlayedEpisodeId()
             val byId = savedId?.let { episodeRepository.observeEpisode(it).firstOrNull() }
             byId ?: episodeRepository.observeAllEpisodes().firstOrNull()
                 ?.firstOrNull { it.positionMs > 0L && !it.isPlayed }
-        } catch (ce: CancellationException) {
-            throw ce
-        } catch (_: Throwable) {
-            null
-        } ?: return
+        }.getOrNull() ?: return
 
         if (_snapshot.value.currentEpisode != null) return
         val position = if (restored.isPlayed) 0L else restored.positionMs.coerceAtLeast(0L)
