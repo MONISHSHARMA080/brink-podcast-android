@@ -19,11 +19,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
@@ -37,7 +34,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -47,15 +43,12 @@ import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.brink.podcast.model.Episode
 import com.brink.podcast.ui.designsystem.components.ArtworkImage
 import com.brink.podcast.ui.designsystem.components.BrinkEpisodeCard
-import com.brink.podcast.ui.designsystem.components.BrinkInlinePlayCapsule
-import com.brink.podcast.ui.designsystem.components.formatCapsuleMinutes
 import com.brink.podcast.ui.designsystem.liquid.LiquidGlassPullToRefreshBox
 import com.brink.podcast.ui.designsystem.theme.LocalBrinkColors
 import com.brink.podcast.ui.designsystem.theme.LocalIsDarkTheme
@@ -117,7 +110,6 @@ internal fun HomeScreenContent(
     val maxWidth = with(density) { containerSize.width.toDp() }
     val maxHeight = with(density) { containerSize.height.toDp() }
     val heroStageHeight = (maxWidth + 212.dp).coerceIn(528.dp, (maxHeight * 0.70f).coerceAtLeast(528.dp))
-    val continueCardWidth = (maxWidth * 0.68f).coerceIn(220.dp, 300.dp)
     val listState = rememberLazyListState()
 
     Box(
@@ -188,38 +180,13 @@ internal fun HomeScreenContent(
                 }
 
                 if (uiState.continueListening.isNotEmpty()) {
-                    item(key = "continue_header") {
-                        Text(
-                            text = "Continue Listening",
-                            style = TextStyle(
-                                fontSize = 20.sp,
-                                lineHeight = 25.sp,
-                                fontWeight = FontWeight.Bold,
-                                letterSpacing = (-0.2).sp,
-                            ),
-                            color = colors.textPrimary,
-                            modifier = Modifier.padding(horizontal = 16.dp),
+                    item(key = "continue_listening_section") {
+                        ContinueListeningSection(
+                            episodes = uiState.continueListening,
+                            onOpenEpisode = onOpenEpisode,
+                            onPlayEpisode = onPlayEpisode,
+                            onOpenLibrary = onOpenLibrary,
                         )
-                        Spacer(Modifier.height(10.dp))
-                    }
-
-                    item(key = "continue_shelf") {
-                        LazyRow(
-                            contentPadding = PaddingValues(horizontal = 16.dp),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        ) {
-                            items(
-                                items = uiState.continueListening,
-                                key = { "continue_${it.id}" },
-                            ) { episode ->
-                                ContinueListeningCard(
-                                    episode = episode,
-                                    cardWidth = continueCardWidth,
-                                    onOpenEpisode = { onOpenEpisode(episode.id) },
-                                    onPlay = { onPlayEpisode(episode) },
-                                )
-                            }
-                        }
                         Spacer(Modifier.height(22.dp))
                     }
                 }
@@ -406,76 +373,6 @@ private fun HomeStackCard(
                     maxLines = 1,
                 )
             }
-        }
-    }
-}
-
-@Composable
-private fun ContinueListeningCard(
-    episode: Episode,
-    cardWidth: Dp,
-    onOpenEpisode: () -> Unit,
-    onPlay: () -> Unit,
-) {
-    val colors = LocalBrinkColors.current
-    val shape = RoundedCornerShape(18.dp)
-    val remainingLabel = remember(episode.remainingMs) { formatCapsuleMinutes(ms = episode.remainingMs) }
-
-    Surface(
-        modifier = Modifier
-            .width(cardWidth)
-            .clip(shape)
-            .clickable(onClick = onOpenEpisode),
-        shape = shape,
-        color = colors.surfaceGrouped,
-        border = BorderStroke(0.5.dp, colors.hairline),
-    ) {
-        Column(
-            modifier = Modifier.padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                ArtworkImage(
-                    url = episode.effectiveArtworkUrl,
-                    seedId = episode.podcastId,
-                    podcastTitle = episode.podcastTitle,
-                    contentDescription = episode.title,
-                    modifier = Modifier
-                        .size(48.dp)
-                        .clip(RoundedCornerShape(10.dp)),
-                )
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(2.dp),
-                ) {
-                    Text(
-                        text = episode.title,
-                        style = TextStyle(
-                            fontSize = 14.sp,
-                            lineHeight = 18.sp,
-                            fontWeight = FontWeight.SemiBold,
-                        ),
-                        color = colors.textPrimary,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                        text = episode.podcastTitle,
-                        style = TextStyle(fontSize = 12.sp, lineHeight = 15.sp),
-                        color = colors.textSecondary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
-            BrinkInlinePlayCapsule(
-                durationLabel = "$remainingLabel left",
-                progressFraction = episode.progressFraction,
-                onClick = onPlay,
-            )
         }
     }
 }

@@ -133,7 +133,53 @@ class DefaultSettingsRepository(
         Unit
     }
 
+    override fun observeRecentSearches(): Flow<List<String>> =
+        dataStore.data
+            .map { prefs -> decodeRecentSearches(prefs[KEY_RECENT_SEARCHES]) }
+            .distinctUntilChanged()
+            .flowOn(ioDispatcher)
+
+    override suspend fun addRecentSearch(query: String) = withContext(ioDispatcher) {
+        val cleaned = sanitizeRecentSearchQuery(query) ?: return@withContext
+        dataStore.edit { prefs ->
+            val current = decodeRecentSearches(prefs[KEY_RECENT_SEARCHES])
+            val updated = buildList {
+                add(cleaned)
+                current.forEach { existing ->
+                    if (!existing.equals(cleaned, ignoreCase = true) && size < MAX_RECENT_SEARCHES) {
+                        add(existing)
+                    }
+                }
+            }
+            prefs[KEY_RECENT_SEARCHES] = encodeRecentSearches(updated)
+        }
+        Unit
+    }
+
+    override suspend fun removeRecentSearch(query: String) = withContext(ioDispatcher) {
+        val target = query.trim()
+        if (target.isEmpty()) return@withContext
+        dataStore.edit { prefs ->
+            val updated = decodeRecentSearches(prefs[KEY_RECENT_SEARCHES])
+                .filterNot { it.equals(target, ignoreCase = true) }
+            if (updated.isEmpty()) {
+                prefs.remove(KEY_RECENT_SEARCHES)
+            } else {
+                prefs[KEY_RECENT_SEARCHES] = encodeRecentSearches(updated)
+            }
+        }
+        Unit
+    }
+
+    override suspend fun clearRecentSearches() = withContext(ioDispatcher) {
+        dataStore.edit { prefs ->
+            prefs.remove(KEY_RECENT_SEARCHES)
+        }
+        Unit
+    }
+
     companion object {
+        private const val MAX_RECENT_SEARCHES = 10
         private val KEY_LIQUID_GLASS_LEVEL = floatPreferencesKey("liquid_glass_level")
         private val KEY_THEME_MODE = stringPreferencesKey("theme_mode")
         private val KEY_DEFAULT_PLAYBACK_SPEED = floatPreferencesKey("default_playback_speed")
@@ -142,5 +188,31 @@ class DefaultSettingsRepository(
         private val KEY_TRIM_SILENCE = booleanPreferencesKey("trim_silence")
         private val KEY_VOICE_BOOST = booleanPreferencesKey("voice_boost")
         private val KEY_LAST_PLAYED_EPISODE_ID = stringPreferencesKey("last_played_episode_id")
+        private val KEY_RECENT_SEARCHES = stringPreferencesKey("recent_search_queries")
     }
 }
+
+internal fun sanitizeRecentSearchQuery(raw: String): String? {
+    val cleaned = raw
+        .replace('\n', ' ')
+        .replace('\r', ' ')
+        .trim()
+    if (cleaned.length < 2) return null
+    if (cleaned.startsWith("http://", ignoreCase = true) || cleaned.startsWith("https://", ignoreCase = true)) {
+        return null
+    }
+    return cleaned
+}
+
+internal fun encodeRecentSearches(queries: List<String>): String =
+    queries.joinToString(separator = "\n")
+
+internal fun decodeRecentSearches(encoded: String?): List<String> =
+    encoded
+        ?.lineSequence()
+        ?.map { it.trim() }
+        ?.filter { it.isNotEmpty() }
+        ?.distinctBy { it.lowercase() }
+        ?.take(10)
+        ?.toList()
+        .orEmpty()
