@@ -315,37 +315,51 @@ private fun PodcastActionRow(
     onPlayLatest: () -> Unit,
     onOpenShowSettings: () -> Unit,
 ) {
+    val colors = LocalBrinkColors.current
     Row(
         horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (isSubscribed) {
-            SubscribedCheckCircleButton(
-                onClick = onToggleSubscription,
+            ShowCircleButton(
+                icon = Icons.Rounded.Check,
+                contentDescription = "Following show",
+                backgroundColor = colors.accentSwitchOn,
+                contentColor = Color.White,
                 enabled = !isUpdatingSubscription,
                 isLoading = isUpdatingSubscription,
+                onClick = onToggleSubscription,
             )
-            PlayLatestPillButton(
-                theme = theme,
-                enabled = hasLatestEpisode,
-                onClick = onPlayLatest,
-            )
-            TonalActionCircleButton(
+        }
+        ShowPillButton(
+            label = "Play Latest",
+            icon = Icons.Rounded.PlayArrow,
+            iconSize = 20.dp,
+            backgroundColor = theme.inkPrimary.copy(alpha = 0.16f),
+            contentColor = theme.inkPrimary.copy(alpha = if (hasLatestEpisode) 1f else 0.4f),
+            enabled = hasLatestEpisode,
+            isLoading = false,
+            onClick = onPlayLatest,
+        )
+        if (isSubscribed) {
+            ShowCircleButton(
                 icon = Icons.Rounded.Settings,
                 contentDescription = "Show settings",
-                onClick = onOpenShowSettings,
+                backgroundColor = theme.inkPrimary.copy(alpha = 0.16f),
+                contentColor = theme.inkPrimary.copy(alpha = if (hasPodcast) 1f else 0.45f),
                 enabled = hasPodcast,
-                theme = theme,
+                isLoading = false,
+                onClick = onOpenShowSettings,
             )
         } else {
-            PlayLatestPillButton(
-                theme = theme,
-                enabled = hasLatestEpisode,
-                onClick = onPlayLatest,
-            )
-            FollowPrimaryPillButton(
-                theme = theme,
-                isUpdating = isUpdatingSubscription,
+            ShowPillButton(
+                label = "Follow",
+                icon = Icons.Rounded.Add,
+                iconSize = 19.dp,
+                backgroundColor = theme.inkPrimary,
+                contentColor = theme.inkInverted,
+                enabled = !isUpdatingSubscription,
+                isLoading = isUpdatingSubscription,
                 onClick = onToggleSubscription,
             )
         }
@@ -353,31 +367,34 @@ private fun PodcastActionRow(
 }
 
 @Composable
-private fun SubscribedCheckCircleButton(
-    onClick: () -> Unit,
+private fun ShowCircleButton(
+    icon: ImageVector,
+    contentDescription: String,
+    backgroundColor: Color,
+    contentColor: Color,
     enabled: Boolean,
     isLoading: Boolean,
+    onClick: () -> Unit,
 ) {
-    val colors = LocalBrinkColors.current
     Box(
         modifier = Modifier
             .size(44.dp)
             .clip(CircleShape)
-            .background(colors.accentSwitchOn)
+            .background(backgroundColor)
             .clickable(enabled = enabled, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         if (isLoading) {
             CircularProgressIndicator(
-                color = Color.White,
+                color = contentColor,
                 strokeWidth = 2.dp,
                 modifier = Modifier.size(16.dp),
             )
         } else {
             Icon(
-                imageVector = Icons.Rounded.Check,
-                contentDescription = "Following show",
-                tint = Color.White,
+                imageVector = icon,
+                contentDescription = contentDescription,
+                tint = contentColor,
                 modifier = Modifier.size(20.dp),
             )
         }
@@ -385,104 +402,48 @@ private fun SubscribedCheckCircleButton(
 }
 
 @Composable
-private fun TonalActionCircleButton(
+private fun ShowPillButton(
+    label: String,
     icon: ImageVector,
-    contentDescription: String,
-    onClick: () -> Unit,
-    theme: PodcastDetailTheme,
-    enabled: Boolean = true,
-) {
-    Box(
-        modifier = Modifier
-            .size(44.dp)
-            .clip(CircleShape)
-            .background(theme.inkPrimary.copy(alpha = 0.16f))
-            .clickable(enabled = enabled, onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = contentDescription,
-            tint = theme.inkPrimary.copy(alpha = if (enabled) 1f else 0.45f),
-            modifier = Modifier.size(20.dp),
-        )
-    }
-}
-
-@Composable
-private fun PlayLatestPillButton(
-    theme: PodcastDetailTheme,
+    iconSize: androidx.compose.ui.unit.Dp,
+    backgroundColor: Color,
+    contentColor: Color,
     enabled: Boolean,
+    isLoading: Boolean,
     onClick: () -> Unit,
 ) {
-    val contentAlpha = if (enabled) 1f else 0.4f
     Row(
         modifier = Modifier
             .height(44.dp)
             .clip(CircleShape)
-            .background(theme.inkPrimary.copy(alpha = 0.16f))
+            .background(backgroundColor)
             .clickable(enabled = enabled, onClick = onClick)
             .padding(horizontal = 20.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        Icon(
-            imageVector = Icons.Rounded.PlayArrow,
-            contentDescription = null,
-            tint = theme.inkPrimary.copy(alpha = contentAlpha),
-            modifier = Modifier.size(20.dp),
-        )
-        Text(
-            text = "Play Latest",
-            style = TextStyle(
-                fontSize = 14.5.sp,
-                lineHeight = 18.sp,
-                fontWeight = FontWeight.SemiBold,
-            ),
-            color = theme.inkPrimary.copy(alpha = contentAlpha),
-            maxLines = 1,
-        )
-    }
-}
-
-@Composable
-private fun FollowPrimaryPillButton(
-    theme: PodcastDetailTheme,
-    isUpdating: Boolean,
-    onClick: () -> Unit,
-) {
-    Row(
-        modifier = Modifier
-            .height(44.dp)
-            .clip(CircleShape)
-            .background(theme.inkPrimary)
-            .clickable(enabled = !isUpdating, onClick = onClick)
-            .padding(horizontal = 20.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        if (isUpdating) {
+        if (isLoading) {
             CircularProgressIndicator(
-                color = theme.inkInverted,
+                color = contentColor,
                 strokeWidth = 2.dp,
                 modifier = Modifier.size(16.dp),
             )
         } else {
             Icon(
-                imageVector = Icons.Rounded.Add,
+                imageVector = icon,
                 contentDescription = null,
-                tint = theme.inkInverted,
-                modifier = Modifier.size(19.dp),
+                tint = contentColor,
+                modifier = Modifier.size(iconSize),
             )
         }
         Text(
-            text = "Follow",
+            text = label,
             style = TextStyle(
                 fontSize = 14.5.sp,
                 lineHeight = 18.sp,
                 fontWeight = FontWeight.SemiBold,
             ),
-            color = theme.inkInverted,
+            color = contentColor,
             maxLines = 1,
         )
     }
