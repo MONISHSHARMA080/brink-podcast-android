@@ -277,7 +277,7 @@ private fun AppleTvHeroPage(
     val isLightBottom = palette.isLightBottomEdge
     val density = LocalDensity.current
     val windowWidth = with(density) { LocalWindowInfo.current.containerSize.width.toDp() }
-    val maxArtworkHeight = (stageHeight - artworkTop - 168.dp).coerceAtLeast(220.dp)
+    val maxArtworkHeight = (stageHeight - artworkTop - 132.dp).coerceAtLeast(220.dp)
     val artworkSize = minOf(windowWidth, maxArtworkHeight)
     val isFullBleedWidth = (windowWidth - artworkSize) < 1.dp
 

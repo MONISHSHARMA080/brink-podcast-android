@@ -186,32 +186,60 @@ fun SeamlessArtworkBackdropCanvas(
     )
 }
 
-fun Modifier.seamlessArtworkVerticalFeather(enabled: Boolean): Modifier {
+private fun featherSmoothstep(t: Float): Float {
+    val clamped = t.coerceIn(0f, 1f)
+    return clamped * clamped * (3f - 2f * clamped)
+}
+
+fun Modifier.seamlessArtworkVerticalFeather(
+    enabled: Boolean,
+    expandedWidth: Dp? = null,
+    collapsedWidth: Dp = 40.dp,
+): Modifier {
     if (!enabled) return this
     return this
         .graphicsLayer {
             compositingStrategy = CompositingStrategy.Offscreen
         }
         .drawWithCache {
-            val maskBrush = Brush.verticalGradient(
-                colorStops = arrayOf(
-                    0.000f to Color.Transparent,
-                    0.016f to Color.Black.copy(alpha = 0.52f),
-                    0.036f to Color.Black,
-                    0.964f to Color.Black,
-                    0.978f to Color.Black.copy(alpha = 0.72f),
-                    0.991f to Color.Black.copy(alpha = 0.30f),
-                    1.000f to Color.Transparent,
-                ),
-                startY = 0f,
-                endY = size.height,
-            )
+            val featherStrength = if (expandedWidth == null) {
+                1f
+            } else {
+                val collapsedPx = collapsedWidth.toPx().coerceAtLeast(1f)
+                val expandedPx = expandedWidth.toPx().coerceAtLeast(collapsedPx + 1f)
+                val widthFraction = ((size.width - collapsedPx) / (expandedPx - collapsedPx))
+                    .coerceIn(0f, 1f)
+                featherSmoothstep((widthFraction - 0.55f) / 0.41f)
+            }
+            val maskBrush = if (featherStrength > 0.005f) {
+                val edgeAlpha = (1f - featherStrength).coerceIn(0f, 1f)
+                val topMidAlpha = (1f - 0.48f * featherStrength).coerceIn(0f, 1f)
+                val botUpperAlpha = (1f - 0.28f * featherStrength).coerceIn(0f, 1f)
+                val botLowerAlpha = (1f - 0.70f * featherStrength).coerceIn(0f, 1f)
+                Brush.verticalGradient(
+                    colorStops = arrayOf(
+                        0.000f to Color.Black.copy(alpha = edgeAlpha),
+                        0.016f to Color.Black.copy(alpha = topMidAlpha),
+                        0.036f to Color.Black,
+                        0.964f to Color.Black,
+                        0.978f to Color.Black.copy(alpha = botUpperAlpha),
+                        0.991f to Color.Black.copy(alpha = botLowerAlpha),
+                        1.000f to Color.Black.copy(alpha = edgeAlpha),
+                    ),
+                    startY = 0f,
+                    endY = size.height,
+                )
+            } else {
+                null
+            }
             onDrawWithContent {
                 drawContent()
-                drawRect(
-                    brush = maskBrush,
-                    blendMode = BlendMode.DstIn,
-                )
+                if (maskBrush != null) {
+                    drawRect(
+                        brush = maskBrush,
+                        blendMode = BlendMode.DstIn,
+                    )
+                }
             }
         }
 }

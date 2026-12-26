@@ -120,7 +120,7 @@ internal fun HomeScreenContent(
     val artworkTop = topSafePadding + SeamlessArtworkTopOffset
     val minStageHeight = minOf(560.dp, maxHeight * 0.85f)
     val heroStageHeight = (artworkTop + maxWidth + 188.dp)
-        .coerceIn(minStageHeight, (maxHeight * 0.74f).coerceAtLeast(minStageHeight))
+        .coerceIn(minStageHeight, (maxHeight * 0.78f).coerceAtLeast(minStageHeight))
     val listState = rememberLazyListState()
 
     Box(

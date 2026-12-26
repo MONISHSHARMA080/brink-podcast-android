@@ -39,7 +39,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import coil3.SingletonImageLoader
 import coil3.compose.AsyncImage
+import coil3.memory.MemoryCache
 import coil3.request.ImageRequest
 import coil3.request.crossfade
 import com.brink.podcast.ui.designsystem.theme.BrinkAccent
@@ -196,8 +198,16 @@ fun ArtworkImage(
     val showLabel = podcastTitle.ifBlank { contentDescription.orEmpty() }
     val showKind = resolveEditorialShowKind(seedId = seedId, title = showLabel)
     val isRolexEpisode = "rolex" in contentDescription.orEmpty().lowercase()
-    val hasRemoteUrl = url.isNotBlank()
-    var remoteLoaded by remember(url) { mutableStateOf(false) }
+    val cleanedUrl = remember(url) {
+        url.replace("\r", "").replace("\n", "").replace("\t", "").trim()
+    }
+    val hasRemoteUrl = cleanedUrl.isNotBlank()
+    val context = LocalContext.current
+    val isInitiallyCached = remember(context, cleanedUrl) {
+        hasRemoteUrl &&
+            SingletonImageLoader.get(context).memoryCache?.get(MemoryCache.Key(cleanedUrl)) != null
+    }
+    var remoteLoaded by remember(cleanedUrl) { mutableStateOf(isInitiallyCached) }
 
     Box(modifier = modifier) {
         if (!hasRemoteUrl || !remoteLoaded) {
@@ -208,16 +218,10 @@ fun ArtworkImage(
                 isRolexEpisode = isRolexEpisode,
                 modifier = Modifier.fillMaxSize(),
             )
-        } else {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(artworkAccentColorFor(seedId = seedId, title = showLabel)),
-            )
         }
         if (hasRemoteUrl) {
             RemoteArtworkOverlay(
-                url = url,
+                url = cleanedUrl,
                 contentDescription = contentDescription,
                 onLoadSuccess = { remoteLoaded = true },
                 onLoadError = { remoteLoaded = false },
