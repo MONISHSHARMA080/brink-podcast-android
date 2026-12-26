@@ -374,12 +374,12 @@ private suspend fun loadAndCachePalette(
 }
 
 private fun extractPaletteFromCoilImage(image: Image): ArtworkCanvasPalette? {
-    val rawBitmap = (image as? BitmapImage)?.bitmap
-    if (rawBitmap == null || rawBitmap.isRecycled || rawBitmap.width <= 0 || rawBitmap.height <= 0) {
+    val rawBitmap = (image as? BitmapImage)?.bitmap ?: return null
+    if (rawBitmap.isRecycled || rawBitmap.width <= 0 || rawBitmap.height <= 0) {
         return null
     }
     return if (rawBitmap.config == Bitmap.Config.HARDWARE) {
-        val softwareCopy = rawBitmap.copy(Bitmap.Config.ARGB_8888, false)
+        val softwareCopy: Bitmap? = rawBitmap.copy(Bitmap.Config.ARGB_8888, false)
         if (softwareCopy != null) {
             try {
                 extractArtworkCanvasPalette(softwareCopy)
