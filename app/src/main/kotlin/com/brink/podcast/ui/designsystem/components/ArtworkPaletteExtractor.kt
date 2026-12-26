@@ -337,7 +337,7 @@ private fun normalizeEdgeStops(stops: List<Color>, fallback: Color): List<Color>
     }
 }
 
-private fun sanitizeArtworkUrl(artworkUrl: String?): String =
+internal fun sanitizeArtworkUrl(artworkUrl: String?): String =
     artworkUrl
         .orEmpty()
         .replace("\r", "")

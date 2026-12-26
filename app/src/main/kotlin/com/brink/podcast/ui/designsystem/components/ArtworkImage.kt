@@ -200,9 +200,7 @@ fun ArtworkImage(
     val showLabel = podcastTitle.ifBlank { contentDescription.orEmpty() }
     val showKind = resolveEditorialShowKind(seedId = seedId, title = showLabel)
     val isRolexEpisode = "rolex" in contentDescription.orEmpty().lowercase()
-    val cleanedUrl = remember(url) {
-        url.replace("\r", "").replace("\n", "").replace("\t", "").trim()
-    }
+    val cleanedUrl = remember(url) { sanitizeArtworkUrl(url) }
     val hasRemoteUrl = cleanedUrl.isNotBlank()
     val context = LocalContext.current
     val isInitiallyCached = remember(context, cleanedUrl) {
@@ -241,9 +239,7 @@ private fun RemoteArtworkOverlay(
     onLoadSuccess: () -> Unit = {},
     onLoadError: () -> Unit = {},
 ) {
-    val cleanedUrl = remember(url) {
-        url.replace("\r", "").replace("\n", "").replace("\t", "").trim()
-    }
+    val cleanedUrl = remember(url) { sanitizeArtworkUrl(url) }
     var attemptedHttpsUpgrade by remember(cleanedUrl) { mutableStateOf(false) }
     val activeUrl = remember(cleanedUrl, attemptedHttpsUpgrade) {
         if (attemptedHttpsUpgrade && cleanedUrl.startsWith("http://", ignoreCase = true)) {
