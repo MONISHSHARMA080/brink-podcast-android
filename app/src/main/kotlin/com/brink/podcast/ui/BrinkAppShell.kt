@@ -69,6 +69,7 @@ import com.brink.podcast.ui.designsystem.liquid.NowPlayingEnterTransition
 import com.brink.podcast.ui.designsystem.liquid.NowPlayingExitTransition
 import com.brink.podcast.ui.designsystem.theme.LocalBrinkColors
 import com.brink.podcast.ui.designsystem.theme.LocalLiquidGlassLevel
+import com.brink.podcast.ui.home.ContinueListeningScreen
 import com.brink.podcast.ui.home.HomeScreen
 import com.brink.podcast.ui.library.EpisodeDetailScreen
 import com.brink.podcast.ui.library.LibraryScreen
@@ -267,10 +268,24 @@ fun BrinkAppShell(
                                         navigateTo(BrinkRoute.EpisodeDetail(episodeId))
                                     },
                                     onOpenLibrary = { selectTab(BrinkRoute.Library) },
+                                    onOpenContinueListening = { navigateTo(BrinkRoute.ContinueListening) },
                                     onOpenSearch = { selectTab(BrinkRoute.Search) },
                                     bottomContentPadding = bottomPadding,
                                 )
                             }
+                        }
+
+                        entry<BrinkRoute.ContinueListening> {
+                            ContinueListeningScreen(
+                                onBack = ::navigateBack,
+                                onOpenPodcast = { podcastId ->
+                                    navigateTo(BrinkRoute.PodcastDetail(podcastId))
+                                },
+                                onOpenEpisode = { episodeId ->
+                                    navigateTo(BrinkRoute.EpisodeDetail(episodeId))
+                                },
+                                bottomContentPadding = bottomPadding,
+                            )
                         }
 
                         entry<BrinkRoute.Library> {

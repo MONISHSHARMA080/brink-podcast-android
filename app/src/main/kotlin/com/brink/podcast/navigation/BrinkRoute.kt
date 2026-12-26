@@ -10,6 +10,9 @@ sealed interface BrinkRoute : NavKey {
     data object Home : BrinkRoute
 
     @Serializable
+    data object ContinueListening : BrinkRoute
+
+    @Serializable
     data object Library : BrinkRoute
 
     @Serializable

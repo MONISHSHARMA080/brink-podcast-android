@@ -87,7 +87,7 @@ internal fun ContinueListeningSection(
     episodes: List<Episode>,
     onOpenEpisode: (String) -> Unit,
     onPlayEpisode: (Episode) -> Unit,
-    onOpenLibrary: () -> Unit,
+    onSeeAll: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     if (episodes.isEmpty()) return
@@ -108,7 +108,14 @@ internal fun ContinueListeningSection(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp),
+                .padding(horizontal = 12.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .clickable(
+                    role = Role.Button,
+                    onClickLabel = "See all in progress",
+                    onClick = onSeeAll,
+                )
+                .padding(horizontal = 4.dp, vertical = 4.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -117,20 +124,12 @@ internal fun ContinueListeningSection(
                 style = ContinueSectionTitleStyle,
                 color = colors.textPrimary,
             )
-            Box(
-                modifier = Modifier
-                    .size(32.dp)
-                    .clip(CircleShape)
-                    .clickable(onClick = onOpenLibrary),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-                    contentDescription = "See all in progress",
-                    tint = colors.textSecondary,
-                    modifier = Modifier.size(22.dp),
-                )
-            }
+            Icon(
+                imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                contentDescription = "See all in progress",
+                tint = colors.textSecondary,
+                modifier = Modifier.size(22.dp),
+            )
         }
 
         Spacer(Modifier.height(10.dp))

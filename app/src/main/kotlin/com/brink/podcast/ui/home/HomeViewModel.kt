@@ -146,7 +146,7 @@ private fun buildHomeUiState(
 
     return HomeUiState(
         upNextCards = upNextCards,
-        continueListening = inProgress.take(8),
+        continueListening = inProgress,
         recentReleases = allEpisodes.take(10),
         bookmarkedEpisodeIds = bookmarks.asSequence().map { it.episodeId }.toSet(),
         isRefreshing = refreshing,

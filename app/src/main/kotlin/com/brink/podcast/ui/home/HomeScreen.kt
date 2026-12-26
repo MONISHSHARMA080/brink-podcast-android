@@ -60,6 +60,7 @@ fun HomeScreen(
     onOpenPodcast: (String) -> Unit,
     onOpenEpisode: (String) -> Unit,
     onOpenLibrary: () -> Unit,
+    onOpenContinueListening: () -> Unit,
     onOpenSearch: () -> Unit,
     bottomContentPadding: PaddingValues = PaddingValues(bottom = 172.dp),
     viewModel: HomeViewModel = metroViewModel(),
@@ -71,6 +72,7 @@ fun HomeScreen(
         onOpenPodcast = onOpenPodcast,
         onOpenEpisode = onOpenEpisode,
         onOpenLibrary = onOpenLibrary,
+        onOpenContinueListening = onOpenContinueListening,
         onOpenSearch = onOpenSearch,
         onRefresh = viewModel::refreshAll,
         onPlayEpisode = viewModel::playEpisode,
@@ -93,6 +95,7 @@ internal fun HomeScreenContent(
     onEnqueueNext: (String) -> Unit,
     onDismissError: () -> Unit,
     modifier: Modifier = Modifier,
+    onOpenContinueListening: () -> Unit = onOpenLibrary,
     onToggleBookmark: (Episode) -> Unit = {},
     bottomContentPadding: PaddingValues = PaddingValues(bottom = 172.dp),
     initialHeroPage: Int = 0,
@@ -175,6 +178,7 @@ internal fun HomeScreenContent(
                         recentArtwork = recentArtwork,
                         inProgressArtwork = inProgressArtwork,
                         onOpenLibrary = onOpenLibrary,
+                        onOpenContinueListening = onOpenContinueListening,
                     )
                     Spacer(Modifier.height(16.dp))
                 }
@@ -185,7 +189,7 @@ internal fun HomeScreenContent(
                             episodes = uiState.continueListening,
                             onOpenEpisode = onOpenEpisode,
                             onPlayEpisode = onPlayEpisode,
-                            onOpenLibrary = onOpenLibrary,
+                            onSeeAll = onOpenContinueListening,
                         )
                         Spacer(Modifier.height(22.dp))
                     }
@@ -281,6 +285,7 @@ private fun HomeQuickStackRow(
     recentArtwork: Episode?,
     inProgressArtwork: Episode?,
     onOpenLibrary: () -> Unit,
+    onOpenContinueListening: () -> Unit,
 ) {
     Row(
         modifier = Modifier
@@ -299,7 +304,7 @@ private fun HomeQuickStackRow(
             title = "In Progress",
             subtitle = "$inProgressCount episodes",
             episode = inProgressArtwork,
-            onClick = onOpenLibrary,
+            onClick = onOpenContinueListening,
             modifier = Modifier.weight(1f),
         )
     }
