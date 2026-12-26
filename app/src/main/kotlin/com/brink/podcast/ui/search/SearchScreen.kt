@@ -1,5 +1,11 @@
 package com.brink.podcast.ui.search
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -102,9 +108,21 @@ fun SearchScreen(
         uiState = uiState,
         onQueryChange = viewModel::updateQuery,
         onSubmitQuery = viewModel::submitQuery,
-        onOpenPodcast = onOpenPodcast,
-        onOpenDirectoryPodcast = onOpenDirectoryPodcast,
-        onOpenEpisode = onOpenEpisode,
+        onSelectRecentSearch = viewModel::selectRecentSearch,
+        onRemoveRecentSearch = viewModel::removeRecentSearch,
+        onClearRecentSearches = viewModel::clearRecentSearches,
+        onOpenPodcast = { id ->
+            viewModel.recordCurrentSearch()
+            onOpenPodcast(id)
+        },
+        onOpenDirectoryPodcast = { podcast, localId ->
+            viewModel.recordCurrentSearch()
+            onOpenDirectoryPodcast(podcast, localId)
+        },
+        onOpenEpisode = { id ->
+            viewModel.recordCurrentSearch()
+            onOpenEpisode(id)
+        },
         onPlayEpisode = viewModel::playEpisode,
         onToggleBookmark = viewModel::toggleBookmark,
         onSubscribe = viewModel::subscribeByFeedUrl,
@@ -128,17 +146,26 @@ internal fun SearchScreenContent(
     onSubscribe: (String) -> Unit,
     onDismissBanner: () -> Unit,
     modifier: Modifier = Modifier,
+    onSelectRecentSearch: (String) -> Unit = onQueryChange,
+    onRemoveRecentSearch: (String) -> Unit = {},
+    onClearRecentSearches: () -> Unit = {},
     onToggleBookmark: (Episode) -> Unit = {},
     onSelectCountry: (ChartCountry) -> Unit = {},
     onRetryTopPodcasts: () -> Unit = {},
     onOpenChartPodcast: (ChartPodcast) -> Unit = {},
     bottomContentPadding: PaddingValues = PaddingValues(bottom = 172.dp),
+    initialSearchFocused: Boolean = false,
 ) {
     val colors = LocalBrinkColors.current
     val focusManager = LocalFocusManager.current
     val keyboardController = LocalSoftwareKeyboardController.current
+    var isSearchFocused by remember { mutableStateOf(initialSearchFocused) }
     val bannerText = uiState.errorMessage ?: uiState.statusMessage
     val trimmedQuery = uiState.query.trim()
+    val filteredRecentSearches = remember(uiState.recentSearches, trimmedQuery) {
+        filterRecentSearches(uiState.recentSearches, trimmedQuery)
+    }
+    val showRecentDropdown = isSearchFocused && !uiState.isRssUrlQuery && filteredRecentSearches.isNotEmpty()
 
     Column(
         modifier = modifier
@@ -148,13 +175,46 @@ internal fun SearchScreenContent(
         StaticSearchHeader(
             query = uiState.query,
             isSubmittingFeed = uiState.isSubmittingFeed,
+            isFocused = isSearchFocused,
+            onFocusChange = { focused -> isSearchFocused = focused },
+            onCancel = {
+                isSearchFocused = false
+                focusManager.clearFocus()
+                keyboardController?.hide()
+            },
             onQueryChange = onQueryChange,
             onSubmit = {
                 onSubmitQuery()
+                isSearchFocused = false
                 focusManager.clearFocus()
                 keyboardController?.hide()
             },
         )
+
+        AnimatedVisibility(
+            visible = showRecentDropdown,
+            enter = fadeIn(tween(150)) + expandVertically(tween(200)),
+            exit = fadeOut(tween(110)) + shrinkVertically(tween(160)),
+        ) {
+            Column {
+                RecentSearchesDropdown(
+                    recentSearches = filteredRecentSearches,
+                    showClearAll = trimmedQuery.isEmpty(),
+                    onSelectSearch = { recent ->
+                        onSelectRecentSearch(recent)
+                        isSearchFocused = false
+                        focusManager.clearFocus()
+                        keyboardController?.hide()
+                    },
+                    onFillSearch = { recent ->
+                        onQueryChange(recent)
+                    },
+                    onRemoveSearch = onRemoveRecentSearch,
+                    onClearAll = onClearRecentSearches,
+                )
+                Spacer(Modifier.height(10.dp))
+            }
+        }
 
         if (bannerText != null) {
             SearchStatusBanner(
@@ -180,6 +240,7 @@ internal fun SearchScreenContent(
                         isSubmitting = uiState.isSubmittingFeed,
                         onSubscribe = {
                             onSubscribe(trimmedQuery)
+                            isSearchFocused = false
                             focusManager.clearFocus()
                             keyboardController?.hide()
                         },
@@ -682,5 +743,16 @@ private fun LazyListScope.topPodcastsSection(
                 SearchIdlePrompt()
             }
         }
+    }
+}
+
+private fun filterRecentSearches(
+    recentSearches: List<String>,
+    trimmedQuery: String,
+): List<String> {
+    if (trimmedQuery.isEmpty()) return recentSearches
+    return recentSearches.filter { recent ->
+        recent.contains(trimmedQuery, ignoreCase = true) &&
+            !recent.equals(trimmedQuery, ignoreCase = true)
     }
 }
