@@ -2,6 +2,7 @@ package com.brink.podcast.ui.nowplaying
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.brink.podcast.data.repository.DefaultDispatcher
 import com.brink.podcast.data.repository.EpisodeRepository
 import com.brink.podcast.data.repository.QueueRepository
 import com.brink.podcast.data.repository.SettingsRepository
@@ -17,6 +18,7 @@ import dev.zacsweers.metro.ContributesIntoMap
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metrox.viewmodel.ViewModelKey
 import java.util.concurrent.ConcurrentHashMap
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -28,6 +30,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -75,6 +78,7 @@ class NowPlayingViewModel(
     private val episodeRepository: EpisodeRepository,
     private val queueRepository: QueueRepository,
     settingsRepository: SettingsRepository,
+    @DefaultDispatcher defaultDispatcher: CoroutineDispatcher,
 ) : ViewModel() {
 
     private val stageMode = MutableStateFlow(NowPlayingStageMode.Artwork)
@@ -171,7 +175,7 @@ class NowPlayingViewModel(
             skipBackwardSeconds = settings.skipBackwardSeconds,
             skipForwardSeconds = settings.skipForwardSeconds,
         )
-    }.stateIn(
+    }.flowOn(defaultDispatcher).stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000),
         initialValue = NowPlayingUiState(snapshot = playbackController.snapshot.value),
@@ -202,63 +206,77 @@ class NowPlayingViewModel(
     }
 
     fun toggleFavoriteEpisode() {
-        val episode = playbackController.snapshot.value.currentEpisode
-            ?: uiState.value.snapshot.currentEpisode
-            ?: return
-        val currentFavorite = optimisticFavorite.value
-            ?.takeIf { it.first == episode.id }
-            ?.second
-            ?: if (uiState.value.snapshot.currentEpisode?.id == episode.id) {
-                uiState.value.isFavorite
-            } else {
-                episode.isStarred
-            }
-        val nextFavorite = !currentFavorite
-        val requestSeq = ++favoriteRequestSeq
-        optimisticFavorite.value = episode.id to nextFavorite
-        viewModelScope.launch {
-            val _ = runSuspendCatching {
-                episodeRepository.ensureEpisodeStored(episode)
-                episodeRepository.toggleStarred(episode.id)
-                withTimeoutOrNull(800L) {
-                    episodeRepository.observeEpisode(episode.id).first { it?.isStarred == nextFavorite }
-                }
-            }
-            if (favoriteRequestSeq == requestSeq && optimisticFavorite.value?.first == episode.id) {
-                optimisticFavorite.value = null
-            }
+        val episode = currentEpisodeOrNull() ?: return
+        val nextFavorite = !resolveOptimisticValue(
+            flow = optimisticFavorite,
+            episodeId = episode.id,
+            uiStateValue = uiState.value.isFavorite,
+            fallback = episode.isStarred,
+        )
+        runOptimisticEpisodeToggle(
+            episode = episode,
+            nextValue = nextFavorite,
+            flow = optimisticFavorite,
+            nextSeq = { ++favoriteRequestSeq },
+            currentSeq = { favoriteRequestSeq },
+        ) {
+            episodeRepository.toggleStarred(episode.id)
+            episodeRepository.observeEpisode(episode.id).first { it?.isStarred == nextFavorite }
         }
     }
 
     fun toggleQuickBookmark() {
         val snapshot = playbackController.snapshot.value
-        val episode = snapshot.currentEpisode
-            ?: uiState.value.snapshot.currentEpisode
-            ?: return
-        val currentBookmarked = optimisticBookmark.value
-            ?.takeIf { it.first == episode.id }
-            ?.second
-            ?: if (uiState.value.snapshot.currentEpisode?.id == episode.id) {
-                uiState.value.isBookmarked
-            } else {
-                false
-            }
-        val nextBookmarked = !currentBookmarked
-        val requestSeq = ++bookmarkRequestSeq
-        optimisticBookmark.value = episode.id to nextBookmarked
+        val episode = currentEpisodeOrNull() ?: return
+        val nextBookmarked = !resolveOptimisticValue(
+            flow = optimisticBookmark,
+            episodeId = episode.id,
+            uiStateValue = uiState.value.isBookmarked,
+            fallback = false,
+        )
+        runOptimisticEpisodeToggle(
+            episode = episode,
+            nextValue = nextBookmarked,
+            flow = optimisticBookmark,
+            nextSeq = { ++bookmarkRequestSeq },
+            currentSeq = { bookmarkRequestSeq },
+        ) {
+            val added = episodeRepository.toggleBookmark(
+                episodeId = episode.id,
+                positionMs = snapshot.positionMs,
+            )
+            episodeRepository.observeBookmarks(episode.id).first { it.isNotEmpty() == added }
+        }
+    }
+
+    private fun currentEpisodeOrNull(): Episode? =
+        playbackController.snapshot.value.currentEpisode ?: uiState.value.snapshot.currentEpisode
+
+    private fun resolveOptimisticValue(
+        flow: MutableStateFlow<Pair<String, Boolean>?>,
+        episodeId: String,
+        uiStateValue: Boolean,
+        fallback: Boolean,
+    ): Boolean = flow.value?.takeIf { it.first == episodeId }?.second
+        ?: if (uiState.value.snapshot.currentEpisode?.id == episodeId) uiStateValue else fallback
+
+    private fun runOptimisticEpisodeToggle(
+        episode: Episode,
+        nextValue: Boolean,
+        flow: MutableStateFlow<Pair<String, Boolean>?>,
+        nextSeq: () -> Long,
+        currentSeq: () -> Long,
+        persistAndAwait: suspend () -> Unit,
+    ) {
+        val requestSeq = nextSeq()
+        flow.value = episode.id to nextValue
         viewModelScope.launch {
             val _ = runSuspendCatching {
                 episodeRepository.ensureEpisodeStored(episode)
-                val added = episodeRepository.toggleBookmark(
-                    episodeId = episode.id,
-                    positionMs = snapshot.positionMs,
-                )
-                withTimeoutOrNull(800L) {
-                    episodeRepository.observeBookmarks(episode.id).first { it.isNotEmpty() == added }
-                }
+                withTimeoutOrNull(800L) { persistAndAwait() }
             }
-            if (bookmarkRequestSeq == requestSeq && optimisticBookmark.value?.first == episode.id) {
-                optimisticBookmark.value = null
+            if (currentSeq() == requestSeq && flow.value?.first == episode.id) {
+                flow.value = null
             }
         }
     }

@@ -214,24 +214,11 @@ internal fun ChaptersAndBookmarksStage(
                         ),
                         color = sheetColors.inkPrimary,
                     )
-                    Box(
-                        modifier = Modifier
-                            .clip(CircleShape)
-                            .background(sheetColors.chipFill)
-                            .border(0.5.dp, sheetColors.chipBorder, CircleShape)
-                            .clickable(onClick = onAddBookmark)
-                            .padding(horizontal = 12.dp, vertical = 6.dp),
-                    ) {
-                        Text(
-                            text = "+ Add",
-                            style = TextStyle(
-                                fontSize = 12.sp,
-                                lineHeight = 15.sp,
-                                fontWeight = FontWeight.SemiBold,
-                            ),
-                            color = sheetColors.inkPrimary,
-                        )
-                    }
+                    SheetActionChip(
+                        label = "+ Add",
+                        sheetColors = sheetColors,
+                        onClick = onAddBookmark,
+                    )
                 }
             }
         }
@@ -358,21 +345,13 @@ private fun ActiveChapterCapsule(
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(3.dp)
-                    .clip(CircleShape)
-                    .background(sheetColors.progressTrack),
-            ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth(clamped)
-                        .height(3.dp)
-                        .clip(CircleShape)
-                        .background(sheetColors.progressFill),
-                )
-            }
+            BrinkInlineProgressBar(
+                progress = clamped,
+                activeColor = sheetColors.progressFill,
+                trackColor = sheetColors.progressTrack,
+                width = Dp.Unspecified,
+                height = 3.dp,
+            )
         }
         Icon(
             imageVector = Icons.Rounded.GraphicEq,
@@ -778,24 +757,39 @@ private fun UpNextSectionHeader(
             ),
             color = sheetColors.inkSecondary,
         )
-        Box(
-            modifier = Modifier
-                .clip(CircleShape)
-                .background(sheetColors.chipFill)
-                .border(0.5.dp, sheetColors.chipBorder, CircleShape)
-                .clickable(onClick = onClear)
-                .padding(horizontal = 12.dp, vertical = 5.dp),
-        ) {
-            Text(
-                text = "Clear",
-                style = TextStyle(
-                    fontSize = 12.sp,
-                    lineHeight = 15.sp,
-                    fontWeight = FontWeight.SemiBold,
-                ),
-                color = sheetColors.inkPrimary,
-            )
-        }
+        SheetActionChip(
+            label = "Clear",
+            sheetColors = sheetColors,
+            onClick = onClear,
+            verticalPadding = 5.dp,
+        )
+    }
+}
+
+@Composable
+private fun SheetActionChip(
+    label: String,
+    sheetColors: SheetChromeColors,
+    onClick: () -> Unit,
+    verticalPadding: Dp = 6.dp,
+) {
+    Box(
+        modifier = Modifier
+            .clip(CircleShape)
+            .background(sheetColors.chipFill)
+            .border(0.5.dp, sheetColors.chipBorder, CircleShape)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = verticalPadding),
+    ) {
+        Text(
+            text = label,
+            style = TextStyle(
+                fontSize = 12.sp,
+                lineHeight = 15.sp,
+                fontWeight = FontWeight.SemiBold,
+            ),
+            color = sheetColors.inkPrimary,
+        )
     }
 }
 
