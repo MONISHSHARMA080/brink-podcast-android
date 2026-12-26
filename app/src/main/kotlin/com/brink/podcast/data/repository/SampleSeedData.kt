@@ -89,7 +89,7 @@ class SampleSeedData(
 
         return listOf(
             Podcast(
-                id = stableId(ninetyNineFeed),
+                id = stablePodcastId(ninetyNineFeed),
                 feedUrl = ninetyNineFeed,
                 title = "99% Invisible",
                 author = "Roman Mars",
@@ -103,7 +103,7 @@ class SampleSeedData(
                 lastSyncedEpochMs = now,
             ),
             Podcast(
-                id = stableId(hardForkFeed),
+                id = stablePodcastId(hardForkFeed),
                 feedUrl = hardForkFeed,
                 title = "Hard Fork",
                 author = "The New York Times",
@@ -117,7 +117,7 @@ class SampleSeedData(
                 lastSyncedEpochMs = now,
             ),
             Podcast(
-                id = stableId(acquiredFeed),
+                id = stablePodcastId(acquiredFeed),
                 feedUrl = acquiredFeed,
                 title = "Acquired",
                 author = "Ben Gilbert and David Rosenthal",
@@ -140,7 +140,7 @@ class SampleSeedData(
 
         return listOf(
             Episode(
-                id = stableId("${ninetyNine.id}|sample-1"),
+                id = stablePodcastId("${ninetyNine.id}|sample-1"),
                 podcastId = ninetyNine.id,
                 podcastTitle = ninetyNine.title,
                 podcastArtworkUrl = ninetyNine.artworkUrl,
@@ -161,7 +161,7 @@ class SampleSeedData(
                 ),
             ),
             Episode(
-                id = stableId("${ninetyNine.id}|sample-2"),
+                id = stablePodcastId("${ninetyNine.id}|sample-2"),
                 podcastId = ninetyNine.id,
                 podcastTitle = ninetyNine.title,
                 podcastArtworkUrl = ninetyNine.artworkUrl,
@@ -176,7 +176,7 @@ class SampleSeedData(
                 episodeNumber = 611,
             ),
             Episode(
-                id = stableId("${hardFork.id}|sample-1"),
+                id = stablePodcastId("${hardFork.id}|sample-1"),
                 podcastId = hardFork.id,
                 podcastTitle = hardFork.title,
                 podcastArtworkUrl = hardFork.artworkUrl,
@@ -194,7 +194,7 @@ class SampleSeedData(
                 ),
             ),
             Episode(
-                id = stableId("${acquired.id}|sample-1"),
+                id = stablePodcastId("${acquired.id}|sample-1"),
                 podcastId = acquired.id,
                 podcastTitle = acquired.title,
                 podcastArtworkUrl = acquired.artworkUrl,
@@ -213,7 +213,7 @@ class SampleSeedData(
         )
     }
 
-    private fun stableId(seed: String): String =
+    private fun stablePodcastId(seed: String): String =
         UUID.nameUUIDFromBytes(seed.toByteArray(Charsets.UTF_8)).toString()
 
     private companion object {

@@ -218,16 +218,6 @@ data class BookmarkEntity(
         createdEpochMs = createdEpochMs,
     )
 
-    companion object {
-        fun fromDomain(bookmark: Bookmark): BookmarkEntity = BookmarkEntity(
-            id = bookmark.id,
-            episodeId = bookmark.episodeId,
-            positionMs = bookmark.positionMs,
-            title = bookmark.title,
-            note = bookmark.note,
-            createdEpochMs = bookmark.createdEpochMs,
-        )
-    }
 }
 
 @Entity(tableName = "playlists")

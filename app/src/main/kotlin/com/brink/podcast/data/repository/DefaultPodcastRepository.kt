@@ -62,49 +62,7 @@ class DefaultPodcastRepository(
 
     override suspend fun subscribeByFeedUrl(feedUrl: String): Result<Podcast> =
         withContext(ioDispatcher) {
-            runSuspendCatching {
-                val parsed = networkDataSource.fetchFeed(normalizeFeedUrl(feedUrl))
-                val existingPodcast = podcastDao.getPodcast(parsed.podcast.id)
-                val mergedArtworkUrl = parsed.podcast.artworkUrl.ifBlank {
-                    existingPodcast?.artworkUrl.orEmpty()
-                }
-                val mergedPodcast = parsed.podcast.copy(
-                    artworkUrl = mergedArtworkUrl,
-                    isSubscribed = true,
-                    isStarred = existingPodcast?.isStarred ?: false,
-                    customPlaybackSpeed = existingPodcast?.customPlaybackSpeed,
-                    customTrimSilence = existingPodcast?.customTrimSilence,
-                    customVoiceBoost = existingPodcast?.customVoiceBoost,
-                    introSkipSeconds = existingPodcast?.introSkipSeconds ?: 0,
-                    outroSkipSeconds = existingPodcast?.outroSkipSeconds ?: 0,
-                )
-                val existingEpisodes = episodeDao.getEpisodesForPodcast(mergedPodcast.id)
-                    .associateBy { it.id }
-
-                val mergedEpisodes = parsed.episodes.map { episode ->
-                    val existing = existingEpisodes[episode.id]
-                    val effectivePodcastArtworkUrl = episode.podcastArtworkUrl.ifBlank { mergedArtworkUrl }
-                    if (existing != null) {
-                        episode.copy(
-                            podcastArtworkUrl = effectivePodcastArtworkUrl,
-                            artworkUrl = episode.artworkUrl.ifBlank { existing.artworkUrl },
-                            localFilePath = existing.localFilePath,
-                            positionMs = existing.positionMs,
-                            isPlayed = existing.isPlayed,
-                            isStarred = existing.isStarred,
-                        )
-                    } else {
-                        episode.copy(podcastArtworkUrl = effectivePodcastArtworkUrl)
-                    }
-                }
-
-                podcastDao.upsertPodcast(PodcastEntity.fromDomain(mergedPodcast))
-                if (mergedEpisodes.isNotEmpty()) {
-                    episodeDao.upsertEpisodes(mergedEpisodes.map(EpisodeEntity::fromDomain))
-                }
-
-                mergedPodcast.copy(unplayedCount = mergedEpisodes.count { !it.isPlayed })
-            }
+            runSuspendCatching { syncFeed(feedUrl) }
         }
 
     override suspend fun refreshPodcast(podcastId: String): Result<Unit> =
@@ -114,10 +72,54 @@ class DefaultPodcastRepository(
                     ?: error("Podcast not found: $podcastId")
                 val feedUrl = podcast.feedUrl.trim()
                 if (feedUrl.isEmpty()) error("Missing RSS feed URL")
-                val _ = subscribeByFeedUrl(feedUrl).getOrThrow()
+                syncFeed(feedUrl)
                 Unit
             }
         }
+
+    private suspend fun syncFeed(feedUrl: String): Podcast {
+        val parsed = networkDataSource.fetchFeed(normalizeFeedUrl(feedUrl))
+        val existingPodcast = podcastDao.getPodcast(parsed.podcast.id)
+        val mergedArtworkUrl = parsed.podcast.artworkUrl.ifBlank {
+            existingPodcast?.artworkUrl.orEmpty()
+        }
+        val mergedPodcast = parsed.podcast.copy(
+            artworkUrl = mergedArtworkUrl,
+            isSubscribed = true,
+            isStarred = existingPodcast?.isStarred ?: false,
+            customPlaybackSpeed = existingPodcast?.customPlaybackSpeed,
+            customTrimSilence = existingPodcast?.customTrimSilence,
+            customVoiceBoost = existingPodcast?.customVoiceBoost,
+            introSkipSeconds = existingPodcast?.introSkipSeconds ?: 0,
+            outroSkipSeconds = existingPodcast?.outroSkipSeconds ?: 0,
+        )
+        val existingEpisodes = episodeDao.getEpisodesForPodcast(mergedPodcast.id)
+            .associateBy { it.id }
+
+        val mergedEpisodes = parsed.episodes.map { episode ->
+            val existing = existingEpisodes[episode.id]
+            val effectivePodcastArtworkUrl = episode.podcastArtworkUrl.ifBlank { mergedArtworkUrl }
+            if (existing != null) {
+                episode.copy(
+                    podcastArtworkUrl = effectivePodcastArtworkUrl,
+                    artworkUrl = episode.artworkUrl.ifBlank { existing.artworkUrl },
+                    localFilePath = existing.localFilePath,
+                    positionMs = existing.positionMs,
+                    isPlayed = existing.isPlayed,
+                    isStarred = existing.isStarred,
+                )
+            } else {
+                episode.copy(podcastArtworkUrl = effectivePodcastArtworkUrl)
+            }
+        }
+
+        podcastDao.upsertPodcast(PodcastEntity.fromDomain(mergedPodcast))
+        if (mergedEpisodes.isNotEmpty()) {
+            episodeDao.upsertEpisodes(mergedEpisodes.map(EpisodeEntity::fromDomain))
+        }
+
+        return mergedPodcast.copy(unplayedCount = mergedEpisodes.count { !it.isPlayed })
+    }
 
     override suspend fun refreshAllPodcasts(): Result<Unit> =
         withContext(ioDispatcher) {

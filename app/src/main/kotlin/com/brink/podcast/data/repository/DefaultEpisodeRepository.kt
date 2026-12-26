@@ -142,15 +142,7 @@ class DefaultEpisodeRepository(
         title: String,
         note: String,
     ) = withContext(ioDispatcher) {
-        val bookmark = BookmarkEntity(
-            id = UUID.randomUUID().toString(),
-            episodeId = episodeId,
-            positionMs = positionMs.coerceAtLeast(0L),
-            title = title.trim().ifBlank { "Bookmark" },
-            note = note.trim(),
-            createdEpochMs = System.currentTimeMillis(),
-        )
-        bookmarkDao.upsertBookmark(bookmark)
+        insertBookmark(episodeId = episodeId, positionMs = positionMs, title = title, note = note)
     }
 
     override suspend fun toggleBookmark(episodeId: String, positionMs: Long): Boolean =
@@ -159,20 +151,29 @@ class DefaultEpisodeRepository(
                 bookmarkDao.deleteBookmarksForEpisode(episodeId)
                 false
             } else {
-                val episodeTitle = episodeDao.getEpisode(episodeId)?.title?.trim().orEmpty()
-                bookmarkDao.upsertBookmark(
-                    BookmarkEntity(
-                        id = UUID.randomUUID().toString(),
-                        episodeId = episodeId,
-                        positionMs = positionMs.coerceAtLeast(0L),
-                        title = episodeTitle.ifBlank { "Bookmark" },
-                        note = "",
-                        createdEpochMs = System.currentTimeMillis(),
-                    ),
-                )
+                val episodeTitle = episodeDao.getEpisode(episodeId)?.title.orEmpty()
+                insertBookmark(episodeId = episodeId, positionMs = positionMs, title = episodeTitle, note = "")
                 true
             }
         }
+
+    private suspend fun insertBookmark(
+        episodeId: String,
+        positionMs: Long,
+        title: String,
+        note: String,
+    ) {
+        bookmarkDao.upsertBookmark(
+            BookmarkEntity(
+                id = UUID.randomUUID().toString(),
+                episodeId = episodeId,
+                positionMs = positionMs.coerceAtLeast(0L),
+                title = title.trim().ifBlank { "Bookmark" },
+                note = note.trim(),
+                createdEpochMs = System.currentTimeMillis(),
+            ),
+        )
+    }
 
     override suspend fun ensureEpisodeStored(episode: Episode) = withContext(ioDispatcher) {
         if (episodeDao.getEpisode(episode.id) != null) return@withContext

@@ -33,44 +33,23 @@ class DefaultQueueRepository(
             .map { rows -> rows.map { it.toDomain() } }
             .flowOn(ioDispatcher)
 
-    override suspend fun enqueueNext(episodeId: String) = withContext(ioDispatcher) {
-        mutex.withLock {
-            val current = queueDao.getQueueItems()
-                .map { it.episodeId }
-                .filterNot { it == episodeId }
-            val updated = listOf(episodeId) + current
-            queueDao.replaceQueue(updated.toQueueEntities())
-        }
-    }
+    override suspend fun enqueueNext(episodeId: String) = enqueue(episodeId, prepend = true)
 
-    override suspend fun enqueueLast(episodeId: String) = withContext(ioDispatcher) {
+    override suspend fun enqueueLast(episodeId: String) = enqueue(episodeId, prepend = false)
+
+    private suspend fun enqueue(episodeId: String, prepend: Boolean) = withContext(ioDispatcher) {
         mutex.withLock {
             val current = queueDao.getQueueItems()
                 .map { it.episodeId }
                 .filterNot { it == episodeId }
-            val updated = current + episodeId
+            val updated = if (prepend) listOf(episodeId) + current else current + episodeId
             queueDao.replaceQueue(updated.toQueueEntities())
         }
     }
 
     override suspend fun removeFromQueue(episodeId: String) = withContext(ioDispatcher) {
         mutex.withLock {
-            val updated = queueDao.getQueueItems()
-                .map { it.episodeId }
-                .filterNot { it == episodeId }
-            queueDao.replaceQueue(updated.toQueueEntities())
-        }
-    }
-
-    override suspend fun moveQueueItem(fromIndex: Int, toIndex: Int) = withContext(ioDispatcher) {
-        mutex.withLock {
-            val current = queueDao.getQueueItems().map { it.episodeId }.toMutableList()
-            if (fromIndex !in current.indices || toIndex !in current.indices || fromIndex == toIndex) {
-                return@withLock
-            }
-            val item = current.removeAt(fromIndex)
-            current.add(toIndex, item)
-            queueDao.replaceQueue(current.toQueueEntities())
+            queueDao.deleteByEpisodeId(episodeId)
         }
     }
 
