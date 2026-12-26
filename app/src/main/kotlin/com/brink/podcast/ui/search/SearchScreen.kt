@@ -75,7 +75,6 @@ import com.brink.podcast.ui.designsystem.liquid.LiquidGlassDropdownMenu
 import com.brink.podcast.ui.designsystem.liquid.LiquidGlassMenuItem
 import com.brink.podcast.ui.designsystem.theme.LocalBrinkColors
 import dev.zacsweers.metrox.viewmodel.metroViewModel
-import kotlinx.coroutines.delay
 
 private val SearchResultCardShape = RoundedCornerShape(16.dp)
 private val RssSubscribeCardShape = RoundedCornerShape(18.dp)
@@ -94,13 +93,6 @@ fun SearchScreen(
     LaunchedEffect(viewModel) {
         viewModel.navigationEvents.collect { event ->
             latestOnOpenDirectoryPodcast(event.podcast, event.localPodcastId)
-        }
-    }
-
-    LaunchedEffect(uiState.statusMessage, uiState.errorMessage) {
-        if (uiState.statusMessage != null && uiState.errorMessage == null) {
-            delay(2_600L)
-            viewModel.dismissBanner()
         }
     }
 
