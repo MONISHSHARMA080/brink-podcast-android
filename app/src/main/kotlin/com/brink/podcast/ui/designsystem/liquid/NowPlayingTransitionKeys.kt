@@ -165,7 +165,7 @@ fun Modifier.scaleLookaheadSurfaceToFillBounds(
     }
 }
 
-private fun smoothstep(t: Float): Float {
+internal fun smoothstep(t: Float): Float {
     val clamped = t.coerceIn(0f, 1f)
     return clamped * clamped * (3f - 2f * clamped)
 }
@@ -209,14 +209,12 @@ fun Modifier.optionalSharedBounds(
     placeholderSize: SharedTransitionScope.PlaceholderSize = SharedTransitionScope.PlaceholderSize.ContentSize,
     renderInOverlayDuringTransition: Boolean = true,
     zIndexInOverlay: Float = 0f,
-    clipShape: Shape? = null,
     overlayClip: SharedTransitionScope.OverlayClip? = null,
 ): Modifier {
     if (sharedTransitionScope == null || animatedVisibilityScope == null) return this
     return with(sharedTransitionScope) {
         val sharedState = rememberSharedContentState(key = key)
-        val resolvedClip = overlayClip ?: clipShape?.let { OverlayClip(it) }
-        if (resolvedClip != null) {
+        if (overlayClip != null) {
             this@optionalSharedBounds.sharedBounds(
                 sharedContentState = sharedState,
                 animatedVisibilityScope = animatedVisibilityScope,
@@ -227,7 +225,7 @@ fun Modifier.optionalSharedBounds(
                 placeholderSize = placeholderSize,
                 renderInOverlayDuringTransition = renderInOverlayDuringTransition,
                 zIndexInOverlay = zIndexInOverlay,
-                clipInOverlayDuringTransition = resolvedClip,
+                clipInOverlayDuringTransition = overlayClip,
             )
         } else {
             this@optionalSharedBounds.sharedBounds(
@@ -255,14 +253,12 @@ fun Modifier.optionalSharedElement(
     placeholderSize: SharedTransitionScope.PlaceholderSize = SharedTransitionScope.PlaceholderSize.ContentSize,
     renderInOverlayDuringTransition: Boolean = true,
     zIndexInOverlay: Float = 0f,
-    clipShape: Shape? = null,
     overlayClip: SharedTransitionScope.OverlayClip? = null,
 ): Modifier {
     if (sharedTransitionScope == null || animatedVisibilityScope == null) return this
     return with(sharedTransitionScope) {
         val sharedState = rememberSharedContentState(key = key)
-        val resolvedClip = overlayClip ?: clipShape?.let { OverlayClip(it) }
-        if (resolvedClip != null) {
+        if (overlayClip != null) {
             this@optionalSharedElement.sharedElement(
                 sharedContentState = sharedState,
                 animatedVisibilityScope = animatedVisibilityScope,
@@ -270,7 +266,7 @@ fun Modifier.optionalSharedElement(
                 placeholderSize = placeholderSize,
                 renderInOverlayDuringTransition = renderInOverlayDuringTransition,
                 zIndexInOverlay = zIndexInOverlay,
-                clipInOverlayDuringTransition = resolvedClip,
+                clipInOverlayDuringTransition = overlayClip,
             )
         } else {
             this@optionalSharedElement.sharedElement(

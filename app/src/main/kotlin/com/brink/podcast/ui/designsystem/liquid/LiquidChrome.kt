@@ -57,7 +57,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -133,7 +132,6 @@ fun LiquidGlassSurface(
     tintOverride: Color? = null,
     isDarkOverride: Boolean? = null,
     contentColor: Color = LocalBrinkColors.current.textPrimary,
-    bypassBackdrop: Boolean = false,
     includeShadow: Boolean = true,
     blurRadiusOverride: Dp? = null,
     content: @Composable BoxScope.() -> Unit,
@@ -184,7 +182,6 @@ fun LiquidGlassSurface(
     }
 
     val glassModifier = if (
-        !bypassBackdrop &&
         tokens.useBackdropShader &&
         Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
     ) {
@@ -205,7 +202,7 @@ fun LiquidGlassSurface(
             fallbackFillColor = fallbackFillColor,
             fallbackRim = hoistedFallbackRim,
             isDark = isDark,
-            includeShadow = !bypassBackdrop && includeShadow,
+            includeShadow = includeShadow,
         )
     }
 
@@ -301,7 +298,6 @@ fun LiquidGlassCircleButton(
     glassinessOverride: Float? = null,
     size: Dp = 44.dp,
     iconSize: Dp = 20.dp,
-    bypassBackdrop: Boolean = false,
 ) {
     LiquidGlassSurface(
         backdrop = backdrop,
@@ -309,7 +305,6 @@ fun LiquidGlassCircleButton(
         glassinessOverride = glassinessOverride,
         tintOverride = tintSurfaceOverride,
         contentColor = tint,
-        bypassBackdrop = bypassBackdrop,
         modifier = modifier.size(size),
     ) {
         Box(
@@ -582,7 +577,6 @@ private fun <T> LiquidBottomTabPill(
     selectedRoute: T,
     onSelectRoute: (T) -> Unit,
     modifier: Modifier = Modifier,
-    bypassBackdrop: Boolean = false,
 ) {
     val isDark = LocalIsDarkTheme.current
     val colors = LocalBrinkColors.current
@@ -590,7 +584,6 @@ private fun <T> LiquidBottomTabPill(
     LiquidGlassSurface(
         backdrop = backdrop,
         shape = CircleShape,
-        bypassBackdrop = bypassBackdrop,
         modifier = modifier.height(60.dp),
     ) {
         Row(
@@ -674,7 +667,6 @@ fun LiquidMiniPlayer(
     val isPlaying = snapshot.status == PlaybackStatus.Playing
     val currentOnSkipForward by rememberUpdatedState(onSkipForward)
     val currentOnSkipBackward by rememberUpdatedState(onSkipBackward)
-    var dragAccumulated by remember { mutableFloatStateOf(0f) }
 
     val windowSize = LocalWindowInfo.current.containerSize
     val density = LocalDensity.current
@@ -735,6 +727,7 @@ fun LiquidMiniPlayer(
                     .fillMaxSize()
                     .clip(MiniPlayerShape)
                     .pointerInput(Unit) {
+                        var dragAccumulated = 0f
                         detectHorizontalDragGestures(
                             onDragStart = { dragAccumulated = 0f },
                             onHorizontalDrag = { _, dragAmount -> dragAccumulated += dragAmount },
