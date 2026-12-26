@@ -42,12 +42,12 @@ import androidx.compose.ui.unit.sp
 import com.brink.podcast.ui.designsystem.theme.LocalBrinkColors
 import com.brink.podcast.ui.designsystem.theme.tabularTextStyle
 
-private val SettingsGroupShape = RoundedCornerShape(20.dp)
+private val SettingsGroupShape = RoundedCornerShape(24.dp)
 private val SettingsSectionTitleStyle = TextStyle(
-    fontSize = 12.sp,
-    lineHeight = 15.sp,
+    fontSize = 13.sp,
+    lineHeight = 17.sp,
     fontWeight = FontWeight.SemiBold,
-    letterSpacing = 0.6.sp,
+    letterSpacing = 0.sp,
 )
 private val SettingsPillValueStyle = TextStyle(
     fontSize = 13.sp,
@@ -72,7 +72,7 @@ internal fun SettingsSectionGroup(
         Text(
             text = title,
             style = SettingsSectionTitleStyle,
-            color = colors.textPrimary.copy(alpha = 0.55f),
+            color = colors.textSecondary,
             modifier = Modifier.padding(horizontal = 12.dp),
         )
         Surface(
