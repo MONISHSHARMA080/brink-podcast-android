@@ -357,7 +357,7 @@ internal fun NowPlayingSheetContent(
 
         if (showModalBackdropStage) {
             LiquidSheetScrim(
-                alpha = backdropMotion.scrimAlpha,
+                alphaProvider = { backdropMotion.scrimAlpha },
                 dismissible = isStageModalOpen,
                 onDismiss = { onSetStageMode(NowPlayingStageMode.Artwork) },
             )

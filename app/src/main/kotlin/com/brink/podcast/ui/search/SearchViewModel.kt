@@ -14,6 +14,8 @@ import com.brink.podcast.model.Episode
 import com.brink.podcast.model.Podcast
 import com.brink.podcast.model.normalizeFeedUrl
 import com.brink.podcast.playback.PodcastPlaybackController
+import com.brink.podcast.ui.library.StatusBannerController
+import com.brink.podcast.ui.library.StatusBannerMessage
 import dev.zacsweers.metro.ContributesIntoMap
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metrox.viewmodel.ViewModelKey
@@ -80,8 +82,7 @@ class SearchViewModel(
     private val directoryResults = MutableStateFlow<List<DirectoryPodcast>>(emptyList())
     private val isSearchingDirectory = MutableStateFlow(false)
     private val isSubmittingFeed = MutableStateFlow(false)
-    private val statusMessage = MutableStateFlow<String?>(null)
-    private val errorMessage = MutableStateFlow<String?>(null)
+    private val statusBanner = StatusBannerController(viewModelScope, infoDurationMs = 2_600L)
     private val selectedCountry = MutableStateFlow(ChartCountry.fromCountryCode(Locale.getDefault().country))
     private val topPodcasts = MutableStateFlow<List<ChartPodcast>>(emptyList())
     private val isLoadingTopPodcasts = MutableStateFlow(false)
@@ -133,8 +134,8 @@ class SearchViewModel(
         query,
         libraryFlow,
         directoryResults,
-        combine(isSearchingDirectory, isSubmittingFeed, statusMessage, errorMessage) { s, sub, msg, err ->
-            SearchStatusSnapshot(s, sub, msg, err)
+        combine(isSearchingDirectory, isSubmittingFeed, statusBanner.state) { s, sub, banner ->
+            SearchStatusSnapshot(s, sub, banner)
         },
         topChartsFlow,
     ) { currentQuery, library, directory, status, charts ->
@@ -169,8 +170,8 @@ class SearchViewModel(
             directoryResults = directory,
             isSearchingDirectory = status.isSearchingDirectory,
             isSubmittingFeed = status.isSubmittingFeed,
-            statusMessage = status.statusMessage,
-            errorMessage = status.errorMessage,
+            statusMessage = status.banner?.takeUnless { it.isError }?.text,
+            errorMessage = status.banner?.takeIf { it.isError }?.text,
             selectedCountry = charts.selectedCountry,
             topPodcasts = charts.topPodcasts,
             isLoadingTopPodcasts = charts.isLoadingTopPodcasts,
@@ -204,7 +205,7 @@ class SearchViewModel(
         if (resolvingAppleId.value != null) return
         viewModelScope.launch {
             resolvingAppleId.value = item.appleId
-            errorMessage.value = null
+            statusBanner.dismiss()
             podcastRepository.lookupPodcastById(item.appleId)
                 .onSuccess { directoryPodcast ->
                     val localId = uiState.value.subscribedPodcastIdsByFeedUrl[
@@ -218,7 +219,7 @@ class SearchViewModel(
                     )
                 }
                 .onFailure { error ->
-                    errorMessage.value = error.message ?: "Could not open ${item.title}"
+                    statusBanner.show(error.message ?: "Could not open ${item.title}", isError = true, autoDismiss = false)
                 }
             resolvingAppleId.value = null
         }
@@ -242,7 +243,7 @@ class SearchViewModel(
 
     fun updateQuery(newQuery: String) {
         query.value = newQuery
-        errorMessage.value = null
+        statusBanner.dismiss()
         val trimmed = newQuery.trim()
         if (trimmed.isHttpUrl()) {
             directorySearchJob?.cancel()
@@ -267,7 +268,7 @@ class SearchViewModel(
         val cleaned = recentQuery.trim()
         if (cleaned.isEmpty()) return
         query.value = cleaned
-        errorMessage.value = null
+        statusBanner.dismiss()
         recordSearch(cleaned)
         scheduleDirectorySearch(cleaned, immediate = true)
     }
@@ -298,22 +299,21 @@ class SearchViewModel(
     fun subscribeByFeedUrl(feedUrl: String) {
         val cleaned = feedUrl.trim()
         if (cleaned.isEmpty()) {
-            errorMessage.value = "Enter a valid RSS feed URL"
+            statusBanner.show("Enter a valid RSS feed URL", isError = true, autoDismiss = false)
             return
         }
         viewModelScope.launch {
             isSubmittingFeed.value = true
-            errorMessage.value = null
-            statusMessage.value = null
+            statusBanner.dismiss()
             podcastRepository.subscribeByFeedUrl(cleaned)
                 .onSuccess { podcast ->
-                    statusMessage.value = "Subscribed to ${podcast.title}"
+                    statusBanner.show("Subscribed to ${podcast.title}")
                     if (query.value.trim() == cleaned) {
                         query.value = ""
                     }
                 }
                 .onFailure { error ->
-                    errorMessage.value = error.message ?: "Could not subscribe to RSS feed"
+                    statusBanner.show(error.message ?: "Could not subscribe to RSS feed", isError = true, autoDismiss = false)
                 }
             isSubmittingFeed.value = false
         }
@@ -329,10 +329,7 @@ class SearchViewModel(
         }
     }
 
-    fun dismissBanner() {
-        statusMessage.value = null
-        errorMessage.value = null
-    }
+    fun dismissBanner() = statusBanner.dismiss()
 
     private fun scheduleDirectorySearch(rawQuery: String, immediate: Boolean = false) {
         directorySearchJob?.cancel()
@@ -345,13 +342,13 @@ class SearchViewModel(
         directorySearchJob = viewModelScope.launch {
             if (!immediate) delay(320L)
             isSearchingDirectory.value = true
-            errorMessage.value = null
+            statusBanner.dismiss()
             podcastRepository.searchDirectory(trimmed)
                 .onSuccess { results ->
                     directoryResults.value = results.distinctBy { normalizeFeedUrl(it.feedUrl) }
                 }
                 .onFailure { error ->
-                    errorMessage.value = error.message ?: "Directory search failed"
+                    statusBanner.show(error.message ?: "Directory search failed", isError = true, autoDismiss = false)
                 }
             isSearchingDirectory.value = false
         }
@@ -371,8 +368,7 @@ private data class LibrarySearchSnapshot(
 private data class SearchStatusSnapshot(
     val isSearchingDirectory: Boolean,
     val isSubmittingFeed: Boolean,
-    val statusMessage: String?,
-    val errorMessage: String?,
+    val banner: StatusBannerMessage?,
 )
 
 private data class TopChartsSnapshot(
