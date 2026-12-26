@@ -3,10 +3,12 @@ package com.brink.podcast.ui.library
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.brink.podcast.data.repository.EpisodeRepository
+import com.brink.podcast.data.repository.PlaylistRepository
 import com.brink.podcast.data.repository.QueueRepository
 import com.brink.podcast.model.AppScope
 import com.brink.podcast.model.Bookmark
 import com.brink.podcast.model.Episode
+import com.brink.podcast.model.Playlist
 import com.brink.podcast.playback.PodcastPlaybackController
 import dev.zacsweers.metro.ContributesIntoMap
 import dev.zacsweers.metro.Inject
@@ -27,6 +29,7 @@ import kotlinx.coroutines.launch
 data class EpisodeDetailUiState(
     val episode: Episode? = null,
     val bookmarks: List<Bookmark> = emptyList(),
+    val playlists: List<Playlist> = emptyList(),
     val isDownloading: Boolean = false,
     val downloadFailureTick: Int = 0,
     val statusMessage: String? = null,
@@ -40,6 +43,7 @@ data class EpisodeDetailUiState(
 class EpisodeDetailViewModel(
     private val episodeRepository: EpisodeRepository,
     private val queueRepository: QueueRepository,
+    private val playlistRepository: PlaylistRepository,
     private val playbackController: PodcastPlaybackController,
 ) : ViewModel() {
 
@@ -61,14 +65,18 @@ class EpisodeDetailViewModel(
             }
             combine(
                 resolvedEpisodeFlow,
-                episodeRepository.observeBookmarks(episodeId),
+                combine(
+                    episodeRepository.observeBookmarks(episodeId),
+                    playlistRepository.observePlaylists(),
+                ) { bookmarks, playlists -> bookmarks to playlists },
                 episodeRepository.downloadingEpisodeIds,
                 downloadFailureTicks,
                 statusBanner.state,
-            ) { episode, bookmarks, downloadingIds, failureTicks, status ->
+            ) { episode, bookmarksAndPlaylists, downloadingIds, failureTicks, status ->
                 EpisodeDetailUiState(
                     episode = episode,
-                    bookmarks = bookmarks,
+                    bookmarks = bookmarksAndPlaylists.first,
+                    playlists = bookmarksAndPlaylists.second,
                     isDownloading = episodeId in downloadingIds,
                     downloadFailureTick = failureTicks[episodeId] ?: 0,
                     statusMessage = status?.text,
@@ -198,6 +206,25 @@ class EpisodeDetailViewModel(
     fun deleteBookmark(bookmarkId: String) {
         viewModelScope.launch {
             episodeRepository.deleteBookmark(bookmarkId)
+        }
+    }
+
+    fun addEpisodeToPlaylist(playlistId: String) {
+        storeAndAddToPlaylist { playlistId }
+    }
+
+    fun createPlaylistAndAddEpisode(name: String) {
+        val trimmed = name.trim()
+        if (trimmed.isEmpty()) return
+        storeAndAddToPlaylist { playlistRepository.createPlaylist(trimmed).id }
+    }
+
+    private fun storeAndAddToPlaylist(resolvePlaylistId: suspend () -> String) {
+        val episode = uiState.value.episode ?: return
+        viewModelScope.launch {
+            episodeRepository.ensureEpisodeStored(episode)
+            playlistRepository.addEpisodeToPlaylist(resolvePlaylistId(), episode.id)
+            statusBanner.show("Added to playlist")
         }
     }
 

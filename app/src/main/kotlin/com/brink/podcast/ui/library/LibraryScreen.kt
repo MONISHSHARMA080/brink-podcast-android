@@ -120,6 +120,8 @@ fun LibraryScreen(
         onPlayEpisode = viewModel::playEpisode,
         onEnqueueNext = viewModel::enqueueNext,
         onToggleBookmark = viewModel::toggleBookmark,
+        onToggleStarred = viewModel::toggleStarred,
+        onTogglePlayed = viewModel::togglePlayed,
         onSelectPlaylist = viewModel::selectPlaylist,
         onCreatePlaylist = viewModel::createPlaylist,
         onCreatePlaylistAndAddEpisode = viewModel::createPlaylistAndAddEpisode,
@@ -148,6 +150,8 @@ internal fun LibraryScreenContent(
     onDismissError: () -> Unit,
     modifier: Modifier = Modifier,
     onToggleBookmark: (Episode) -> Unit = {},
+    onToggleStarred: (Episode) -> Unit = {},
+    onTogglePlayed: (Episode) -> Unit = {},
     onSelectPlaylist: (String?) -> Unit = {},
     onCreatePlaylist: (String) -> Unit = {},
     onCreatePlaylistAndAddEpisode: (String, String) -> Unit = { _, _ -> },
@@ -377,6 +381,8 @@ internal fun LibraryScreenContent(
                             onPlay = { onPlayEpisode(episode) },
                             onEnqueueNext = { onEnqueueNext(episode.id) },
                             onToggleBookmark = { onToggleBookmark(episode) },
+                            onToggleStar = { onToggleStarred(episode) },
+                            onTogglePlayed = { onTogglePlayed(episode) },
                             onAddToPlaylist = { addToPlaylistEpisodeId = episode.id },
                         )
                     }

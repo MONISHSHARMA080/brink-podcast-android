@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -49,6 +50,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.brink.podcast.model.Episode
 import com.brink.podcast.ui.designsystem.components.ArtworkImage
 import com.brink.podcast.ui.designsystem.components.BrinkEpisodeCard
+import com.brink.podcast.ui.designsystem.components.SeamlessArtworkTopOffset
 import com.brink.podcast.ui.designsystem.liquid.LiquidGlassPullToRefreshBox
 import com.brink.podcast.ui.designsystem.theme.LocalBrinkColors
 import com.brink.podcast.ui.designsystem.theme.LocalIsDarkTheme
@@ -112,7 +114,13 @@ internal fun HomeScreenContent(
     val containerSize = LocalWindowInfo.current.containerSize
     val maxWidth = with(density) { containerSize.width.toDp() }
     val maxHeight = with(density) { containerSize.height.toDp() }
-    val heroStageHeight = (maxWidth + 212.dp).coerceIn(528.dp, (maxHeight * 0.70f).coerceAtLeast(528.dp))
+    val topSafePadding = WindowInsets.safeDrawing.only(WindowInsetsSides.Top)
+        .asPaddingValues()
+        .calculateTopPadding()
+    val artworkTop = topSafePadding + SeamlessArtworkTopOffset
+    val minStageHeight = minOf(560.dp, maxHeight * 0.85f)
+    val heroStageHeight = (artworkTop + maxWidth + 188.dp)
+        .coerceIn(minStageHeight, (maxHeight * 0.74f).coerceAtLeast(minStageHeight))
     val listState = rememberLazyListState()
 
     Box(
@@ -139,6 +147,7 @@ internal fun HomeScreenContent(
                             bookmarkedEpisodeIds = uiState.bookmarkedEpisodeIds,
                             pagerState = pagerState,
                             stageHeight = heroStageHeight,
+                            artworkTop = artworkTop,
                             onOpenEpisode = onOpenEpisode,
                             onOpenPodcast = onOpenPodcast,
                             onPlayEpisode = onPlayEpisode,

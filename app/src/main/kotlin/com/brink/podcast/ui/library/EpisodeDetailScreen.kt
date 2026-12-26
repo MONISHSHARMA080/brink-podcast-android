@@ -28,18 +28,11 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
-import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
-import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.BookmarkAdd
-import androidx.compose.material.icons.rounded.BookmarkBorder
-import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.Share
-import androidx.compose.material.icons.rounded.Star
-import androidx.compose.material.icons.rounded.StarOutline
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -49,6 +42,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -67,6 +61,8 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.brink.podcast.model.Bookmark
 import com.brink.podcast.model.Chapter
+import com.brink.podcast.model.Playlist
+import com.brink.podcast.ui.designsystem.components.EpisodeOverflowMenuItems
 import com.brink.podcast.ui.designsystem.components.LiquidDownloadButton
 import com.brink.podcast.ui.designsystem.components.SeamlessArtworkHero
 import com.brink.podcast.ui.designsystem.components.SystemPlatformActions
@@ -78,7 +74,7 @@ import com.brink.podcast.ui.designsystem.components.rememberArtworkCanvasPalette
 import com.brink.podcast.ui.designsystem.liquid.LiquidGlassCanvasCircleButton
 import com.brink.podcast.ui.designsystem.liquid.resolveCanvasTopBarAppearance
 import com.brink.podcast.ui.designsystem.liquid.LiquidGlassDropdownMenu
-import com.brink.podcast.ui.designsystem.liquid.LiquidGlassMenuItem
+import com.brink.podcast.ui.designsystem.liquid.liquidMenuTriggerMorph
 import com.brink.podcast.ui.designsystem.liquid.LiquidGlassSurface
 import com.brink.podcast.ui.designsystem.liquid.LiquidGlassTokens
 import com.brink.podcast.ui.designsystem.theme.BrinkDestructive
@@ -117,6 +113,8 @@ fun EpisodeDetailScreen(
         onToggleBookmark = viewModel::toggleBookmark,
         onAddQuickBookmark = viewModel::addQuickBookmark,
         onDeleteBookmark = viewModel::deleteBookmark,
+        onAddEpisodeToPlaylist = viewModel::addEpisodeToPlaylist,
+        onCreatePlaylistAndAddEpisode = viewModel::createPlaylistAndAddEpisode,
         onDismissStatus = viewModel::dismissStatus,
         bottomContentPadding = bottomContentPadding,
     )
@@ -136,12 +134,15 @@ internal fun EpisodeDetailContent(
     onToggleBookmark: () -> Unit,
     onAddQuickBookmark: () -> Unit,
     onDeleteBookmark: (String) -> Unit,
+    onAddEpisodeToPlaylist: (String) -> Unit = {},
+    onCreatePlaylistAndAddEpisode: (String) -> Unit = {},
     onDismissStatus: () -> Unit = {},
     bottomContentPadding: PaddingValues = PaddingValues(bottom = 148.dp),
 ) {
     val context = LocalContext.current
     val episode = uiState.episode
     var showMoreMenu by remember { mutableStateOf(false) }
+    var showAddToPlaylistDialog by rememberSaveable { mutableStateOf(false) }
 
     val palette = rememberArtworkCanvasPalette(
         artworkUrl = episode?.effectiveArtworkUrl,
@@ -398,7 +399,16 @@ internal fun EpisodeDetailContent(
             onTogglePlayed = onTogglePlayed,
             onShare = { episode?.let { SystemPlatformActions.shareEpisode(context, it) } },
             onToggleBookmark = onToggleBookmark,
+            onAddToPlaylist = { showAddToPlaylistDialog = true },
             modifier = Modifier.align(Alignment.TopCenter),
+        )
+
+        EpisodeDetailPlaylistDialogHost(
+            visible = showAddToPlaylistDialog && episode != null,
+            playlists = uiState.playlists,
+            onDismiss = { showAddToPlaylistDialog = false },
+            onSelectPlaylist = onAddEpisodeToPlaylist,
+            onCreateAndAdd = onCreatePlaylistAndAddEpisode,
         )
 
         uiState.statusMessage?.let { message ->
@@ -513,6 +523,7 @@ private fun EpisodeTopFloatingBar(
     onTogglePlayed: () -> Unit,
     onShare: () -> Unit,
     onToggleBookmark: () -> Unit,
+    onAddToPlaylist: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Row(
@@ -570,57 +581,29 @@ private fun EpisodeTopFloatingBar(
                     contentDescription = "More episode options",
                     isLightCanvas = isLightCanvas,
                     onClick = { onShowMoreMenuChange(true) },
-                            tint = inkColor,
+                    tint = inkColor,
                     size = 40.dp,
                     iconSize = 20.dp,
+                    modifier = Modifier.liquidMenuTriggerMorph(expanded = showMoreMenu),
                 )
 
-                if (showMoreMenu) {
-                    LiquidGlassDropdownMenu(
-                        expanded = true,
-                        onDismissRequest = { onShowMoreMenuChange(false) },
-                    ) {
-                        LiquidGlassMenuItem(
-                            text = "Play Next",
-                            icon = Icons.AutoMirrored.Rounded.PlaylistAdd,
-                            onClick = {
-                                onShowMoreMenuChange(false)
-                                onEnqueueNext()
-                            },
-                        )
-                        LiquidGlassMenuItem(
-                            text = if (isStarred) "Unstar Episode" else "Star Episode",
-                            icon = if (isStarred) Icons.Rounded.Star else Icons.Rounded.StarOutline,
-                            onClick = {
-                                onShowMoreMenuChange(false)
-                                onToggleStarred()
-                            },
-                        )
-                        LiquidGlassMenuItem(
-                            text = if (isPlayed) "Mark Unplayed" else "Mark Played",
-                            icon = Icons.Rounded.CheckCircle,
-                            onClick = {
-                                onShowMoreMenuChange(false)
-                                onTogglePlayed()
-                            },
-                        )
-                        LiquidGlassMenuItem(
-                            text = "Share Episode",
-                            icon = Icons.Rounded.Share,
-                            onClick = {
-                                onShowMoreMenuChange(false)
-                                onShare()
-                            },
-                        )
-                        LiquidGlassMenuItem(
-                            text = if (isBookmarked) "Remove Bookmark" else "Bookmark",
-                            icon = if (isBookmarked) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder,
-                            onClick = {
-                                onShowMoreMenuChange(false)
-                                onToggleBookmark()
-                            },
-                        )
-                    }
+                LiquidGlassDropdownMenu(
+                    expanded = showMoreMenu,
+                    onDismissRequest = { onShowMoreMenuChange(false) },
+                ) {
+                    EpisodeOverflowMenuItems(
+                        isStarred = isStarred,
+                        isPlayed = isPlayed,
+                        isBookmarked = isBookmarked,
+                        isDownloaded = isDownloaded,
+                        onDismiss = { onShowMoreMenuChange(false) },
+                        onEnqueueNext = onEnqueueNext,
+                        onToggleBookmark = onToggleBookmark,
+                        onAddToPlaylist = onAddToPlaylist,
+                        onToggleStar = onToggleStarred,
+                        onTogglePlayed = onTogglePlayed,
+                        onShare = onShare,
+                    )
                 }
             }
         }
@@ -721,4 +704,27 @@ private fun FullBleedBookmarkRow(
             )
         }
     }
+}
+
+@Composable
+private fun EpisodeDetailPlaylistDialogHost(
+    visible: Boolean,
+    playlists: List<Playlist>,
+    onDismiss: () -> Unit,
+    onSelectPlaylist: (String) -> Unit,
+    onCreateAndAdd: (String) -> Unit,
+) {
+    if (!visible) return
+    AddToPlaylistDialog(
+        playlists = playlists,
+        onDismiss = onDismiss,
+        onSelectPlaylist = { playlistId ->
+            onSelectPlaylist(playlistId)
+            onDismiss()
+        },
+        onCreateAndAdd = { name ->
+            onCreateAndAdd(name)
+            onDismiss()
+        },
+    )
 }

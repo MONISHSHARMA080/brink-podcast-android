@@ -78,6 +78,7 @@ import com.brink.podcast.ui.designsystem.components.formatDuration
 import com.brink.podcast.ui.designsystem.liquid.LiquidGlassCanvasCircleButton
 import com.brink.podcast.ui.designsystem.liquid.LiquidGlassDropdownMenu
 import com.brink.podcast.ui.designsystem.liquid.LiquidGlassMenuItem
+import com.brink.podcast.ui.designsystem.liquid.liquidMenuTriggerMorph
 import com.brink.podcast.ui.designsystem.liquid.LiquidGlassSurface
 import com.brink.podcast.ui.designsystem.theme.LocalBrinkColors
 import com.brink.podcast.ui.designsystem.theme.LocalIsDarkTheme
@@ -134,6 +135,7 @@ internal fun NowPlayingTopBar(
                 tint = inkColor,
                 size = 40.dp,
                 iconSize = 20.dp,
+                modifier = Modifier.liquidMenuTriggerMorph(expanded = showMoreMenu),
             )
             if (sleepTimerRemainingMs != null) {
                 Box(
@@ -145,22 +147,20 @@ internal fun NowPlayingTopBar(
                         .background(accentBrink),
                 )
             }
-            if (showMoreMenu) {
-                NowPlayingMoreMenu(
-                    expanded = true,
-                    sleepTimerRemainingMs = sleepTimerRemainingMs,
-                    isDownloaded = isDownloaded,
-                    isDownloading = isDownloading,
-                    onDismissRequest = { showMoreMenu = false },
-                    onOpenEpisodeDetails = onOpenEpisodeDetails,
-                    onToggleDownload = onToggleDownload,
-                    onOpenChapters = onOpenChapters,
-                    onOpenOptions = onOpenOptions,
-                    onOpenSleepTimer = onOpenSleepTimer,
-                    onOpenAudioOutput = onOpenAudioOutput,
-                    onShareEpisode = onShareEpisode,
-                )
-            }
+            NowPlayingMoreMenu(
+                expanded = showMoreMenu,
+                sleepTimerRemainingMs = sleepTimerRemainingMs,
+                isDownloaded = isDownloaded,
+                isDownloading = isDownloading,
+                onDismissRequest = { showMoreMenu = false },
+                onOpenEpisodeDetails = onOpenEpisodeDetails,
+                onToggleDownload = onToggleDownload,
+                onOpenChapters = onOpenChapters,
+                onOpenOptions = onOpenOptions,
+                onOpenSleepTimer = onOpenSleepTimer,
+                onOpenAudioOutput = onOpenAudioOutput,
+                onShareEpisode = onShareEpisode,
+            )
         }
     }
 }

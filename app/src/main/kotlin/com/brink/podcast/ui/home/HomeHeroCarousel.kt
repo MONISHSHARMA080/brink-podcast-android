@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -30,13 +29,8 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
-import androidx.compose.material.icons.rounded.Bookmark
-import androidx.compose.material.icons.rounded.BookmarkBorder
-import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -53,14 +47,14 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -71,11 +65,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.brink.podcast.model.Episode
 import com.brink.podcast.ui.designsystem.components.ArtworkImage
+import com.brink.podcast.ui.designsystem.components.EpisodeOverflowMenuItems
+import com.brink.podcast.ui.designsystem.components.SeamlessArtworkBackdropCanvas
 import com.brink.podcast.ui.designsystem.components.SystemPlatformActions
 import com.brink.podcast.ui.designsystem.components.formatCapsuleMinutes
 import com.brink.podcast.ui.designsystem.components.rememberArtworkCanvasPalette
+import com.brink.podcast.ui.designsystem.components.seamlessArtworkVerticalFeather
 import com.brink.podcast.ui.designsystem.liquid.LiquidGlassDropdownMenu
-import com.brink.podcast.ui.designsystem.liquid.LiquidGlassMenuItem
+import com.brink.podcast.ui.designsystem.liquid.liquidMenuTriggerMorph
 import com.brink.podcast.ui.designsystem.theme.BrinkLightCanvasInk
 import com.brink.podcast.ui.designsystem.theme.tabularTextStyle
 import kotlin.math.abs
@@ -96,9 +93,9 @@ private val HeroTextShadow = Shadow(
     blurRadius = 8f,
 )
 private val HeroSubtleTextShadow = Shadow(
-    color = Color.Black.copy(alpha = 0.64f),
-    offset = Offset(0f, 2f),
-    blurRadius = 10f,
+    color = Color.Black.copy(alpha = 0.28f),
+    offset = Offset(0f, 1f),
+    blurRadius = 4f,
 )
 
 internal fun resolveLoopRealIndex(virtualPage: Int, realCount: Int): Int {
@@ -134,6 +131,7 @@ internal fun AppleTvHeroStage(
     bookmarkedEpisodeIds: Set<String>,
     pagerState: PagerState,
     stageHeight: Dp,
+    artworkTop: Dp,
     onOpenEpisode: (String) -> Unit,
     onOpenPodcast: (String) -> Unit,
     onPlayEpisode: (Episode) -> Unit,
@@ -157,14 +155,6 @@ internal fun AppleTvHeroStage(
     } else {
         Color.Black.copy(alpha = 0.30f)
     }
-    val topHeaderScrim = remember {
-        Brush.verticalGradient(
-            0.0f to Color.Black.copy(alpha = 0.76f),
-            0.45f to Color.Black.copy(alpha = 0.44f),
-            0.78f to Color.Black.copy(alpha = 0.14f),
-            1.0f to Color.Transparent,
-        )
-    }
 
     Box(
         modifier = modifier
@@ -186,6 +176,8 @@ internal fun AppleTvHeroStage(
             AppleTvHeroPage(
                 episode = episode,
                 isBookmarked = episode.id in bookmarkedEpisodeIds,
+                artworkTop = artworkTop,
+                stageHeight = stageHeight,
                 pageOffsetProvider = {
                     ((pagerState.currentPage - virtualPage) + pagerState.currentPageOffsetFraction)
                         .coerceIn(-1f, 1f)
@@ -198,15 +190,8 @@ internal fun AppleTvHeroStage(
             )
         }
 
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(124.dp)
-                .align(Alignment.TopCenter)
-                .background(topHeaderScrim),
-        )
-
         AppleTvPinnedHeader(
+            isLightTopEdge = activePalette?.isLightTopEdge == true,
             modifier = Modifier.align(Alignment.TopCenter),
         )
 
@@ -231,11 +216,26 @@ internal fun AppleTvHeroStage(
 
 @Composable
 private fun AppleTvPinnedHeader(
+    isLightTopEdge: Boolean,
     modifier: Modifier = Modifier,
 ) {
+    val headerInk = if (isLightTopEdge) BrinkLightCanvasInk else Color.White
+    val headerShadow = if (isLightTopEdge) null else HeroSubtleTextShadow
+    val subtleScrim = remember(isLightTopEdge) {
+        if (isLightTopEdge) {
+            null
+        } else {
+            Brush.verticalGradient(
+                0.0f to Color.Black.copy(alpha = 0.22f),
+                0.65f to Color.Black.copy(alpha = 0.08f),
+                1.0f to Color.Transparent,
+            )
+        }
+    }
     Row(
         modifier = modifier
             .fillMaxWidth()
+            .then(if (subtleScrim != null) Modifier.background(subtleScrim) else Modifier)
             .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
             .statusBarsPadding()
             .padding(start = 18.dp, end = 16.dp, top = 10.dp, bottom = 8.dp),
@@ -248,9 +248,9 @@ private fun AppleTvPinnedHeader(
                 lineHeight = 34.sp,
                 fontWeight = FontWeight.Bold,
                 letterSpacing = (-0.6).sp,
-                shadow = HeroSubtleTextShadow,
+                shadow = headerShadow,
             ),
-            color = Color.White,
+            color = headerInk,
         )
     }
 }
@@ -259,6 +259,8 @@ private fun AppleTvPinnedHeader(
 private fun AppleTvHeroPage(
     episode: Episode,
     isBookmarked: Boolean,
+    artworkTop: Dp,
+    stageHeight: Dp,
     pageOffsetProvider: () -> Float,
     onOpenEpisode: () -> Unit,
     onOpenPodcast: () -> Unit,
@@ -272,29 +274,16 @@ private fun AppleTvHeroPage(
         seedId = episode.podcastId,
         episodeTitle = episode.title,
     )
-    val baseColor = palette.heroBottomEdgeColor
     val isLightBottom = palette.isLightBottomEdge
-    val pageBackground = remember(palette.heroTopEdgeColor, baseColor) {
-        Brush.verticalGradient(
-            0.0f to palette.heroTopEdgeColor,
-            0.55f to baseColor,
-            1.0f to baseColor,
-        )
-    }
-    val bottomFeatherMask = remember {
-        Brush.verticalGradient(
-            0.0f to Color.Black,
-            0.79f to Color.Black,
-            0.91f to Color.Black.copy(alpha = 0.46f),
-            0.97f to Color.Black.copy(alpha = 0.12f),
-            1.0f to Color.Transparent,
-        )
-    }
+    val density = LocalDensity.current
+    val windowWidth = with(density) { LocalWindowInfo.current.containerSize.width.toDp() }
+    val maxArtworkHeight = (stageHeight - artworkTop - 168.dp).coerceAtLeast(220.dp)
+    val artworkSize = minOf(windowWidth, maxArtworkHeight)
+    val isFullBleedWidth = (windowWidth - artworkSize) < 1.dp
 
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(pageBackground)
             .clipToBounds()
             .clickable(onClick = onOpenEpisode)
             .drawWithContent {
@@ -308,29 +297,44 @@ private fun AppleTvHeroPage(
                 }
             },
     ) {
-        ArtworkImage(
-            url = episode.effectiveArtworkUrl,
-            seedId = episode.podcastId,
-            podcastTitle = episode.podcastTitle,
-            contentDescription = episode.title,
+        SeamlessArtworkBackdropCanvas(
+            palette = palette,
+            artworkTop = artworkTop,
+            artworkSize = artworkSize,
+            fadeBottomToDeep = false,
+            modifier = Modifier.fillMaxSize(),
+        )
+
+        Box(
             modifier = Modifier
-                .fillMaxWidth()
-                .aspectRatio(1f)
+                .padding(top = artworkTop)
+                .size(artworkSize)
                 .align(Alignment.TopCenter)
                 .graphicsLayer {
-                    compositingStrategy = CompositingStrategy.Offscreen
                     val offset = pageOffsetProvider()
                     val absOffset = abs(offset)
                     val scale = 1f + (ARTWORK_PARALLAX_FACTOR * absOffset)
                     scaleX = scale
                     scaleY = scale
                     translationX = offset * size.width * ARTWORK_PARALLAX_FACTOR
-                }
-                .drawWithContent {
-                    drawContent()
-                    drawRect(brush = bottomFeatherMask, blendMode = BlendMode.DstIn)
                 },
-        )
+            contentAlignment = Alignment.Center,
+        ) {
+            val artworkShapeModifier = if (isFullBleedWidth) {
+                Modifier.seamlessArtworkVerticalFeather(enabled = true)
+            } else {
+                Modifier.clip(RoundedCornerShape(20.dp))
+            }
+            ArtworkImage(
+                url = episode.effectiveArtworkUrl,
+                seedId = episode.podcastId,
+                podcastTitle = episode.podcastTitle,
+                contentDescription = episode.title,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .then(artworkShapeModifier),
+            )
+        }
 
         AppleTvHeroMetadataOverlay(
             episode = episode,
@@ -513,6 +517,7 @@ private fun AppleTvHeroActionRow(
         Box {
             Box(
                 modifier = Modifier
+                    .liquidMenuTriggerMorph(expanded = showMenu)
                     .size(46.dp)
                     .clip(CircleShape)
                     .background(actionContainer)
@@ -528,44 +533,21 @@ private fun AppleTvHeroActionRow(
                 )
             }
 
-            if (showMenu) {
-                LiquidGlassDropdownMenu(
-                    expanded = showMenu,
-                    onDismissRequest = { showMenu = false },
-                ) {
-                    LiquidGlassMenuItem(
-                        text = "Episode Details",
-                        icon = Icons.Rounded.Info,
-                        onClick = {
-                            showMenu = false
-                            onOpenEpisode()
-                        },
-                    )
-                    LiquidGlassMenuItem(
-                        text = "Play Next",
-                        icon = Icons.AutoMirrored.Rounded.PlaylistAdd,
-                        onClick = {
-                            showMenu = false
-                            onEnqueueNext()
-                        },
-                    )
-                    LiquidGlassMenuItem(
-                        text = if (isBookmarked) "Remove Bookmark" else "Bookmark",
-                        icon = if (isBookmarked) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder,
-                        onClick = {
-                            showMenu = false
-                            onToggleBookmark()
-                        },
-                    )
-                    LiquidGlassMenuItem(
-                        text = "Share Episode",
-                        icon = Icons.Rounded.Share,
-                        onClick = {
-                            showMenu = false
-                            SystemPlatformActions.shareEpisode(context, episode)
-                        },
-                    )
-                }
+            LiquidGlassDropdownMenu(
+                expanded = showMenu,
+                onDismissRequest = { showMenu = false },
+            ) {
+                EpisodeOverflowMenuItems(
+                    isStarred = episode.isStarred,
+                    isPlayed = episode.isPlayed,
+                    isBookmarked = isBookmarked,
+                    isDownloaded = episode.isDownloaded,
+                    onDismiss = { showMenu = false },
+                    onEnqueueNext = onEnqueueNext,
+                    onToggleBookmark = onToggleBookmark,
+                    onOpenEpisode = onOpenEpisode,
+                    onShare = { SystemPlatformActions.shareEpisode(context, episode) },
+                )
             }
         }
     }

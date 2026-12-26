@@ -20,12 +20,13 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
+import androidx.compose.material.icons.automirrored.rounded.PlaylistPlay
+import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.BookmarkBorder
-import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.DownloadForOffline
-import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Share
@@ -41,6 +42,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
@@ -56,6 +58,7 @@ import com.brink.podcast.model.Episode
 import com.brink.podcast.ui.designsystem.liquid.LiquidGlassDropdownMenu
 import com.brink.podcast.ui.designsystem.liquid.LiquidGlassMenuDivider
 import com.brink.podcast.ui.designsystem.liquid.LiquidGlassMenuItem
+import com.brink.podcast.ui.designsystem.liquid.liquidMenuTriggerMorph
 import com.brink.podcast.ui.designsystem.theme.LocalBrinkColors
 import com.brink.podcast.ui.designsystem.theme.LocalIsDarkTheme
 import com.brink.podcast.ui.designsystem.theme.tabularTextStyle
@@ -373,6 +376,7 @@ private fun EpisodeOverflowButton(
     Box {
         Box(
             modifier = Modifier
+                .liquidMenuTriggerMorph(expanded = expanded)
                 .size(32.dp)
                 .clip(CircleShape)
                 .background(if (isDark) colors.surfaceElevated else colors.surfaceGrouped)
@@ -391,92 +395,98 @@ private fun EpisodeOverflowButton(
             expanded = expanded,
             onDismissRequest = { expanded = false },
         ) {
-            LiquidGlassMenuItem(
-                text = "Play Next",
-                icon = Icons.AutoMirrored.Rounded.PlaylistAdd,
-                onClick = {
-                    expanded = false
-                    onEnqueueNext()
-                },
+            EpisodeOverflowMenuItems(
+                isStarred = episode.isStarred,
+                isPlayed = episode.isPlayed,
+                isBookmarked = isBookmarked,
+                isDownloaded = episode.isDownloaded,
+                onDismiss = { expanded = false },
+                onEnqueueNext = onEnqueueNext,
+                onToggleBookmark = onToggleBookmark,
+                onAddToPlaylist = onAddToPlaylist,
+                onToggleStar = onToggleStar,
+                onTogglePlayed = onTogglePlayed,
+                onToggleDownload = onToggleDownload,
+                onOpenEpisode = onOpenEpisode,
+                onShare = { SystemPlatformActions.shareEpisode(context, episode) },
             )
-            if (onToggleBookmark != null) {
-                LiquidGlassMenuItem(
-                    text = if (isBookmarked) "Remove Bookmark" else "Bookmark",
-                    icon = if (isBookmarked) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder,
-                    onClick = {
-                        expanded = false
-                        onToggleBookmark()
-                    },
-                )
-            }
-            if (onAddToPlaylist != null) {
-                LiquidGlassMenuItem(
-                    text = "Add to Playlist",
-                    icon = Icons.AutoMirrored.Rounded.PlaylistAdd,
-                    onClick = {
-                        expanded = false
-                        onAddToPlaylist()
-                    },
-                )
-            }
-            if (onToggleDownload != null && !episode.isDownloaded) {
-                LiquidGlassMenuItem(
-                    text = "Download",
-                    icon = Icons.Rounded.DownloadForOffline,
-                    onClick = {
-                        expanded = false
-                        onToggleDownload()
-                    },
-                )
-            }
-            if (onToggleStar != null) {
-                LiquidGlassMenuItem(
-                    text = if (episode.isStarred) "Unstar" else "Star",
-                    icon = if (episode.isStarred) Icons.Rounded.Star else Icons.Rounded.StarOutline,
-                    onClick = {
-                        expanded = false
-                        onToggleStar()
-                    },
-                )
-            }
-            if (onTogglePlayed != null) {
-                LiquidGlassMenuItem(
-                    text = if (episode.isPlayed) "Mark Unplayed" else "Mark Played",
-                    icon = Icons.Rounded.CheckCircle,
-                    onClick = {
-                        expanded = false
-                        onTogglePlayed()
-                    },
-                )
-            }
-            LiquidGlassMenuItem(
-                text = "Episode Details",
-                icon = Icons.Rounded.Info,
-                onClick = {
-                    expanded = false
-                    onOpenEpisode()
-                },
-            )
-            LiquidGlassMenuItem(
-                text = "Share Episode",
-                icon = Icons.Rounded.Share,
-                onClick = {
-                    expanded = false
-                    SystemPlatformActions.shareEpisode(context, episode)
-                },
-            )
-            if (onToggleDownload != null && episode.isDownloaded) {
-                LiquidGlassMenuDivider()
-                LiquidGlassMenuItem(
-                    text = "Remove Download",
-                    icon = Icons.Rounded.DeleteOutline,
-                    destructive = true,
-                    onClick = {
-                        expanded = false
-                        onToggleDownload()
-                    },
-                )
-            }
         }
     }
+}
+
+@Composable
+fun EpisodeOverflowMenuItems(
+    isStarred: Boolean,
+    isPlayed: Boolean,
+    isBookmarked: Boolean,
+    isDownloaded: Boolean,
+    onDismiss: () -> Unit,
+    onEnqueueNext: () -> Unit,
+    onShare: () -> Unit,
+    onToggleBookmark: (() -> Unit)? = null,
+    onAddToPlaylist: (() -> Unit)? = null,
+    onToggleStar: (() -> Unit)? = null,
+    onTogglePlayed: (() -> Unit)? = null,
+    onToggleDownload: (() -> Unit)? = null,
+    onOpenEpisode: (() -> Unit)? = null,
+) {
+    EpisodeMenuAction("Play Next", Icons.AutoMirrored.Rounded.PlaylistPlay, onDismiss, onEnqueueNext)
+    EpisodeMenuAction(
+        text = if (isBookmarked) "Remove Bookmark" else "Bookmark",
+        icon = if (isBookmarked) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder,
+        onDismiss = onDismiss,
+        action = onToggleBookmark,
+    )
+    EpisodeMenuAction("Add to Playlist", Icons.AutoMirrored.Rounded.PlaylistAdd, onDismiss, onAddToPlaylist)
+    EpisodeMenuAction(
+        text = if (isStarred) "Unstar Episode" else "Star Episode",
+        icon = if (isStarred) Icons.Rounded.Star else Icons.Rounded.StarOutline,
+        onDismiss = onDismiss,
+        action = onToggleStar,
+    )
+    EpisodeMenuAction(
+        text = if (isPlayed) "Mark Unplayed" else "Mark Played",
+        icon = Icons.Outlined.CheckCircle,
+        onDismiss = onDismiss,
+        action = onTogglePlayed,
+    )
+    EpisodeMenuAction(
+        text = "Download",
+        icon = Icons.Rounded.DownloadForOffline,
+        onDismiss = onDismiss,
+        action = onToggleDownload?.takeUnless { isDownloaded },
+    )
+    LiquidGlassMenuDivider()
+    EpisodeMenuAction("Episode Details", Icons.Outlined.Info, onDismiss, onOpenEpisode)
+    EpisodeMenuAction("Share Episode", Icons.Rounded.Share, onDismiss, onShare)
+    if (onToggleDownload != null && isDownloaded) {
+        LiquidGlassMenuDivider()
+        EpisodeMenuAction(
+            text = "Remove Download",
+            icon = Icons.Rounded.DeleteOutline,
+            onDismiss = onDismiss,
+            action = onToggleDownload,
+            destructive = true,
+        )
+    }
+}
+
+@Composable
+private fun EpisodeMenuAction(
+    text: String,
+    icon: ImageVector,
+    onDismiss: () -> Unit,
+    action: (() -> Unit)?,
+    destructive: Boolean = false,
+) {
+    if (action == null) return
+    LiquidGlassMenuItem(
+        text = text,
+        icon = icon,
+        destructive = destructive,
+        onClick = {
+            onDismiss()
+            action()
+        },
+    )
 }
