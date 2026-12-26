@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
-import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -30,13 +29,8 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
-import androidx.compose.material.icons.rounded.Bookmark
-import androidx.compose.material.icons.rounded.BookmarkBorder
-import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -71,14 +65,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.brink.podcast.model.Episode
 import com.brink.podcast.ui.designsystem.components.ArtworkImage
+import com.brink.podcast.ui.designsystem.components.EpisodeOverflowMenuItems
 import com.brink.podcast.ui.designsystem.components.SeamlessArtworkBackdropCanvas
-import com.brink.podcast.ui.designsystem.components.SeamlessArtworkTopOffset
 import com.brink.podcast.ui.designsystem.components.SystemPlatformActions
 import com.brink.podcast.ui.designsystem.components.formatCapsuleMinutes
 import com.brink.podcast.ui.designsystem.components.rememberArtworkCanvasPalette
 import com.brink.podcast.ui.designsystem.components.seamlessArtworkVerticalFeather
 import com.brink.podcast.ui.designsystem.liquid.LiquidGlassDropdownMenu
-import com.brink.podcast.ui.designsystem.liquid.LiquidGlassMenuItem
 import com.brink.podcast.ui.designsystem.liquid.liquidMenuTriggerMorph
 import com.brink.podcast.ui.designsystem.theme.BrinkLightCanvasInk
 import com.brink.podcast.ui.designsystem.theme.tabularTextStyle
@@ -138,6 +131,7 @@ internal fun AppleTvHeroStage(
     bookmarkedEpisodeIds: Set<String>,
     pagerState: PagerState,
     stageHeight: Dp,
+    artworkTop: Dp,
     onOpenEpisode: (String) -> Unit,
     onOpenPodcast: (String) -> Unit,
     onPlayEpisode: (Episode) -> Unit,
@@ -156,10 +150,6 @@ internal fun AppleTvHeroStage(
             episodeTitle = ep.title,
         )
     }
-    val topSafePadding = WindowInsets.safeDrawing.only(WindowInsetsSides.Top)
-        .asPaddingValues()
-        .calculateTopPadding()
-    val artworkTop = topSafePadding + SeamlessArtworkTopOffset
     val indicatorCapsuleBg = if (activePalette?.isLightBottomEdge == true) {
         Color.Black.copy(alpha = 0.56f)
     } else {
@@ -547,37 +537,16 @@ private fun AppleTvHeroActionRow(
                 expanded = showMenu,
                 onDismissRequest = { showMenu = false },
             ) {
-                LiquidGlassMenuItem(
-                    text = "Episode Details",
-                    icon = Icons.Rounded.Info,
-                    onClick = {
-                        showMenu = false
-                        onOpenEpisode()
-                    },
-                )
-                LiquidGlassMenuItem(
-                    text = "Play Next",
-                    icon = Icons.AutoMirrored.Rounded.PlaylistAdd,
-                    onClick = {
-                        showMenu = false
-                        onEnqueueNext()
-                    },
-                )
-                LiquidGlassMenuItem(
-                    text = if (isBookmarked) "Remove Bookmark" else "Bookmark",
-                    icon = if (isBookmarked) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder,
-                    onClick = {
-                        showMenu = false
-                        onToggleBookmark()
-                    },
-                )
-                LiquidGlassMenuItem(
-                    text = "Share Episode",
-                    icon = Icons.Rounded.Share,
-                    onClick = {
-                        showMenu = false
-                        SystemPlatformActions.shareEpisode(context, episode)
-                    },
+                EpisodeOverflowMenuItems(
+                    isStarred = episode.isStarred,
+                    isPlayed = episode.isPlayed,
+                    isBookmarked = isBookmarked,
+                    isDownloaded = episode.isDownloaded,
+                    onDismiss = { showMenu = false },
+                    onEnqueueNext = onEnqueueNext,
+                    onToggleBookmark = onToggleBookmark,
+                    onOpenEpisode = onOpenEpisode,
+                    onShare = { SystemPlatformActions.shareEpisode(context, episode) },
                 )
             }
         }

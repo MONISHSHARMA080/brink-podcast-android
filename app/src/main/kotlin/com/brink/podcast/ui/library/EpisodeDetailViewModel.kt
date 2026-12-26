@@ -210,20 +210,20 @@ class EpisodeDetailViewModel(
     }
 
     fun addEpisodeToPlaylist(playlistId: String) {
-        val episode = uiState.value.episode ?: return
-        viewModelScope.launch {
-            episodeRepository.ensureEpisodeStored(episode)
-            playlistRepository.addEpisodeToPlaylist(playlistId, episode.id)
-            statusBanner.show("Added to playlist")
-        }
+        storeAndAddToPlaylist { playlistId }
     }
 
     fun createPlaylistAndAddEpisode(name: String) {
+        val trimmed = name.trim()
+        if (trimmed.isEmpty()) return
+        storeAndAddToPlaylist { playlistRepository.createPlaylist(trimmed).id }
+    }
+
+    private fun storeAndAddToPlaylist(resolvePlaylistId: suspend () -> String) {
         val episode = uiState.value.episode ?: return
         viewModelScope.launch {
             episodeRepository.ensureEpisodeStored(episode)
-            val created = playlistRepository.createPlaylist(name)
-            playlistRepository.addEpisodeToPlaylist(created.id, episode.id)
+            playlistRepository.addEpisodeToPlaylist(resolvePlaylistId(), episode.id)
             statusBanner.show("Added to playlist")
         }
     }

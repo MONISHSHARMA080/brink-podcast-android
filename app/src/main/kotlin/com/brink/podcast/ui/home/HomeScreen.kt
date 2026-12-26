@@ -118,8 +118,9 @@ internal fun HomeScreenContent(
         .asPaddingValues()
         .calculateTopPadding()
     val artworkTop = topSafePadding + SeamlessArtworkTopOffset
+    val minStageHeight = minOf(560.dp, maxHeight * 0.85f)
     val heroStageHeight = (artworkTop + maxWidth + 188.dp)
-        .coerceIn(560.dp, (maxHeight * 0.74f).coerceAtLeast(560.dp))
+        .coerceIn(minStageHeight, (maxHeight * 0.74f).coerceAtLeast(minStageHeight))
     val listState = rememberLazyListState()
 
     Box(
@@ -146,6 +147,7 @@ internal fun HomeScreenContent(
                             bookmarkedEpisodeIds = uiState.bookmarkedEpisodeIds,
                             pagerState = pagerState,
                             stageHeight = heroStageHeight,
+                            artworkTop = artworkTop,
                             onOpenEpisode = onOpenEpisode,
                             onOpenPodcast = onOpenPodcast,
                             onPlayEpisode = onPlayEpisode,

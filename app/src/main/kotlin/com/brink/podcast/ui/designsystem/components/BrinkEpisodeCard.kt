@@ -42,6 +42,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
@@ -429,93 +430,63 @@ fun EpisodeOverflowMenuItems(
     onToggleDownload: (() -> Unit)? = null,
     onOpenEpisode: (() -> Unit)? = null,
 ) {
-    LiquidGlassMenuItem(
-        text = "Play Next",
-        icon = Icons.AutoMirrored.Rounded.PlaylistPlay,
-        onClick = {
-            onDismiss()
-            onEnqueueNext()
-        },
+    EpisodeMenuAction("Play Next", Icons.AutoMirrored.Rounded.PlaylistPlay, onDismiss, onEnqueueNext)
+    EpisodeMenuAction(
+        text = if (isBookmarked) "Remove Bookmark" else "Bookmark",
+        icon = if (isBookmarked) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder,
+        onDismiss = onDismiss,
+        action = onToggleBookmark,
     )
-    if (onToggleBookmark != null) {
-        LiquidGlassMenuItem(
-            text = if (isBookmarked) "Remove Bookmark" else "Bookmark",
-            icon = if (isBookmarked) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder,
-            onClick = {
-                onDismiss()
-                onToggleBookmark()
-            },
-        )
-    }
-    if (onAddToPlaylist != null) {
-        LiquidGlassMenuItem(
-            text = "Add to Playlist",
-            icon = Icons.AutoMirrored.Rounded.PlaylistAdd,
-            onClick = {
-                onDismiss()
-                onAddToPlaylist()
-            },
-        )
-    }
-    if (onToggleStar != null) {
-        LiquidGlassMenuItem(
-            text = if (isStarred) "Unstar Episode" else "Star Episode",
-            icon = if (isStarred) Icons.Rounded.Star else Icons.Rounded.StarOutline,
-            onClick = {
-                onDismiss()
-                onToggleStar()
-            },
-        )
-    }
-    if (onTogglePlayed != null) {
-        LiquidGlassMenuItem(
-            text = if (isPlayed) "Mark Unplayed" else "Mark Played",
-            icon = Icons.Outlined.CheckCircle,
-            onClick = {
-                onDismiss()
-                onTogglePlayed()
-            },
-        )
-    }
-    if (onToggleDownload != null && !isDownloaded) {
-        LiquidGlassMenuItem(
-            text = "Download",
-            icon = Icons.Rounded.DownloadForOffline,
-            onClick = {
-                onDismiss()
-                onToggleDownload()
-            },
-        )
-    }
+    EpisodeMenuAction("Add to Playlist", Icons.AutoMirrored.Rounded.PlaylistAdd, onDismiss, onAddToPlaylist)
+    EpisodeMenuAction(
+        text = if (isStarred) "Unstar Episode" else "Star Episode",
+        icon = if (isStarred) Icons.Rounded.Star else Icons.Rounded.StarOutline,
+        onDismiss = onDismiss,
+        action = onToggleStar,
+    )
+    EpisodeMenuAction(
+        text = if (isPlayed) "Mark Unplayed" else "Mark Played",
+        icon = Icons.Outlined.CheckCircle,
+        onDismiss = onDismiss,
+        action = onTogglePlayed,
+    )
+    EpisodeMenuAction(
+        text = "Download",
+        icon = Icons.Rounded.DownloadForOffline,
+        onDismiss = onDismiss,
+        action = onToggleDownload?.takeUnless { isDownloaded },
+    )
     LiquidGlassMenuDivider()
-    if (onOpenEpisode != null) {
-        LiquidGlassMenuItem(
-            text = "Episode Details",
-            icon = Icons.Outlined.Info,
-            onClick = {
-                onDismiss()
-                onOpenEpisode()
-            },
-        )
-    }
-    LiquidGlassMenuItem(
-        text = "Share Episode",
-        icon = Icons.Rounded.Share,
-        onClick = {
-            onDismiss()
-            onShare()
-        },
-    )
+    EpisodeMenuAction("Episode Details", Icons.Outlined.Info, onDismiss, onOpenEpisode)
+    EpisodeMenuAction("Share Episode", Icons.Rounded.Share, onDismiss, onShare)
     if (onToggleDownload != null && isDownloaded) {
         LiquidGlassMenuDivider()
-        LiquidGlassMenuItem(
+        EpisodeMenuAction(
             text = "Remove Download",
             icon = Icons.Rounded.DeleteOutline,
+            onDismiss = onDismiss,
+            action = onToggleDownload,
             destructive = true,
-            onClick = {
-                onDismiss()
-                onToggleDownload()
-            },
         )
     }
+}
+
+@Composable
+private fun EpisodeMenuAction(
+    text: String,
+    icon: ImageVector,
+    onDismiss: () -> Unit,
+    action: (() -> Unit)?,
+    destructive: Boolean = false,
+) {
+    if (action == null) return
+    LiquidGlassMenuItem(
+        text = text,
+        icon = icon,
+        destructive = destructive,
+        onClick = {
+            onDismiss()
+            action()
+        },
+    )
 }
