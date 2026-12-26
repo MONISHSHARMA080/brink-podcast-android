@@ -718,12 +718,10 @@ private fun sampleLibraryState(
     return LibraryUiState(
         podcasts = samplePodcasts(),
         filteredEpisodes = episodes,
-        continueListening = listOf(episodes[0], episodes[2]),
         quickCounts = LibraryQuickCounts(
             downloads = 4,
             bookmarks = 7,
             starred = 5,
-            inProgress = 2,
         ),
         selectedFilter = LibraryFilter.All,
         layoutMode = layoutMode,
@@ -899,7 +897,6 @@ private fun HomeWithFloatingDockPreview() {
     val homeState = HomeUiState(
         upNextCards = episodes,
         recentReleases = episodes,
-        continueListening = listOf(episodes[0], episodes[2]),
     )
     val snapshot = samplePlaybackSnapshot(playbackSpeed = 1.0f)
     val backdrop = rememberLayerBackdrop()
