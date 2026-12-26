@@ -226,6 +226,18 @@ class LibraryViewModel(
         }
     }
 
+    fun toggleStarred(episode: Episode) {
+        viewModelScope.launch {
+            episodeRepository.toggleStarred(episode.id)
+        }
+    }
+
+    fun togglePlayed(episode: Episode) {
+        viewModelScope.launch {
+            episodeRepository.markPlayed(episode.id, !episode.isPlayed)
+        }
+    }
+
     fun dismissError() {
         errorMessage.value = null
     }

@@ -1,0 +1,318 @@
+package com.brink.podcast.ui
+
+import androidx.activity.ComponentActivity
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.isPopup
+import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.unit.dp
+import coil3.SingletonImageLoader
+import coil3.request.ImageRequest
+import coil3.request.allowHardware
+import com.brink.podcast.model.Episode
+import com.brink.podcast.model.Playlist
+import com.brink.podcast.model.ThemeMode
+import com.brink.podcast.ui.designsystem.theme.BrinkTheme
+import com.brink.podcast.ui.home.HomeScreenContent
+import com.brink.podcast.ui.home.HomeUiState
+import com.brink.podcast.ui.library.EpisodeDetailContent
+import com.brink.podcast.ui.library.EpisodeDetailUiState
+import com.brink.podcast.ui.library.LibraryLayoutMode
+import com.brink.podcast.ui.library.LibraryScreenContent
+import com.brink.podcast.ui.library.LibraryUiState
+import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
+import com.github.takahirom.roborazzi.RoborazziOptions
+import com.github.takahirom.roborazzi.RoborazziTaskType
+import com.github.takahirom.roborazzi.captureRoboImage
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.io.File
+
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [32], qualifiers = "w412dp-h915dp-xxhdpi")
+class EpisodeMenuAndHeroVisualTest {
+
+    @get:Rule
+    val composeRule = createAndroidComposeRule<ComponentActivity>()
+
+    @Test
+    fun libraryTripleDotMenuDisplaysUnifiedEpisodeOptions() {
+        val unhedgedArt = stageAndPreloadArtwork("artwork/unhedged_ft.jpg")
+        val episode = sampleUnhedgedEpisode(unhedgedArt)
+        var starredClicked = false
+        val uiState = LibraryUiState(
+            filteredEpisodes = listOf(episode),
+            playlists = listOf(Playlist(id = "pl-1", name = "Morning Commute", episodeCount = 2)),
+            layoutMode = LibraryLayoutMode.List,
+        )
+
+        composeRule.setContent {
+            BrinkTheme(themeMode = ThemeMode.Dark, glassiness = 0.65f) {
+                LibraryScreenContent(
+                    uiState = uiState,
+                    onOpenPodcast = {},
+                    onOpenEpisode = {},
+                    onOpenSearch = {},
+                    onToggleQuickFilter = {},
+                    onResetFilter = {},
+                    onToggleLayout = {},
+                    onRefresh = {},
+                    onPlayEpisode = {},
+                    onEnqueueNext = {},
+                    onDismissError = {},
+                    onToggleStarred = { starredClicked = true },
+                    bottomContentPadding = PaddingValues(bottom = 24.dp),
+                )
+            }
+        }
+        settleAsyncArtwork()
+
+        composeRule.onAllNodesWithContentDescription("Episode actions").onFirst().performClick()
+        composeRule.waitForIdle()
+
+        UNIFIED_MENU_LABELS.forEach { label ->
+            composeRule.onNodeWithText(label).assertIsDisplayed()
+        }
+        composeRule.onNodeWithText("Episode Details").assertIsDisplayed()
+
+        if (shouldRecordReviewSnapshots()) {
+            captureReviewImage("review_library_menu_open.png", popupOverlay = true)
+        }
+
+        composeRule.onNodeWithText("Star Episode").performClick()
+        composeRule.waitForIdle()
+        assertTrue(starredClicked)
+    }
+
+    @Test
+    fun episodeDetailTripleDotMenuDisplaysUnifiedEpisodeOptions() {
+        val unhedgedArt = stageAndPreloadArtwork("artwork/unhedged_ft.jpg")
+        val episode = sampleUnhedgedEpisode(unhedgedArt)
+        val uiState = EpisodeDetailUiState(
+            episode = episode,
+            playlists = listOf(Playlist(id = "pl-1", name = "Morning Commute", episodeCount = 2)),
+        )
+
+        composeRule.setContent {
+            BrinkTheme(themeMode = ThemeMode.Dark, glassiness = 0.65f) {
+                EpisodeDetailContent(
+                    uiState = uiState,
+                    onBack = {},
+                    onOpenPodcast = {},
+                    onPlayEpisode = {},
+                    onPlayFromPosition = {},
+                    onEnqueueNext = {},
+                    onToggleDownload = {},
+                    onToggleStarred = {},
+                    onTogglePlayed = {},
+                    onToggleBookmark = {},
+                    onAddQuickBookmark = {},
+                    onDeleteBookmark = {},
+                    bottomContentPadding = PaddingValues(bottom = 24.dp),
+                )
+            }
+        }
+        settleAsyncArtwork()
+
+        if (shouldRecordReviewSnapshots()) {
+            composeRule.mainClock.autoAdvance = false
+            composeRule.onNodeWithContentDescription("More episode options").performClick()
+            composeRule.mainClock.advanceTimeBy(48L)
+            captureReviewImage("review_menu_morph_t15.png", popupOverlay = true)
+            composeRule.mainClock.advanceTimeBy(96L)
+            captureReviewImage("review_menu_morph_t50.png", popupOverlay = true)
+            composeRule.mainClock.autoAdvance = true
+            composeRule.waitForIdle()
+            captureReviewImage("review_episode_detail_menu_open.png", popupOverlay = true)
+        } else {
+            composeRule.onNodeWithContentDescription("More episode options").performClick()
+            composeRule.waitForIdle()
+        }
+
+        UNIFIED_MENU_LABELS.forEach { label ->
+            composeRule.onNodeWithText(label).assertIsDisplayed()
+        }
+    }
+
+    @Test
+    fun homeHeroCarouselRendersSeamlessTopPaddingLikePlayer() {
+        val unhedgedArt = stageAndPreloadArtwork("artwork/unhedged_ft.jpg")
+        val decoderArt = stageAndPreloadArtwork("artwork/decoder_jensen_huang.jpg")
+        val episodes = listOf(
+            sampleUnhedgedEpisode(unhedgedArt),
+            sampleDecoderEpisode(decoderArt),
+        )
+        val uiState = HomeUiState(
+            upNextCards = episodes,
+            recentReleases = episodes,
+            continueListening = episodes,
+        )
+
+        composeRule.setContent {
+            BrinkTheme(themeMode = ThemeMode.Dark, glassiness = 0.65f) {
+                HomeScreenContent(
+                    uiState = uiState,
+                    onOpenPodcast = {},
+                    onOpenEpisode = {},
+                    onOpenLibrary = {},
+                    onOpenSearch = {},
+                    onRefresh = {},
+                    onPlayEpisode = {},
+                    onEnqueueNext = {},
+                    onDismissError = {},
+                    bottomContentPadding = PaddingValues(bottom = 24.dp),
+                )
+            }
+        }
+        settleAsyncArtwork()
+
+        composeRule.onNodeWithText("Home").assertIsDisplayed()
+        composeRule.onAllNodesWithText("The Unhedged 2026 year-end quiz").onFirst().assertIsDisplayed()
+
+        if (shouldRecordReviewSnapshots()) {
+            captureReviewImage("review_home_unhedged_dark.png")
+        }
+    }
+
+    @Test
+    fun homeHeroCarouselLightThemeVisualReview() {
+        if (!shouldRecordReviewSnapshots()) return
+        val unhedgedArt = stageAndPreloadArtwork("artwork/unhedged_ft.jpg")
+        val decoderArt = stageAndPreloadArtwork("artwork/decoder_jensen_huang.jpg")
+        val episodes = listOf(
+            sampleUnhedgedEpisode(unhedgedArt),
+            sampleDecoderEpisode(decoderArt),
+        )
+        val uiState = HomeUiState(
+            upNextCards = episodes,
+            recentReleases = episodes,
+            continueListening = episodes,
+        )
+
+        composeRule.setContent {
+            BrinkTheme(themeMode = ThemeMode.Light, glassiness = 0.65f) {
+                HomeScreenContent(
+                    uiState = uiState,
+                    onOpenPodcast = {},
+                    onOpenEpisode = {},
+                    onOpenLibrary = {},
+                    onOpenSearch = {},
+                    onRefresh = {},
+                    onPlayEpisode = {},
+                    onEnqueueNext = {},
+                    onDismissError = {},
+                    bottomContentPadding = PaddingValues(bottom = 24.dp),
+                )
+            }
+        }
+        settleAsyncArtwork()
+        captureReviewImage("review_home_unhedged_light.png")
+    }
+
+    private fun shouldRecordReviewSnapshots(): Boolean =
+        System.getenv(REVIEW_CAPTURE_ENV) == "1"
+
+    private fun captureReviewImage(fileName: String, popupOverlay: Boolean = false) {
+        val outDir = File(REVIEW_SNAPSHOT_DIR)
+        outDir.mkdirs()
+        if (popupOverlay) {
+            composeRule.onNode(isPopup()).captureRoboImage(
+                filePath = "$REVIEW_SNAPSHOT_DIR/$fileName",
+                roborazziOptions = ReviewCaptureOptions,
+            )
+        } else {
+            composeRule.activity.window.decorView.captureRoboImage(
+                filePath = "$REVIEW_SNAPSHOT_DIR/$fileName",
+                roborazziOptions = ReviewCaptureOptions,
+            )
+        }
+    }
+
+    private fun stageAndPreloadArtwork(resourcePath: String): String {
+        val bytes = checkNotNull(javaClass.classLoader?.getResourceAsStream(resourcePath)) {
+            "Missing test artwork resource: $resourcePath"
+        }.use { it.readBytes() }
+        val fileName = resourcePath.substringAfterLast('/')
+        val cachedFile = File(composeRule.activity.cacheDir, fileName)
+        cachedFile.writeBytes(bytes)
+        val fileUri = cachedFile.toURI().toString()
+        runBlocking {
+            val loader = SingletonImageLoader.get(composeRule.activity)
+            val request = ImageRequest.Builder(composeRule.activity)
+                .data(fileUri)
+                .memoryCacheKey(fileUri)
+                .allowHardware(false)
+                .build()
+            loader.execute(request)
+        }
+        return fileUri
+    }
+
+    private fun settleAsyncArtwork() {
+        repeat(6) {
+            composeRule.waitForIdle()
+            Thread.sleep(120L)
+            composeRule.mainClock.advanceTimeBy(200L)
+            composeRule.waitForIdle()
+        }
+    }
+}
+
+private fun sampleUnhedgedEpisode(artworkUrl: String): Episode = Episode(
+    id = "ep-unhedged-quiz",
+    podcastId = "podcast-ft-unhedged",
+    podcastTitle = "Unhedged",
+    title = "The Unhedged 2026 year-end quiz",
+    description = "Rob Armstrong and Katie Martin test their market memories from the past year.",
+    audioUrl = "https://example.com/unhedged-quiz.mp3",
+    artworkUrl = artworkUrl,
+    publishedEpochMs = 1_766_500_000_000L,
+    durationMs = 1_590_000L,
+    positionMs = 37_000L,
+    isPlayed = false,
+)
+
+private fun sampleDecoderEpisode(artworkUrl: String): Episode = Episode(
+    id = "ep-decoder-jensen",
+    podcastId = "podcast-decoder",
+    podcastTitle = "Decoder with Nilay Patel",
+    title = "Jensen Huang is out. What did China want from him?",
+    description = "Nilay Patel unpacks export controls, AI compute demand, and what comes next.",
+    audioUrl = "https://example.com/decoder-jensen.mp3",
+    artworkUrl = artworkUrl,
+    publishedEpochMs = 1_765_843_200_000L,
+    durationMs = 1_824_000L,
+    positionMs = 959_000L,
+    isPlayed = false,
+)
+
+private val UNIFIED_MENU_LABELS = listOf(
+    "Play Next",
+    "Bookmark",
+    "Add to Playlist",
+    "Star Episode",
+    "Mark Played",
+    "Share Episode",
+)
+
+private const val REVIEW_CAPTURE_ENV = "BRINK_VISUAL_REVIEW"
+private const val REVIEW_SNAPSHOT_DIR = "build/outputs/roborazzi/review"
+
+@OptIn(ExperimentalRoborazziApi::class)
+private val ReviewCaptureOptions = RoborazziOptions(
+    taskType = RoborazziTaskType.Record,
+)
