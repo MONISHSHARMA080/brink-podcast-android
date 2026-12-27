@@ -68,7 +68,6 @@ class EpisodeMenuAndHeroVisualTest {
                     onOpenSearch = {},
                     onToggleQuickFilter = {},
                     onResetFilter = {},
-                    onToggleLayout = {},
                     onRefresh = {},
                     onPlayEpisode = {},
                     onEnqueueNext = {},

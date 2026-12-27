@@ -8,13 +8,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
-import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -27,7 +23,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -46,19 +41,15 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.brink.podcast.model.LibraryFilter
-import com.brink.podcast.model.Podcast
-import com.brink.podcast.ui.designsystem.components.ArtworkImage
 import com.brink.podcast.ui.designsystem.theme.LocalBrinkColors
 import com.brink.podcast.ui.designsystem.theme.LocalIsDarkTheme
 import com.brink.podcast.ui.designsystem.theme.tabularTextStyle
-
 @Composable
 internal fun ActiveCollectionHeader(
     title: String,
     episodeCount: Int,
     onBack: () -> Unit,
     onPlayAll: (() -> Unit)?,
-    subtitleOverride: String? = null,
 ) {
     val colors = LocalBrinkColors.current
     Row(
@@ -103,8 +94,7 @@ internal fun ActiveCollectionHeader(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                val subtitle = subtitleOverride
-                    ?: if (episodeCount == 1) "1 episode" else "$episodeCount episodes"
+                val subtitle = if (episodeCount == 1) "1 episode" else "$episodeCount episodes"
                 Text(
                     text = subtitle,
                     style = tabularTextStyle(TextStyle(fontSize = 12.sp, lineHeight = 15.sp)),
@@ -145,7 +135,7 @@ internal fun ActiveCollectionHeader(
 
 @Composable
 internal fun LibraryIosNavBar(
-    showCount: Int,
+    collectionCount: Int,
     onAddFeed: () -> Unit,
 ) {
     val colors = LocalBrinkColors.current
@@ -173,8 +163,8 @@ internal fun LibraryIosNavBar(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
-            if (showCount > 0) {
-                val eyebrow = if (showCount == 1) "1 PODCAST" else "$showCount PODCASTS"
+            if (collectionCount > 0) {
+                val eyebrow = if (collectionCount == 1) "1 COLLECTION" else "$collectionCount COLLECTIONS"
                 Text(
                     text = eyebrow,
                     style = tabularTextStyle(
@@ -215,141 +205,6 @@ internal fun LibraryIosNavBar(
                 modifier = Modifier.size(19.dp),
             )
         }
-    }
-}
-
-@Composable
-internal fun LibrarySearchBar(
-    onClick: () -> Unit,
-) {
-    val colors = LocalBrinkColors.current
-    val isDark = LocalIsDarkTheme.current
-    val searchShape = RoundedCornerShape(20.dp)
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp)
-            .height(40.dp)
-            .clip(searchShape)
-            .background(colors.surfaceGrouped)
-            .border(
-                width = 0.5.dp,
-                color = if (isDark) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.08f),
-                shape = searchShape,
-            )
-            .clickable(onClick = onClick)
-            .padding(horizontal = 14.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        Icon(
-            imageVector = Icons.Rounded.Search,
-            contentDescription = null,
-            tint = colors.textSecondary,
-            modifier = Modifier.size(18.dp),
-        )
-        Text(
-            text = "Search shows & episodes",
-            style = TextStyle(
-                fontSize = 15.sp,
-                lineHeight = 20.sp,
-                fontWeight = FontWeight.Normal,
-            ),
-            color = colors.textSecondary,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-    }
-}
-
-@Composable
-internal fun ShowsShelfRow(
-    shows: List<Podcast>,
-    columns: Int,
-    onOpenPodcast: (String) -> Unit,
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        shows.forEach { podcast ->
-            ShowCoverTile(
-                podcast = podcast,
-                onClick = { onOpenPodcast(podcast.id) },
-                modifier = Modifier.weight(1f),
-            )
-        }
-        repeat((columns - shows.size).coerceAtLeast(0)) {
-            Spacer(modifier = Modifier.weight(1f))
-        }
-    }
-}
-
-@Composable
-private fun ShowCoverTile(
-    podcast: Podcast,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val colors = LocalBrinkColors.current
-    val coverShape = RoundedCornerShape(14.dp)
-
-    Column(
-        modifier = modifier.clickable(onClick = onClick),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .aspectRatio(1f)
-                .clip(coverShape)
-                .border(0.5.dp, colors.hairline, coverShape),
-        ) {
-            ArtworkImage(
-                url = podcast.artworkUrl,
-                seedId = podcast.id,
-                podcastTitle = podcast.title,
-                contentDescription = podcast.title,
-                modifier = Modifier.fillMaxSize(),
-            )
-            if (podcast.unplayedCount > 0) {
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(6.dp)
-                        .clip(CircleShape)
-                        .background(Color.Black.copy(alpha = 0.72f))
-                        .border(0.5.dp, Color.White.copy(alpha = 0.22f), CircleShape)
-                        .padding(horizontal = 6.dp, vertical = 2.dp),
-                ) {
-                    Text(
-                        text = podcast.unplayedCount.toString(),
-                        style = tabularTextStyle(
-                            TextStyle(
-                                fontSize = 11.sp,
-                                lineHeight = 13.sp,
-                                fontWeight = FontWeight.SemiBold,
-                            ),
-                        ),
-                        color = Color.White,
-                    )
-                }
-            }
-        }
-        Text(
-            text = podcast.title,
-            style = TextStyle(
-                fontSize = 13.sp,
-                lineHeight = 16.sp,
-                fontWeight = FontWeight.SemiBold,
-            ),
-            color = colors.textPrimary,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(horizontal = 2.dp),
-        )
     }
 }
 

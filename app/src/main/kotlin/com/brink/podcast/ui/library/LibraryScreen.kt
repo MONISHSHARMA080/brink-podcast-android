@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -18,29 +17,17 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalWindowInfo
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.brink.podcast.model.Episode
 import com.brink.podcast.model.LibraryFilter
 import com.brink.podcast.model.Playlist
-import com.brink.podcast.model.Podcast
 import com.brink.podcast.ui.designsystem.components.BrinkEpisodeCard
-import com.brink.podcast.ui.designsystem.components.BrinkIosSegmentedControl
 import com.brink.podcast.ui.designsystem.components.formatEditorialDate
 import com.brink.podcast.ui.designsystem.liquid.LiquidGlassPullToRefreshBox
 import com.brink.podcast.ui.designsystem.theme.LocalBrinkColors
 import com.brink.podcast.ui.designsystem.theme.LocalIsDarkTheme
 import dev.zacsweers.metrox.viewmodel.metroViewModel
-
-private val LibraryModeOptions = listOf(
-    LibraryLayoutMode.Folders,
-    LibraryLayoutMode.Grid,
-)
 
 @Composable
 fun LibraryScreen(
@@ -59,8 +46,6 @@ fun LibraryScreen(
         onOpenSearch = onOpenSearch,
         onToggleQuickFilter = viewModel::toggleQuickFilter,
         onResetFilter = { viewModel.selectFilter(LibraryFilter.All) },
-        onToggleLayout = viewModel::toggleLayoutMode,
-        onSelectLayoutMode = viewModel::selectLayoutMode,
         onRefresh = viewModel::refreshAll,
         onPlayEpisode = viewModel::playEpisode,
         onEnqueueNext = viewModel::enqueueNext,
@@ -68,6 +53,7 @@ fun LibraryScreen(
         onToggleStarred = viewModel::toggleStarred,
         onTogglePlayed = viewModel::togglePlayed,
         onSelectPlaylist = viewModel::selectPlaylist,
+        onOpenPlaylist = viewModel::openPlaylist,
         onCreatePlaylist = viewModel::createPlaylist,
         onCreatePlaylistAndAddEpisode = viewModel::createPlaylistAndAddEpisode,
         onRenamePlaylist = viewModel::renamePlaylist,
@@ -88,17 +74,16 @@ internal fun LibraryScreenContent(
     onOpenSearch: () -> Unit,
     onToggleQuickFilter: (LibraryFilter) -> Unit,
     onResetFilter: () -> Unit,
-    onToggleLayout: () -> Unit,
     onRefresh: () -> Unit,
     onPlayEpisode: (Episode) -> Unit,
     onEnqueueNext: (String) -> Unit,
     onDismissError: () -> Unit,
     modifier: Modifier = Modifier,
-    onSelectLayoutMode: (LibraryLayoutMode) -> Unit = { onToggleLayout() },
     onToggleBookmark: (Episode) -> Unit = {},
     onToggleStarred: (Episode) -> Unit = {},
     onTogglePlayed: (Episode) -> Unit = {},
     onSelectPlaylist: (String?) -> Unit = {},
+    onOpenPlaylist: (String) -> Unit = { onSelectPlaylist(it) },
     onCreatePlaylist: (String) -> Unit = {},
     onCreatePlaylistAndAddEpisode: (String, String) -> Unit = { _, _ -> },
     onRenamePlaylist: (String, String) -> Unit = { _, _ -> },
@@ -140,14 +125,6 @@ internal fun LibraryScreenContent(
         },
     )
 
-    val windowSize = LocalWindowInfo.current.containerSize
-    val density = LocalDensity.current
-    val windowWidthDp = with(density) { windowSize.width.toDp() }
-    val showColumns = (windowWidthDp / 120.dp).toInt().coerceIn(3, 6)
-    val chunkedShows = remember(uiState.podcasts, showColumns) {
-        uiState.podcasts.chunked(showColumns)
-    }
-
     val isSmartCollectionDetail = uiState.selectedFilter == LibraryFilter.Downloaded ||
         uiState.selectedFilter == LibraryFilter.Bookmarks ||
         uiState.selectedFilter == LibraryFilter.Starred
@@ -182,15 +159,10 @@ internal fun LibraryScreenContent(
             if (!isDrilledIn) {
                 item(key = "nav_bar") {
                     LibraryIosNavBar(
-                        showCount = uiState.podcasts.size,
+                        collectionCount = 3 + maxOf(1, uiState.playlists.size),
                         onAddFeed = onOpenSearch,
                     )
-                }
-
-                item(key = "search_bar") {
-                    Spacer(Modifier.height(6.dp))
-                    LibrarySearchBar(onClick = onOpenSearch)
-                    Spacer(Modifier.height(14.dp))
+                    Spacer(Modifier.height(12.dp))
                 }
             }
 
@@ -204,12 +176,11 @@ internal fun LibraryScreenContent(
             libraryBodySection(
                 uiState = uiState,
                 isSmartCollectionDetail = isSmartCollectionDetail,
-                chunkedShows = chunkedShows,
-                showColumns = showColumns,
                 episodeCallbacks = episodeCallbacks,
                 playlistCallbacks = PlaylistSectionCallbacks(
                     onBackToLibrary = onResetFilter,
                     onSelectPlaylist = onSelectPlaylist,
+                    onOpenPlaylist = onOpenPlaylist,
                     onCreatePlaylist = { showCreatePlaylistDialog = true },
                     onRenamePlaylist = { renamingPlaylist = it },
                     onDeletePlaylist = onDeletePlaylist,
@@ -219,7 +190,6 @@ internal fun LibraryScreenContent(
                     onRemoveEpisodeFromPlaylist = onRemoveEpisodeFromPlaylist,
                 ),
                 navigationCallbacks = LibraryNavigationCallbacks(
-                    onSelectLayoutMode = onSelectLayoutMode,
                     onToggleQuickFilter = onToggleQuickFilter,
                     onResetFilter = onResetFilter,
                     onOpenSearch = onOpenSearch,
@@ -242,7 +212,6 @@ private data class EpisodeRowCallbacks(
 )
 
 private data class LibraryNavigationCallbacks(
-    val onSelectLayoutMode: (LibraryLayoutMode) -> Unit,
     val onToggleQuickFilter: (LibraryFilter) -> Unit,
     val onResetFilter: () -> Unit,
     val onOpenSearch: () -> Unit,
@@ -252,6 +221,7 @@ private data class LibraryNavigationCallbacks(
 private data class PlaylistSectionCallbacks(
     val onBackToLibrary: () -> Unit,
     val onSelectPlaylist: (String?) -> Unit,
+    val onOpenPlaylist: (String) -> Unit,
     val onCreatePlaylist: () -> Unit,
     val onRenamePlaylist: (Playlist) -> Unit,
     val onDeletePlaylist: (String) -> Unit,
@@ -264,8 +234,6 @@ private data class PlaylistSectionCallbacks(
 private fun LazyListScope.libraryBodySection(
     uiState: LibraryUiState,
     isSmartCollectionDetail: Boolean,
-    chunkedShows: List<List<Podcast>>,
-    showColumns: Int,
     episodeCallbacks: EpisodeRowCallbacks,
     playlistCallbacks: PlaylistSectionCallbacks,
     navigationCallbacks: LibraryNavigationCallbacks,
@@ -286,44 +254,14 @@ private fun LazyListScope.libraryBodySection(
         }
 
         else -> {
-            item(key = "layout_mode_segmented") {
-                BrinkIosSegmentedControl(
-                    options = LibraryModeOptions,
-                    selectedOption = uiState.layoutMode,
-                    labelFor = { mode ->
-                        when (mode) {
-                            LibraryLayoutMode.Folders -> "Collections"
-                            LibraryLayoutMode.Grid -> "Shows"
-                        }
-                    },
-                    onSelect = { selected ->
-                        if (selected != uiState.layoutMode) {
-                            navigationCallbacks.onSelectLayoutMode(selected)
-                        }
-                    },
-                    modifier = Modifier.padding(horizontal = 16.dp),
-                )
-                Spacer(Modifier.height(16.dp))
-            }
-
-            when (uiState.layoutMode) {
-                LibraryLayoutMode.Folders -> {
-                    item(key = "collection_folders_grid") {
-                        CollectionFoldersGrid(
-                            counts = uiState.quickCounts,
-                            previews = uiState.collectionPreviews,
-                            onSelectFilter = navigationCallbacks.onToggleQuickFilter,
-                        )
-                    }
-                }
-
-                LibraryLayoutMode.Grid -> showsGridLazySection(
-                    chunkedShows = chunkedShows,
-                    showColumns = showColumns,
-                    selectedFilter = uiState.selectedFilter,
-                    onOpenPodcast = episodeCallbacks.onOpenPodcast,
-                    onOpenSearch = navigationCallbacks.onOpenSearch,
-                    onResetFilter = navigationCallbacks.onResetFilter,
+            item(key = "collection_folders_grid") {
+                CollectionFoldersGrid(
+                    counts = uiState.quickCounts,
+                    previews = uiState.collectionPreviews,
+                    onSelectFilter = navigationCallbacks.onToggleQuickFilter,
+                    playlists = uiState.playlists,
+                    playlistArtworkStacks = uiState.playlistArtworkStacks,
+                    onOpenPlaylist = playlistCallbacks.onOpenPlaylist,
                 )
             }
         }
@@ -361,54 +299,6 @@ private fun LazyListScope.smartCollectionDetailSection(
             bookmarkedEpisodeIds = uiState.bookmarkedEpisodeIds,
             callbacks = episodeCallbacks,
         )
-    }
-}
-
-private fun LazyListScope.showsGridLazySection(
-    chunkedShows: List<List<Podcast>>,
-    showColumns: Int,
-    selectedFilter: LibraryFilter,
-    onOpenPodcast: (String) -> Unit,
-    onOpenSearch: () -> Unit,
-    onResetFilter: () -> Unit,
-) {
-    if (chunkedShows.isEmpty()) {
-        item(key = "empty_shows") {
-            LibraryEmptyState(
-                selectedFilter = selectedFilter,
-                onOpenSearch = onOpenSearch,
-                onResetFilter = onResetFilter,
-            )
-        }
-        return
-    }
-
-    item(key = "shows_section_header") {
-        val colors = LocalBrinkColors.current
-        Text(
-            text = if (selectedFilter == LibraryFilter.All) "Followed Shows" else selectedFilter.displayLabel(),
-            style = TextStyle(
-                fontSize = 20.sp,
-                lineHeight = 25.sp,
-                fontWeight = FontWeight.Bold,
-                letterSpacing = (-0.2).sp,
-            ),
-            color = colors.textPrimary,
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-        )
-        Spacer(Modifier.height(8.dp))
-    }
-
-    items(
-        items = chunkedShows,
-        key = { row -> "show_row_${row.joinToString("_") { it.id }}" },
-    ) { rowShows ->
-        ShowsShelfRow(
-            shows = rowShows,
-            columns = showColumns,
-            onOpenPodcast = onOpenPodcast,
-        )
-        Spacer(Modifier.height(14.dp))
     }
 }
 
@@ -455,12 +345,12 @@ private fun LazyListScope.playlistsLazySection(
                 playlistName = activePlaylist.name,
                 episodes = playlistEpisodes,
                 fallbackArtworkItems = uiState.playlistArtworkStacks[activePlaylist.id].orEmpty(),
-                onBack = { callbacks.onSelectPlaylist(null) },
+                onBack = callbacks.onBackToLibrary,
                 onPlayAll = { callbacks.onPlayPlaylist(playlistEpisodes) },
                 onRename = { callbacks.onRenamePlaylist(activePlaylist) },
                 onDelete = {
                     callbacks.onDeletePlaylist(activePlaylist.id)
-                    callbacks.onSelectPlaylist(null)
+                    callbacks.onBackToLibrary()
                 },
             )
             Spacer(Modifier.height(14.dp))

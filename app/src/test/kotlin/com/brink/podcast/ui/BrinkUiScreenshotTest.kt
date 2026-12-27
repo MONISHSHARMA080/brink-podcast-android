@@ -601,7 +601,6 @@ private fun LibraryWithFloatingDockPreview(
                 onOpenSearch = {},
                 onToggleQuickFilter = {},
                 onResetFilter = {},
-                onToggleLayout = {},
                 onRefresh = {},
                 onPlayEpisode = {},
                 onEnqueueNext = {},

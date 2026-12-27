@@ -366,7 +366,7 @@ internal fun PlaylistDetailHero(
                     modifier = Modifier.size(16.dp),
                 )
                 Text(
-                    text = "Playlists",
+                    text = "Library",
                     style = TextStyle(
                         fontSize = 13.sp,
                         lineHeight = 16.sp,
