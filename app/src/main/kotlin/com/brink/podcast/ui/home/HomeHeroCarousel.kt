@@ -1,5 +1,8 @@
 package com.brink.podcast.ui.home
 
+import androidx.compose.animation.AnimatedVisibilityScope
+import androidx.compose.animation.ExperimentalSharedTransitionApi
+import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -71,8 +74,20 @@ import com.brink.podcast.ui.designsystem.components.SystemPlatformActions
 import com.brink.podcast.ui.designsystem.components.formatCapsuleMinutes
 import com.brink.podcast.ui.designsystem.components.rememberArtworkCanvasPalette
 import com.brink.podcast.ui.designsystem.components.seamlessArtworkVerticalFeather
+import com.brink.podcast.ui.designsystem.liquid.HeroEpisodeBoundsTransform
+import com.brink.podcast.ui.designsystem.liquid.HeroEpisodeContainerEnter
+import com.brink.podcast.ui.designsystem.liquid.HeroEpisodeContainerExit
+import com.brink.podcast.ui.designsystem.liquid.HeroEpisodeTransitionKeys
+import com.brink.podcast.ui.designsystem.liquid.HeroStageBottomCornerRadius
+import com.brink.podcast.ui.designsystem.liquid.HeroStageOverlayEnter
+import com.brink.podcast.ui.designsystem.liquid.HeroStageOverlayExit
 import com.brink.podcast.ui.designsystem.liquid.LiquidGlassDropdownMenu
 import com.brink.podcast.ui.designsystem.liquid.liquidMenuTriggerMorph
+import com.brink.podcast.ui.designsystem.liquid.optionalAnimateEnterExit
+import com.brink.podcast.ui.designsystem.liquid.optionalRenderInSharedOverlay
+import com.brink.podcast.ui.designsystem.liquid.optionalSharedBounds
+import com.brink.podcast.ui.designsystem.liquid.optionalSharedElement
+import com.brink.podcast.ui.designsystem.liquid.rememberHeroContainerOverlayClip
 import com.brink.podcast.ui.designsystem.theme.BrinkLightCanvasInk
 import com.brink.podcast.ui.designsystem.theme.tabularTextStyle
 import kotlin.math.abs
@@ -86,7 +101,10 @@ private const val FOREGROUND_FADE_DEADZONE = 0.18f
 
 private val HeroBadgeShape = RoundedCornerShape(999.dp)
 private val HeroShowLinkShape = RoundedCornerShape(6.dp)
-private val HeroStageShape = RoundedCornerShape(bottomStart = 28.dp, bottomEnd = 28.dp)
+private val HeroStageShape = RoundedCornerShape(
+    bottomStart = HeroStageBottomCornerRadius,
+    bottomEnd = HeroStageBottomCornerRadius,
+)
 private val HeroTextShadow = Shadow(
     color = Color.Black.copy(alpha = 0.48f),
     offset = Offset(0f, 2f),
@@ -125,6 +143,7 @@ internal fun rememberLoopingHeroPagerState(
     )
 }
 
+@OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
 internal fun AppleTvHeroStage(
     episodes: List<Episode>,
@@ -132,12 +151,14 @@ internal fun AppleTvHeroStage(
     pagerState: PagerState,
     stageHeight: Dp,
     artworkTop: Dp,
-    onOpenEpisode: (String) -> Unit,
+    onOpenEpisode: (Episode) -> Unit,
     onOpenPodcast: (String) -> Unit,
     onPlayEpisode: (Episode) -> Unit,
     onEnqueueNext: (String) -> Unit,
     onToggleBookmark: (Episode) -> Unit,
     modifier: Modifier = Modifier,
+    sharedTransitionScope: SharedTransitionScope? = null,
+    animatedVisibilityScope: AnimatedVisibilityScope? = null,
 ) {
     val realCount = episodes.size
     val activeIndex = resolveLoopRealIndex(pagerState.currentPage, realCount)
@@ -155,6 +176,17 @@ internal fun AppleTvHeroStage(
     } else {
         Color.Black.copy(alpha = 0.30f)
     }
+    val overlayChromeModifier = Modifier.optionalAnimateEnterExit(
+        animatedVisibilityScope = animatedVisibilityScope,
+        enter = HeroStageOverlayEnter,
+        exit = HeroStageOverlayExit,
+    )
+    val pinnedHeaderModifier = Modifier
+        .optionalRenderInSharedOverlay(
+            sharedTransitionScope = sharedTransitionScope,
+            zIndexInOverlay = 3f,
+        )
+        .then(overlayChromeModifier)
 
     Box(
         modifier = modifier
@@ -173,26 +205,32 @@ internal fun AppleTvHeroStage(
         ) { virtualPage ->
             val realIndex = resolveLoopRealIndex(virtualPage, realCount)
             val episode = episodes.getOrNull(realIndex) ?: return@HorizontalPager
+            val isActiveVirtualPage = virtualPage == pagerState.currentPage
             AppleTvHeroPage(
                 episode = episode,
                 isBookmarked = episode.id in bookmarkedEpisodeIds,
+                isActiveVirtualPage = isActiveVirtualPage,
                 artworkTop = artworkTop,
                 stageHeight = stageHeight,
                 pageOffsetProvider = {
                     ((pagerState.currentPage - virtualPage) + pagerState.currentPageOffsetFraction)
                         .coerceIn(-1f, 1f)
                 },
-                onOpenEpisode = { onOpenEpisode(episode.id) },
+                onOpenEpisode = { onOpenEpisode(episode) },
                 onOpenPodcast = { onOpenPodcast(episode.podcastId) },
                 onPlay = { onPlayEpisode(episode) },
                 onEnqueueNext = { onEnqueueNext(episode.id) },
                 onToggleBookmark = { onToggleBookmark(episode) },
+                sharedTransitionScope = sharedTransitionScope,
+                animatedVisibilityScope = animatedVisibilityScope,
             )
         }
 
         AppleTvPinnedHeader(
             isLightTopEdge = activePalette?.isLightTopEdge == true,
-            modifier = Modifier.align(Alignment.TopCenter),
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .then(pinnedHeaderModifier),
         )
 
         if (realCount > 1) {
@@ -200,6 +238,7 @@ internal fun AppleTvHeroStage(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .padding(bottom = 12.dp)
+                    .then(overlayChromeModifier)
                     .clip(HeroBadgeShape)
                     .background(indicatorCapsuleBg)
                     .padding(horizontal = 10.dp, vertical = 5.dp),
@@ -255,10 +294,12 @@ private fun AppleTvPinnedHeader(
     }
 }
 
+@OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
 private fun AppleTvHeroPage(
     episode: Episode,
     isBookmarked: Boolean,
+    isActiveVirtualPage: Boolean,
     artworkTop: Dp,
     stageHeight: Dp,
     pageOffsetProvider: () -> Float,
@@ -267,6 +308,8 @@ private fun AppleTvHeroPage(
     onPlay: () -> Unit,
     onEnqueueNext: () -> Unit,
     onToggleBookmark: () -> Unit,
+    sharedTransitionScope: SharedTransitionScope? = null,
+    animatedVisibilityScope: AnimatedVisibilityScope? = null,
 ) {
     val palette = rememberArtworkCanvasPalette(
         artworkUrl = episode.effectiveArtworkUrl,
@@ -276,15 +319,53 @@ private fun AppleTvHeroPage(
     )
     val isLightBottom = palette.isLightBottomEdge
     val density = LocalDensity.current
-    val windowWidth = with(density) { LocalWindowInfo.current.containerSize.width.toDp() }
+    val containerSize = LocalWindowInfo.current.containerSize
+    val windowWidth = with(density) { containerSize.width.toDp() }
     val maxArtworkHeight = (stageHeight - artworkTop - 132.dp).coerceAtLeast(220.dp)
     val artworkSize = minOf(windowWidth, maxArtworkHeight)
     val isFullBleedWidth = (windowWidth - artworkSize) < 1.dp
+    val stageHeightPx = with(density) { stageHeight.toPx() }
+    val windowHeightPx = containerSize.height.toFloat()
+    val containerOverlayClip = rememberHeroContainerOverlayClip(
+        collapsedHeightPx = stageHeightPx,
+        expandedHeightPx = windowHeightPx,
+    )
+    val pageSharedScope = if (isActiveVirtualPage) sharedTransitionScope else null
+    val pageVisibilityScope = if (isActiveVirtualPage) animatedVisibilityScope else null
+    val containerSharedModifier = Modifier.optionalSharedBounds(
+        key = HeroEpisodeTransitionKeys.container(episode.id),
+        sharedTransitionScope = pageSharedScope,
+        animatedVisibilityScope = pageVisibilityScope,
+        boundsTransform = HeroEpisodeBoundsTransform,
+        enter = HeroEpisodeContainerEnter,
+        exit = HeroEpisodeContainerExit,
+        resizeMode = SharedTransitionScope.ResizeMode.RemeasureToBounds,
+        placeholderSize = SharedTransitionScope.PlaceholderSize.ContentSize,
+        renderInOverlayDuringTransition = true,
+        zIndexInOverlay = 0f,
+        overlayClip = containerOverlayClip,
+    )
+    val artworkSharedModifier = Modifier.optionalSharedElement(
+        key = HeroEpisodeTransitionKeys.artwork(episode.id),
+        sharedTransitionScope = pageSharedScope,
+        animatedVisibilityScope = pageVisibilityScope,
+        boundsTransform = HeroEpisodeBoundsTransform,
+        placeholderSize = SharedTransitionScope.PlaceholderSize.ContentSize,
+        renderInOverlayDuringTransition = true,
+        zIndexInOverlay = 2f,
+    )
+    val metadataVisibilityModifier = Modifier.optionalAnimateEnterExit(
+        animatedVisibilityScope = pageVisibilityScope,
+        enter = HeroStageOverlayEnter,
+        exit = HeroStageOverlayExit,
+    )
 
     Box(
         modifier = Modifier
             .fillMaxSize()
+            .then(containerSharedModifier)
             .clipToBounds()
+            .then(if (isActiveVirtualPage) Modifier.testTag("home_hero_active_page") else Modifier)
             .clickable(onClick = onOpenEpisode)
             .drawWithContent {
                 drawContent()
@@ -310,6 +391,7 @@ private fun AppleTvHeroPage(
                 .padding(top = artworkTop)
                 .size(artworkSize)
                 .align(Alignment.TopCenter)
+                .then(artworkSharedModifier)
                 .graphicsLayer {
                     val offset = pageOffsetProvider()
                     val absOffset = abs(offset)
@@ -336,21 +418,29 @@ private fun AppleTvHeroPage(
             )
         }
 
-        AppleTvHeroMetadataOverlay(
-            episode = episode,
-            isBookmarked = isBookmarked,
-            isLightBottom = isLightBottom,
-            pageOffsetProvider = pageOffsetProvider,
-            onOpenEpisode = onOpenEpisode,
-            onOpenPodcast = onOpenPodcast,
-            onPlay = onPlay,
-            onEnqueueNext = onEnqueueNext,
-            onToggleBookmark = onToggleBookmark,
+        Box(
             modifier = Modifier
-                .align(Alignment.BottomCenter)
+                .align(Alignment.TopCenter)
                 .fillMaxWidth()
-                .padding(start = 22.dp, end = 22.dp, bottom = 52.dp),
-        )
+                .height(stageHeight),
+        ) {
+            AppleTvHeroMetadataOverlay(
+                episode = episode,
+                isBookmarked = isBookmarked,
+                isLightBottom = isLightBottom,
+                pageOffsetProvider = pageOffsetProvider,
+                onOpenEpisode = onOpenEpisode,
+                onOpenPodcast = onOpenPodcast,
+                onPlay = onPlay,
+                onEnqueueNext = onEnqueueNext,
+                onToggleBookmark = onToggleBookmark,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .then(metadataVisibilityModifier)
+                    .padding(start = 22.dp, end = 22.dp, bottom = 52.dp),
+            )
+        }
     }
 }
 

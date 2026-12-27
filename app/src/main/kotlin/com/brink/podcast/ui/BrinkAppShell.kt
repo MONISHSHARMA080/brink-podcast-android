@@ -52,8 +52,10 @@ import androidx.navigation3.runtime.NavBackStack
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.rememberNavBackStack
+import androidx.navigation3.ui.LocalNavAnimatedContentScope
 import androidx.navigation3.ui.NavDisplay
 import com.brink.podcast.model.DirectoryPodcast
+import com.brink.podcast.model.Episode
 import com.brink.podcast.model.PlaybackSnapshot
 import com.brink.podcast.model.stablePodcastId
 import com.brink.podcast.navigation.BrinkRoute
@@ -243,121 +245,15 @@ fun BrinkAppShell(
                 enabled = dockVisibleOrTransitioning && !screenModalOverlayVisible,
                 modifier = Modifier.fillMaxSize(),
             ) {
-                NavDisplay(
-                    backStack = activeBackStack,
+                BrinkNavContentHost(
+                    activeBackStack = activeBackStack,
+                    isTabSwitch = isTabSwitch,
+                    canvasColor = colors.bgCanvas,
+                    bottomPadding = bottomPadding,
                     onBack = ::navigateBack,
-                    transitionSpec = { BrinkNavTransitions.forward(isTabSwitch) },
-                    popTransitionSpec = { BrinkNavTransitions.pop(isTabSwitch) },
-                    predictivePopTransitionSpec = {
-                        BrinkNavTransitions.predictivePop(
-                            isTabSwitch = BrinkNavTransitions.isPredictivePopTabSwitch(activeBackStack.size),
-                        )
-                    },
-                    modifier = Modifier.fillMaxSize(),
-                    entryProvider = entryProvider {
-                        entry<BrinkRoute.Home> {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .background(colors.bgCanvas),
-                            ) {
-                                HomeScreen(
-                                    onOpenPodcast = { podcastId ->
-                                        navigateTo(BrinkRoute.PodcastDetail(podcastId))
-                                    },
-                                    onOpenEpisode = { episodeId ->
-                                        navigateTo(BrinkRoute.EpisodeDetail(episodeId))
-                                    },
-                                    onOpenLibrary = { selectTab(BrinkRoute.Library) },
-                                    onOpenContinueListening = { navigateTo(BrinkRoute.ContinueListening) },
-                                    onOpenSearch = { selectTab(BrinkRoute.Search) },
-                                    bottomContentPadding = bottomPadding,
-                                )
-                            }
-                        }
-
-                        entry<BrinkRoute.ContinueListening> {
-                            ContinueListeningScreen(
-                                onBack = ::navigateBack,
-                                onOpenPodcast = { podcastId ->
-                                    navigateTo(BrinkRoute.PodcastDetail(podcastId))
-                                },
-                                onOpenEpisode = { episodeId ->
-                                    navigateTo(BrinkRoute.EpisodeDetail(episodeId))
-                                },
-                                bottomContentPadding = bottomPadding,
-                            )
-                        }
-
-                        entry<BrinkRoute.Library> {
-                            LibraryScreen(
-                                onOpenPodcast = { podcastId ->
-                                    navigateTo(BrinkRoute.PodcastDetail(podcastId))
-                                },
-                                onOpenEpisode = { episodeId ->
-                                    navigateTo(BrinkRoute.EpisodeDetail(episodeId))
-                                },
-                                onOpenSearch = { selectTab(BrinkRoute.Search) },
-                                bottomContentPadding = bottomPadding,
-                            )
-                        }
-
-                        entry<BrinkRoute.Settings> {
-                            SettingsScreen(
-                                onOpenDisplaySettings = { navigateTo(BrinkRoute.DisplaySettings) },
-                                bottomContentPadding = bottomPadding,
-                            )
-                        }
-
-                        entry<BrinkRoute.DisplaySettings> {
-                            DisplaySettingsScreen(
-                                onBack = ::navigateBack,
-                                bottomContentPadding = bottomPadding,
-                            )
-                        }
-
-                        entry<BrinkRoute.Search> {
-                            SearchScreen(
-                                onOpenPodcast = { podcastId ->
-                                    navigateTo(BrinkRoute.PodcastDetail(podcastId))
-                                },
-                                onOpenDirectoryPodcast = { directoryPodcast, localId ->
-                                    navigateTo(directoryPodcast.toDetailRoute(localId))
-                                },
-                                onOpenEpisode = { episodeId ->
-                                    navigateTo(BrinkRoute.EpisodeDetail(episodeId))
-                                },
-                                bottomContentPadding = bottomPadding,
-                            )
-                        }
-
-                        entry<BrinkRoute.PodcastDetail> { route ->
-                            PodcastDetailScreen(
-                                podcastId = route.podcastId,
-                                feedUrl = route.feedUrl,
-                                titleHint = route.titleHint,
-                                authorHint = route.authorHint,
-                                artworkUrlHint = route.artworkUrlHint,
-                                onBack = ::navigateBack,
-                                onOpenEpisode = { episodeId ->
-                                    navigateTo(BrinkRoute.EpisodeDetail(episodeId))
-                                },
-                                bottomContentPadding = bottomPadding,
-                                onModalOverlayVisibilityChanged = { screenModalOverlayVisible = it },
-                            )
-                        }
-
-                        entry<BrinkRoute.EpisodeDetail> { route ->
-                            EpisodeDetailScreen(
-                                episodeId = route.episodeId,
-                                onBack = ::navigateBack,
-                                onOpenPodcast = { podcastId ->
-                                    navigateTo(BrinkRoute.PodcastDetail(podcastId))
-                                },
-                                bottomContentPadding = bottomPadding,
-                            )
-                        }
-                    },
+                    onNavigateTo = ::navigateTo,
+                    onSelectTab = ::selectTab,
+                    onModalOverlayVisibilityChanged = { screenModalOverlayVisible = it },
                 )
             }
 
@@ -405,6 +301,176 @@ fun BrinkAppShell(
                 )
             }
         }
+    }
+}
+
+@OptIn(ExperimentalSharedTransitionApi::class)
+@Composable
+private fun BrinkNavContentHost(
+    activeBackStack: NavBackStack<NavKey>,
+    isTabSwitch: Boolean,
+    canvasColor: Color,
+    bottomPadding: PaddingValues,
+    onBack: () -> Unit,
+    onNavigateTo: (BrinkRoute) -> Unit,
+    onSelectTab: (BrinkRoute) -> Unit,
+    onModalOverlayVisibilityChanged: (Boolean) -> Unit,
+) {
+    SharedTransitionLayout(modifier = Modifier.fillMaxSize()) {
+        val navSharedTransitionScope = this@SharedTransitionLayout
+        NavDisplay(
+            backStack = activeBackStack,
+            onBack = onBack,
+            sharedTransitionScope = navSharedTransitionScope,
+            transitionSpec = { BrinkNavTransitions.forward(isTabSwitch = isTabSwitch) },
+            popTransitionSpec = { BrinkNavTransitions.pop(isTabSwitch = isTabSwitch) },
+            predictivePopTransitionSpec = {
+                BrinkNavTransitions.predictivePop(
+                    isTabSwitch = BrinkNavTransitions.isPredictivePopTabSwitch(activeBackStack.size),
+                )
+            },
+            modifier = Modifier.fillMaxSize(),
+            entryProvider = entryProvider {
+                entry<BrinkRoute.Home> {
+                    val navVisibilityScope = LocalNavAnimatedContentScope.current
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(canvasColor),
+                    ) {
+                        HomeScreen(
+                            onOpenPodcast = { podcastId ->
+                                onNavigateTo(BrinkRoute.PodcastDetail(podcastId))
+                            },
+                            onOpenEpisode = { episodeId ->
+                                onNavigateTo(BrinkRoute.EpisodeDetail(episodeId))
+                            },
+                            onOpenHeroEpisode = { episode ->
+                                onNavigateTo(episode.toHeroDetailRoute())
+                            },
+                            onOpenLibrary = { onSelectTab(BrinkRoute.Library) },
+                            onOpenContinueListening = { onNavigateTo(BrinkRoute.ContinueListening) },
+                            onOpenSearch = { onSelectTab(BrinkRoute.Search) },
+                            bottomContentPadding = bottomPadding,
+                            sharedTransitionScope = navSharedTransitionScope,
+                            animatedVisibilityScope = navVisibilityScope,
+                        )
+                    }
+                }
+
+                entry<BrinkRoute.ContinueListening> {
+                    ContinueListeningScreen(
+                        onBack = onBack,
+                        onOpenPodcast = { podcastId ->
+                            onNavigateTo(BrinkRoute.PodcastDetail(podcastId))
+                        },
+                        onOpenEpisode = { episodeId ->
+                            onNavigateTo(BrinkRoute.EpisodeDetail(episodeId))
+                        },
+                        bottomContentPadding = bottomPadding,
+                    )
+                }
+
+                entry<BrinkRoute.Library> {
+                    LibraryScreen(
+                        onOpenPodcast = { podcastId ->
+                            onNavigateTo(BrinkRoute.PodcastDetail(podcastId))
+                        },
+                        onOpenEpisode = { episodeId ->
+                            onNavigateTo(BrinkRoute.EpisodeDetail(episodeId))
+                        },
+                        onOpenSearch = { onSelectTab(BrinkRoute.Search) },
+                        bottomContentPadding = bottomPadding,
+                    )
+                }
+
+                entry<BrinkRoute.Settings> {
+                    SettingsScreen(
+                        onOpenDisplaySettings = { onNavigateTo(BrinkRoute.DisplaySettings) },
+                        bottomContentPadding = bottomPadding,
+                    )
+                }
+
+                entry<BrinkRoute.DisplaySettings> {
+                    DisplaySettingsScreen(
+                        onBack = onBack,
+                        bottomContentPadding = bottomPadding,
+                    )
+                }
+
+                entry<BrinkRoute.Search> {
+                    SearchScreen(
+                        onOpenPodcast = { podcastId ->
+                            onNavigateTo(BrinkRoute.PodcastDetail(podcastId))
+                        },
+                        onOpenDirectoryPodcast = { directoryPodcast, localId ->
+                            onNavigateTo(directoryPodcast.toDetailRoute(localId))
+                        },
+                        onOpenEpisode = { episodeId ->
+                            onNavigateTo(BrinkRoute.EpisodeDetail(episodeId))
+                        },
+                        bottomContentPadding = bottomPadding,
+                    )
+                }
+
+                entry<BrinkRoute.PodcastDetail> { route ->
+                    PodcastDetailScreen(
+                        podcastId = route.podcastId,
+                        feedUrl = route.feedUrl,
+                        titleHint = route.titleHint,
+                        authorHint = route.authorHint,
+                        artworkUrlHint = route.artworkUrlHint,
+                        onBack = onBack,
+                        onOpenEpisode = { episodeId ->
+                            onNavigateTo(BrinkRoute.EpisodeDetail(episodeId))
+                        },
+                        bottomContentPadding = bottomPadding,
+                        onModalOverlayVisibilityChanged = onModalOverlayVisibilityChanged,
+                    )
+                }
+
+                entry<BrinkRoute.EpisodeDetail>(
+                    metadata = { route -> heroEpisodeTransitionMetadata(route.fromHeroCarousel) },
+                ) { route ->
+                    val navVisibilityScope = LocalNavAnimatedContentScope.current
+                    EpisodeDetailScreen(
+                        episodeId = route.episodeId,
+                        onBack = onBack,
+                        onOpenPodcast = { podcastId ->
+                            onNavigateTo(BrinkRoute.PodcastDetail(podcastId))
+                        },
+                        bottomContentPadding = bottomPadding,
+                        useHeroSharedTransition = route.fromHeroCarousel,
+                        podcastIdHint = route.podcastIdHint,
+                        podcastTitleHint = route.podcastTitleHint,
+                        titleHint = route.titleHint,
+                        artworkUrlHint = route.artworkUrlHint,
+                        sharedTransitionScope = navSharedTransitionScope,
+                        animatedVisibilityScope = navVisibilityScope,
+                    )
+                }
+            },
+        )
+    }
+}
+
+internal fun heroEpisodeTransitionMetadata(fromHeroCarousel: Boolean): Map<String, Any> {
+    if (!fromHeroCarousel) return emptyMap()
+    return NavDisplay.transitionSpec {
+        BrinkNavTransitions.forward(
+            isTabSwitch = false,
+            isHeroSharedTransition = true,
+        )
+    } + NavDisplay.popTransitionSpec {
+        BrinkNavTransitions.pop(
+            isTabSwitch = false,
+            isHeroSharedTransition = true,
+        )
+    } + NavDisplay.predictivePopTransitionSpec {
+        BrinkNavTransitions.predictivePop(
+            isTabSwitch = false,
+            isHeroSharedTransition = true,
+        )
     }
 }
 
@@ -606,6 +672,16 @@ private class DockNestedScrollController(
         return Offset.Zero
     }
 }
+
+private fun Episode.toHeroDetailRoute(): BrinkRoute.EpisodeDetail =
+    BrinkRoute.EpisodeDetail(
+        episodeId = id,
+        fromHeroCarousel = true,
+        podcastIdHint = podcastId,
+        podcastTitleHint = podcastTitle,
+        titleHint = title,
+        artworkUrlHint = effectiveArtworkUrl,
+    )
 
 private fun DirectoryPodcast.toDetailRoute(localId: String?): BrinkRoute.PodcastDetail =
     BrinkRoute.PodcastDetail(
