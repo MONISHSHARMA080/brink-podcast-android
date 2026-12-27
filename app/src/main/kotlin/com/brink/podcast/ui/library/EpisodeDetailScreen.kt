@@ -56,6 +56,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
@@ -80,12 +81,17 @@ import com.brink.podcast.ui.designsystem.components.formatEditorialDuration
 import com.brink.podcast.ui.designsystem.components.parseHtmlShowNotes
 import com.brink.podcast.ui.designsystem.components.rememberArtworkCanvasPalette
 import com.brink.podcast.ui.designsystem.liquid.HeroEpisodeBoundsTransform
+import com.brink.podcast.ui.designsystem.liquid.HeroPodcastTitleBoundsTransform
+import com.brink.podcast.ui.designsystem.liquid.HeroPodcastTitleEnter
+import com.brink.podcast.ui.designsystem.liquid.HeroPodcastTitleExit
 import com.brink.podcast.ui.designsystem.liquid.HeroEpisodeContainerEnter
 import com.brink.podcast.ui.designsystem.liquid.HeroEpisodeContainerExit
 import com.brink.podcast.ui.designsystem.liquid.HeroEpisodeDetailBodyEnter
 import com.brink.podcast.ui.designsystem.liquid.HeroEpisodeDetailBodyExit
 import com.brink.podcast.ui.designsystem.liquid.HeroEpisodeDetailChromeEnter
 import com.brink.podcast.ui.designsystem.liquid.HeroEpisodeDetailChromeExit
+import com.brink.podcast.ui.designsystem.liquid.HeroEpisodeTextEnter
+import com.brink.podcast.ui.designsystem.liquid.HeroEpisodeTextExit
 import com.brink.podcast.ui.designsystem.liquid.HeroEpisodeTransitionKeys
 import com.brink.podcast.ui.designsystem.liquid.LiquidGlassCanvasCircleButton
 import com.brink.podcast.ui.designsystem.liquid.LiquidGlassDropdownMenu
@@ -119,6 +125,8 @@ private data class EpisodeHeroPreview(
 private data class EpisodeHeroTransitionModifiers(
     val container: Modifier,
     val artwork: Modifier,
+    val title: Modifier,
+    val podcastTitle: Modifier,
     val topBar: Modifier,
     val body: Modifier,
 )
@@ -280,15 +288,21 @@ internal fun EpisodeDetailContent(
                 }
             }
 
-            if (episode != null) {
+            if (episode != null || (useHeroSharedTransition && heroPreview.title.isNotBlank())) {
                 item(key = "editorial_header") {
                     EpisodeEditorialHeader(
                         episode = episode,
+                        podcastId = heroPreview.podcastId,
+                        podcastTitle = heroPreview.podcastTitle,
+                        title = heroPreview.title,
                         inkColor = inkColor,
                         onOpenPodcast = onOpenPodcast,
-                        modifier = transitionModifiers.body,
+                        transitionModifiers = transitionModifiers,
                     )
                 }
+            }
+
+            if (episode != null) {
 
                 if (episode.chapters.isNotEmpty()) {
                     item(key = "chapters_header") {
@@ -422,6 +436,8 @@ private fun rememberEpisodeHeroTransitionModifiers(
         return EpisodeHeroTransitionModifiers(
             container = Modifier,
             artwork = Modifier,
+            title = Modifier,
+            podcastTitle = Modifier,
             topBar = Modifier,
             body = Modifier,
         )
@@ -465,6 +481,36 @@ private fun rememberEpisodeHeroTransitionModifiers(
             renderInOverlayDuringTransition = true,
             zIndexInOverlay = 2f,
         ),
+        title = Modifier.optionalSharedBounds(
+            key = HeroEpisodeTransitionKeys.title(episodeId),
+            sharedTransitionScope = sharedTransitionScope,
+            animatedVisibilityScope = animatedVisibilityScope,
+            boundsTransform = HeroEpisodeBoundsTransform,
+            enter = HeroEpisodeTextEnter,
+            exit = HeroEpisodeTextExit,
+            resizeMode = SharedTransitionScope.ResizeMode.scaleToBounds(
+                contentScale = ContentScale.Fit,
+                alignment = Alignment.CenterStart,
+            ),
+            placeholderSize = SharedTransitionScope.PlaceholderSize.ContentSize,
+            renderInOverlayDuringTransition = true,
+            zIndexInOverlay = 3.2f,
+        ),
+        podcastTitle = Modifier.optionalSharedBounds(
+            key = HeroEpisodeTransitionKeys.podcastTitle(episodeId),
+            sharedTransitionScope = sharedTransitionScope,
+            animatedVisibilityScope = animatedVisibilityScope,
+            boundsTransform = HeroPodcastTitleBoundsTransform,
+            enter = HeroPodcastTitleEnter,
+            exit = HeroPodcastTitleExit,
+            resizeMode = SharedTransitionScope.ResizeMode.scaleToBounds(
+                contentScale = ContentScale.Fit,
+                alignment = Alignment.CenterStart,
+            ),
+            placeholderSize = SharedTransitionScope.PlaceholderSize.ContentSize,
+            renderInOverlayDuringTransition = true,
+            zIndexInOverlay = 3.1f,
+        ),
         topBar = Modifier.optionalAnimateEnterExit(
             animatedVisibilityScope = animatedVisibilityScope,
             enter = HeroEpisodeDetailChromeEnter,
@@ -480,9 +526,13 @@ private fun rememberEpisodeHeroTransitionModifiers(
 
 @Composable
 private fun EpisodeEditorialHeader(
-    episode: Episode,
+    episode: Episode?,
+    podcastId: String,
+    podcastTitle: String,
+    title: String,
     inkColor: Color,
     onOpenPodcast: (String) -> Unit,
+    transitionModifiers: EpisodeHeroTransitionModifiers,
     modifier: Modifier = Modifier,
 ) {
     Column(
@@ -495,10 +545,10 @@ private fun EpisodeEditorialHeader(
             horizontalArrangement = Arrangement.spacedBy(4.dp),
             modifier = Modifier
                 .clip(RoundedCornerShape(6.dp))
-                .clickable { onOpenPodcast(episode.podcastId) },
+                .clickable { onOpenPodcast(podcastId) },
         ) {
             Text(
-                text = episode.podcastTitle,
+                text = podcastTitle,
                 style = TextStyle(
                     fontSize = 14.sp,
                     lineHeight = 18.sp,
@@ -507,7 +557,9 @@ private fun EpisodeEditorialHeader(
                 color = inkColor.copy(alpha = 0.72f),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f, fill = false),
+                modifier = Modifier
+                    .weight(1f, fill = false)
+                    .then(transitionModifiers.podcastTitle),
             )
             Text(
                 text = "›",
@@ -517,11 +569,12 @@ private fun EpisodeEditorialHeader(
                     fontWeight = FontWeight.Medium,
                 ),
                 color = inkColor.copy(alpha = 0.72f),
+                modifier = transitionModifiers.body,
             )
         }
         Spacer(modifier = Modifier.height(4.dp))
         Text(
-            text = episode.title,
+            text = title,
             style = TextStyle(
                 fontSize = 24.sp,
                 lineHeight = 29.sp,
@@ -531,45 +584,55 @@ private fun EpisodeEditorialHeader(
             color = inkColor,
             maxLines = 3,
             overflow = TextOverflow.Ellipsis,
-        )
-        Spacer(modifier = Modifier.height(6.dp))
-
-        val metaText = remember(episode.publishedEpochMs, episode.durationMs) {
-            val dateLabel = formatEditorialDate(episode.publishedEpochMs)
-            val durationLabel = formatEditorialDuration(episode.durationMs)
-            if (dateLabel.isNotBlank()) "$dateLabel · $durationLabel" else durationLabel
-        }
-
-        Text(
-            text = metaText,
-            style = tabularTextStyle(
-                TextStyle(
-                    fontSize = 13.5.sp,
-                    lineHeight = 18.sp,
-                    fontWeight = FontWeight.Normal,
-                ),
-            ),
-            color = inkColor.copy(alpha = 0.72f),
+            modifier = transitionModifiers.title,
         )
 
-        if (episode.description.isNotBlank()) {
-            val formattedDescription = remember(episode.description, inkColor) {
-                parseHtmlShowNotes(
-                    raw = episode.description,
-                    linkColor = inkColor,
-                )
-            }
-            if (formattedDescription.isNotEmpty()) {
-                Spacer(modifier = Modifier.height(16.dp))
+        if (episode != null) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .then(transitionModifiers.body),
+            ) {
+                Spacer(modifier = Modifier.height(6.dp))
+
+                val metaText = remember(episode.publishedEpochMs, episode.durationMs) {
+                    val dateLabel = formatEditorialDate(episode.publishedEpochMs)
+                    val durationLabel = formatEditorialDuration(episode.durationMs)
+                    if (dateLabel.isNotBlank()) "$dateLabel · $durationLabel" else durationLabel
+                }
+
                 Text(
-                    text = formattedDescription,
-                    style = TextStyle(
-                        fontSize = 15.sp,
-                        lineHeight = 22.sp,
-                        fontWeight = FontWeight.Normal,
+                    text = metaText,
+                    style = tabularTextStyle(
+                        TextStyle(
+                            fontSize = 13.5.sp,
+                            lineHeight = 18.sp,
+                            fontWeight = FontWeight.Normal,
+                        ),
                     ),
-                    color = inkColor.copy(alpha = 0.90f),
+                    color = inkColor.copy(alpha = 0.72f),
                 )
+
+                if (episode.description.isNotBlank()) {
+                    val formattedDescription = remember(episode.description, inkColor) {
+                        parseHtmlShowNotes(
+                            raw = episode.description,
+                            linkColor = inkColor,
+                        )
+                    }
+                    if (formattedDescription.isNotEmpty()) {
+                        Spacer(modifier = Modifier.height(16.dp))
+                        Text(
+                            text = formattedDescription,
+                            style = TextStyle(
+                                fontSize = 15.sp,
+                                lineHeight = 22.sp,
+                                fontWeight = FontWeight.Normal,
+                            ),
+                            color = inkColor.copy(alpha = 0.90f),
+                        )
+                    }
+                }
             }
         }
     }

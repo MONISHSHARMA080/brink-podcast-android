@@ -32,6 +32,10 @@ object HeroEpisodeTransitionKeys {
     fun container(episodeId: String): String = "hero_episode_container_$episodeId"
 
     fun artwork(episodeId: String): String = "hero_episode_artwork_$episodeId"
+
+    fun title(episodeId: String): String = "hero_episode_title_$episodeId"
+
+    fun podcastTitle(episodeId: String): String = "hero_episode_podcast_title_$episodeId"
 }
 
 val HeroStageBottomCornerRadius: Dp = 28.dp
@@ -56,9 +60,33 @@ val HeroEpisodeBoundsTransform: BoundsTransform = BoundsTransform { _, _ ->
     )
 }
 
+@OptIn(ExperimentalSharedTransitionApi::class)
+val HeroPodcastTitleBoundsTransform: BoundsTransform = BoundsTransform { _, _ ->
+    tween(
+        durationMillis = 120,
+        easing = HeroExpandEasing,
+    )
+}
+
 val HeroEpisodeContainerEnter: EnterTransition = EnterTransition.None
 
 val HeroEpisodeContainerExit: ExitTransition = ExitTransition.None
+
+val HeroEpisodeTextEnter: EnterTransition = fadeIn(
+    animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing),
+)
+
+val HeroEpisodeTextExit: ExitTransition = fadeOut(
+    animationSpec = tween(durationMillis = 120, easing = FastOutSlowInEasing),
+)
+
+val HeroPodcastTitleEnter: EnterTransition = fadeIn(
+    animationSpec = tween(durationMillis = 120, delayMillis = 45, easing = FastOutSlowInEasing),
+)
+
+val HeroPodcastTitleExit: ExitTransition = fadeOut(
+    animationSpec = tween(durationMillis = 45, easing = FastOutSlowInEasing),
+)
 
 val HeroStageOverlayEnter: EnterTransition = fadeIn(
     animationSpec = tween(durationMillis = 150, delayMillis = 55, easing = FastOutSlowInEasing),

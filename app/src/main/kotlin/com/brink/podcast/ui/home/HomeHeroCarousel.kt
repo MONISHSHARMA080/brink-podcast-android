@@ -55,6 +55,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
@@ -75,8 +76,13 @@ import com.brink.podcast.ui.designsystem.components.formatCapsuleMinutes
 import com.brink.podcast.ui.designsystem.components.rememberArtworkCanvasPalette
 import com.brink.podcast.ui.designsystem.components.seamlessArtworkVerticalFeather
 import com.brink.podcast.ui.designsystem.liquid.HeroEpisodeBoundsTransform
+import com.brink.podcast.ui.designsystem.liquid.HeroPodcastTitleBoundsTransform
+import com.brink.podcast.ui.designsystem.liquid.HeroPodcastTitleEnter
+import com.brink.podcast.ui.designsystem.liquid.HeroPodcastTitleExit
 import com.brink.podcast.ui.designsystem.liquid.HeroEpisodeContainerEnter
 import com.brink.podcast.ui.designsystem.liquid.HeroEpisodeContainerExit
+import com.brink.podcast.ui.designsystem.liquid.HeroEpisodeTextEnter
+import com.brink.podcast.ui.designsystem.liquid.HeroEpisodeTextExit
 import com.brink.podcast.ui.designsystem.liquid.HeroEpisodeTransitionKeys
 import com.brink.podcast.ui.designsystem.liquid.HeroStageBottomCornerRadius
 import com.brink.podcast.ui.designsystem.liquid.HeroStageOverlayEnter
@@ -142,6 +148,12 @@ internal fun rememberLoopingHeroPagerState(
         pageCount = { virtualCount },
     )
 }
+
+private data class HeroMetadataTransitionModifiers(
+    val title: Modifier = Modifier,
+    val podcastTitle: Modifier = Modifier,
+    val actionRow: Modifier = Modifier,
+)
 
 @OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
@@ -354,10 +366,45 @@ private fun AppleTvHeroPage(
         renderInOverlayDuringTransition = true,
         zIndexInOverlay = 2f,
     )
+    val titleSharedModifier = Modifier.optionalSharedBounds(
+        key = HeroEpisodeTransitionKeys.title(episode.id),
+        sharedTransitionScope = pageSharedScope,
+        animatedVisibilityScope = pageVisibilityScope,
+        boundsTransform = HeroEpisodeBoundsTransform,
+        enter = HeroEpisodeTextEnter,
+        exit = HeroEpisodeTextExit,
+        resizeMode = SharedTransitionScope.ResizeMode.scaleToBounds(
+            contentScale = ContentScale.Fit,
+            alignment = Alignment.Center,
+        ),
+        placeholderSize = SharedTransitionScope.PlaceholderSize.ContentSize,
+        renderInOverlayDuringTransition = true,
+        zIndexInOverlay = 3.2f,
+    )
+    val podcastTitleSharedModifier = Modifier.optionalSharedBounds(
+        key = HeroEpisodeTransitionKeys.podcastTitle(episode.id),
+        sharedTransitionScope = pageSharedScope,
+        animatedVisibilityScope = pageVisibilityScope,
+        boundsTransform = HeroPodcastTitleBoundsTransform,
+        enter = HeroPodcastTitleEnter,
+        exit = HeroPodcastTitleExit,
+        resizeMode = SharedTransitionScope.ResizeMode.scaleToBounds(
+            contentScale = ContentScale.Fit,
+            alignment = Alignment.Center,
+        ),
+        placeholderSize = SharedTransitionScope.PlaceholderSize.ContentSize,
+        renderInOverlayDuringTransition = true,
+        zIndexInOverlay = 3.1f,
+    )
     val metadataVisibilityModifier = Modifier.optionalAnimateEnterExit(
         animatedVisibilityScope = pageVisibilityScope,
         enter = HeroStageOverlayEnter,
         exit = HeroStageOverlayExit,
+    )
+    val metadataTransitionModifiers = HeroMetadataTransitionModifiers(
+        title = titleSharedModifier,
+        podcastTitle = podcastTitleSharedModifier,
+        actionRow = metadataVisibilityModifier,
     )
 
     Box(
@@ -434,10 +481,10 @@ private fun AppleTvHeroPage(
                 onPlay = onPlay,
                 onEnqueueNext = onEnqueueNext,
                 onToggleBookmark = onToggleBookmark,
+                transitionModifiers = metadataTransitionModifiers,
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
-                    .then(metadataVisibilityModifier)
                     .padding(start = 22.dp, end = 22.dp, bottom = 52.dp),
             )
         }
@@ -455,6 +502,7 @@ private fun AppleTvHeroMetadataOverlay(
     onPlay: () -> Unit,
     onEnqueueNext: () -> Unit,
     onToggleBookmark: () -> Unit,
+    transitionModifiers: HeroMetadataTransitionModifiers,
     modifier: Modifier = Modifier,
 ) {
     val isResume = episode.positionMs > 0L && !episode.isPlayed
@@ -492,6 +540,7 @@ private fun AppleTvHeroMetadataOverlay(
             color = ink,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
+            modifier = transitionModifiers.title,
         )
 
         Spacer(Modifier.height(4.dp))
@@ -516,6 +565,7 @@ private fun AppleTvHeroMetadataOverlay(
                 color = ink.copy(alpha = 0.92f),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
+                modifier = transitionModifiers.podcastTitle,
             )
         }
 
@@ -530,6 +580,7 @@ private fun AppleTvHeroMetadataOverlay(
             onOpenEpisode = onOpenEpisode,
             onEnqueueNext = onEnqueueNext,
             onToggleBookmark = onToggleBookmark,
+            modifier = transitionModifiers.actionRow,
         )
     }
 }
@@ -544,6 +595,7 @@ private fun AppleTvHeroActionRow(
     onOpenEpisode: () -> Unit,
     onEnqueueNext: () -> Unit,
     onToggleBookmark: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
     var showMenu by remember { mutableStateOf(false) }
@@ -562,6 +614,7 @@ private fun AppleTvHeroActionRow(
     }
 
     Row(
+        modifier = modifier,
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
     ) {
