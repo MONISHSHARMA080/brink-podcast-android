@@ -1,5 +1,6 @@
 package com.brink.podcast.ui
 
+import com.brink.podcast.navigation.BrinkRoute
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -52,5 +53,32 @@ class BrinkNavTransitionsTest {
         assertTrue(BrinkNavTransitions.isPredictivePopTabSwitch(activeBackStackSize = 1))
         assertFalse(BrinkNavTransitions.isPredictivePopTabSwitch(activeBackStackSize = 2))
         assertFalse(BrinkNavTransitions.isPredictivePopTabSwitch(activeBackStackSize = 4))
+    }
+
+    @Test
+    fun heroEpisodeTransitionMatchesHomeAndHeroCarouselDetailOnly() {
+        val heroDetail = BrinkRoute.EpisodeDetail(episodeId = "ep-1", fromHeroCarousel = true)
+        val standardDetail = BrinkRoute.EpisodeDetail(episodeId = "ep-1", fromHeroCarousel = false)
+
+        assertTrue(BrinkNavTransitions.isHeroEpisodeTransition(BrinkRoute.Home, heroDetail))
+        assertTrue(BrinkNavTransitions.isHeroEpisodeTransition(heroDetail, BrinkRoute.Home))
+        assertFalse(BrinkNavTransitions.isHeroEpisodeTransition(BrinkRoute.Home, standardDetail))
+        assertFalse(BrinkNavTransitions.isHeroEpisodeTransition(standardDetail, BrinkRoute.Home))
+        assertFalse(BrinkNavTransitions.isHeroEpisodeTransition(BrinkRoute.Library, heroDetail))
+        assertFalse(BrinkNavTransitions.isHeroEpisodeTransition(BrinkRoute.Home, BrinkRoute.PodcastDetail("pod-1")))
+    }
+
+    @Test
+    fun heroSharedTransitionsPreserveZIndexAndNullSizeTransform() {
+        val forward = BrinkNavTransitions.forward(isTabSwitch = false, isHeroSharedTransition = true)
+        val pop = BrinkNavTransitions.pop(isTabSwitch = false, isHeroSharedTransition = true)
+        val predictivePop = BrinkNavTransitions.predictivePop(isTabSwitch = false, isHeroSharedTransition = true)
+
+        assertEquals(BrinkNavTransitions.PUSH_TARGET_Z_INDEX, forward.targetContentZIndex, 0f)
+        assertEquals(BrinkNavTransitions.POP_TARGET_Z_INDEX, pop.targetContentZIndex, 0f)
+        assertEquals(BrinkNavTransitions.POP_TARGET_Z_INDEX, predictivePop.targetContentZIndex, 0f)
+        assertNull(forward.sizeTransform)
+        assertNull(pop.sizeTransform)
+        assertNull(predictivePop.sizeTransform)
     }
 }
