@@ -26,7 +26,6 @@ import kotlinx.coroutines.launch
 data class HomeUiState(
     val upNextCards: List<Episode> = emptyList(),
     val continueListening: List<Episode> = emptyList(),
-    val quickListens: List<Episode> = emptyList(),
     val recentReleases: List<Episode> = emptyList(),
     val bookmarkedEpisodeIds: Set<String> = emptySet(),
     val isRefreshing: Boolean = false,
@@ -126,18 +125,9 @@ internal fun buildHomeUiState(
         .sortedByDescending { it.publishedEpochMs }
         .distinctBy { it.id }
 
-    val upNextCards = unstartedNewDrops.take(MAX_HERO_CARDS)
-    val heroIds = upNextCards.asSequence().map { it.id }.toSet()
-
-    val quickListens = unstartedNewDrops
-        .filter { ep -> ep.id !in heroIds && ep.durationMs > 0L }
-        .sortedBy { it.durationMs }
-        .take(MAX_QUICK_LISTENS)
-
     return HomeUiState(
-        upNextCards = upNextCards,
+        upNextCards = unstartedNewDrops.take(MAX_HERO_CARDS),
         continueListening = inProgress,
-        quickListens = quickListens,
         recentReleases = allEpisodes.take(10),
         bookmarkedEpisodeIds = bookmarks.asSequence().map { it.episodeId }.toSet(),
         isRefreshing = refreshing,
@@ -145,5 +135,4 @@ internal fun buildHomeUiState(
     )
 }
 
-private const val MAX_HERO_CARDS = 5
-private const val MAX_QUICK_LISTENS = 6
+private const val MAX_HERO_CARDS = 8

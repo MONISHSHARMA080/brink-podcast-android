@@ -100,9 +100,9 @@ class BrinkRedesignShowcaseTest {
             "Continue Listening must not duplicate any Hero card",
             state.continueListening.any { it.id in heroIds },
         )
-        assertFalse(
-            "Quick Listens must not duplicate any Hero card",
-            state.quickListens.any { it.id in heroIds },
+        assertTrue(
+            "Hero Carousel must be capped at 8 episodes",
+            state.upNextCards.size <= 8,
         )
         val expectedInProgressIds = episodes.filter { !it.isPlayed && it.positionMs > 0L }.map { it.id }.toSet()
         assertTrue(
@@ -110,10 +110,8 @@ class BrinkRedesignShowcaseTest {
             state.continueListening.map { it.id }.toSet() == expectedInProgressIds,
         )
         assertTrue(
-            "Quick Listens should contain unstarted episodes sorted shortest-first",
-            state.quickListens.isNotEmpty() &&
-                state.quickListens.all { !it.isPlayed && it.positionMs == 0L && it.durationMs > 0L } &&
-                state.quickListens.zipWithNext().all { (a, b) -> a.durationMs <= b.durationMs },
+            "Latest Releases should populate linear episode list",
+            state.recentReleases.isNotEmpty(),
         )
     }
 
