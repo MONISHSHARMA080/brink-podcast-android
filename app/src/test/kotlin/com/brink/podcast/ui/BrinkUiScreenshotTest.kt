@@ -1162,6 +1162,12 @@ private fun PodcastDetailWithFloatingDockPreview() {
 private fun sampleHomeChronologicalEpisodes(
     decoderArtwork: String,
     unhedgedArtwork: String,
+): List<Episode> = sampleRecentHomeEpisodes(decoderArtwork, unhedgedArtwork) +
+    sampleArchiveHomeEpisodes(decoderArtwork, unhedgedArtwork)
+
+private fun sampleRecentHomeEpisodes(
+    decoderArtwork: String,
+    unhedgedArtwork: String,
 ): List<Episode> {
     val dayMs = 86_400_000L
     val anchor = 1_798_243_200_000L
@@ -1242,6 +1248,16 @@ private fun sampleHomeChronologicalEpisodes(
             publishedEpochMs = anchor - 12 * dayMs,
             durationMs = 1_860_000L,
         ),
+    )
+}
+
+private fun sampleArchiveHomeEpisodes(
+    decoderArtwork: String,
+    unhedgedArtwork: String,
+): List<Episode> {
+    val dayMs = 86_400_000L
+    val anchor = 1_798_243_200_000L
+    return listOf(
         Episode(
             id = "home-ep-08",
             podcastId = "podcast-99pi",
