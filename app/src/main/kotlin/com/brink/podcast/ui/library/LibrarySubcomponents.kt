@@ -7,7 +7,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -21,10 +20,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -55,17 +51,6 @@ import com.brink.podcast.ui.designsystem.components.ArtworkImage
 import com.brink.podcast.ui.designsystem.theme.LocalBrinkColors
 import com.brink.podcast.ui.designsystem.theme.LocalIsDarkTheme
 import com.brink.podcast.ui.designsystem.theme.tabularTextStyle
-
-private data class LibraryCapsuleFilter(
-    val label: String,
-    val filter: LibraryFilter,
-)
-
-private val LibraryFilterCapsules = listOf(
-    LibraryCapsuleFilter(label = "All Episodes", filter = LibraryFilter.All),
-    LibraryCapsuleFilter(label = "Unplayed", filter = LibraryFilter.Unplayed),
-    LibraryCapsuleFilter(label = "In Progress", filter = LibraryFilter.InProgress),
-)
 
 @Composable
 internal fun ActiveCollectionHeader(
@@ -369,71 +354,6 @@ private fun ShowCoverTile(
 }
 
 @Composable
-internal fun FilterCapsuleRow(
-    selectedFilter: LibraryFilter,
-    onSelectFilter: (LibraryFilter) -> Unit,
-) {
-    val colors = LocalBrinkColors.current
-    val capsuleShape = RoundedCornerShape(17.dp)
-
-    Box(modifier = Modifier.fillMaxWidth()) {
-        LazyRow(
-            contentPadding = PaddingValues(start = 16.dp, end = 28.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            items(
-                items = LibraryFilterCapsules,
-                key = { it.filter.name },
-            ) { item ->
-                val selected = selectedFilter == item.filter
-                val containerColor = if (selected) colors.textPrimary else colors.surfaceGrouped
-                val labelColor = if (selected) colors.bgCanvas else colors.textSecondary
-                val border = if (selected) null else BorderStroke(0.5.dp, colors.hairline)
-
-                Surface(
-                    onClick = { onSelectFilter(item.filter) },
-                    shape = capsuleShape,
-                    color = containerColor,
-                    border = border,
-                    modifier = Modifier.height(34.dp),
-                ) {
-                    Box(
-                        contentAlignment = Alignment.Center,
-                        modifier = Modifier.padding(horizontal = 14.dp),
-                    ) {
-                        Text(
-                            text = item.label,
-                            style = TextStyle(
-                                fontSize = 13.sp,
-                                lineHeight = 16.sp,
-                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                            ),
-                            color = labelColor,
-                            maxLines = 1,
-                        )
-                    }
-                }
-            }
-        }
-        val edgeFadeBrush = remember(colors.bgCanvas) {
-            Brush.horizontalGradient(
-                colors = listOf(
-                    colors.bgCanvas.copy(alpha = 0f),
-                    colors.bgCanvas,
-                ),
-            )
-        }
-        Box(
-            modifier = Modifier
-                .align(Alignment.CenterEnd)
-                .width(20.dp)
-                .height(36.dp)
-                .background(edgeFadeBrush),
-        )
-    }
-}
-
-@Composable
 internal fun LibraryErrorBanner(
     error: String,
     onDismiss: () -> Unit,
@@ -497,7 +417,7 @@ internal fun LibraryEmptyState(
                 text = if (selectedFilter == LibraryFilter.All) {
                     "Subscribe via the podcast directory or paste any RSS feed URL."
                 } else {
-                    "Try switching back to All Episodes to browse every episode."
+                    "Episodes you save here will appear automatically."
                 },
                 style = MaterialTheme.typography.bodyMedium,
                 color = colors.textSecondary,
@@ -508,7 +428,7 @@ internal fun LibraryEmptyState(
                 }
             } else {
                 TextButton(onClick = onResetFilter) {
-                    Text("Show All", color = colors.accentBrink)
+                    Text("Back to Library", color = colors.accentBrink)
                 }
             }
         }

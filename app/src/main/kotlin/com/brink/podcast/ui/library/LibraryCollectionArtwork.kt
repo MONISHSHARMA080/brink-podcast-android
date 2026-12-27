@@ -2,23 +2,16 @@ package com.brink.podcast.ui.library
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -29,34 +22,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.brink.podcast.ui.designsystem.components.ArtworkImage
-import com.brink.podcast.ui.designsystem.theme.BrinkDownloadsAccent
-import com.brink.podcast.ui.designsystem.theme.BrinkFolderMintAccent
-import com.brink.podcast.ui.designsystem.theme.BrinkFolderRoseAccent
-import com.brink.podcast.ui.designsystem.theme.BrinkFolderTealAccent
-import com.brink.podcast.ui.designsystem.theme.BrinkFolderTintAmberDark
-import com.brink.podcast.ui.designsystem.theme.BrinkFolderTintAmberLight
-import com.brink.podcast.ui.designsystem.theme.BrinkFolderTintIndigoDark
-import com.brink.podcast.ui.designsystem.theme.BrinkFolderTintIndigoLight
-import com.brink.podcast.ui.designsystem.theme.BrinkFolderTintMintDark
-import com.brink.podcast.ui.designsystem.theme.BrinkFolderTintMintLight
-import com.brink.podcast.ui.designsystem.theme.BrinkFolderTintRoseDark
-import com.brink.podcast.ui.designsystem.theme.BrinkFolderTintRoseLight
-import com.brink.podcast.ui.designsystem.theme.BrinkFolderTintSkyDark
-import com.brink.podcast.ui.designsystem.theme.BrinkFolderTintSkyLight
-import com.brink.podcast.ui.designsystem.theme.BrinkFolderTintSlateDark
-import com.brink.podcast.ui.designsystem.theme.BrinkFolderTintSlateLight
-import com.brink.podcast.ui.designsystem.theme.BrinkPlaylistsAccent
-import com.brink.podcast.ui.designsystem.theme.BrinkStarredAccentDark
-import com.brink.podcast.ui.designsystem.theme.LocalBrinkColors
 import com.brink.podcast.ui.designsystem.theme.LocalIsDarkTheme
-import com.brink.podcast.ui.designsystem.theme.tabularTextStyle
 
 @Composable
 internal fun FannedArtworkStack(
@@ -326,115 +295,10 @@ internal fun PlaylistHeroArtwork(
 }
 
 @Composable
-internal fun PodcastFolderCard(
-    folder: PodcastFolder,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val colors = LocalBrinkColors.current
-    val isDark = LocalIsDarkTheme.current
-    val (tintColor, accentColor) = folderColors(folder.accentIndex, isDark)
-    val folderShape = RoundedCornerShape(22.dp)
-    val pocketShape = RoundedCornerShape(bottomStart = 22.dp, bottomEnd = 22.dp, topStart = 16.dp, topEnd = 16.dp)
-    val items = remember(folder.podcasts) {
-        folder.podcasts.take(3).map { podcast ->
-            ArtworkStackItem(
-                seedId = podcast.id,
-                title = podcast.title,
-                artworkUrl = podcast.artworkUrl,
-            )
-        }
-    }
-    val pocketBrush = remember(tintColor, isDark) {
-        if (isDark) {
-            Brush.verticalGradient(
-                colors = listOf(
-                    tintColor.copy(alpha = 0.62f),
-                    tintColor.copy(alpha = 0.88f),
-                ),
-            )
-        } else {
-            Brush.verticalGradient(
-                colors = listOf(
-                    Color.White.copy(alpha = 0.56f),
-                    tintColor.copy(alpha = 0.84f),
-                ),
-            )
-        }
-    }
-    val outerRimColor = if (isDark) Color.White.copy(alpha = 0.14f) else Color.Black.copy(alpha = 0.08f)
-    val pocketRimColor = if (isDark) Color.White.copy(alpha = 0.22f) else Color.White.copy(alpha = 0.90f)
-
-    Column(
-        modifier = modifier.clickable(onClick = onClick),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .aspectRatio(1.12f)
-                .clip(folderShape)
-                .background(tintColor)
-                .border(0.75.dp, outerRimColor, folderShape),
-        ) {
-            FolderArtworkFan(
-                items = items,
-                modifier = Modifier
-                    .align(Alignment.TopCenter)
-                    .padding(top = 8.dp),
-            )
-
-            Box(
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .fillMaxWidth()
-                    .fillMaxHeight(0.34f)
-                    .clip(pocketShape)
-                    .background(pocketBrush)
-                    .border(1.dp, pocketRimColor, pocketShape),
-                contentAlignment = Alignment.BottomStart,
-            ) {
-                Box(
-                    modifier = Modifier
-                        .padding(horizontal = 12.dp, vertical = 9.dp)
-                        .clip(CircleShape)
-                        .background(accentColor.copy(alpha = if (isDark) 0.28f else 0.16f))
-                        .padding(horizontal = 8.dp, vertical = 3.dp),
-                ) {
-                    val countText = if (folder.podcasts.size == 1) "1 show" else "${folder.podcasts.size} shows"
-                    Text(
-                        text = countText,
-                        style = tabularTextStyle(
-                            TextStyle(
-                                fontSize = 11.sp,
-                                lineHeight = 14.sp,
-                                fontWeight = FontWeight.SemiBold,
-                            ),
-                        ),
-                        color = if (isDark) Color.White else colors.textPrimary,
-                    )
-                }
-            }
-        }
-
-        Text(
-            text = folder.name,
-            style = TextStyle(
-                fontSize = 15.sp,
-                lineHeight = 19.sp,
-                fontWeight = FontWeight.SemiBold,
-            ),
-            color = colors.textPrimary,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(horizontal = 4.dp),
-        )
-    }
-}
-
-@Composable
-private fun FolderArtworkFan(
+internal fun FolderArtworkFan(
     items: List<ArtworkStackItem>,
+    fallbackIcon: ImageVector,
+    accentColor: Color,
     modifier: Modifier = Modifier,
 ) {
     val isDark = LocalIsDarkTheme.current
@@ -451,6 +315,15 @@ private fun FolderArtworkFan(
             .height(92.dp),
         contentAlignment = Alignment.Center,
     ) {
+        if (items.isEmpty()) {
+            EmptyArtworkStackPlaceholder(
+                icon = fallbackIcon,
+                accentColor = accentColor,
+                cardSize = 62.dp,
+                cornerRadius = 14.dp,
+            )
+            return
+        }
         if (items.size >= 2) {
             ArtworkCardTile(
                 item = items[1],
@@ -486,13 +359,4 @@ private fun FolderArtworkFan(
             )
         }
     }
-}
-
-private fun folderColors(index: Int, isDark: Boolean): Pair<Color, Color> = when (index % 6) {
-    0 -> (if (isDark) BrinkFolderTintSkyDark else BrinkFolderTintSkyLight) to BrinkDownloadsAccent
-    1 -> (if (isDark) BrinkFolderTintIndigoDark else BrinkFolderTintIndigoLight) to BrinkPlaylistsAccent
-    2 -> (if (isDark) BrinkFolderTintRoseDark else BrinkFolderTintRoseLight) to BrinkFolderRoseAccent
-    3 -> (if (isDark) BrinkFolderTintMintDark else BrinkFolderTintMintLight) to BrinkFolderMintAccent
-    4 -> (if (isDark) BrinkFolderTintAmberDark else BrinkFolderTintAmberLight) to BrinkStarredAccentDark
-    else -> (if (isDark) BrinkFolderTintSlateDark else BrinkFolderTintSlateLight) to BrinkFolderTealAccent
 }

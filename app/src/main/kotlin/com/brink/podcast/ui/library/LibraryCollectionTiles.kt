@@ -1,13 +1,15 @@
 package com.brink.podcast.ui.library
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -18,7 +20,6 @@ import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.DownloadForOffline
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -35,90 +36,83 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.brink.podcast.model.LibraryFilter
 import com.brink.podcast.ui.designsystem.theme.BrinkBookmarksAccent
-import com.brink.podcast.ui.designsystem.theme.BrinkBookmarksTintDark
-import com.brink.podcast.ui.designsystem.theme.BrinkBookmarksTintLight
 import com.brink.podcast.ui.designsystem.theme.BrinkDownloadsAccent
-import com.brink.podcast.ui.designsystem.theme.BrinkDownloadsTintDark
-import com.brink.podcast.ui.designsystem.theme.BrinkDownloadsTintLight
-import com.brink.podcast.ui.designsystem.theme.BrinkLikedTintDark
-import com.brink.podcast.ui.designsystem.theme.BrinkLikedTintLight
+import com.brink.podcast.ui.designsystem.theme.BrinkFolderRoseAccent
+import com.brink.podcast.ui.designsystem.theme.BrinkFolderTintAmberDark
+import com.brink.podcast.ui.designsystem.theme.BrinkFolderTintAmberLight
+import com.brink.podcast.ui.designsystem.theme.BrinkFolderTintIndigoDark
+import com.brink.podcast.ui.designsystem.theme.BrinkFolderTintIndigoLight
+import com.brink.podcast.ui.designsystem.theme.BrinkFolderTintRoseDark
+import com.brink.podcast.ui.designsystem.theme.BrinkFolderTintRoseLight
+import com.brink.podcast.ui.designsystem.theme.BrinkFolderTintSkyDark
+import com.brink.podcast.ui.designsystem.theme.BrinkFolderTintSkyLight
 import com.brink.podcast.ui.designsystem.theme.BrinkPlaylistsAccent
-import com.brink.podcast.ui.designsystem.theme.BrinkPlaylistsTintDark
-import com.brink.podcast.ui.designsystem.theme.BrinkPlaylistsTintLight
-import com.brink.podcast.ui.designsystem.theme.BrinkStarredAccentDark
-import com.brink.podcast.ui.designsystem.theme.BrinkStarredAccentLight
 import com.brink.podcast.ui.designsystem.theme.LocalBrinkColors
 import com.brink.podcast.ui.designsystem.theme.LocalIsDarkTheme
 import com.brink.podcast.ui.designsystem.theme.tabularTextStyle
 
 @Composable
-internal fun SmartCollectionGrid(
+internal fun CollectionFoldersGrid(
     counts: LibraryQuickCounts,
     previews: LibraryCollectionPreviews,
-    selectedFilter: LibraryFilter,
-    onToggleFilter: (LibraryFilter) -> Unit,
+    onSelectFilter: (LibraryFilter) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val isDark = LocalIsDarkTheme.current
-    val likedAccent = if (isDark) BrinkStarredAccentDark else BrinkStarredAccentLight
 
     Column(
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            SmartCollectionTile(
-                title = "Downloads",
-                subtitle = formatCollectionSubtitle(counts.downloads, "episode", "episodes", "No downloads yet"),
-                icon = Icons.Rounded.DownloadForOffline,
-                accentColor = BrinkDownloadsAccent,
-                tintColor = if (isDark) BrinkDownloadsTintDark else BrinkDownloadsTintLight,
-                previews = previews.downloads,
-                selected = selectedFilter == LibraryFilter.Downloaded,
-                onClick = { onToggleFilter(LibraryFilter.Downloaded) },
+            CollectionFolderCard(
+                title = "Liked",
+                countLabel = formatFolderCount(counts.starred, "item", "items", "0 items"),
+                icon = Icons.Rounded.Favorite,
+                accentColor = BrinkFolderRoseAccent,
+                tintColor = if (isDark) BrinkFolderTintRoseDark else BrinkFolderTintRoseLight,
+                previews = previews.liked,
+                onClick = { onSelectFilter(LibraryFilter.Starred) },
                 modifier = Modifier.weight(1f),
             )
-            SmartCollectionTile(
-                title = "Bookmarks",
-                subtitle = formatCollectionSubtitle(counts.bookmarks, "moment", "moments", "No moments yet"),
-                icon = Icons.Rounded.Bookmark,
-                accentColor = BrinkBookmarksAccent,
-                tintColor = if (isDark) BrinkBookmarksTintDark else BrinkBookmarksTintLight,
-                previews = previews.bookmarks,
-                selected = selectedFilter == LibraryFilter.Bookmarks,
-                onClick = { onToggleFilter(LibraryFilter.Bookmarks) },
+            CollectionFolderCard(
+                title = "Playlists",
+                countLabel = formatFolderCount(counts.playlists, "playlist", "playlists", "0 playlists"),
+                icon = Icons.AutoMirrored.Rounded.PlaylistPlay,
+                accentColor = BrinkPlaylistsAccent,
+                tintColor = if (isDark) BrinkFolderTintIndigoDark else BrinkFolderTintIndigoLight,
+                previews = previews.playlists,
+                onClick = { onSelectFilter(LibraryFilter.Playlists) },
                 modifier = Modifier.weight(1f),
             )
         }
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            SmartCollectionTile(
-                title = "Playlists",
-                subtitle = formatCollectionSubtitle(counts.playlists, "playlist", "playlists", "Create a playlist"),
-                icon = Icons.AutoMirrored.Rounded.PlaylistPlay,
-                accentColor = BrinkPlaylistsAccent,
-                tintColor = if (isDark) BrinkPlaylistsTintDark else BrinkPlaylistsTintLight,
-                previews = previews.playlists,
-                selected = selectedFilter == LibraryFilter.Playlists,
-                onClick = { onToggleFilter(LibraryFilter.Playlists) },
+            CollectionFolderCard(
+                title = "Bookmarks",
+                countLabel = formatFolderCount(counts.bookmarks, "moment", "moments", "0 moments"),
+                icon = Icons.Rounded.Bookmark,
+                accentColor = BrinkBookmarksAccent,
+                tintColor = if (isDark) BrinkFolderTintAmberDark else BrinkFolderTintAmberLight,
+                previews = previews.bookmarks,
+                onClick = { onSelectFilter(LibraryFilter.Bookmarks) },
                 modifier = Modifier.weight(1f),
             )
-            SmartCollectionTile(
-                title = "Liked",
-                subtitle = formatCollectionSubtitle(counts.starred, "saved item", "saved items", "Nothing liked yet"),
-                icon = Icons.Rounded.Favorite,
-                accentColor = likedAccent,
-                tintColor = if (isDark) BrinkLikedTintDark else BrinkLikedTintLight,
-                previews = previews.liked,
-                selected = selectedFilter == LibraryFilter.Starred,
-                onClick = { onToggleFilter(LibraryFilter.Starred) },
+            CollectionFolderCard(
+                title = "Downloads",
+                countLabel = formatFolderCount(counts.downloads, "episode", "episodes", "0 episodes"),
+                icon = Icons.Rounded.DownloadForOffline,
+                accentColor = BrinkDownloadsAccent,
+                tintColor = if (isDark) BrinkFolderTintSkyDark else BrinkFolderTintSkyLight,
+                previews = previews.downloads,
+                onClick = { onSelectFilter(LibraryFilter.Downloaded) },
                 modifier = Modifier.weight(1f),
             )
         }
@@ -126,111 +120,124 @@ internal fun SmartCollectionGrid(
 }
 
 @Composable
-private fun SmartCollectionTile(
+private fun CollectionFolderCard(
     title: String,
-    subtitle: String,
+    countLabel: String,
     icon: ImageVector,
     accentColor: Color,
     tintColor: Color,
     previews: List<ArtworkStackItem>,
-    selected: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val colors = LocalBrinkColors.current
     val isDark = LocalIsDarkTheme.current
-    val shape = RoundedCornerShape(22.dp)
-    val surfaceBrush = remember(tintColor, colors.surfaceGrouped, isDark) {
+    val folderShape = RoundedCornerShape(22.dp)
+    val pocketShape = RoundedCornerShape(
+        bottomStart = 22.dp,
+        bottomEnd = 22.dp,
+        topStart = 16.dp,
+        topEnd = 16.dp,
+    )
+    val pocketBrush = remember(tintColor, isDark) {
         if (isDark) {
-            Brush.linearGradient(
-                colors = listOf(tintColor, colors.surfaceGrouped),
+            Brush.verticalGradient(
+                colors = listOf(
+                    tintColor.copy(alpha = 0.62f),
+                    tintColor.copy(alpha = 0.88f),
+                ),
             )
         } else {
-            Brush.linearGradient(
-                colors = listOf(tintColor, tintColor.copy(alpha = 0.68f)),
+            Brush.verticalGradient(
+                colors = listOf(
+                    Color.White.copy(alpha = 0.56f),
+                    tintColor.copy(alpha = 0.84f),
+                ),
             )
         }
     }
-    val border = when {
-        selected -> BorderStroke(1.5.dp, accentColor)
-        isDark -> BorderStroke(0.75.dp, Color.White.copy(alpha = 0.12f))
-        else -> BorderStroke(0.75.dp, Color.Black.copy(alpha = 0.08f))
-    }
+    val outerRimColor = if (isDark) Color.White.copy(alpha = 0.14f) else Color.Black.copy(alpha = 0.08f)
+    val pocketRimColor = if (isDark) Color.White.copy(alpha = 0.22f) else Color.White.copy(alpha = 0.90f)
 
-    Surface(
-        onClick = onClick,
-        modifier = modifier.heightIn(min = 114.dp),
-        shape = shape,
-        color = Color.Transparent,
-        border = border,
+    Column(
+        modifier = modifier.clickable(onClick = onClick),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Column(
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(min = 114.dp)
-                .background(surfaceBrush)
-                .padding(horizontal = 14.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.SpaceBetween,
+                .aspectRatio(1.12f)
+                .clip(folderShape)
+                .background(tintColor)
+                .border(0.75.dp, outerRimColor, folderShape),
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.Top,
+            FolderArtworkFan(
+                items = previews,
+                fallbackIcon = icon,
+                accentColor = accentColor,
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .padding(top = 8.dp),
+            )
+
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .fillMaxHeight(0.36f)
+                    .clip(pocketShape)
+                    .background(pocketBrush)
+                    .border(1.dp, pocketRimColor, pocketShape),
+                contentAlignment = Alignment.BottomStart,
             ) {
-                FannedArtworkStack(
-                    items = previews,
-                    fallbackIcon = icon,
-                    accentColor = accentColor,
-                    cardSize = 38.dp,
-                    cornerRadius = 9.dp,
-                )
-                Box(
+                Row(
                     modifier = Modifier
-                        .size(28.dp)
+                        .padding(horizontal = 10.dp, vertical = 9.dp)
                         .clip(CircleShape)
-                        .background(accentColor.copy(alpha = if (isDark) 0.34f else 0.18f)),
-                    contentAlignment = Alignment.Center,
+                        .background(accentColor.copy(alpha = if (isDark) 0.30f else 0.16f))
+                        .padding(horizontal = 8.dp, vertical = 3.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     Icon(
                         imageVector = icon,
                         contentDescription = null,
                         tint = if (isDark) Color.White.copy(alpha = 0.94f) else accentColor,
-                        modifier = Modifier.size(16.dp),
+                        modifier = Modifier.size(12.dp),
+                    )
+                    Text(
+                        text = countLabel,
+                        style = tabularTextStyle(
+                            TextStyle(
+                                fontSize = 11.sp,
+                                lineHeight = 14.sp,
+                                fontWeight = FontWeight.SemiBold,
+                            ),
+                        ),
+                        color = if (isDark) Color.White else colors.textPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
             }
-
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(
-                    text = title,
-                    style = TextStyle(
-                        fontSize = 16.sp,
-                        lineHeight = 19.sp,
-                        fontWeight = FontWeight.SemiBold,
-                    ),
-                    color = colors.textPrimary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    text = subtitle,
-                    style = tabularTextStyle(
-                        TextStyle(
-                            fontSize = 12.sp,
-                            lineHeight = 15.sp,
-                            fontWeight = FontWeight.Medium,
-                        ),
-                    ),
-                    color = colors.textSecondary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
         }
+
+        Text(
+            text = title,
+            style = TextStyle(
+                fontSize = 15.sp,
+                lineHeight = 19.sp,
+                fontWeight = FontWeight.SemiBold,
+            ),
+            color = colors.textPrimary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(horizontal = 4.dp),
+        )
     }
 }
 
-private fun formatCollectionSubtitle(
+private fun formatFolderCount(
     count: Int,
     singular: String,
     plural: String,
