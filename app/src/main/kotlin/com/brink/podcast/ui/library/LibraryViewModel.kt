@@ -503,4 +503,4 @@ private fun filterPodcasts(
     }
 }
 
-private const val MAX_PREVIEW_ARTWORKS = 3
+private const val MAX_PREVIEW_ARTWORKS = 4
