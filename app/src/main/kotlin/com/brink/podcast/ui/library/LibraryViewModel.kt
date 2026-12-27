@@ -169,27 +169,14 @@ class LibraryViewModel(
         selectFilter(next)
     }
 
-    fun selectLayoutMode(mode: LibraryLayoutMode) {
-        layoutMode.value = mode
-        if (mode != LibraryLayoutMode.Folders) {
-            selectedFolderName.value = null
-        }
-    }
-
-    fun toggleLayoutMode() {
-        val next = when (layoutMode.value) {
-            LibraryLayoutMode.Folders -> LibraryLayoutMode.Grid
-            LibraryLayoutMode.Grid -> LibraryLayoutMode.Folders
-        }
-        selectLayoutMode(next)
-    }
-
-    fun selectFolder(folderName: String?) {
-        selectedFolderName.value = folderName
-    }
-
     fun selectPlaylist(playlistId: String?) {
         selectedPlaylistId.value = playlistId
+    }
+
+    fun openPlaylist(playlistId: String) {
+        selectedFilter.value = LibraryFilter.Playlists
+        selectedPlaylistId.value = playlistId
+        selectedFolderName.value = null
     }
 
     fun createPlaylist(name: String) {
