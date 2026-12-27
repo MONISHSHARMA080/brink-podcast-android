@@ -35,14 +35,14 @@ data class LiquidGlassTokens(
     companion object {
         internal const val SHADER_BYPASS_THRESHOLD = 0.02f
         private const val VIBRANCY_THRESHOLD = 0.15f
-        private const val CHROMATIC_ABERRATION_THRESHOLD = 0.60f
+        private const val CHROMATIC_ABERRATION_THRESHOLD = 0.65f
 
         private val DarkSolidSurface = DarkBrinkColors.surfaceGrouped
         private val DarkGlassBase = BrinkDarkGlassBase
-        private val DarkFallbackGlassSurface = BrinkDarkFallbackGlassSurface.copy(alpha = 0.78f)
+        private val DarkFallbackGlassSurface = BrinkDarkFallbackGlassSurface.copy(alpha = 0.98f)
         private val LightSolidSurface = LightBrinkColors.surfaceGrouped
         private val LightGlassBase = BrinkLightGlassBase
-        private val LightFallbackGlassSurface = BrinkLightFallbackGlassSurface.copy(alpha = 0.84f)
+        private val LightFallbackGlassSurface = BrinkLightFallbackGlassSurface.copy(alpha = 0.96f)
 
         fun isShaderActive(glassiness: Float): Boolean = glassiness >= SHADER_BYPASS_THRESHOLD
 
@@ -50,11 +50,11 @@ data class LiquidGlassTokens(
             val g = if (glassiness.isNaN()) 0f else glassiness.coerceIn(0f, 1f)
             return if (isDark) {
                 Brush.verticalGradient(
-                    colors = listOf(Color.White.copy(alpha = 0.18f * g), Color.White.copy(alpha = 0.05f * g)),
+                    colors = listOf(Color.White.copy(alpha = 0.26f * g), Color.White.copy(alpha = 0.06f * g)),
                 )
             } else {
                 Brush.verticalGradient(
-                    colors = listOf(Color.White.copy(alpha = 0.45f * g), Color.Black.copy(alpha = 0.08f * g)),
+                    colors = listOf(Color.White.copy(alpha = 0.72f * g), Color.Black.copy(alpha = 0.10f * g)),
                 )
             }
         }
@@ -71,18 +71,18 @@ data class LiquidGlassTokens(
             return LiquidGlassTokens(
                 glassiness = g,
                 useBackdropShader = useBackdropShader,
-                blurRadius = (4.5f * g).dp,
-                refractionHeight = (18f * g).dp,
-                refractionAmount = (30f * g).dp,
+                blurRadius = (10f * g).dp,
+                refractionHeight = (14f * g).dp,
+                refractionAmount = (22f * g).dp,
                 chromaticAberration = g >= CHROMATIC_ABERRATION_THRESHOLD,
                 vibrancyEnabled = g >= VIBRANCY_THRESHOLD,
                 bodyFill = computeBodyFill(g = g, isDark = isDark, useBackdropShader = useBackdropShader),
                 fallbackBodyFill = fallbackBodyFill,
                 innerGloss = computeFallbackInnerGloss(g = g, isDark = isDark),
-                highlightWidth = 0.5.dp,
-                highlightAlpha = if (isDark) (0.52f * g) else (0.68f * g),
-                innerShadowRadius = (5f * g).dp,
-                innerShadowColor = Color.Black.copy(alpha = if (isDark) 0.16f else 0.06f),
+                highlightWidth = 0.75.dp,
+                highlightAlpha = if (isDark) (0.58f * g) else (0.76f * g),
+                innerShadowRadius = (4f * g).dp,
+                innerShadowColor = Color.Black.copy(alpha = if (isDark) 0.14f else 0.05f),
                 innerShadowAlpha = g,
                 outerHairline = computeOuterHairline(isDark = isDark, useBackdropShader = useBackdropShader),
             )
@@ -90,12 +90,12 @@ data class LiquidGlassTokens(
 
         private fun computeOuterHairline(isDark: Boolean, useBackdropShader: Boolean): Color? = when {
             !isDark -> Color.Black.copy(alpha = 0.08f)
-            !useBackdropShader -> Color.White.copy(alpha = 0.10f)
+            !useBackdropShader -> Color.White.copy(alpha = 0.12f)
             else -> null
         }
 
         private fun computeBodyFill(g: Float, isDark: Boolean, useBackdropShader: Boolean): Color {
-            val targetMaxGlassAlpha = if (isDark) 0.28f else 0.30f
+            val targetMaxGlassAlpha = if (isDark) 0.42f else 0.46f
             val alpha = 1f + (targetMaxGlassAlpha - 1f) * g
             val base = when {
                 isDark && useBackdropShader -> DarkGlassBase
@@ -109,16 +109,16 @@ data class LiquidGlassTokens(
         private fun computeFallbackInnerGloss(g: Float, isDark: Boolean): Brush = if (isDark) {
             Brush.verticalGradient(
                 colorStops = arrayOf(
-                    0.0f to Color.White.copy(alpha = 0.06f * g),
-                    0.40f to Color.Transparent,
+                    0.0f to Color.White.copy(alpha = 0.09f * g),
+                    0.38f to Color.Transparent,
                     1.0f to Color.Black.copy(alpha = 0.08f * g),
                 ),
             )
         } else {
             Brush.verticalGradient(
                 colorStops = arrayOf(
-                    0.0f to Color.White.copy(alpha = 0.14f * g),
-                    0.45f to Color.Transparent,
+                    0.0f to Color.White.copy(alpha = 0.22f * g),
+                    0.42f to Color.Transparent,
                     1.0f to Color.Black.copy(alpha = 0.03f * g),
                 ),
             )

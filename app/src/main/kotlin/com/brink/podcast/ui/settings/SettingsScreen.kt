@@ -22,17 +22,19 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.windowInsetsTopHeight
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.BlurOn
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Contrast
 import androidx.compose.material.icons.rounded.FastForward
 import androidx.compose.material.icons.rounded.FastRewind
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.RecordVoiceOver
 import androidx.compose.material.icons.rounded.Speed
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -45,22 +47,19 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.brink.podcast.model.ThemeMode
 import com.brink.podcast.model.UserSettings
 import com.brink.podcast.ui.designsystem.components.BrinkIosSegmentedControl
 import com.brink.podcast.ui.designsystem.components.BrinkIosSwitch
-import com.brink.podcast.ui.designsystem.liquid.LiquidGlassSlider
 import com.brink.podcast.ui.designsystem.theme.LocalBrinkColors
-import com.brink.podcast.ui.designsystem.theme.tabularTextStyle
 import dev.zacsweers.metrox.viewmodel.metroViewModel
 import java.util.Locale
 import kotlin.math.abs
-import kotlin.math.roundToInt
 
 private val PlaybackSpeedOptions = listOf(1.0f, 1.1f, 1.2f, 1.5f, 2.0f)
 private val SkipBackwardOptions = listOf(10, 15, 30)
@@ -68,6 +67,7 @@ private val SkipForwardOptions = listOf(15, 30, 45, 60)
 
 @Composable
 fun SettingsScreen(
+    onOpenDisplaySettings: () -> Unit = {},
     bottomContentPadding: PaddingValues = PaddingValues(bottom = 156.dp),
     viewModel: SettingsViewModel = metroViewModel(),
 ) {
@@ -75,9 +75,7 @@ fun SettingsScreen(
 
     SettingsScreenContent(
         settings = uiState.settings,
-        onSetGlassiness = viewModel::setGlassiness,
-        onCommitGlassiness = viewModel::commitGlassiness,
-        onSetThemeMode = viewModel::setThemeMode,
+        onOpenDisplaySettings = onOpenDisplaySettings,
         onSetDefaultPlaybackSpeed = viewModel::setDefaultPlaybackSpeed,
         onSetSkipIntervals = viewModel::setSkipIntervals,
         onSetTrimSilence = viewModel::setTrimSilence,
@@ -90,9 +88,7 @@ fun SettingsScreen(
 internal fun SettingsScreenContent(
     settings: UserSettings,
     modifier: Modifier = Modifier,
-    onSetGlassiness: (Float) -> Unit = {},
-    onCommitGlassiness: () -> Unit = {},
-    onSetThemeMode: (ThemeMode) -> Unit = {},
+    onOpenDisplaySettings: () -> Unit = {},
     onSetDefaultPlaybackSpeed: (Float) -> Unit = {},
     onSetSkipIntervals: (Int, Int) -> Unit = { _, _ -> },
     onSetTrimSilence: (Boolean) -> Unit = {},
@@ -101,6 +97,12 @@ internal fun SettingsScreenContent(
 ) {
     val colors = LocalBrinkColors.current
     var speedExpanded by rememberSaveable { mutableStateOf(false) }
+    val glassPreset = remember(settings.glassiness) {
+        LiquidGlassPreset.nearest(settings.glassiness)
+    }
+    val displaySummary = remember(settings.themeMode, glassPreset) {
+        "${settings.themeMode.name} · ${glassPreset.label}"
+    }
 
     val topFadeBrush = remember(colors.bgCanvas) {
         Brush.verticalGradient(
@@ -113,7 +115,8 @@ internal fun SettingsScreenContent(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(colors.bgCanvas),
+            .background(colors.bgCanvas)
+            .testTag("screen_settings"),
     ) {
         LazyColumn(
             modifier = Modifier
@@ -145,14 +148,37 @@ internal fun SettingsScreenContent(
                 }
             }
 
-            item(key = "appearance_section") {
-                AppearanceSection(
-                    themeMode = settings.themeMode,
-                    glassiness = settings.glassiness,
-                    onSetThemeMode = onSetThemeMode,
-                    onSetGlassiness = onSetGlassiness,
-                    onCommitGlassiness = onCommitGlassiness,
-                )
+            item(key = "display_section") {
+                SettingsSectionGroup(title = "Display") {
+                    SettingsBaseRow(
+                        icon = Icons.Rounded.Contrast,
+                        title = "Display & Liquid Glass",
+                        modifier = Modifier.testTag("settings_row_display"),
+                        onClick = onOpenDisplaySettings,
+                        trailing = {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                Text(
+                                    text = displaySummary,
+                                    style = TextStyle(
+                                        fontSize = 14.sp,
+                                        lineHeight = 18.sp,
+                                        fontWeight = FontWeight.Normal,
+                                    ),
+                                    color = colors.textSecondary,
+                                )
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                                    contentDescription = "Open display settings",
+                                    tint = colors.textTertiary,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            }
+                        },
+                    )
+                }
             }
 
             item(key = "playback_section") {
@@ -194,123 +220,6 @@ internal fun SettingsScreenContent(
 }
 
 @Composable
-private fun AppearanceSection(
-    themeMode: ThemeMode,
-    glassiness: Float,
-    onSetThemeMode: (ThemeMode) -> Unit,
-    onSetGlassiness: (Float) -> Unit,
-    onCommitGlassiness: () -> Unit,
-) {
-    SettingsSectionGroup(title = "APPEARANCE") {
-        ThemeModeRow(
-            themeMode = themeMode,
-            onSetThemeMode = onSetThemeMode,
-        )
-
-        SettingsInsetDivider()
-
-        LiquidGlassSliderRow(
-            glassiness = glassiness,
-            onSetGlassiness = onSetGlassiness,
-            onCommitGlassiness = onCommitGlassiness,
-        )
-    }
-}
-
-@Composable
-private fun ThemeModeRow(
-    themeMode: ThemeMode,
-    onSetThemeMode: (ThemeMode) -> Unit,
-) {
-    val colors = LocalBrinkColors.current
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 14.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            SettingsLeadingIcon(icon = Icons.Rounded.Contrast)
-            Text(
-                text = "Theme",
-                style = TextStyle(
-                    fontSize = 15.sp,
-                    lineHeight = 20.sp,
-                    fontWeight = FontWeight.Medium,
-                ),
-                color = colors.textPrimary,
-            )
-        }
-        BrinkIosSegmentedControl(
-            options = ThemeMode.entries,
-            selectedOption = themeMode,
-            labelFor = { it.name },
-            onSelect = onSetThemeMode,
-        )
-    }
-}
-
-@Composable
-private fun LiquidGlassSliderRow(
-    glassiness: Float,
-    onSetGlassiness: (Float) -> Unit,
-    onCommitGlassiness: () -> Unit,
-) {
-    val colors = LocalBrinkColors.current
-    val percentage = (glassiness * 100f).roundToInt()
-
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 14.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            SettingsLeadingIcon(icon = Icons.Rounded.BlurOn)
-            Text(
-                text = "Liquid Glass",
-                style = TextStyle(
-                    fontSize = 15.sp,
-                    lineHeight = 20.sp,
-                    fontWeight = FontWeight.Medium,
-                ),
-                color = colors.textPrimary,
-                modifier = Modifier.weight(1f),
-            )
-            Text(
-                text = "$percentage%",
-                style = tabularTextStyle(
-                    TextStyle(
-                        fontSize = 14.sp,
-                        lineHeight = 18.sp,
-                        fontWeight = FontWeight.Medium,
-                    ),
-                ),
-                color = colors.textSecondary,
-            )
-        }
-
-        LiquidGlassSlider(
-            value = glassiness,
-            onValueChange = onSetGlassiness,
-            onValueChangeFinished = onCommitGlassiness,
-            activeColor = colors.accentBrink,
-            inactiveColor = colors.textPrimary.copy(alpha = 0.14f),
-            showThumb = true,
-            restingTrackHeight = 4.dp,
-        )
-    }
-}
-
-@Composable
 private fun PlaybackSection(
     playbackSpeed: Float,
     trimSilence: Boolean,
@@ -328,7 +237,7 @@ private fun PlaybackSection(
     val backIndex = SkipBackwardOptions.indexOf(skipBackwardSeconds).coerceAtLeast(0)
     val forwardIndex = SkipForwardOptions.indexOf(skipForwardSeconds).coerceAtLeast(0)
 
-    SettingsSectionGroup(title = "PLAYBACK") {
+    SettingsSectionGroup(title = "Playback") {
         Column(modifier = Modifier.fillMaxWidth()) {
             SettingsBaseRow(
                 icon = Icons.Rounded.Speed,
@@ -451,19 +360,19 @@ private fun PlaybackSection(
 private fun SettingsBaseRow(
     icon: ImageVector,
     title: String,
-    trailing: @Composable () -> Unit,
+    modifier: Modifier = Modifier,
     onClick: (() -> Unit)? = null,
+    trailing: @Composable () -> Unit,
 ) {
     val colors = LocalBrinkColors.current
+    val baseModifier = modifier.fillMaxWidth()
     val rowModifier = if (onClick != null) {
-        Modifier
-            .fillMaxWidth()
+        baseModifier
             .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 12.dp)
+            .padding(horizontal = 16.dp, vertical = 14.dp)
     } else {
-        Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 12.dp)
+        baseModifier
+            .padding(horizontal = 16.dp, vertical = 14.dp)
     }
 
     Row(

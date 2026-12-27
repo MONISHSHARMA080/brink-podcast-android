@@ -9,8 +9,6 @@ import com.brink.podcast.data.repository.QueueRepository
 import com.brink.podcast.model.AppScope
 import com.brink.podcast.model.Bookmark
 import com.brink.podcast.model.Episode
-import com.brink.podcast.model.Podcast
-import com.brink.podcast.model.QueueEntry
 import com.brink.podcast.playback.PodcastPlaybackController
 import dev.zacsweers.metro.ContributesIntoMap
 import dev.zacsweers.metro.Inject
@@ -28,8 +26,8 @@ import kotlinx.coroutines.launch
 data class HomeUiState(
     val upNextCards: List<Episode> = emptyList(),
     val continueListening: List<Episode> = emptyList(),
+    val quickListens: List<Episode> = emptyList(),
     val recentReleases: List<Episode> = emptyList(),
-    val followedShows: List<Podcast> = emptyList(),
     val bookmarkedEpisodeIds: Set<String> = emptySet(),
     val isRefreshing: Boolean = false,
     val errorMessage: String? = null,
@@ -50,11 +48,13 @@ class HomeViewModel(
     private val errorMessage = MutableStateFlow<String?>(null)
 
     private val homeData = combine(
-        queueRepository.observeQueue(),
         episodeRepository.observeAllEpisodes(),
         episodeRepository.observeAllBookmarks(),
-    ) { queue, episodes, bookmarks ->
-        HomeDataSnapshot(queue = queue, episodes = episodes, bookmarks = bookmarks)
+    ) { episodes, bookmarks ->
+        HomeDataSnapshot(
+            episodes = episodes,
+            bookmarks = bookmarks,
+        )
     }
 
     val uiState: StateFlow<HomeUiState> = combine(
@@ -63,7 +63,6 @@ class HomeViewModel(
         errorMessage,
     ) { data, refreshing, error ->
         buildHomeUiState(
-            queue = data.queue,
             allEpisodes = data.episodes,
             bookmarks = data.bookmarks,
             refreshing = refreshing,
@@ -111,42 +110,34 @@ class HomeViewModel(
 }
 
 private data class HomeDataSnapshot(
-    val queue: List<QueueEntry>,
     val episodes: List<Episode>,
     val bookmarks: List<Bookmark>,
 )
 
-private fun buildHomeUiState(
-    queue: List<QueueEntry>,
+internal fun buildHomeUiState(
     allEpisodes: List<Episode>,
     bookmarks: List<Bookmark>,
-    refreshing: Boolean,
-    error: String?,
+    refreshing: Boolean = false,
+    error: String? = null,
 ): HomeUiState {
     val inProgress = allEpisodes.filter { !it.isPlayed && it.positionMs > 0L }
-    val unplayedLatest = allEpisodes.filter { !it.isPlayed }
+    val unstartedNewDrops = allEpisodes
+        .filter { !it.isPlayed && it.positionMs == 0L }
+        .sortedByDescending { it.publishedEpochMs }
+        .distinctBy { it.id }
 
-    val upNextCards = buildList {
-        val seen = HashSet<String>()
-        queue.forEach { entry ->
-            if (seen.add(entry.episode.id)) add(entry.episode)
-        }
-        inProgress.forEach { episode ->
-            if (size < MAX_HERO_CARDS && seen.add(episode.id)) add(episode)
-        }
-        unplayedLatest.forEach { episode ->
-            if (size < MAX_HERO_CARDS && seen.add(episode.id)) add(episode)
-        }
-        if (isEmpty()) {
-            allEpisodes.take(MAX_HERO_CARDS).forEach { episode ->
-                if (seen.add(episode.id)) add(episode)
-            }
-        }
-    }
+    val upNextCards = unstartedNewDrops.take(MAX_HERO_CARDS)
+    val heroIds = upNextCards.asSequence().map { it.id }.toSet()
+
+    val quickListens = unstartedNewDrops
+        .filter { ep -> ep.id !in heroIds && ep.durationMs > 0L }
+        .sortedBy { it.durationMs }
+        .take(MAX_QUICK_LISTENS)
 
     return HomeUiState(
         upNextCards = upNextCards,
         continueListening = inProgress,
+        quickListens = quickListens,
         recentReleases = allEpisodes.take(10),
         bookmarkedEpisodeIds = bookmarks.asSequence().map { it.episodeId }.toSet(),
         isRefreshing = refreshing,
@@ -154,4 +145,5 @@ private fun buildHomeUiState(
     )
 }
 
-private const val MAX_HERO_CARDS = 10
+private const val MAX_HERO_CARDS = 5
+private const val MAX_QUICK_LISTENS = 6

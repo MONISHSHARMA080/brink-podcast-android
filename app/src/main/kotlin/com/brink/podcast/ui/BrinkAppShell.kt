@@ -78,6 +78,7 @@ import com.brink.podcast.ui.nowplaying.NowPlayingSheet
 import com.brink.podcast.ui.nowplaying.NowPlayingStageMode
 import com.brink.podcast.ui.nowplaying.NowPlayingViewModel
 import com.brink.podcast.ui.search.SearchScreen
+import com.brink.podcast.ui.settings.DisplaySettingsScreen
 import com.brink.podcast.ui.settings.SettingsScreen
 import com.kyant.backdrop.backdrops.LayerBackdrop
 import com.kyant.backdrop.backdrops.layerBackdrop
@@ -302,7 +303,17 @@ fun BrinkAppShell(
                         }
 
                         entry<BrinkRoute.Settings> {
-                            SettingsScreen(bottomContentPadding = bottomPadding)
+                            SettingsScreen(
+                                onOpenDisplaySettings = { navigateTo(BrinkRoute.DisplaySettings) },
+                                bottomContentPadding = bottomPadding,
+                            )
+                        }
+
+                        entry<BrinkRoute.DisplaySettings> {
+                            DisplaySettingsScreen(
+                                onBack = ::navigateBack,
+                                bottomContentPadding = bottomPadding,
+                            )
                         }
 
                         entry<BrinkRoute.Search> {

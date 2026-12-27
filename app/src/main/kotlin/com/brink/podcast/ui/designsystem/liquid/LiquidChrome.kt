@@ -434,13 +434,15 @@ fun LiquidBottomChromeScrim(
     color: Color = LocalBrinkColors.current.bgCanvas,
 ) {
     val glassiness = LocalLiquidGlassLevel.current.coerceIn(0f, 1f)
-    val scrimScale = 1f - (glassiness * 0.45f)
+    val scrimScale = 1f - (glassiness * 0.08f)
     val scrimBrush = remember(color, scrimScale) {
         Brush.verticalGradient(
             colorStops = arrayOf(
                 0.0f to Color.Transparent,
-                0.45f to color.copy(alpha = 0.24f * scrimScale),
-                1.0f to color.copy(alpha = 0.56f * scrimScale),
+                0.24f to color.copy(alpha = 0.54f * scrimScale),
+                0.52f to color.copy(alpha = 0.88f * scrimScale),
+                0.80f to color.copy(alpha = 0.98f * scrimScale),
+                1.0f to color,
             ),
         )
     }
@@ -448,7 +450,7 @@ fun LiquidBottomChromeScrim(
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .height(68.dp)
+            .height(168.dp)
             .background(scrimBrush),
     )
 }
@@ -702,7 +704,7 @@ fun LiquidMiniPlayer(
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .height(58.dp)
+            .height(60.dp)
             .optionalSharedBounds(
                 key = NowPlayingTransitionKeys.PlayerContainer,
                 sharedTransitionScope = sharedTransitionScope,
@@ -780,17 +782,17 @@ fun LiquidMiniPlayer(
 
                 Column(
                     modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.Center,
+                    verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
                 ) {
                     Text(
                         text = episode?.title ?: "Not Playing",
                         style = TextStyle(
                             fontSize = 14.sp,
-                            lineHeight = 16.sp,
+                            lineHeight = 17.sp,
                             fontWeight = FontWeight.SemiBold,
                         ),
                         color = colors.textPrimary,
-                        maxLines = if (compact) 1 else 2,
+                        maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
                     Text(
@@ -798,11 +800,11 @@ fun LiquidMiniPlayer(
                         style = tabularTextStyle(
                             TextStyle(
                                 fontSize = 12.sp,
-                                lineHeight = 14.sp,
+                                lineHeight = 15.sp,
                                 fontWeight = FontWeight.Normal,
                             ),
                         ),
-                        color = colors.textSecondary,
+                        color = colors.textPrimary.copy(alpha = 0.74f),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
