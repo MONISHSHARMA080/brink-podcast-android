@@ -47,10 +47,12 @@ class HomeViewModel(
     private val errorMessage = MutableStateFlow<String?>(null)
 
     private val homeData = combine(
+        podcastRepository.observePodcasts(),
         episodeRepository.observeAllEpisodes(),
         episodeRepository.observeAllBookmarks(),
-    ) { episodes, bookmarks ->
+    ) { podcasts, episodes, bookmarks ->
         HomeDataSnapshot(
+            subscribedPodcastIds = podcasts.mapTo(HashSet()) { it.id },
             episodes = episodes,
             bookmarks = bookmarks,
         )
@@ -64,6 +66,7 @@ class HomeViewModel(
         buildHomeUiState(
             allEpisodes = data.episodes,
             bookmarks = data.bookmarks,
+            subscribedPodcastIds = data.subscribedPodcastIds,
             refreshing = refreshing,
             error = error,
         )
@@ -109,6 +112,7 @@ class HomeViewModel(
 }
 
 private data class HomeDataSnapshot(
+    val subscribedPodcastIds: Set<String>,
     val episodes: List<Episode>,
     val bookmarks: List<Bookmark>,
 )
@@ -116,19 +120,25 @@ private data class HomeDataSnapshot(
 internal fun buildHomeUiState(
     allEpisodes: List<Episode>,
     bookmarks: List<Bookmark>,
+    subscribedPodcastIds: Set<String>? = null,
     refreshing: Boolean = false,
     error: String? = null,
 ): HomeUiState {
-    val inProgress = allEpisodes.filter { !it.isPlayed && it.positionMs > 0L }
-    val unstartedNewDrops = allEpisodes
-        .filter { !it.isPlayed && it.positionMs == 0L }
+    val followedEpisodes = if (subscribedPodcastIds == null) {
+        allEpisodes
+    } else {
+        allEpisodes.filter { it.podcastId in subscribedPodcastIds }
+    }
+    val sortedTimeline = followedEpisodes
         .sortedByDescending { it.publishedEpochMs }
         .distinctBy { it.id }
+    val inProgress = sortedTimeline.filter { !it.isPlayed && it.positionMs > 0L }
+    val unstartedNewDrops = sortedTimeline.filter { !it.isPlayed && it.positionMs == 0L }
 
     return HomeUiState(
         upNextCards = unstartedNewDrops.take(MAX_HERO_CARDS),
         continueListening = inProgress,
-        recentReleases = allEpisodes.take(10),
+        recentReleases = sortedTimeline,
         bookmarkedEpisodeIds = bookmarks.asSequence().map { it.episodeId }.toSet(),
         isRefreshing = refreshing,
         errorMessage = error,

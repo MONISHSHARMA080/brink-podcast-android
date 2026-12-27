@@ -8,12 +8,12 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
@@ -48,6 +48,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -61,30 +62,55 @@ import com.brink.podcast.ui.designsystem.liquid.LiquidGlassMenuItem
 import com.brink.podcast.ui.designsystem.theme.BrinkPlaylistsAccent
 import com.brink.podcast.ui.designsystem.theme.LocalBrinkColors
 import com.brink.podcast.ui.designsystem.theme.LocalIsDarkTheme
+import com.brink.podcast.ui.designsystem.theme.tabularTextStyle
 
 @Composable
 internal fun PlaylistsHeaderRow(
     playlistCount: Int,
     onCreatePlaylist: () -> Unit,
+    onBackToLibrary: (() -> Unit)? = null,
 ) {
     val colors = LocalBrinkColors.current
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 4.dp),
+            .statusBarsPadding()
+            .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 6.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(
-            text = if (playlistCount > 0) "Playlists ($playlistCount)" else "Playlists",
-            style = TextStyle(
-                fontSize = 20.sp,
-                lineHeight = 25.sp,
-                fontWeight = FontWeight.Bold,
-                letterSpacing = (-0.2).sp,
-            ),
-            color = colors.textPrimary,
-        )
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            if (onBackToLibrary != null) {
+                Box(
+                    modifier = Modifier
+                        .size(32.dp)
+                        .clip(CircleShape)
+                        .background(colors.surfacePill)
+                        .clickable(onClick = onBackToLibrary),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                        contentDescription = "Back to library",
+                        tint = colors.textPrimary,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+            }
+            Text(
+                text = if (playlistCount > 0) "Playlists ($playlistCount)" else "Playlists",
+                style = TextStyle(
+                    fontSize = 20.sp,
+                    lineHeight = 25.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = (-0.2).sp,
+                ),
+                color = colors.textPrimary,
+            )
+        }
         Row(
             modifier = Modifier
                 .clip(CircleShape)
@@ -116,6 +142,7 @@ internal fun PlaylistsHeaderRow(
 @Composable
 internal fun PlaylistRowCard(
     playlist: Playlist,
+    artworkItems: List<ArtworkStackItem>,
     onClick: () -> Unit,
     onRename: () -> Unit,
     onDelete: () -> Unit,
@@ -123,28 +150,49 @@ internal fun PlaylistRowCard(
     val colors = LocalBrinkColors.current
     val isDark = LocalIsDarkTheme.current
     var showMenu by remember { mutableStateOf(false) }
-    val shape = RoundedCornerShape(18.dp)
+    val shape = RoundedCornerShape(20.dp)
+    val resolvedItems = remember(artworkItems, playlist.coverArtworkUrls, playlist.id, playlist.name) {
+        artworkItems.ifEmpty {
+            playlist.coverArtworkUrls
+                .filter { it.isNotBlank() }
+                .distinct()
+                .take(3)
+                .mapIndexed { idx, url ->
+                    ArtworkStackItem(
+                        seedId = "${playlist.id}_$idx",
+                        title = playlist.name,
+                        artworkUrl = url,
+                    )
+                }
+        }
+    }
 
     Surface(
         onClick = onClick,
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 4.dp),
+            .padding(horizontal = 16.dp, vertical = 5.dp),
         shape = shape,
         color = colors.surfaceGrouped,
         border = BorderStroke(
             width = 0.5.dp,
-            color = if (isDark) Color.White.copy(alpha = 0.06f) else Color.Black.copy(alpha = 0.05f),
+            color = if (isDark) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.06f),
         ),
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 10.dp),
+                .padding(horizontal = 12.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            PlaylistCoverTile(playlist = playlist)
+            FannedArtworkStack(
+                items = resolvedItems,
+                fallbackIcon = Icons.AutoMirrored.Rounded.PlaylistPlay,
+                accentColor = BrinkPlaylistsAccent,
+                cardSize = 48.dp,
+                cornerRadius = 11.dp,
+            )
 
             Column(modifier = Modifier.weight(1f)) {
                 Text(
@@ -158,14 +206,16 @@ internal fun PlaylistRowCard(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                Spacer(Modifier.height(2.dp))
+                Spacer(Modifier.height(3.dp))
                 val countLabel = if (playlist.episodeCount == 1) "1 episode" else "${playlist.episodeCount} episodes"
                 Text(
                     text = countLabel,
-                    style = TextStyle(
-                        fontSize = 13.sp,
-                        lineHeight = 17.sp,
-                        fontWeight = FontWeight.Normal,
+                    style = tabularTextStyle(
+                        TextStyle(
+                            fontSize = 13.sp,
+                            lineHeight = 17.sp,
+                            fontWeight = FontWeight.Normal,
+                        ),
                     ),
                     color = colors.textSecondary,
                 )
@@ -211,78 +261,6 @@ internal fun PlaylistRowCard(
 }
 
 @Composable
-private fun PlaylistCoverTile(playlist: Playlist) {
-    val isDark = LocalIsDarkTheme.current
-    val shape = RoundedCornerShape(12.dp)
-    val urls = playlist.coverArtworkUrls
-    if (urls.isEmpty()) {
-        Box(
-            modifier = Modifier
-                .size(52.dp)
-                .clip(shape)
-                .background(BrinkPlaylistsAccent.copy(alpha = if (isDark) 0.22f else 0.14f)),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                imageVector = Icons.AutoMirrored.Rounded.PlaylistPlay,
-                contentDescription = null,
-                tint = BrinkPlaylistsAccent,
-                modifier = Modifier.size(26.dp),
-            )
-        }
-    } else if (urls.size < 4) {
-        ArtworkImage(
-            url = urls.first(),
-            seedId = playlist.id,
-            podcastTitle = playlist.name,
-            contentDescription = playlist.name,
-            modifier = Modifier
-                .size(52.dp)
-                .clip(shape),
-        )
-    } else {
-        Column(
-            modifier = Modifier
-                .size(52.dp)
-                .clip(shape),
-        ) {
-            Row(modifier = Modifier.weight(1f)) {
-                ArtworkImage(
-                    url = urls[0],
-                    seedId = "${playlist.id}_0",
-                    podcastTitle = playlist.name,
-                    contentDescription = null,
-                    modifier = Modifier.weight(1f).fillMaxSize(),
-                )
-                ArtworkImage(
-                    url = urls[1],
-                    seedId = "${playlist.id}_1",
-                    podcastTitle = playlist.name,
-                    contentDescription = null,
-                    modifier = Modifier.weight(1f).fillMaxSize(),
-                )
-            }
-            Row(modifier = Modifier.weight(1f)) {
-                ArtworkImage(
-                    url = urls[2],
-                    seedId = "${playlist.id}_2",
-                    podcastTitle = playlist.name,
-                    contentDescription = null,
-                    modifier = Modifier.weight(1f).fillMaxSize(),
-                )
-                ArtworkImage(
-                    url = urls[3],
-                    seedId = "${playlist.id}_3",
-                    podcastTitle = playlist.name,
-                    contentDescription = null,
-                    modifier = Modifier.weight(1f).fillMaxSize(),
-                )
-            }
-        }
-    }
-}
-
-@Composable
 internal fun PlaylistsEmptyCard(
     onCreatePlaylist: () -> Unit,
 ) {
@@ -291,13 +269,13 @@ internal fun PlaylistsEmptyCard(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 6.dp),
-        shape = RoundedCornerShape(18.dp),
+        shape = RoundedCornerShape(20.dp),
         color = colors.surfaceGrouped,
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(20.dp),
+                .padding(24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
@@ -305,7 +283,7 @@ internal fun PlaylistsEmptyCard(
                 imageVector = Icons.AutoMirrored.Rounded.PlaylistPlay,
                 contentDescription = null,
                 tint = BrinkPlaylistsAccent,
-                modifier = Modifier.size(32.dp),
+                modifier = Modifier.size(34.dp),
             )
             Text(
                 text = "No playlists yet",
@@ -313,9 +291,10 @@ internal fun PlaylistsEmptyCard(
                 color = colors.textPrimary,
             )
             Text(
-                text = "Group episodes for commutes, workouts, or deep dives.",
+                text = "Group episodes from different shows for commutes, workouts, or deep dives.",
                 style = MaterialTheme.typography.bodySmall,
                 color = colors.textSecondary,
+                textAlign = TextAlign.Center,
             )
             Spacer(Modifier.height(4.dp))
             Box(
@@ -340,69 +319,186 @@ internal fun PlaylistsEmptyCard(
 }
 
 @Composable
-internal fun PlaylistDetailHeader(
+internal fun PlaylistDetailHero(
     playlistName: String,
-    hasEpisodes: Boolean,
+    episodes: List<Episode>,
+    fallbackArtworkItems: List<ArtworkStackItem>,
     onBack: () -> Unit,
     onPlayAll: () -> Unit,
+    onRename: () -> Unit = {},
+    onDelete: () -> Unit = {},
 ) {
     val colors = LocalBrinkColors.current
-    Row(
+    val isDark = LocalIsDarkTheme.current
+    val heroItems = remember(episodes, fallbackArtworkItems) {
+        extractDistinctEpisodeArtworks(episodes).ifEmpty { fallbackArtworkItems }
+    }
+    val summaryLine = remember(episodes) {
+        formatPlaylistSummary(episodes)
+    }
+
+    Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
+            .statusBarsPadding()
+            .padding(start = 16.dp, end = 16.dp, top = 12.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
     ) {
+        var showHeroMenu by remember { mutableStateOf(false) }
         Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            modifier = Modifier
-                .weight(1f, fill = false)
-                .clip(RoundedCornerShape(10.dp))
-                .clickable(onClick = onBack)
-                .padding(vertical = 6.dp, horizontal = 4.dp),
         ) {
-            Icon(
-                imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                contentDescription = "Back to playlists",
-                tint = colors.textPrimary,
-                modifier = Modifier.size(20.dp),
-            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .background(colors.surfacePill)
+                    .clickable(onClick = onBack)
+                    .padding(horizontal = 12.dp, vertical = 7.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                    contentDescription = "Back to playlists",
+                    tint = colors.textPrimary,
+                    modifier = Modifier.size(16.dp),
+                )
+                Text(
+                    text = "Playlists",
+                    style = TextStyle(
+                        fontSize = 13.sp,
+                        lineHeight = 16.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    ),
+                    color = colors.textPrimary,
+                )
+            }
+            Box {
+                Box(
+                    modifier = Modifier
+                        .size(34.dp)
+                        .clip(CircleShape)
+                        .background(colors.surfacePill)
+                        .clickable { showHeroMenu = true },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.MoreHoriz,
+                        contentDescription = "Playlist options",
+                        tint = colors.textPrimary,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+                if (showHeroMenu) {
+                    LiquidGlassDropdownMenu(
+                        expanded = true,
+                        onDismissRequest = { showHeroMenu = false },
+                    ) {
+                        LiquidGlassMenuItem(
+                            text = "Rename Playlist",
+                            icon = Icons.Rounded.Edit,
+                            onClick = {
+                                showHeroMenu = false
+                                onRename()
+                            },
+                        )
+                        LiquidGlassMenuDivider()
+                        LiquidGlassMenuItem(
+                            text = "Delete Playlist",
+                            icon = Icons.Rounded.DeleteOutline,
+                            destructive = true,
+                            onClick = {
+                                showHeroMenu = false
+                                onDelete()
+                            },
+                        )
+                    }
+                }
+            }
+        }
+
+        Spacer(Modifier.height(8.dp))
+
+        PlaylistHeroArtwork(
+            items = heroItems,
+            fallbackIcon = Icons.AutoMirrored.Rounded.PlaylistPlay,
+            accentColor = BrinkPlaylistsAccent,
+        )
+
+        Spacer(Modifier.height(6.dp))
+
+        Box(
+            modifier = Modifier
+                .clip(CircleShape)
+                .background(BrinkPlaylistsAccent.copy(alpha = if (isDark) 0.34f else 0.14f))
+                .padding(horizontal = 10.dp, vertical = 4.dp),
+        ) {
             Text(
-                text = playlistName,
+                text = "SAVED PLAYLIST",
                 style = TextStyle(
-                    fontSize = 20.sp,
-                    lineHeight = 25.sp,
+                    fontSize = 11.sp,
+                    lineHeight = 13.sp,
                     fontWeight = FontWeight.Bold,
+                    letterSpacing = 0.8.sp,
                 ),
-                color = colors.textPrimary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+                color = if (isDark) Color.White.copy(alpha = 0.94f) else BrinkPlaylistsAccent,
             )
         }
 
-        if (hasEpisodes) {
+        Spacer(Modifier.height(8.dp))
+
+        Text(
+            text = playlistName,
+            style = TextStyle(
+                fontSize = 24.sp,
+                lineHeight = 29.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = (-0.3).sp,
+            ),
+            color = colors.textPrimary,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.Center,
+        )
+
+        Spacer(Modifier.height(4.dp))
+
+        Text(
+            text = summaryLine,
+            style = tabularTextStyle(
+                TextStyle(
+                    fontSize = 13.sp,
+                    lineHeight = 17.sp,
+                    fontWeight = FontWeight.Medium,
+                ),
+            ),
+            color = colors.textSecondary,
+        )
+
+        if (episodes.isNotEmpty()) {
+            Spacer(Modifier.height(14.dp))
             Row(
                 modifier = Modifier
                     .clip(CircleShape)
                     .background(colors.textPrimary)
                     .clickable(onClick = onPlayAll)
-                    .padding(horizontal = 14.dp, vertical = 7.dp),
+                    .padding(horizontal = 22.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 Icon(
                     imageVector = Icons.Rounded.PlayArrow,
                     contentDescription = null,
                     tint = colors.bgCanvas,
-                    modifier = Modifier.size(16.dp),
+                    modifier = Modifier.size(18.dp),
                 )
                 Text(
                     text = "Play All",
                     style = TextStyle(
-                        fontSize = 13.sp,
-                        lineHeight = 16.sp,
+                        fontSize = 14.sp,
+                        lineHeight = 18.sp,
                         fontWeight = FontWeight.SemiBold,
                     ),
                     color = colors.bgCanvas,
@@ -410,6 +506,20 @@ internal fun PlaylistDetailHeader(
             }
         }
     }
+}
+
+private fun formatPlaylistSummary(episodes: List<Episode>): String {
+    val countLabel = if (episodes.size == 1) "1 episode" else "${episodes.size} episodes"
+    val totalMinutes = episodes.sumOf { it.durationMs }.coerceAtLeast(0L) / 60_000L
+    if (totalMinutes <= 0L) return countLabel
+    val hours = totalMinutes / 60L
+    val mins = totalMinutes % 60L
+    val durationLabel = when {
+        hours > 0L && mins > 0L -> "${hours}h ${mins}m total"
+        hours > 0L -> "${hours}h total"
+        else -> "${mins}m total"
+    }
+    return "$countLabel · $durationLabel"
 }
 
 @Composable
@@ -470,20 +580,27 @@ internal fun PlaylistEpisodeRow(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            IconButton(onClick = onPlay, modifier = Modifier.size(40.dp)) {
+            Box(
+                modifier = Modifier
+                    .size(34.dp)
+                    .clip(CircleShape)
+                    .background(colors.surfacePill)
+                    .clickable(onClick = onPlay),
+                contentAlignment = Alignment.Center,
+            ) {
                 Icon(
                     imageVector = Icons.Rounded.PlayArrow,
                     contentDescription = "Play episode",
                     tint = colors.textPrimary,
-                    modifier = Modifier.size(20.dp),
+                    modifier = Modifier.size(18.dp),
                 )
             }
-            IconButton(onClick = onRemove, modifier = Modifier.size(40.dp)) {
+            IconButton(onClick = onRemove, modifier = Modifier.size(36.dp)) {
                 Icon(
                     imageVector = Icons.Rounded.RemoveCircleOutline,
                     contentDescription = "Remove from playlist",
-                    tint = colors.textSecondary,
-                    modifier = Modifier.size(19.dp),
+                    tint = colors.textSecondary.copy(alpha = 0.68f),
+                    modifier = Modifier.size(18.dp),
                 )
             }
         }

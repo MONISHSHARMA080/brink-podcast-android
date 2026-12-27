@@ -1,5 +1,6 @@
 package com.brink.podcast.ui.library
 
+import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.brink.podcast.data.repository.DefaultDispatcher
@@ -33,8 +34,32 @@ import kotlinx.coroutines.launch
 enum class LibraryLayoutMode {
     Grid,
     List,
+    Folders,
 }
 
+@Immutable
+data class ArtworkStackItem(
+    val seedId: String,
+    val title: String,
+    val artworkUrl: String = "",
+)
+
+@Immutable
+data class LibraryCollectionPreviews(
+    val downloads: List<ArtworkStackItem> = emptyList(),
+    val bookmarks: List<ArtworkStackItem> = emptyList(),
+    val playlists: List<ArtworkStackItem> = emptyList(),
+    val liked: List<ArtworkStackItem> = emptyList(),
+)
+
+@Immutable
+data class PodcastFolder(
+    val name: String,
+    val podcasts: List<Podcast>,
+    val accentIndex: Int,
+)
+
+@Immutable
 data class LibraryQuickCounts(
     val downloads: Int = 0,
     val bookmarks: Int = 0,
@@ -45,13 +70,17 @@ data class LibraryQuickCounts(
 
 data class LibraryUiState(
     val podcasts: List<Podcast> = emptyList(),
+    val folders: List<PodcastFolder> = emptyList(),
+    val selectedFolderName: String? = null,
     val filteredEpisodes: List<Episode> = emptyList(),
     val continueListening: List<Episode> = emptyList(),
     val playlists: List<Playlist> = emptyList(),
+    val playlistArtworkStacks: Map<String, List<ArtworkStackItem>> = emptyMap(),
     val selectedPlaylistId: String? = null,
     val selectedPlaylistEpisodes: List<Episode> = emptyList(),
     val bookmarkedEpisodeIds: Set<String> = emptySet(),
     val quickCounts: LibraryQuickCounts = LibraryQuickCounts(),
+    val collectionPreviews: LibraryCollectionPreviews = LibraryCollectionPreviews(),
     val selectedFilter: LibraryFilter = LibraryFilter.All,
     val layoutMode: LibraryLayoutMode = LibraryLayoutMode.List,
     val isRefreshing: Boolean = false,
@@ -73,6 +102,7 @@ class LibraryViewModel(
 
     private val selectedFilter = MutableStateFlow(LibraryFilter.All)
     private val layoutMode = MutableStateFlow(LibraryLayoutMode.List)
+    private val selectedFolderName = MutableStateFlow<String?>(null)
     private val selectedPlaylistId = MutableStateFlow<String?>(null)
     private val isRefreshing = MutableStateFlow(false)
     private val errorMessage = MutableStateFlow<String?>(null)
@@ -91,24 +121,28 @@ class LibraryViewModel(
         else playlistRepository.observeEpisodesForPlaylist(playlistId)
     }
 
-    private val playlistSelectionState = combine(
+    private val navigationState = combine(
+        selectedFilter,
+        layoutMode,
+        selectedFolderName,
         selectedPlaylistId,
         selectedPlaylistEpisodes,
-    ) { id, episodes -> id to episodes }
+    ) { filter, layout, folder, playlistId, playlistEpisodes ->
+        LibraryNavigationState(filter, layout, folder, playlistId, playlistEpisodes)
+    }
 
     val uiState: StateFlow<LibraryUiState> = combine(
         libraryData,
-        selectedFilter,
-        layoutMode,
-        playlistSelectionState,
+        navigationState,
         combine(isRefreshing, errorMessage) { r, e -> r to e },
-    ) { data, filter, layout, playlistSelection, status ->
+    ) { data, nav, status ->
         buildLibraryUiState(
             data = data,
-            selectedPlaylistId = playlistSelection.first,
-            selectedPlaylistEpisodes = playlistSelection.second,
-            filter = filter,
-            layout = layout,
+            selectedPlaylistId = nav.selectedPlaylistId,
+            selectedPlaylistEpisodes = nav.selectedPlaylistEpisodes,
+            filter = nav.filter,
+            layout = nav.layout,
+            selectedFolderName = nav.selectedFolderName,
             refreshing = status.first,
             error = status.second,
         )
@@ -126,21 +160,34 @@ class LibraryViewModel(
         if (filter != LibraryFilter.Playlists) {
             selectedPlaylistId.value = null
         }
+        if (filter != LibraryFilter.All) {
+            selectedFolderName.value = null
+        }
     }
 
     fun toggleQuickFilter(filter: LibraryFilter) {
         val next = if (selectedFilter.value == filter) LibraryFilter.All else filter
-        selectedFilter.value = next
-        if (next != LibraryFilter.Playlists) {
-            selectedPlaylistId.value = null
+        selectFilter(next)
+    }
+
+    fun selectLayoutMode(mode: LibraryLayoutMode) {
+        layoutMode.value = mode
+        if (mode != LibraryLayoutMode.Folders) {
+            selectedFolderName.value = null
         }
     }
 
     fun toggleLayoutMode() {
-        layoutMode.value = when (layoutMode.value) {
-            LibraryLayoutMode.Grid -> LibraryLayoutMode.List
+        val next = when (layoutMode.value) {
             LibraryLayoutMode.List -> LibraryLayoutMode.Grid
+            LibraryLayoutMode.Grid -> LibraryLayoutMode.Folders
+            LibraryLayoutMode.Folders -> LibraryLayoutMode.List
         }
+        selectLayoutMode(next)
+    }
+
+    fun selectFolder(folderName: String?) {
+        selectedFolderName.value = folderName
     }
 
     fun selectPlaylist(playlistId: String?) {
@@ -243,29 +290,42 @@ class LibraryViewModel(
     }
 }
 
-private data class LibraryDataSnapshot(
+internal data class LibraryDataSnapshot(
     val podcasts: List<Podcast>,
     val episodes: List<Episode>,
     val bookmarks: List<Bookmark>,
     val playlists: List<Playlist>,
 )
 
-private fun buildLibraryUiState(
+private data class LibraryNavigationState(
+    val filter: LibraryFilter,
+    val layout: LibraryLayoutMode,
+    val selectedFolderName: String?,
+    val selectedPlaylistId: String?,
+    val selectedPlaylistEpisodes: List<Episode>,
+)
+
+internal fun buildLibraryUiState(
     data: LibraryDataSnapshot,
     selectedPlaylistId: String?,
     selectedPlaylistEpisodes: List<Episode>,
     filter: LibraryFilter,
     layout: LibraryLayoutMode,
-    refreshing: Boolean,
-    error: String?,
+    selectedFolderName: String? = null,
+    refreshing: Boolean = false,
+    error: String? = null,
 ): LibraryUiState {
     val bookmarkedEpisodeIds = data.bookmarks.mapTo(HashSet()) { it.episodeId }
-    var downloadCount = 0
-    var starredEpisodeCount = 0
+    val sortedEpisodes = data.episodes.sortedByDescending { it.publishedEpochMs }
+    val downloadedEpisodes = mutableListOf<Episode>()
+    val bookmarkedEpisodes = mutableListOf<Episode>()
+    val starredEpisodes = mutableListOf<Episode>()
     val matchedEpisodes = mutableListOf<Episode>()
-    for (episode in data.episodes) {
-        if (episode.isDownloaded) downloadCount++
-        if (episode.isStarred) starredEpisodeCount++
+
+    for (episode in sortedEpisodes) {
+        if (episode.isDownloaded) downloadedEpisodes.add(episode)
+        if (episode.id in bookmarkedEpisodeIds) bookmarkedEpisodes.add(episode)
+        if (episode.isStarred) starredEpisodes.add(episode)
         if (matchesEpisodeFilter(episode, filter, bookmarkedEpisodeIds)) {
             matchedEpisodes.add(episode)
         }
@@ -278,31 +338,141 @@ private fun buildLibraryUiState(
     )
 
     val filteredEpisodes = when (filter) {
-        LibraryFilter.All -> data.episodes.take(12)
+        LibraryFilter.All -> sortedEpisodes
         LibraryFilter.Playlists -> selectedPlaylistEpisodes
         else -> matchedEpisodes
     }
 
     val quickCounts = LibraryQuickCounts(
-        downloads = downloadCount,
+        downloads = downloadedEpisodes.size,
         bookmarks = data.bookmarks.size,
         playlists = data.playlists.size,
-        starred = starredEpisodeCount + data.podcasts.count { it.isStarred },
+        starred = starredEpisodes.size + data.podcasts.count { it.isStarred },
     )
+
+    val podcastsByArtwork = data.podcasts
+        .filter { it.artworkUrl.isNotBlank() }
+        .associateBy { it.artworkUrl }
+
+    val playlistArtworkStacks = data.playlists.associate { playlist ->
+        playlist.id to buildPlaylistArtworkStack(playlist, podcastsByArtwork)
+    }
+
+    val likedPreviews = buildLikedPreviews(
+        starredEpisodes = starredEpisodes,
+        starredPodcasts = data.podcasts.filter { it.isStarred },
+    )
+
+    val playlistCollectionPreviews = data.playlists
+        .asSequence()
+        .flatMap { playlistArtworkStacks[it.id].orEmpty().asSequence() }
+        .distinctBy { it.seedId }
+        .take(MAX_PREVIEW_ARTWORKS)
+        .toList()
+
+    val collectionPreviews = LibraryCollectionPreviews(
+        downloads = extractDistinctEpisodeArtworks(downloadedEpisodes),
+        bookmarks = extractDistinctEpisodeArtworks(bookmarkedEpisodes),
+        playlists = playlistCollectionPreviews,
+        liked = likedPreviews,
+    )
+
+    val folders = buildPodcastFolders(filteredPodcasts)
+    val resolvedFolder = selectedFolderName?.takeIf { name -> folders.any { it.name == name } }
 
     return LibraryUiState(
         podcasts = filteredPodcasts,
+        folders = folders,
+        selectedFolderName = resolvedFolder,
         filteredEpisodes = filteredEpisodes,
         playlists = data.playlists,
+        playlistArtworkStacks = playlistArtworkStacks,
         selectedPlaylistId = selectedPlaylistId,
         selectedPlaylistEpisodes = selectedPlaylistEpisodes,
         bookmarkedEpisodeIds = bookmarkedEpisodeIds,
         quickCounts = quickCounts,
+        collectionPreviews = collectionPreviews,
         selectedFilter = filter,
         layoutMode = layout,
         isRefreshing = refreshing,
         errorMessage = error,
     )
+}
+
+internal fun extractDistinctEpisodeArtworks(
+    episodes: List<Episode>,
+    limit: Int = MAX_PREVIEW_ARTWORKS,
+): List<ArtworkStackItem> = episodes
+    .asSequence()
+    .distinctBy { it.podcastId }
+    .take(limit)
+    .map { episode ->
+        ArtworkStackItem(
+            seedId = episode.podcastId,
+            title = episode.podcastTitle.ifBlank { episode.title },
+            artworkUrl = episode.effectiveArtworkUrl,
+        )
+    }
+    .toList()
+
+private fun buildLikedPreviews(
+    starredEpisodes: List<Episode>,
+    starredPodcasts: List<Podcast>,
+): List<ArtworkStackItem> {
+    val fromEpisodes = extractDistinctEpisodeArtworks(starredEpisodes)
+    if (fromEpisodes.size >= MAX_PREVIEW_ARTWORKS) return fromEpisodes
+    val usedSeeds = fromEpisodes.mapTo(HashSet()) { it.seedId }
+    val fromPodcasts = starredPodcasts
+        .asSequence()
+        .filter { it.id !in usedSeeds }
+        .take(MAX_PREVIEW_ARTWORKS - fromEpisodes.size)
+        .map { podcast ->
+            ArtworkStackItem(
+                seedId = podcast.id,
+                title = podcast.title,
+                artworkUrl = podcast.artworkUrl,
+            )
+        }
+        .toList()
+    return fromEpisodes + fromPodcasts
+}
+
+private fun buildPlaylistArtworkStack(
+    playlist: Playlist,
+    podcastsByArtwork: Map<String, Podcast>,
+): List<ArtworkStackItem> = playlist.coverArtworkUrls
+    .asSequence()
+    .filter { it.isNotBlank() }
+    .distinct()
+    .take(MAX_PREVIEW_ARTWORKS)
+    .mapIndexed { index, url ->
+        val matched = podcastsByArtwork[url]
+        ArtworkStackItem(
+            seedId = matched?.id ?: "${playlist.id}_$index",
+            title = matched?.title ?: playlist.name,
+            artworkUrl = url,
+        )
+    }
+    .toList()
+
+internal fun buildPodcastFolders(podcasts: List<Podcast>): List<PodcastFolder> {
+    if (podcasts.isEmpty()) return emptyList()
+    return podcasts
+        .groupBy { podcast ->
+            podcast.category.trim().ifBlank { "General" }
+        }
+        .entries
+        .sortedWith(
+            compareByDescending<Map.Entry<String, List<Podcast>>> { it.value.size }
+                .thenBy { it.key.lowercase() },
+        )
+        .mapIndexed { index, (category, shows) ->
+            PodcastFolder(
+                name = category,
+                podcasts = shows,
+                accentIndex = index,
+            )
+        }
 }
 
 private fun matchesEpisodeFilter(
@@ -334,3 +504,5 @@ private fun filterPodcasts(
         podcasts.filter { it.id in ids }
     }
 }
+
+private const val MAX_PREVIEW_ARTWORKS = 3
