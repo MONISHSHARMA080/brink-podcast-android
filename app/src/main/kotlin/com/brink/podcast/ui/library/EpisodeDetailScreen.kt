@@ -1,6 +1,9 @@
 package com.brink.podcast.ui.library
 
 import android.os.Build
+import androidx.compose.animation.AnimatedVisibilityScope
+import androidx.compose.animation.ExperimentalSharedTransitionApi
+import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -11,6 +14,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -42,8 +46,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -52,7 +56,10 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -61,22 +68,42 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.brink.podcast.model.Bookmark
 import com.brink.podcast.model.Chapter
+import com.brink.podcast.model.Episode
 import com.brink.podcast.model.Playlist
 import com.brink.podcast.ui.designsystem.components.EpisodeOverflowMenuItems
 import com.brink.podcast.ui.designsystem.components.LiquidDownloadButton
 import com.brink.podcast.ui.designsystem.components.SeamlessArtworkHero
+import com.brink.podcast.ui.designsystem.components.SeamlessArtworkTopOffset
 import com.brink.podcast.ui.designsystem.components.SystemPlatformActions
 import com.brink.podcast.ui.designsystem.components.formatDuration
 import com.brink.podcast.ui.designsystem.components.formatEditorialDate
 import com.brink.podcast.ui.designsystem.components.formatEditorialDuration
 import com.brink.podcast.ui.designsystem.components.parseHtmlShowNotes
 import com.brink.podcast.ui.designsystem.components.rememberArtworkCanvasPalette
+import com.brink.podcast.ui.designsystem.liquid.HeroEpisodeBoundsTransform
+import com.brink.podcast.ui.designsystem.liquid.HeroPodcastTitleBoundsTransform
+import com.brink.podcast.ui.designsystem.liquid.HeroPodcastTitleEnter
+import com.brink.podcast.ui.designsystem.liquid.HeroPodcastTitleExit
+import com.brink.podcast.ui.designsystem.liquid.HeroEpisodeContainerEnter
+import com.brink.podcast.ui.designsystem.liquid.HeroEpisodeContainerExit
+import com.brink.podcast.ui.designsystem.liquid.HeroEpisodeDetailBodyEnter
+import com.brink.podcast.ui.designsystem.liquid.HeroEpisodeDetailBodyExit
+import com.brink.podcast.ui.designsystem.liquid.HeroEpisodeDetailChromeEnter
+import com.brink.podcast.ui.designsystem.liquid.HeroEpisodeDetailChromeExit
+import com.brink.podcast.ui.designsystem.liquid.HeroEpisodeTextEnter
+import com.brink.podcast.ui.designsystem.liquid.HeroEpisodeTextExit
+import com.brink.podcast.ui.designsystem.liquid.HeroEpisodeTransitionKeys
 import com.brink.podcast.ui.designsystem.liquid.LiquidGlassCanvasCircleButton
-import com.brink.podcast.ui.designsystem.liquid.resolveCanvasTopBarAppearance
 import com.brink.podcast.ui.designsystem.liquid.LiquidGlassDropdownMenu
-import com.brink.podcast.ui.designsystem.liquid.liquidMenuTriggerMorph
 import com.brink.podcast.ui.designsystem.liquid.LiquidGlassSurface
 import com.brink.podcast.ui.designsystem.liquid.LiquidGlassTokens
+import com.brink.podcast.ui.designsystem.liquid.computeHeroStageHeight
+import com.brink.podcast.ui.designsystem.liquid.liquidMenuTriggerMorph
+import com.brink.podcast.ui.designsystem.liquid.optionalAnimateEnterExit
+import com.brink.podcast.ui.designsystem.liquid.optionalSharedBounds
+import com.brink.podcast.ui.designsystem.liquid.optionalSharedElement
+import com.brink.podcast.ui.designsystem.liquid.rememberHeroContainerOverlayClip
+import com.brink.podcast.ui.designsystem.liquid.resolveCanvasTopBarAppearance
 import com.brink.podcast.ui.designsystem.theme.BrinkDestructive
 import com.brink.podcast.ui.designsystem.theme.BrinkLightCanvasInk
 import com.brink.podcast.ui.designsystem.theme.LocalLiquidGlassLevel
@@ -86,12 +113,38 @@ import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import dev.zacsweers.metrox.viewmodel.metroViewModel
 
+private data class EpisodeHeroPreview(
+    val episodeId: String?,
+    val artworkUrl: String?,
+    val podcastId: String,
+    val podcastTitle: String,
+    val title: String,
+    val hasArtworkPreview: Boolean,
+)
+
+private data class EpisodeHeroTransitionModifiers(
+    val container: Modifier,
+    val artwork: Modifier,
+    val title: Modifier,
+    val podcastTitle: Modifier,
+    val topBar: Modifier,
+    val body: Modifier,
+)
+
+@OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
 fun EpisodeDetailScreen(
     episodeId: String,
     onBack: () -> Unit,
     onOpenPodcast: (String) -> Unit,
     bottomContentPadding: PaddingValues = PaddingValues(bottom = 148.dp),
+    useHeroSharedTransition: Boolean = false,
+    podcastIdHint: String? = null,
+    podcastTitleHint: String? = null,
+    titleHint: String? = null,
+    artworkUrlHint: String? = null,
+    sharedTransitionScope: SharedTransitionScope? = null,
+    animatedVisibilityScope: AnimatedVisibilityScope? = null,
     viewModel: EpisodeDetailViewModel = metroViewModel(key = "episode_detail_$episodeId"),
 ) {
     LaunchedEffect(episodeId) {
@@ -117,9 +170,18 @@ fun EpisodeDetailScreen(
         onCreatePlaylistAndAddEpisode = viewModel::createPlaylistAndAddEpisode,
         onDismissStatus = viewModel::dismissStatus,
         bottomContentPadding = bottomContentPadding,
+        episodeIdHint = episodeId,
+        useHeroSharedTransition = useHeroSharedTransition,
+        podcastIdHint = podcastIdHint,
+        podcastTitleHint = podcastTitleHint,
+        titleHint = titleHint,
+        artworkUrlHint = artworkUrlHint,
+        sharedTransitionScope = sharedTransitionScope,
+        animatedVisibilityScope = animatedVisibilityScope,
     )
 }
 
+@OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
 internal fun EpisodeDetailContent(
     uiState: EpisodeDetailUiState,
@@ -138,17 +200,33 @@ internal fun EpisodeDetailContent(
     onCreatePlaylistAndAddEpisode: (String) -> Unit = {},
     onDismissStatus: () -> Unit = {},
     bottomContentPadding: PaddingValues = PaddingValues(bottom = 148.dp),
+    episodeIdHint: String? = null,
+    useHeroSharedTransition: Boolean = false,
+    podcastIdHint: String? = null,
+    podcastTitleHint: String? = null,
+    titleHint: String? = null,
+    artworkUrlHint: String? = null,
+    sharedTransitionScope: SharedTransitionScope? = null,
+    animatedVisibilityScope: AnimatedVisibilityScope? = null,
 ) {
     val context = LocalContext.current
     val episode = uiState.episode
     var showMoreMenu by remember { mutableStateOf(false) }
     var showAddToPlaylistDialog by rememberSaveable { mutableStateOf(false) }
 
+    val heroPreview = resolveEpisodeHeroPreview(
+        episode = episode,
+        episodeIdHint = episodeIdHint,
+        podcastIdHint = podcastIdHint,
+        podcastTitleHint = podcastTitleHint,
+        titleHint = titleHint,
+        artworkUrlHint = artworkUrlHint,
+    )
     val palette = rememberArtworkCanvasPalette(
-        artworkUrl = episode?.effectiveArtworkUrl,
-        fallbackTitle = episode?.podcastTitle.orEmpty(),
-        seedId = episode?.podcastId ?: "default",
-        episodeTitle = episode?.title.orEmpty(),
+        artworkUrl = heroPreview.artworkUrl,
+        fallbackTitle = heroPreview.podcastTitle,
+        seedId = heroPreview.podcastId,
+        episodeTitle = heroPreview.title,
     )
     val canvasTop = palette.heroBottomEdgeColor
     val isLightCanvas = canvasTop.luminance() > 0.42f
@@ -176,10 +254,17 @@ internal fun EpisodeDetailContent(
         heroTopEdgeColor = palette.heroTopEdgeColor,
         topEdgeStops = palette.topEdgeStops,
     )
+    val transitionModifiers = rememberEpisodeHeroTransitionModifiers(
+        episodeId = heroPreview.episodeId,
+        useHeroSharedTransition = useHeroSharedTransition,
+        sharedTransitionScope = sharedTransitionScope,
+        animatedVisibilityScope = animatedVisibilityScope,
+    )
 
     Box(
         modifier = Modifier
             .fillMaxSize()
+            .then(transitionModifiers.container)
             .background(fullBleedBrush),
     ) {
         LazyColumn(
@@ -190,107 +275,34 @@ internal fun EpisodeDetailContent(
                 bottom = bottomContentPadding.calculateBottomPadding(),
             ),
         ) {
-            if (episode != null) {
+            if (heroPreview.hasArtworkPreview) {
                 item(key = "hero_emblem") {
                     SeamlessArtworkHero(
                         palette = palette,
-                        artworkUrl = episode.effectiveArtworkUrl,
-                        seedId = episode.podcastId,
-                        podcastTitle = episode.podcastTitle,
-                        contentDescription = episode.title,
+                        artworkUrl = heroPreview.artworkUrl.orEmpty(),
+                        seedId = heroPreview.podcastId,
+                        podcastTitle = heroPreview.podcastTitle,
+                        contentDescription = heroPreview.title,
+                        artworkModifier = transitionModifiers.artwork,
                     )
                 }
+            }
 
+            if (episode != null || (useHeroSharedTransition && heroPreview.title.isNotBlank())) {
                 item(key = "editorial_header") {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 20.dp),
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(6.dp))
-                                .clickable { onOpenPodcast(episode.podcastId) },
-                        ) {
-                            Text(
-                                text = episode.podcastTitle,
-                                style = TextStyle(
-                                    fontSize = 14.sp,
-                                    lineHeight = 18.sp,
-                                    fontWeight = FontWeight.Medium,
-                                ),
-                                color = inkColor.copy(alpha = 0.72f),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f, fill = false),
-                            )
-                            Text(
-                                text = "›",
-                                style = TextStyle(
-                                    fontSize = 14.sp,
-                                    lineHeight = 18.sp,
-                                    fontWeight = FontWeight.Medium,
-                                ),
-                                color = inkColor.copy(alpha = 0.72f),
-                            )
-                        }
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Text(
-                            text = episode.title,
-                            style = TextStyle(
-                                fontSize = 24.sp,
-                                lineHeight = 29.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                letterSpacing = (-0.2).sp,
-                            ),
-                            color = inkColor,
-                            maxLines = 3,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        Spacer(modifier = Modifier.height(6.dp))
-
-                        val metaText = remember(episode.publishedEpochMs, episode.durationMs) {
-                            val dateLabel = formatEditorialDate(episode.publishedEpochMs)
-                            val durationLabel = formatEditorialDuration(episode.durationMs)
-                            if (dateLabel.isNotBlank()) "$dateLabel · $durationLabel" else durationLabel
-                        }
-
-                        Text(
-                            text = metaText,
-                            style = tabularTextStyle(
-                                TextStyle(
-                                    fontSize = 13.5.sp,
-                                    lineHeight = 18.sp,
-                                    fontWeight = FontWeight.Normal,
-                                ),
-                            ),
-                            color = inkColor.copy(alpha = 0.72f),
-                        )
-
-                        if (episode.description.isNotBlank()) {
-                            val formattedDescription = remember(episode.description, inkColor) {
-                                parseHtmlShowNotes(
-                                    raw = episode.description,
-                                    linkColor = inkColor,
-                                )
-                            }
-                            if (formattedDescription.isNotEmpty()) {
-                                Spacer(modifier = Modifier.height(16.dp))
-                                Text(
-                                    text = formattedDescription,
-                                    style = TextStyle(
-                                        fontSize = 15.sp,
-                                        lineHeight = 22.sp,
-                                        fontWeight = FontWeight.Normal,
-                                    ),
-                                    color = inkColor.copy(alpha = 0.90f),
-                                )
-                            }
-                        }
-                    }
+                    EpisodeEditorialHeader(
+                        episode = episode,
+                        podcastId = heroPreview.podcastId,
+                        podcastTitle = heroPreview.podcastTitle,
+                        title = heroPreview.title,
+                        inkColor = inkColor,
+                        onOpenPodcast = onOpenPodcast,
+                        transitionModifiers = transitionModifiers,
+                    )
                 }
+            }
+
+            if (episode != null) {
 
                 if (episode.chapters.isNotEmpty()) {
                     item(key = "chapters_header") {
@@ -321,48 +333,10 @@ internal fun EpisodeDetailContent(
 
                 if (uiState.bookmarks.isNotEmpty()) {
                     item(key = "bookmarks_header") {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 20.dp)
-                                .padding(top = 24.dp, bottom = 8.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(
-                                text = "Bookmarks",
-                                style = TextStyle(
-                                    fontSize = 18.sp,
-                                    lineHeight = 22.sp,
-                                    fontWeight = FontWeight.Bold,
-                                ),
-                                color = inkColor,
-                            )
-                            Row(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(16.dp))
-                                    .background(inkColor.copy(alpha = 0.12f))
-                                    .clickable(onClick = onAddQuickBookmark)
-                                    .padding(horizontal = 12.dp, vertical = 6.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.BookmarkAdd,
-                                    contentDescription = null,
-                                    tint = inkColor,
-                                    modifier = Modifier.size(16.dp),
-                                )
-                                Text(
-                                    text = "Add",
-                                    style = TextStyle(
-                                        fontSize = 13.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                    ),
-                                    color = inkColor,
-                                )
-                            }
-                        }
+                        EpisodeBookmarksHeader(
+                            inkColor = inkColor,
+                            onAddQuickBookmark = onAddQuickBookmark,
+                        )
                     }
                     items(
                         items = uiState.bookmarks,
@@ -400,7 +374,9 @@ internal fun EpisodeDetailContent(
             onShare = { episode?.let { SystemPlatformActions.shareEpisode(context, it) } },
             onToggleBookmark = onToggleBookmark,
             onAddToPlaylist = { showAddToPlaylistDialog = true },
-            modifier = Modifier.align(Alignment.TopCenter),
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .then(transitionModifiers.topBar),
         )
 
         EpisodeDetailPlaylistDialogHost(
@@ -424,6 +400,288 @@ internal fun EpisodeDetailContent(
                     .align(Alignment.BottomCenter)
                     .padding(horizontal = 20.dp)
                     .padding(bottom = bottomContentPadding.calculateBottomPadding() + 12.dp),
+            )
+        }
+    }
+}
+
+private fun resolveEpisodeHeroPreview(
+    episode: Episode?,
+    episodeIdHint: String?,
+    podcastIdHint: String?,
+    podcastTitleHint: String?,
+    titleHint: String?,
+    artworkUrlHint: String?,
+): EpisodeHeroPreview {
+    val artworkUrl = episode?.effectiveArtworkUrl ?: artworkUrlHint
+    return EpisodeHeroPreview(
+        episodeId = episode?.id ?: episodeIdHint,
+        artworkUrl = artworkUrl,
+        podcastId = episode?.podcastId ?: podcastIdHint ?: "default",
+        podcastTitle = episode?.podcastTitle ?: podcastTitleHint.orEmpty(),
+        title = episode?.title ?: titleHint.orEmpty(),
+        hasArtworkPreview = episode != null || !artworkUrl.isNullOrBlank(),
+    )
+}
+
+@OptIn(ExperimentalSharedTransitionApi::class)
+@Composable
+private fun rememberEpisodeHeroTransitionModifiers(
+    episodeId: String?,
+    useHeroSharedTransition: Boolean,
+    sharedTransitionScope: SharedTransitionScope?,
+    animatedVisibilityScope: AnimatedVisibilityScope?,
+): EpisodeHeroTransitionModifiers {
+    if (!useHeroSharedTransition || episodeId == null) {
+        return EpisodeHeroTransitionModifiers(
+            container = Modifier,
+            artwork = Modifier,
+            title = Modifier,
+            podcastTitle = Modifier,
+            topBar = Modifier,
+            body = Modifier,
+        )
+    }
+    val density = LocalDensity.current
+    val containerSize = LocalWindowInfo.current.containerSize
+    val windowWidth = with(density) { containerSize.width.toDp() }
+    val windowHeight = with(density) { containerSize.height.toDp() }
+    val topSafePadding = WindowInsets.safeDrawing.only(WindowInsetsSides.Top)
+        .asPaddingValues()
+        .calculateTopPadding()
+    val heroStageHeight = computeHeroStageHeight(
+        windowWidth = windowWidth,
+        windowHeight = windowHeight,
+        artworkTop = topSafePadding + SeamlessArtworkTopOffset,
+    )
+    val containerOverlayClip = rememberHeroContainerOverlayClip(
+        collapsedHeightPx = with(density) { heroStageHeight.toPx() },
+        expandedHeightPx = containerSize.height.toFloat(),
+    )
+    return EpisodeHeroTransitionModifiers(
+        container = Modifier.optionalSharedBounds(
+            key = HeroEpisodeTransitionKeys.container(episodeId),
+            sharedTransitionScope = sharedTransitionScope,
+            animatedVisibilityScope = animatedVisibilityScope,
+            boundsTransform = HeroEpisodeBoundsTransform,
+            enter = HeroEpisodeContainerEnter,
+            exit = HeroEpisodeContainerExit,
+            resizeMode = SharedTransitionScope.ResizeMode.RemeasureToBounds,
+            placeholderSize = SharedTransitionScope.PlaceholderSize.ContentSize,
+            renderInOverlayDuringTransition = true,
+            zIndexInOverlay = 0f,
+            overlayClip = containerOverlayClip,
+        ),
+        artwork = Modifier.optionalSharedElement(
+            key = HeroEpisodeTransitionKeys.artwork(episodeId),
+            sharedTransitionScope = sharedTransitionScope,
+            animatedVisibilityScope = animatedVisibilityScope,
+            boundsTransform = HeroEpisodeBoundsTransform,
+            placeholderSize = SharedTransitionScope.PlaceholderSize.ContentSize,
+            renderInOverlayDuringTransition = true,
+            zIndexInOverlay = 2f,
+        ),
+        title = Modifier.optionalSharedBounds(
+            key = HeroEpisodeTransitionKeys.title(episodeId),
+            sharedTransitionScope = sharedTransitionScope,
+            animatedVisibilityScope = animatedVisibilityScope,
+            boundsTransform = HeroEpisodeBoundsTransform,
+            enter = HeroEpisodeTextEnter,
+            exit = HeroEpisodeTextExit,
+            resizeMode = SharedTransitionScope.ResizeMode.scaleToBounds(
+                contentScale = ContentScale.Fit,
+                alignment = Alignment.CenterStart,
+            ),
+            placeholderSize = SharedTransitionScope.PlaceholderSize.ContentSize,
+            renderInOverlayDuringTransition = true,
+            zIndexInOverlay = 3.2f,
+        ),
+        podcastTitle = Modifier.optionalSharedBounds(
+            key = HeroEpisodeTransitionKeys.podcastTitle(episodeId),
+            sharedTransitionScope = sharedTransitionScope,
+            animatedVisibilityScope = animatedVisibilityScope,
+            boundsTransform = HeroPodcastTitleBoundsTransform,
+            enter = HeroPodcastTitleEnter,
+            exit = HeroPodcastTitleExit,
+            resizeMode = SharedTransitionScope.ResizeMode.scaleToBounds(
+                contentScale = ContentScale.Fit,
+                alignment = Alignment.CenterStart,
+            ),
+            placeholderSize = SharedTransitionScope.PlaceholderSize.ContentSize,
+            renderInOverlayDuringTransition = true,
+            zIndexInOverlay = 3.1f,
+        ),
+        topBar = Modifier.optionalAnimateEnterExit(
+            animatedVisibilityScope = animatedVisibilityScope,
+            enter = HeroEpisodeDetailChromeEnter,
+            exit = HeroEpisodeDetailChromeExit,
+        ),
+        body = Modifier.optionalAnimateEnterExit(
+            animatedVisibilityScope = animatedVisibilityScope,
+            enter = HeroEpisodeDetailBodyEnter,
+            exit = HeroEpisodeDetailBodyExit,
+        ),
+    )
+}
+
+@Composable
+private fun EpisodeEditorialHeader(
+    episode: Episode?,
+    podcastId: String,
+    podcastTitle: String,
+    title: String,
+    inkColor: Color,
+    onOpenPodcast: (String) -> Unit,
+    transitionModifiers: EpisodeHeroTransitionModifiers,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 20.dp),
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            modifier = Modifier
+                .clip(RoundedCornerShape(6.dp))
+                .clickable { onOpenPodcast(podcastId) },
+        ) {
+            Text(
+                text = podcastTitle,
+                style = TextStyle(
+                    fontSize = 14.sp,
+                    lineHeight = 18.sp,
+                    fontWeight = FontWeight.Medium,
+                ),
+                color = inkColor.copy(alpha = 0.72f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier
+                    .weight(1f, fill = false)
+                    .then(transitionModifiers.podcastTitle),
+            )
+            Text(
+                text = "›",
+                style = TextStyle(
+                    fontSize = 14.sp,
+                    lineHeight = 18.sp,
+                    fontWeight = FontWeight.Medium,
+                ),
+                color = inkColor.copy(alpha = 0.72f),
+                modifier = transitionModifiers.body,
+            )
+        }
+        Spacer(modifier = Modifier.height(4.dp))
+        Text(
+            text = title,
+            style = TextStyle(
+                fontSize = 24.sp,
+                lineHeight = 29.sp,
+                fontWeight = FontWeight.SemiBold,
+                letterSpacing = (-0.2).sp,
+            ),
+            color = inkColor,
+            maxLines = 3,
+            overflow = TextOverflow.Ellipsis,
+            modifier = transitionModifiers.title,
+        )
+
+        if (episode != null) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .then(transitionModifiers.body),
+            ) {
+                Spacer(modifier = Modifier.height(6.dp))
+
+                val metaText = remember(episode.publishedEpochMs, episode.durationMs) {
+                    val dateLabel = formatEditorialDate(episode.publishedEpochMs)
+                    val durationLabel = formatEditorialDuration(episode.durationMs)
+                    if (dateLabel.isNotBlank()) "$dateLabel · $durationLabel" else durationLabel
+                }
+
+                Text(
+                    text = metaText,
+                    style = tabularTextStyle(
+                        TextStyle(
+                            fontSize = 13.5.sp,
+                            lineHeight = 18.sp,
+                            fontWeight = FontWeight.Normal,
+                        ),
+                    ),
+                    color = inkColor.copy(alpha = 0.72f),
+                )
+
+                if (episode.description.isNotBlank()) {
+                    val formattedDescription = remember(episode.description, inkColor) {
+                        parseHtmlShowNotes(
+                            raw = episode.description,
+                            linkColor = inkColor,
+                        )
+                    }
+                    if (formattedDescription.isNotEmpty()) {
+                        Spacer(modifier = Modifier.height(16.dp))
+                        Text(
+                            text = formattedDescription,
+                            style = TextStyle(
+                                fontSize = 15.sp,
+                                lineHeight = 22.sp,
+                                fontWeight = FontWeight.Normal,
+                            ),
+                            color = inkColor.copy(alpha = 0.90f),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun EpisodeBookmarksHeader(
+    inkColor: Color,
+    onAddQuickBookmark: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 20.dp)
+            .padding(top = 24.dp, bottom = 8.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = "Bookmarks",
+            style = TextStyle(
+                fontSize = 18.sp,
+                lineHeight = 22.sp,
+                fontWeight = FontWeight.Bold,
+            ),
+            color = inkColor,
+        )
+        Row(
+            modifier = Modifier
+                .clip(RoundedCornerShape(16.dp))
+                .background(inkColor.copy(alpha = 0.12f))
+                .clickable(onClick = onAddQuickBookmark)
+                .padding(horizontal = 12.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.BookmarkAdd,
+                contentDescription = null,
+                tint = inkColor,
+                modifier = Modifier.size(16.dp),
+            )
+            Text(
+                text = "Add",
+                style = TextStyle(
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold,
+                ),
+                color = inkColor,
             )
         }
     }
@@ -557,7 +815,7 @@ private fun EpisodeTopFloatingBar(
                 contentDescription = "Play episode",
                 isLightCanvas = isLightCanvas,
                 onClick = onPlayEpisode,
-                    tint = inkColor,
+                tint = inkColor,
                 size = 40.dp,
                 iconSize = 20.dp,
             )
@@ -568,7 +826,7 @@ private fun EpisodeTopFloatingBar(
                 onClick = onToggleDownload,
                 backdrop = backdrop,
                 isLightCanvas = isLightCanvas,
-                    failureTick = failureTick,
+                failureTick = failureTick,
                 size = 40.dp,
                 iconSize = 20.dp,
                 idleTint = inkColor,

@@ -16,6 +16,7 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.ui.unit.IntOffset
+import com.brink.podcast.navigation.BrinkRoute
 
 internal object BrinkNavTransitions {
     private const val NAV_SPRING_STIFFNESS = 380f
@@ -26,6 +27,8 @@ internal object BrinkNavTransitions {
     private const val PREDICTIVE_POP_DURATION_MS = 320
     private const val TAB_ENTER_DURATION_MS = 160
     private const val TAB_EXIT_DURATION_MS = 120
+    private const val HERO_SHARED_EXIT_MS = 140
+    private const val HERO_SHARED_POP_EXIT_MS = 150
     private const val SCRIM_ENTER_DURATION_MS = 220
     private const val SCRIM_EXIT_DURATION_MS = 180
     private const val DOCK_FADE_ENTER_MS = 180
@@ -76,70 +79,111 @@ internal object BrinkNavTransitions {
     val BottomScrimExit: ExitTransition =
         fadeOut(tween(durationMillis = SCRIM_EXIT_DURATION_MS, easing = FastOutSlowInEasing))
 
-    fun forward(isTabSwitch: Boolean): ContentTransform =
-        if (isTabSwitch) {
-            tabSwitch()
-        } else {
-            ContentTransform(
-                targetContentEnter = slideInHorizontally(
-                    animationSpec = NavSlideSpringSpec,
-                    initialOffsetX = { fullWidth -> fullWidth },
-                ),
-                initialContentExit = slideOutHorizontally(
-                    animationSpec = NavSlideSpringSpec,
-                    targetOffsetX = { fullWidth -> parallaxOffset(fullWidth) },
-                ) + fadeOut(
-                    animationSpec = NavDepthFadeSpringSpec,
-                    targetAlpha = UNDERLAY_DIM_ALPHA,
-                ),
-                targetContentZIndex = PUSH_TARGET_Z_INDEX,
-                sizeTransform = null,
-            )
-        }
+    fun isHeroEpisodeTransition(
+        initialKey: Any?,
+        targetKey: Any?,
+    ): Boolean {
+        val forwardFromHome = initialKey is BrinkRoute.Home &&
+            (targetKey as? BrinkRoute.EpisodeDetail)?.fromHeroCarousel == true
+        val popToHome = (initialKey as? BrinkRoute.EpisodeDetail)?.fromHeroCarousel == true &&
+            targetKey is BrinkRoute.Home
+        return forwardFromHome || popToHome
+    }
 
-    fun pop(isTabSwitch: Boolean): ContentTransform =
-        if (isTabSwitch) {
-            tabSwitch()
-        } else {
-            ContentTransform(
-                targetContentEnter = slideInHorizontally(
-                    animationSpec = NavSlideSpringSpec,
-                    initialOffsetX = { fullWidth -> parallaxOffset(fullWidth) },
-                ) + fadeIn(
-                    animationSpec = NavDepthFadeSpringSpec,
-                    initialAlpha = UNDERLAY_DIM_ALPHA,
-                ),
-                initialContentExit = slideOutHorizontally(
-                    animationSpec = NavSlideSpringSpec,
-                    targetOffsetX = { fullWidth -> fullWidth },
-                ),
-                targetContentZIndex = POP_TARGET_Z_INDEX,
-                sizeTransform = null,
-            )
-        }
+    fun forward(
+        isTabSwitch: Boolean,
+        isHeroSharedTransition: Boolean = false,
+    ): ContentTransform = when {
+        isTabSwitch -> tabSwitch()
+        isHeroSharedTransition -> heroSharedForward()
+        else -> ContentTransform(
+            targetContentEnter = slideInHorizontally(
+                animationSpec = NavSlideSpringSpec,
+                initialOffsetX = { fullWidth -> fullWidth },
+            ),
+            initialContentExit = slideOutHorizontally(
+                animationSpec = NavSlideSpringSpec,
+                targetOffsetX = { fullWidth -> parallaxOffset(fullWidth) },
+            ) + fadeOut(
+                animationSpec = NavDepthFadeSpringSpec,
+                targetAlpha = UNDERLAY_DIM_ALPHA,
+            ),
+            targetContentZIndex = PUSH_TARGET_Z_INDEX,
+            sizeTransform = null,
+        )
+    }
 
-    fun predictivePop(isTabSwitch: Boolean): ContentTransform =
-        if (isTabSwitch) {
-            tabSwitch()
-        } else {
-            ContentTransform(
-                targetContentEnter = slideInHorizontally(
-                    animationSpec = PredictivePopSlideSpec,
-                    initialOffsetX = { fullWidth -> parallaxOffset(fullWidth) },
-                ) + fadeIn(
-                    animationSpec = PredictivePopFadeSpec,
-                    initialAlpha = UNDERLAY_DIM_ALPHA,
-                ),
-                initialContentExit = slideOutHorizontally(
-                    animationSpec = PredictivePopSlideSpec,
-                    targetOffsetX = { fullWidth -> fullWidth },
-                ),
-                targetContentZIndex = POP_TARGET_Z_INDEX,
-                sizeTransform = null,
-            )
-        }
+    fun pop(
+        isTabSwitch: Boolean,
+        isHeroSharedTransition: Boolean = false,
+    ): ContentTransform = when {
+        isTabSwitch -> tabSwitch()
+        isHeroSharedTransition -> heroSharedPop()
+        else -> ContentTransform(
+            targetContentEnter = slideInHorizontally(
+                animationSpec = NavSlideSpringSpec,
+                initialOffsetX = { fullWidth -> parallaxOffset(fullWidth) },
+            ) + fadeIn(
+                animationSpec = NavDepthFadeSpringSpec,
+                initialAlpha = UNDERLAY_DIM_ALPHA,
+            ),
+            initialContentExit = slideOutHorizontally(
+                animationSpec = NavSlideSpringSpec,
+                targetOffsetX = { fullWidth -> fullWidth },
+            ),
+            targetContentZIndex = POP_TARGET_Z_INDEX,
+            sizeTransform = null,
+        )
+    }
+
+    fun predictivePop(
+        isTabSwitch: Boolean,
+        isHeroSharedTransition: Boolean = false,
+    ): ContentTransform = when {
+        isTabSwitch -> tabSwitch()
+        isHeroSharedTransition -> heroSharedPop()
+        else -> ContentTransform(
+            targetContentEnter = slideInHorizontally(
+                animationSpec = PredictivePopSlideSpec,
+                initialOffsetX = { fullWidth -> parallaxOffset(fullWidth) },
+            ) + fadeIn(
+                animationSpec = PredictivePopFadeSpec,
+                initialAlpha = UNDERLAY_DIM_ALPHA,
+            ),
+            initialContentExit = slideOutHorizontally(
+                animationSpec = PredictivePopSlideSpec,
+                targetOffsetX = { fullWidth -> fullWidth },
+            ),
+            targetContentZIndex = POP_TARGET_Z_INDEX,
+            sizeTransform = null,
+        )
+    }
 
     fun isPredictivePopTabSwitch(activeBackStackSize: Int): Boolean = activeBackStackSize <= 1
+
+    private fun heroSharedForward(): ContentTransform = ContentTransform(
+        targetContentEnter = EnterTransition.None,
+        initialContentExit = fadeOut(
+            animationSpec = tween(
+                durationMillis = HERO_SHARED_EXIT_MS,
+                easing = FastOutSlowInEasing,
+            ),
+        ),
+        targetContentZIndex = PUSH_TARGET_Z_INDEX,
+        sizeTransform = null,
+    )
+
+    private fun heroSharedPop(): ContentTransform = ContentTransform(
+        targetContentEnter = EnterTransition.None,
+        initialContentExit = fadeOut(
+            animationSpec = tween(
+                durationMillis = HERO_SHARED_POP_EXIT_MS,
+                easing = FastOutSlowInEasing,
+            ),
+        ),
+        targetContentZIndex = POP_TARGET_Z_INDEX,
+        sizeTransform = null,
+    )
 
     private fun tabSwitch(): ContentTransform = ContentTransform(
         targetContentEnter = fadeIn(

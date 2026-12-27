@@ -1,5 +1,8 @@
 package com.brink.podcast.ui.home
 
+import androidx.compose.animation.AnimatedVisibilityScope
+import androidx.compose.animation.ExperimentalSharedTransitionApi
+import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -50,10 +53,15 @@ import com.brink.podcast.model.Episode
 import com.brink.podcast.ui.designsystem.components.BrinkEpisodeCard
 import com.brink.podcast.ui.designsystem.components.SeamlessArtworkTopOffset
 import com.brink.podcast.ui.designsystem.liquid.LiquidGlassPullToRefreshBox
+import com.brink.podcast.ui.designsystem.liquid.HeroHomeFeedEnter
+import com.brink.podcast.ui.designsystem.liquid.HeroHomeFeedExit
+import com.brink.podcast.ui.designsystem.liquid.computeHeroStageHeight
+import com.brink.podcast.ui.designsystem.liquid.optionalAnimateEnterExit
 import com.brink.podcast.ui.designsystem.theme.LocalBrinkColors
 import com.brink.podcast.ui.designsystem.theme.LocalIsDarkTheme
 import dev.zacsweers.metrox.viewmodel.metroViewModel
 
+@OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
 fun HomeScreen(
     onOpenPodcast: (String) -> Unit,
@@ -61,7 +69,10 @@ fun HomeScreen(
     onOpenLibrary: () -> Unit,
     onOpenContinueListening: () -> Unit,
     onOpenSearch: () -> Unit,
+    onOpenHeroEpisode: (Episode) -> Unit = { onOpenEpisode(it.id) },
     bottomContentPadding: PaddingValues = PaddingValues(bottom = 172.dp),
+    sharedTransitionScope: SharedTransitionScope? = null,
+    animatedVisibilityScope: AnimatedVisibilityScope? = null,
     viewModel: HomeViewModel = metroViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -71,17 +82,21 @@ fun HomeScreen(
         onOpenPodcast = onOpenPodcast,
         onOpenEpisode = onOpenEpisode,
         onOpenLibrary = onOpenLibrary,
-        onOpenContinueListening = onOpenContinueListening,
         onOpenSearch = onOpenSearch,
         onRefresh = viewModel::refreshAll,
         onPlayEpisode = viewModel::playEpisode,
         onEnqueueNext = viewModel::enqueueNext,
-        onToggleBookmark = viewModel::toggleBookmark,
         onDismissError = viewModel::dismissError,
+        onOpenHeroEpisode = onOpenHeroEpisode,
+        onOpenContinueListening = onOpenContinueListening,
+        onToggleBookmark = viewModel::toggleBookmark,
         bottomContentPadding = bottomContentPadding,
+        sharedTransitionScope = sharedTransitionScope,
+        animatedVisibilityScope = animatedVisibilityScope,
     )
 }
 
+@OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
 internal fun HomeScreenContent(
     uiState: HomeUiState,
@@ -94,11 +109,14 @@ internal fun HomeScreenContent(
     onEnqueueNext: (String) -> Unit,
     onDismissError: () -> Unit,
     modifier: Modifier = Modifier,
+    onOpenHeroEpisode: (Episode) -> Unit = { onOpenEpisode(it.id) },
     onOpenContinueListening: () -> Unit = onOpenLibrary,
     onToggleBookmark: (Episode) -> Unit = {},
     bottomContentPadding: PaddingValues = PaddingValues(bottom = 172.dp),
     initialHeroPage: Int = 0,
     initialHeroPageOffsetFraction: Float = 0f,
+    sharedTransitionScope: SharedTransitionScope? = null,
+    animatedVisibilityScope: AnimatedVisibilityScope? = null,
 ) {
     val colors = LocalBrinkColors.current
     val isDark = LocalIsDarkTheme.current
@@ -115,10 +133,17 @@ internal fun HomeScreenContent(
         .asPaddingValues()
         .calculateTopPadding()
     val artworkTop = topSafePadding + SeamlessArtworkTopOffset
-    val minStageHeight = minOf(560.dp, maxHeight * 0.85f)
-    val heroStageHeight = (artworkTop + maxWidth + 188.dp)
-        .coerceIn(minStageHeight, (maxHeight * 0.78f).coerceAtLeast(minStageHeight))
+    val heroStageHeight = computeHeroStageHeight(
+        windowWidth = maxWidth,
+        windowHeight = maxHeight,
+        artworkTop = artworkTop,
+    )
     val listState = rememberLazyListState()
+    val feedTransitionModifier = Modifier.optionalAnimateEnterExit(
+        animatedVisibilityScope = animatedVisibilityScope,
+        enter = HeroHomeFeedEnter,
+        exit = HeroHomeFeedExit,
+    )
 
     Box(
         modifier = modifier
@@ -145,11 +170,13 @@ internal fun HomeScreenContent(
                             pagerState = pagerState,
                             stageHeight = heroStageHeight,
                             artworkTop = artworkTop,
-                            onOpenEpisode = onOpenEpisode,
+                            onOpenEpisode = onOpenHeroEpisode,
                             onOpenPodcast = onOpenPodcast,
                             onPlayEpisode = onPlayEpisode,
                             onEnqueueNext = onEnqueueNext,
                             onToggleBookmark = onToggleBookmark,
+                            sharedTransitionScope = sharedTransitionScope,
+                            animatedVisibilityScope = animatedVisibilityScope,
                         )
                         Spacer(Modifier.height(16.dp))
                     }
@@ -175,12 +202,14 @@ internal fun HomeScreenContent(
 
                 if (uiState.continueListening.isNotEmpty()) {
                     item(key = "continue_listening_section") {
-                        ContinueListeningSection(
-                            episodes = uiState.continueListening,
-                            onOpenEpisode = onOpenEpisode,
-                            onPlayEpisode = onPlayEpisode,
-                            onSeeAll = onOpenContinueListening,
-                        )
+                        Box(modifier = feedTransitionModifier) {
+                            ContinueListeningSection(
+                                episodes = uiState.continueListening,
+                                onOpenEpisode = onOpenEpisode,
+                                onPlayEpisode = onPlayEpisode,
+                                onSeeAll = onOpenContinueListening,
+                            )
+                        }
                         Spacer(Modifier.height(22.dp))
                     }
                 }
@@ -190,6 +219,7 @@ internal fun HomeScreenContent(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .then(feedTransitionModifier)
                                 .padding(horizontal = 16.dp),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically,
@@ -228,6 +258,7 @@ internal fun HomeScreenContent(
                     ) { index, episode ->
                         BrinkEpisodeCard(
                             episode = episode,
+                            modifier = feedTransitionModifier,
                             showBottomDivider = index < uiState.recentReleases.lastIndex,
                             isBookmarked = episode.id in uiState.bookmarkedEpisodeIds,
                             onOpenPodcast = { onOpenPodcast(episode.podcastId) },

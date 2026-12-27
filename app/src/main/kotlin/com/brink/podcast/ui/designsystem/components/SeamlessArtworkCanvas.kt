@@ -18,8 +18,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
@@ -31,6 +29,8 @@ import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
@@ -252,6 +252,7 @@ fun SeamlessArtworkHero(
     podcastTitle: String,
     contentDescription: String?,
     modifier: Modifier = Modifier,
+    artworkModifier: Modifier = Modifier,
 ) {
     val topSafePadding = WindowInsets.safeDrawing.only(WindowInsetsSides.Top)
         .asPaddingValues()
@@ -280,7 +281,8 @@ fun SeamlessArtworkHero(
             modifier = Modifier
                 .padding(top = artworkTop)
                 .size(artworkSize)
-                .align(Alignment.TopCenter),
+                .align(Alignment.TopCenter)
+                .then(artworkModifier),
             contentAlignment = Alignment.Center,
         ) {
             val artworkShapeModifier = if (isFullBleedWidth) {
