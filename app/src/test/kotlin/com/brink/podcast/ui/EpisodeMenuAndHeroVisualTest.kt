@@ -16,6 +16,7 @@ import coil3.SingletonImageLoader
 import coil3.request.ImageRequest
 import coil3.request.allowHardware
 import com.brink.podcast.model.Episode
+import com.brink.podcast.model.LibraryFilter
 import com.brink.podcast.model.Playlist
 import com.brink.podcast.model.ThemeMode
 import com.brink.podcast.ui.designsystem.theme.BrinkTheme
@@ -23,7 +24,6 @@ import com.brink.podcast.ui.home.HomeScreenContent
 import com.brink.podcast.ui.home.HomeUiState
 import com.brink.podcast.ui.library.EpisodeDetailContent
 import com.brink.podcast.ui.library.EpisodeDetailUiState
-import com.brink.podcast.ui.library.LibraryLayoutMode
 import com.brink.podcast.ui.library.LibraryScreenContent
 import com.brink.podcast.ui.library.LibraryUiState
 import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
@@ -56,7 +56,7 @@ class EpisodeMenuAndHeroVisualTest {
         val uiState = LibraryUiState(
             filteredEpisodes = listOf(episode),
             playlists = listOf(Playlist(id = "pl-1", name = "Morning Commute", episodeCount = 2)),
-            layoutMode = LibraryLayoutMode.List,
+            selectedFilter = LibraryFilter.Starred,
         )
 
         composeRule.setContent {
