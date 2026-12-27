@@ -80,15 +80,22 @@ class BrinkRedesignShowcaseTest {
     val composeRule = createAndroidComposeRule<ComponentActivity>()
 
     @Test
-    fun verifyHomeUiStateDeduplicatesContinueListeningAndPopulatesShelves() {
+    fun verifyHomeUiStateSeparatesNewDropsCarouselFromContinueListening() {
         val episodes = showcaseEpisodes("", "")
         val state = buildHomeUiState(
-            queue = emptyList(),
             allEpisodes = episodes,
             bookmarks = emptyList(),
         )
 
         val heroIds = state.upNextCards.map { it.id }.toSet()
+        assertTrue(
+            "Hero Carousel must only contain newly dropped unstarted episodes",
+            state.upNextCards.isNotEmpty() && state.upNextCards.all { !it.isPlayed && it.positionMs == 0L },
+        )
+        assertTrue(
+            "Hero Carousel must be sorted newest-first",
+            state.upNextCards.zipWithNext().all { (a, b) -> a.publishedEpochMs >= b.publishedEpochMs },
+        )
         assertFalse(
             "Continue Listening must not duplicate any Hero card",
             state.continueListening.any { it.id in heroIds },
@@ -97,13 +104,15 @@ class BrinkRedesignShowcaseTest {
             "Quick Listens must not duplicate any Hero card",
             state.quickListens.any { it.id in heroIds },
         )
+        val expectedInProgressIds = episodes.filter { !it.isPlayed && it.positionMs > 0L }.map { it.id }.toSet()
         assertTrue(
-            "Continue Listening should still surface distinct in-progress episodes",
-            state.continueListening.isNotEmpty(),
+            "All unfinished episodes must live exclusively in Continue Listening",
+            state.continueListening.map { it.id }.toSet() == expectedInProgressIds,
         )
         assertTrue(
-            "Quick Listens should contain unplayed episodes <= 45 min",
-            state.quickListens.isNotEmpty() && state.quickListens.all { it.durationMs <= 45L * 60_000L },
+            "Quick Listens should contain unstarted episodes <= 45 min",
+            state.quickListens.isNotEmpty() &&
+                state.quickListens.all { !it.isPlayed && it.positionMs == 0L && it.durationMs <= 45L * 60_000L },
         )
     }
 
@@ -207,7 +216,6 @@ class BrinkRedesignShowcaseTest {
         val shows = showcasePodcasts(decoderArt, unhedgedArt)
         val episodes = showcaseEpisodes(decoderArt, unhedgedArt)
         val homeState = buildHomeUiState(
-            queue = emptyList(),
             allEpisodes = episodes,
             bookmarks = emptyList(),
         )
@@ -288,7 +296,7 @@ class BrinkRedesignShowcaseTest {
         }
         settleAsyncArtwork()
 
-        // 1. Redesigned Home Dark (Hero + Deduplicated Continue Listening + Quick Listens)
+        // 1. Redesigned Home Dark (New Drops Hero + Continue Listening + Quick Listens)
         snap(repeatCount = 7)
         captureNamedPng("$REVIEW_DIR/imp2_home_dark.png")
 

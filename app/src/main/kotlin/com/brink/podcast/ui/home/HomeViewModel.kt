@@ -9,7 +9,6 @@ import com.brink.podcast.data.repository.QueueRepository
 import com.brink.podcast.model.AppScope
 import com.brink.podcast.model.Bookmark
 import com.brink.podcast.model.Episode
-import com.brink.podcast.model.QueueEntry
 import com.brink.podcast.playback.PodcastPlaybackController
 import dev.zacsweers.metro.ContributesIntoMap
 import dev.zacsweers.metro.Inject
@@ -49,12 +48,10 @@ class HomeViewModel(
     private val errorMessage = MutableStateFlow<String?>(null)
 
     private val homeData = combine(
-        queueRepository.observeQueue(),
         episodeRepository.observeAllEpisodes(),
         episodeRepository.observeAllBookmarks(),
-    ) { queue, episodes, bookmarks ->
+    ) { episodes, bookmarks ->
         HomeDataSnapshot(
-            queue = queue,
             episodes = episodes,
             bookmarks = bookmarks,
         )
@@ -66,7 +63,6 @@ class HomeViewModel(
         errorMessage,
     ) { data, refreshing, error ->
         buildHomeUiState(
-            queue = data.queue,
             allEpisodes = data.episodes,
             bookmarks = data.bookmarks,
             refreshing = refreshing,
@@ -114,36 +110,28 @@ class HomeViewModel(
 }
 
 private data class HomeDataSnapshot(
-    val queue: List<QueueEntry>,
     val episodes: List<Episode>,
     val bookmarks: List<Bookmark>,
 )
 
 internal fun buildHomeUiState(
-    queue: List<QueueEntry>,
     allEpisodes: List<Episode>,
     bookmarks: List<Bookmark>,
     refreshing: Boolean = false,
     error: String? = null,
 ): HomeUiState {
     val inProgress = allEpisodes.filter { !it.isPlayed && it.positionMs > 0L }
-    val unplayedLatest = allEpisodes.filter { !it.isPlayed }
+    val unstartedNewDrops = allEpisodes
+        .filter { !it.isPlayed && it.positionMs == 0L }
+        .sortedByDescending { it.publishedEpochMs }
+        .distinctBy { it.id }
 
-    val upNextCards = buildUpNextCards(
-        queue = queue,
-        inProgress = inProgress,
-        unplayedLatest = unplayedLatest,
-        allEpisodes = allEpisodes,
-    )
-
+    val upNextCards = unstartedNewDrops.take(MAX_HERO_CARDS)
     val heroIds = upNextCards.asSequence().map { it.id }.toSet()
-    val deduplicatedContinueListening = inProgress.filter { it.id !in heroIds }
-    val continueIds = deduplicatedContinueListening.asSequence().map { it.id }.toSet()
 
-    val quickListens = unplayedLatest
+    val quickListens = unstartedNewDrops
         .filter { ep ->
             ep.id !in heroIds &&
-                ep.id !in continueIds &&
                 ep.durationMs in 1L..QUICK_LISTEN_MAX_DURATION_MS
         }
         .sortedBy { it.durationMs }
@@ -151,7 +139,7 @@ internal fun buildHomeUiState(
 
     return HomeUiState(
         upNextCards = upNextCards,
-        continueListening = deduplicatedContinueListening,
+        continueListening = inProgress,
         quickListens = quickListens,
         recentReleases = allEpisodes.take(10),
         bookmarkedEpisodeIds = bookmarks.asSequence().map { it.episodeId }.toSet(),
@@ -163,23 +151,3 @@ internal fun buildHomeUiState(
 private const val MAX_HERO_CARDS = 3
 private const val MAX_QUICK_LISTENS = 6
 private const val QUICK_LISTEN_MAX_DURATION_MS = 45L * 60_000L
-
-private fun buildUpNextCards(
-    queue: List<QueueEntry>,
-    inProgress: List<Episode>,
-    unplayedLatest: List<Episode>,
-    allEpisodes: List<Episode>,
-): List<Episode> {
-    val unstartedLatest = unplayedLatest.filter { it.positionMs == 0L }
-    val candidates = sequence {
-        yieldAll(queue.map { it.episode })
-        inProgress.firstOrNull()?.let { yield(it) }
-        yieldAll(unstartedLatest)
-        yieldAll(inProgress.drop(1))
-        yieldAll(allEpisodes)
-    }
-    return candidates
-        .distinctBy { it.id }
-        .take(MAX_HERO_CARDS)
-        .toList()
-}
