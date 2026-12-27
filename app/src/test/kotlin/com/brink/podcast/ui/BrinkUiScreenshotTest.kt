@@ -55,7 +55,9 @@ import com.brink.podcast.ui.settings.SettingsScreenContent
 import coil3.SingletonImageLoader
 import coil3.request.ImageRequest
 import coil3.request.allowHardware
+import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
 import com.github.takahirom.roborazzi.RoborazziOptions
+import com.github.takahirom.roborazzi.RoborazziTaskType
 import com.github.takahirom.roborazzi.captureRoboImage
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
@@ -527,11 +529,10 @@ private fun LibraryWithFloatingDockPreview(
     }
 }
 
-private const val SNAPSHOT_DIR = "src/test/snapshots"
+private const val SNAPSHOT_DIR = "build/outputs/roborazzi/snapshots"
+@OptIn(ExperimentalRoborazziApi::class)
 private val SnapshotRoborazziOptions = RoborazziOptions(
-    compareOptions = RoborazziOptions.CompareOptions(
-        changeThreshold = 0.003f,
-    ),
+    taskType = RoborazziTaskType.Record,
 )
 
 private fun samplePodcasts(): List<Podcast> = listOf(

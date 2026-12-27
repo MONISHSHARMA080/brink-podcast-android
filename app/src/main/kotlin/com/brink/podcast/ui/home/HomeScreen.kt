@@ -2,6 +2,7 @@ package com.brink.podcast.ui.home
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,11 +18,17 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -30,6 +37,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
@@ -39,6 +47,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.brink.podcast.model.Episode
+import com.brink.podcast.ui.designsystem.components.BrinkEpisodeCard
 import com.brink.podcast.ui.designsystem.components.SeamlessArtworkTopOffset
 import com.brink.podcast.ui.designsystem.liquid.LiquidGlassPullToRefreshBox
 import com.brink.podcast.ui.designsystem.theme.LocalBrinkColors
@@ -106,9 +115,9 @@ internal fun HomeScreenContent(
         .asPaddingValues()
         .calculateTopPadding()
     val artworkTop = topSafePadding + SeamlessArtworkTopOffset
-    val minStageHeight = minOf(460.dp, maxHeight * 0.70f)
-    val heroStageHeight = (artworkTop + maxWidth + 124.dp)
-        .coerceIn(minStageHeight, (maxHeight * 0.56f).coerceAtLeast(minStageHeight))
+    val minStageHeight = minOf(560.dp, maxHeight * 0.85f)
+    val heroStageHeight = (artworkTop + maxWidth + 188.dp)
+        .coerceIn(minStageHeight, (maxHeight * 0.78f).coerceAtLeast(minStageHeight))
     val listState = rememberLazyListState()
 
     Box(
@@ -142,7 +151,7 @@ internal fun HomeScreenContent(
                             onEnqueueNext = onEnqueueNext,
                             onToggleBookmark = onToggleBookmark,
                         )
-                        Spacer(Modifier.height(20.dp))
+                        Spacer(Modifier.height(16.dp))
                     }
                 } else {
                     item(key = "home_header") {
@@ -176,14 +185,57 @@ internal fun HomeScreenContent(
                     }
                 }
 
-                if (uiState.quickListens.isNotEmpty()) {
-                    item(key = "quick_listens_shelf") {
-                        QuickListensShelf(
-                            episodes = uiState.quickListens,
-                            onOpenEpisode = onOpenEpisode,
-                            onPlayEpisode = onPlayEpisode,
+                if (uiState.recentReleases.isNotEmpty()) {
+                    item(key = "recent_header") {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = "Latest Releases",
+                                style = TextStyle(
+                                    fontSize = 20.sp,
+                                    lineHeight = 25.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    letterSpacing = (-0.2).sp,
+                                ),
+                                color = colors.textPrimary,
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .size(32.dp)
+                                    .clip(CircleShape)
+                                    .clickable(onClick = onOpenLibrary),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                                    contentDescription = "See all latest releases",
+                                    tint = colors.textSecondary,
+                                    modifier = Modifier.size(22.dp),
+                                )
+                            }
+                        }
+                        Spacer(Modifier.height(4.dp))
+                    }
+
+                    itemsIndexed(
+                        items = uiState.recentReleases,
+                        key = { _, ep -> "home_recent_${ep.id}" },
+                    ) { index, episode ->
+                        BrinkEpisodeCard(
+                            episode = episode,
+                            showBottomDivider = index < uiState.recentReleases.lastIndex,
+                            isBookmarked = episode.id in uiState.bookmarkedEpisodeIds,
+                            onOpenPodcast = { onOpenPodcast(episode.podcastId) },
+                            onOpenEpisode = { onOpenEpisode(episode.id) },
+                            onPlay = { onPlayEpisode(episode) },
+                            onEnqueueNext = { onEnqueueNext(episode.id) },
+                            onToggleBookmark = { onToggleBookmark(episode) },
                         )
-                        Spacer(Modifier.height(16.dp))
                     }
                 }
             }
@@ -238,7 +290,7 @@ private fun HomeEmptyCard(onOpenSearch: () -> Unit) {
                 color = colors.textPrimary,
             )
             Text(
-                text = "Follow a few shows to fill your Up Next carousel and quick listens.",
+                text = "Follow a few shows to fill your Up Next carousel and latest releases.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = colors.textSecondary,
             )

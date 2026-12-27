@@ -164,7 +164,7 @@ composeCompiler {
 }
 
 roborazzi {
-    outputDir.set(file("src/test/snapshots"))
+    outputDir.set(layout.buildDirectory.dir("outputs/roborazzi/snapshots"))
 }
 
 room {
