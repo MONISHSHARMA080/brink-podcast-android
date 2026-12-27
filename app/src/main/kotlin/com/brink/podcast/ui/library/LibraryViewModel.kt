@@ -32,9 +32,8 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 enum class LibraryLayoutMode {
-    Grid,
-    List,
     Folders,
+    Grid,
 }
 
 @Immutable
@@ -82,7 +81,7 @@ data class LibraryUiState(
     val quickCounts: LibraryQuickCounts = LibraryQuickCounts(),
     val collectionPreviews: LibraryCollectionPreviews = LibraryCollectionPreviews(),
     val selectedFilter: LibraryFilter = LibraryFilter.All,
-    val layoutMode: LibraryLayoutMode = LibraryLayoutMode.List,
+    val layoutMode: LibraryLayoutMode = LibraryLayoutMode.Folders,
     val isRefreshing: Boolean = false,
     val errorMessage: String? = null,
 )
@@ -101,7 +100,7 @@ class LibraryViewModel(
 ) : ViewModel() {
 
     private val selectedFilter = MutableStateFlow(LibraryFilter.All)
-    private val layoutMode = MutableStateFlow(LibraryLayoutMode.List)
+    private val layoutMode = MutableStateFlow(LibraryLayoutMode.Folders)
     private val selectedFolderName = MutableStateFlow<String?>(null)
     private val selectedPlaylistId = MutableStateFlow<String?>(null)
     private val isRefreshing = MutableStateFlow(false)
@@ -179,9 +178,8 @@ class LibraryViewModel(
 
     fun toggleLayoutMode() {
         val next = when (layoutMode.value) {
-            LibraryLayoutMode.List -> LibraryLayoutMode.Grid
+            LibraryLayoutMode.Folders -> LibraryLayoutMode.Grid
             LibraryLayoutMode.Grid -> LibraryLayoutMode.Folders
-            LibraryLayoutMode.Folders -> LibraryLayoutMode.List
         }
         selectLayoutMode(next)
     }
@@ -505,4 +503,4 @@ private fun filterPodcasts(
     }
 }
 
-private const val MAX_PREVIEW_ARTWORKS = 3
+private const val MAX_PREVIEW_ARTWORKS = 4

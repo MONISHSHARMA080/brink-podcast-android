@@ -1,12 +1,9 @@
 package com.brink.podcast.ui.library
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -43,7 +40,6 @@ import dev.zacsweers.metrox.viewmodel.metroViewModel
 private val LibraryModeOptions = listOf(
     LibraryLayoutMode.Folders,
     LibraryLayoutMode.Grid,
-    LibraryLayoutMode.List,
 )
 
 @Composable
@@ -65,7 +61,6 @@ fun LibraryScreen(
         onResetFilter = { viewModel.selectFilter(LibraryFilter.All) },
         onToggleLayout = viewModel::toggleLayoutMode,
         onSelectLayoutMode = viewModel::selectLayoutMode,
-        onSelectFolder = viewModel::selectFolder,
         onRefresh = viewModel::refreshAll,
         onPlayEpisode = viewModel::playEpisode,
         onEnqueueNext = viewModel::enqueueNext,
@@ -100,7 +95,6 @@ internal fun LibraryScreenContent(
     onDismissError: () -> Unit,
     modifier: Modifier = Modifier,
     onSelectLayoutMode: (LibraryLayoutMode) -> Unit = { onToggleLayout() },
-    onSelectFolder: (String?) -> Unit = {},
     onToggleBookmark: (Episode) -> Unit = {},
     onToggleStarred: (Episode) -> Unit = {},
     onTogglePlayed: (Episode) -> Unit = {},
@@ -150,25 +144,14 @@ internal fun LibraryScreenContent(
     val density = LocalDensity.current
     val windowWidthDp = with(density) { windowSize.width.toDp() }
     val showColumns = (windowWidthDp / 120.dp).toInt().coerceIn(3, 6)
-    val folderColumns = (windowWidthDp / 180.dp).toInt().coerceIn(2, 4)
-
-    val activeFolder = remember(uiState.folders, uiState.selectedFolderName) {
-        uiState.selectedFolderName?.let { name -> uiState.folders.firstOrNull { it.name == name } }
-    }
-    val visibleShows = activeFolder?.podcasts ?: uiState.podcasts
-    val chunkedShows = remember(visibleShows, showColumns) {
-        visibleShows.chunked(showColumns)
-    }
-    val chunkedFolders = remember(uiState.folders, folderColumns) {
-        uiState.folders.chunked(folderColumns)
+    val chunkedShows = remember(uiState.podcasts, showColumns) {
+        uiState.podcasts.chunked(showColumns)
     }
 
     val isSmartCollectionDetail = uiState.selectedFilter == LibraryFilter.Downloaded ||
         uiState.selectedFilter == LibraryFilter.Bookmarks ||
         uiState.selectedFilter == LibraryFilter.Starred
-    val isDrilledIn = uiState.selectedFilter == LibraryFilter.Playlists ||
-        isSmartCollectionDetail ||
-        activeFolder != null
+    val isDrilledIn = uiState.selectedFilter == LibraryFilter.Playlists || isSmartCollectionDetail
 
     val episodeCallbacks = EpisodeRowCallbacks(
         onOpenPodcast = onOpenPodcast,
@@ -209,16 +192,6 @@ internal fun LibraryScreenContent(
                     LibrarySearchBar(onClick = onOpenSearch)
                     Spacer(Modifier.height(14.dp))
                 }
-
-                item(key = "smart_collection_grid") {
-                    SmartCollectionGrid(
-                        counts = uiState.quickCounts,
-                        previews = uiState.collectionPreviews,
-                        selectedFilter = uiState.selectedFilter,
-                        onToggleFilter = onToggleQuickFilter,
-                    )
-                    Spacer(Modifier.height(14.dp))
-                }
             }
 
             uiState.errorMessage?.let { error ->
@@ -231,13 +204,8 @@ internal fun LibraryScreenContent(
             libraryBodySection(
                 uiState = uiState,
                 isSmartCollectionDetail = isSmartCollectionDetail,
-                gridLayout = LibraryGridLayout(
-                    activeFolder = activeFolder,
-                    chunkedFolders = chunkedFolders,
-                    folderColumns = folderColumns,
-                    chunkedShows = chunkedShows,
-                    showColumns = showColumns,
-                ),
+                chunkedShows = chunkedShows,
+                showColumns = showColumns,
                 episodeCallbacks = episodeCallbacks,
                 playlistCallbacks = PlaylistSectionCallbacks(
                     onBackToLibrary = onResetFilter,
@@ -252,7 +220,6 @@ internal fun LibraryScreenContent(
                 ),
                 navigationCallbacks = LibraryNavigationCallbacks(
                     onSelectLayoutMode = onSelectLayoutMode,
-                    onSelectFolder = onSelectFolder,
                     onToggleQuickFilter = onToggleQuickFilter,
                     onResetFilter = onResetFilter,
                     onOpenSearch = onOpenSearch,
@@ -274,17 +241,8 @@ private data class EpisodeRowCallbacks(
     val onAddToPlaylist: (String) -> Unit,
 )
 
-private data class LibraryGridLayout(
-    val activeFolder: PodcastFolder?,
-    val chunkedFolders: List<List<PodcastFolder>>,
-    val folderColumns: Int,
-    val chunkedShows: List<List<Podcast>>,
-    val showColumns: Int,
-)
-
 private data class LibraryNavigationCallbacks(
     val onSelectLayoutMode: (LibraryLayoutMode) -> Unit,
-    val onSelectFolder: (String?) -> Unit,
     val onToggleQuickFilter: (LibraryFilter) -> Unit,
     val onResetFilter: () -> Unit,
     val onOpenSearch: () -> Unit,
@@ -306,7 +264,8 @@ private data class PlaylistSectionCallbacks(
 private fun LazyListScope.libraryBodySection(
     uiState: LibraryUiState,
     isSmartCollectionDetail: Boolean,
-    gridLayout: LibraryGridLayout,
+    chunkedShows: List<List<Podcast>>,
+    showColumns: Int,
     episodeCallbacks: EpisodeRowCallbacks,
     playlistCallbacks: PlaylistSectionCallbacks,
     navigationCallbacks: LibraryNavigationCallbacks,
@@ -326,16 +285,6 @@ private fun LazyListScope.libraryBodySection(
             )
         }
 
-        gridLayout.activeFolder != null -> {
-            folderDetailSection(
-                activeFolder = gridLayout.activeFolder,
-                chunkedShows = gridLayout.chunkedShows,
-                showColumns = gridLayout.showColumns,
-                onBack = { navigationCallbacks.onSelectFolder(null) },
-                onOpenPodcast = episodeCallbacks.onOpenPodcast,
-            )
-        }
-
         else -> {
             item(key = "layout_mode_segmented") {
                 BrinkIosSegmentedControl(
@@ -343,9 +292,8 @@ private fun LazyListScope.libraryBodySection(
                     selectedOption = uiState.layoutMode,
                     labelFor = { mode ->
                         when (mode) {
-                            LibraryLayoutMode.Folders -> "Folders"
+                            LibraryLayoutMode.Folders -> "Collections"
                             LibraryLayoutMode.Grid -> "Shows"
-                            LibraryLayoutMode.List -> "Episodes"
                         }
                     },
                     onSelect = { selected ->
@@ -355,34 +303,27 @@ private fun LazyListScope.libraryBodySection(
                     },
                     modifier = Modifier.padding(horizontal = 16.dp),
                 )
-                Spacer(Modifier.height(14.dp))
+                Spacer(Modifier.height(16.dp))
             }
 
             when (uiState.layoutMode) {
-                LibraryLayoutMode.Folders -> foldersLazySection(
-                    chunkedFolders = gridLayout.chunkedFolders,
-                    folderColumns = gridLayout.folderColumns,
-                    selectedFilter = uiState.selectedFilter,
-                    onSelectFolder = navigationCallbacks.onSelectFolder,
-                    onOpenSearch = navigationCallbacks.onOpenSearch,
-                    onResetFilter = navigationCallbacks.onResetFilter,
-                )
+                LibraryLayoutMode.Folders -> {
+                    item(key = "collection_folders_grid") {
+                        CollectionFoldersGrid(
+                            counts = uiState.quickCounts,
+                            previews = uiState.collectionPreviews,
+                            onSelectFilter = navigationCallbacks.onToggleQuickFilter,
+                        )
+                    }
+                }
 
                 LibraryLayoutMode.Grid -> showsGridLazySection(
-                    chunkedShows = gridLayout.chunkedShows,
-                    showColumns = gridLayout.showColumns,
+                    chunkedShows = chunkedShows,
+                    showColumns = showColumns,
                     selectedFilter = uiState.selectedFilter,
                     onOpenPodcast = episodeCallbacks.onOpenPodcast,
                     onOpenSearch = navigationCallbacks.onOpenSearch,
                     onResetFilter = navigationCallbacks.onResetFilter,
-                )
-
-                LibraryLayoutMode.List -> episodesFeedLazySection(
-                    uiState = uiState,
-                    onToggleQuickFilter = navigationCallbacks.onToggleQuickFilter,
-                    onResetFilter = navigationCallbacks.onResetFilter,
-                    onOpenSearch = navigationCallbacks.onOpenSearch,
-                    episodeCallbacks = episodeCallbacks,
                 )
             }
         }
@@ -420,80 +361,6 @@ private fun LazyListScope.smartCollectionDetailSection(
             bookmarkedEpisodeIds = uiState.bookmarkedEpisodeIds,
             callbacks = episodeCallbacks,
         )
-    }
-}
-
-private fun LazyListScope.folderDetailSection(
-    activeFolder: PodcastFolder,
-    chunkedShows: List<List<Podcast>>,
-    showColumns: Int,
-    onBack: () -> Unit,
-    onOpenPodcast: (String) -> Unit,
-) {
-    item(key = "folder_detail_header") {
-        ActiveCollectionHeader(
-            title = activeFolder.name,
-            episodeCount = 0,
-            subtitleOverride = if (activeFolder.podcasts.size == 1) "1 show" else "${activeFolder.podcasts.size} shows",
-            onBack = onBack,
-            onPlayAll = null,
-        )
-        Spacer(Modifier.height(10.dp))
-    }
-    items(
-        items = chunkedShows,
-        key = { row -> "folder_show_row_${row.joinToString("_") { it.id }}" },
-    ) { rowShows ->
-        ShowsShelfRow(
-            shows = rowShows,
-            columns = showColumns,
-            onOpenPodcast = onOpenPodcast,
-        )
-        Spacer(Modifier.height(14.dp))
-    }
-}
-
-private fun LazyListScope.foldersLazySection(
-    chunkedFolders: List<List<PodcastFolder>>,
-    folderColumns: Int,
-    selectedFilter: LibraryFilter,
-    onSelectFolder: (String?) -> Unit,
-    onOpenSearch: () -> Unit,
-    onResetFilter: () -> Unit,
-) {
-    if (chunkedFolders.isEmpty()) {
-        item(key = "empty_folders") {
-            LibraryEmptyState(
-                selectedFilter = selectedFilter,
-                onOpenSearch = onOpenSearch,
-                onResetFilter = onResetFilter,
-            )
-        }
-        return
-    }
-
-    items(
-        items = chunkedFolders,
-        key = { row -> "folder_row_${row.joinToString("_") { it.name }}" },
-    ) { rowFolders ->
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            rowFolders.forEach { folder ->
-                PodcastFolderCard(
-                    folder = folder,
-                    onClick = { onSelectFolder(folder.name) },
-                    modifier = Modifier.weight(1f),
-                )
-            }
-            repeat((folderColumns - rowFolders.size).coerceAtLeast(0)) {
-                Spacer(modifier = Modifier.weight(1f))
-            }
-        }
-        Spacer(Modifier.height(14.dp))
     }
 }
 
@@ -542,63 +409,6 @@ private fun LazyListScope.showsGridLazySection(
             onOpenPodcast = onOpenPodcast,
         )
         Spacer(Modifier.height(14.dp))
-    }
-}
-
-private fun LazyListScope.episodesFeedLazySection(
-    uiState: LibraryUiState,
-    onToggleQuickFilter: (LibraryFilter) -> Unit,
-    onResetFilter: () -> Unit,
-    onOpenSearch: () -> Unit,
-    episodeCallbacks: EpisodeRowCallbacks,
-) {
-    item(key = "filter_capsules") {
-        FilterCapsuleRow(
-            selectedFilter = uiState.selectedFilter,
-            onSelectFilter = { filter ->
-                if (filter == LibraryFilter.All) {
-                    onResetFilter()
-                } else {
-                    onToggleQuickFilter(filter)
-                }
-            },
-        )
-        Spacer(Modifier.height(16.dp))
-    }
-
-    if (uiState.filteredEpisodes.isEmpty()) {
-        item(key = "empty_state") {
-            LibraryEmptyState(
-                selectedFilter = uiState.selectedFilter,
-                onOpenSearch = onOpenSearch,
-                onResetFilter = onResetFilter,
-            )
-        }
-    } else {
-        item(key = "date_group_header") {
-            val colors = LocalBrinkColors.current
-            Text(
-                text = if (uiState.selectedFilter == LibraryFilter.All) {
-                    "Latest Episodes"
-                } else {
-                    uiState.selectedFilter.displayLabel()
-                },
-                style = TextStyle(
-                    fontSize = 20.sp,
-                    lineHeight = 25.sp,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = (-0.2).sp,
-                ),
-                color = colors.textPrimary,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-            )
-        }
-
-        libraryEpisodeItems(
-            episodes = uiState.filteredEpisodes,
-            bookmarkedEpisodeIds = uiState.bookmarkedEpisodeIds,
-            callbacks = episodeCallbacks,
-        )
     }
 }
 

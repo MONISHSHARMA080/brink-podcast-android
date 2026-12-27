@@ -2,13 +2,8 @@ package com.brink.podcast.ui.library
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -18,45 +13,22 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.brink.podcast.ui.designsystem.components.ArtworkImage
-import com.brink.podcast.ui.designsystem.theme.BrinkDownloadsAccent
-import com.brink.podcast.ui.designsystem.theme.BrinkFolderMintAccent
-import com.brink.podcast.ui.designsystem.theme.BrinkFolderRoseAccent
-import com.brink.podcast.ui.designsystem.theme.BrinkFolderTealAccent
-import com.brink.podcast.ui.designsystem.theme.BrinkFolderTintAmberDark
-import com.brink.podcast.ui.designsystem.theme.BrinkFolderTintAmberLight
-import com.brink.podcast.ui.designsystem.theme.BrinkFolderTintIndigoDark
-import com.brink.podcast.ui.designsystem.theme.BrinkFolderTintIndigoLight
-import com.brink.podcast.ui.designsystem.theme.BrinkFolderTintMintDark
-import com.brink.podcast.ui.designsystem.theme.BrinkFolderTintMintLight
-import com.brink.podcast.ui.designsystem.theme.BrinkFolderTintRoseDark
-import com.brink.podcast.ui.designsystem.theme.BrinkFolderTintRoseLight
-import com.brink.podcast.ui.designsystem.theme.BrinkFolderTintSkyDark
-import com.brink.podcast.ui.designsystem.theme.BrinkFolderTintSkyLight
-import com.brink.podcast.ui.designsystem.theme.BrinkFolderTintSlateDark
-import com.brink.podcast.ui.designsystem.theme.BrinkFolderTintSlateLight
-import com.brink.podcast.ui.designsystem.theme.BrinkPlaylistsAccent
-import com.brink.podcast.ui.designsystem.theme.BrinkStarredAccentDark
 import com.brink.podcast.ui.designsystem.theme.LocalBrinkColors
 import com.brink.podcast.ui.designsystem.theme.LocalIsDarkTheme
-import com.brink.podcast.ui.designsystem.theme.tabularTextStyle
 
 @Composable
 internal fun FannedArtworkStack(
@@ -326,173 +298,183 @@ internal fun PlaylistHeroArtwork(
 }
 
 @Composable
-internal fun PodcastFolderCard(
-    folder: PodcastFolder,
-    onClick: () -> Unit,
+internal fun StackedFolderArtworks(
+    items: List<ArtworkStackItem>,
+    fallbackIcon: ImageVector,
     modifier: Modifier = Modifier,
+    heroSize: Dp = 90.dp,
+    sideSize: Dp = 82.dp,
+    topPadding: Dp = 4.dp,
 ) {
     val colors = LocalBrinkColors.current
     val isDark = LocalIsDarkTheme.current
-    val (tintColor, accentColor) = folderColors(folder.accentIndex, isDark)
-    val folderShape = RoundedCornerShape(22.dp)
-    val pocketShape = RoundedCornerShape(bottomStart = 22.dp, bottomEnd = 22.dp, topStart = 16.dp, topEnd = 16.dp)
-    val items = remember(folder.podcasts) {
-        folder.podcasts.take(3).map { podcast ->
-            ArtworkStackItem(
-                seedId = podcast.id,
-                title = podcast.title,
-                artworkUrl = podcast.artworkUrl,
-            )
-        }
+    val density = LocalDensity.current
+    val cardShape = RoundedCornerShape(15.dp)
+    val rimColor = if (isDark) {
+        Color.White.copy(alpha = 0.22f)
+    } else {
+        Color.White.copy(alpha = 0.94f)
     }
-    val pocketBrush = remember(tintColor, isDark) {
-        if (isDark) {
-            Brush.verticalGradient(
-                colors = listOf(
-                    tintColor.copy(alpha = 0.62f),
-                    tintColor.copy(alpha = 0.88f),
-                ),
-            )
-        } else {
-            Brush.verticalGradient(
-                colors = listOf(
-                    Color.White.copy(alpha = 0.56f),
-                    tintColor.copy(alpha = 0.84f),
-                ),
-            )
-        }
-    }
-    val outerRimColor = if (isDark) Color.White.copy(alpha = 0.14f) else Color.Black.copy(alpha = 0.08f)
-    val pocketRimColor = if (isDark) Color.White.copy(alpha = 0.22f) else Color.White.copy(alpha = 0.90f)
+    val shiftX = with(density) { (heroSize * 0.26f).toPx() }
+    val liftY = with(density) { 4.dp.toPx() }
 
-    Column(
-        modifier = modifier.clickable(onClick = onClick),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(top = topPadding),
+        contentAlignment = Alignment.Center,
     ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .aspectRatio(1.12f)
-                .clip(folderShape)
-                .background(tintColor)
-                .border(0.75.dp, outerRimColor, folderShape),
-        ) {
-            FolderArtworkFan(
-                items = items,
-                modifier = Modifier
-                    .align(Alignment.TopCenter)
-                    .padding(top = 8.dp),
+        when (items.size) {
+            0 -> EmptyFolderSleeve(
+                icon = fallbackIcon,
+                surfaceColor = if (isDark) colors.surfaceElevated else colors.bgCanvas,
+                iconTint = colors.textSecondary,
+                shape = cardShape,
             )
 
-            Box(
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .fillMaxWidth()
-                    .fillMaxHeight(0.34f)
-                    .clip(pocketShape)
-                    .background(pocketBrush)
-                    .border(1.dp, pocketRimColor, pocketShape),
-                contentAlignment = Alignment.BottomStart,
-            ) {
+            1 -> {
                 Box(
                     modifier = Modifier
-                        .padding(horizontal = 12.dp, vertical = 9.dp)
-                        .clip(CircleShape)
-                        .background(accentColor.copy(alpha = if (isDark) 0.28f else 0.16f))
-                        .padding(horizontal = 8.dp, vertical = 3.dp),
-                ) {
-                    val countText = if (folder.podcasts.size == 1) "1 show" else "${folder.podcasts.size} shows"
-                    Text(
-                        text = countText,
-                        style = tabularTextStyle(
-                            TextStyle(
-                                fontSize = 11.sp,
-                                lineHeight = 14.sp,
-                                fontWeight = FontWeight.SemiBold,
-                            ),
-                        ),
-                        color = if (isDark) Color.White else colors.textPrimary,
+                        .size(sideSize)
+                        .graphicsLayer {
+                            translationX = shiftX * 0.65f
+                            translationY = liftY
+                            rotationZ = 9f
+                        }
+                        .clip(cardShape)
+                        .background(if (isDark) colors.surfaceElevated else colors.bgCanvas)
+                        .border(0.75.dp, rimColor.copy(alpha = 0.5f), cardShape),
+                )
+                FolderSleeveTile(
+                    item = items[0],
+                    size = heroSize,
+                    shape = cardShape,
+                    rimColor = rimColor,
+                    modifier = Modifier.graphicsLayer {
+                        translationX = -shiftX * 0.2f
+                        rotationZ = -3f
+                    },
+                )
+            }
+
+            2 -> {
+                FolderSleeveTile(
+                    item = items[1],
+                    size = sideSize,
+                    shape = cardShape,
+                    rimColor = rimColor,
+                    modifier = Modifier.graphicsLayer {
+                        translationX = shiftX * 0.85f
+                        translationY = liftY
+                        rotationZ = 10f
+                    },
+                )
+                FolderSleeveTile(
+                    item = items[0],
+                    size = heroSize,
+                    shape = cardShape,
+                    rimColor = rimColor,
+                    modifier = Modifier.graphicsLayer {
+                        translationX = -shiftX * 0.45f
+                        rotationZ = -5f
+                    },
+                )
+            }
+
+            else -> {
+                if (items.size >= 4) {
+                    FolderSleeveTile(
+                        item = items[3],
+                        size = sideSize * 0.94f,
+                        shape = cardShape,
+                        rimColor = rimColor,
+                        modifier = Modifier.graphicsLayer {
+                            translationY = -liftY
+                            rotationZ = 4f
+                        },
                     )
                 }
+                FolderSleeveTile(
+                    item = items[1],
+                    size = sideSize,
+                    shape = cardShape,
+                    rimColor = rimColor,
+                    modifier = Modifier.graphicsLayer {
+                        translationX = -shiftX
+                        translationY = liftY
+                        rotationZ = -11f
+                    },
+                )
+                FolderSleeveTile(
+                    item = items[2],
+                    size = sideSize,
+                    shape = cardShape,
+                    rimColor = rimColor,
+                    modifier = Modifier.graphicsLayer {
+                        translationX = shiftX
+                        translationY = liftY
+                        rotationZ = 10f
+                    },
+                )
+                FolderSleeveTile(
+                    item = items[0],
+                    size = heroSize,
+                    shape = cardShape,
+                    rimColor = rimColor,
+                    modifier = Modifier.graphicsLayer {
+                        translationY = liftY * 0.8f
+                        rotationZ = -2f
+                    },
+                )
             }
         }
+    }
+}
 
-        Text(
-            text = folder.name,
-            style = TextStyle(
-                fontSize = 15.sp,
-                lineHeight = 19.sp,
-                fontWeight = FontWeight.SemiBold,
-            ),
-            color = colors.textPrimary,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(horizontal = 4.dp),
+@Composable
+private fun EmptyFolderSleeve(
+    icon: ImageVector,
+    surfaceColor: Color,
+    iconTint: Color,
+    shape: RoundedCornerShape,
+) {
+    Box(
+        modifier = Modifier
+            .size(78.dp)
+            .clip(shape)
+            .background(surfaceColor),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = iconTint,
+            modifier = Modifier.size(28.dp),
         )
     }
 }
 
 @Composable
-private fun FolderArtworkFan(
-    items: List<ArtworkStackItem>,
+private fun FolderSleeveTile(
+    item: ArtworkStackItem,
+    size: Dp,
+    shape: RoundedCornerShape,
+    rimColor: Color,
     modifier: Modifier = Modifier,
 ) {
-    val isDark = LocalIsDarkTheme.current
-    val density = LocalDensity.current
-    val borderColor = if (isDark) Color.White.copy(alpha = 0.28f) else Color.White.copy(alpha = 0.94f)
-    val cardShape = RoundedCornerShape(14.dp)
-    val cardSize = 74.dp
-    val shiftPx = with(density) { 28.dp.toPx() }
-    val dropPx = with(density) { 7.dp.toPx() }
-
     Box(
         modifier = modifier
-            .fillMaxWidth()
-            .height(92.dp),
-        contentAlignment = Alignment.Center,
+            .size(size)
+            .shadow(elevation = 6.dp, shape = shape, clip = false)
+            .clip(shape)
+            .border(1.dp, rimColor, shape),
     ) {
-        if (items.size >= 2) {
-            ArtworkCardTile(
-                item = items[1],
-                size = cardSize * 0.90f,
-                shape = cardShape,
-                borderColor = borderColor,
-                modifier = Modifier.graphicsLayer {
-                    translationX = -shiftPx
-                    translationY = dropPx
-                    rotationZ = -11f
-                },
-            )
-        }
-        if (items.size >= 3) {
-            ArtworkCardTile(
-                item = items[2],
-                size = cardSize * 0.90f,
-                shape = cardShape,
-                borderColor = borderColor,
-                modifier = Modifier.graphicsLayer {
-                    translationX = shiftPx
-                    translationY = dropPx
-                    rotationZ = 11f
-                },
-            )
-        }
-        items.firstOrNull()?.let { lead ->
-            ArtworkCardTile(
-                item = lead,
-                size = cardSize,
-                shape = cardShape,
-                borderColor = borderColor,
-            )
-        }
+        ArtworkImage(
+            url = item.artworkUrl,
+            seedId = item.seedId,
+            podcastTitle = item.title,
+            contentDescription = null,
+            modifier = Modifier.fillMaxSize(),
+        )
     }
-}
-
-private fun folderColors(index: Int, isDark: Boolean): Pair<Color, Color> = when (index % 6) {
-    0 -> (if (isDark) BrinkFolderTintSkyDark else BrinkFolderTintSkyLight) to BrinkDownloadsAccent
-    1 -> (if (isDark) BrinkFolderTintIndigoDark else BrinkFolderTintIndigoLight) to BrinkPlaylistsAccent
-    2 -> (if (isDark) BrinkFolderTintRoseDark else BrinkFolderTintRoseLight) to BrinkFolderRoseAccent
-    3 -> (if (isDark) BrinkFolderTintMintDark else BrinkFolderTintMintLight) to BrinkFolderMintAccent
-    4 -> (if (isDark) BrinkFolderTintAmberDark else BrinkFolderTintAmberLight) to BrinkStarredAccentDark
-    else -> (if (isDark) BrinkFolderTintSlateDark else BrinkFolderTintSlateLight) to BrinkFolderTealAccent
 }

@@ -16,7 +16,11 @@ import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.unit.dp
 import com.brink.podcast.model.Bookmark
 import com.brink.podcast.model.Chapter
@@ -46,7 +50,6 @@ import com.brink.podcast.ui.library.LibraryQuickCounts
 import com.brink.podcast.ui.library.LibraryScreenContent
 import com.brink.podcast.ui.library.LibraryUiState
 import com.brink.podcast.ui.library.PodcastFolder
-import com.brink.podcast.ui.library.buildPodcastFolders
 import com.brink.podcast.ui.library.PodcastDetailContent
 import com.brink.podcast.ui.library.PodcastDetailUiState
 import com.brink.podcast.ui.library.ShowSettingsSheetContent
@@ -499,6 +502,44 @@ class BrinkUiScreenshotTest {
         captureSnapshot("brink_home_light.png")
     }
 
+
+    @Test
+    fun captureHomeScrollFramesDark() {
+        val decoderArt = stageAndPreloadTestArtwork("artwork/decoder_jensen_huang.jpg")
+        val unhedgedArt = stageAndPreloadTestArtwork("artwork/unhedged_ft.jpg")
+        val chronologicalEpisodes = sampleHomeChronologicalEpisodes(
+            decoderArtwork = decoderArt,
+            unhedgedArtwork = unhedgedArt,
+        )
+        val homeState = HomeUiState(
+            upNextCards = chronologicalEpisodes.take(4),
+            continueListening = listOf(chronologicalEpisodes[0], chronologicalEpisodes[3]),
+            recentReleases = chronologicalEpisodes,
+        )
+        composeRule.setContent {
+            BrinkTheme(themeMode = ThemeMode.Dark, glassiness = 0.65f) {
+                HomeWithFloatingDockPreview(homeStateOverride = homeState)
+            }
+        }
+        settleAsyncArtworkAndPalette()
+        captureSnapshot("brink_home_scroll_0.png")
+
+        val verticalFeed = SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange)
+        for (step in 1..7) {
+            composeRule.onNode(verticalFeed).performTouchInput {
+                swipeUp(
+                    startY = bottom * 0.72f,
+                    endY = top + (bottom - top) * 0.24f,
+                    durationMillis = 220L,
+                )
+            }
+            composeRule.waitForIdle()
+            composeRule.mainClock.advanceTimeBy(300L)
+            composeRule.waitForIdle()
+            captureSnapshot("brink_home_scroll_${step}.png")
+        }
+    }
+
     @Test
     fun capturePodcastDetailWithFloatingDock() {
         composeRule.setContent {
@@ -538,7 +579,7 @@ class BrinkUiScreenshotTest {
 @OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
 private fun LibraryWithFloatingDockPreview(
-    layoutMode: LibraryLayoutMode = LibraryLayoutMode.List,
+    layoutMode: LibraryLayoutMode = LibraryLayoutMode.Folders,
     uiStateOverride: LibraryUiState? = null,
 ) {
     val libraryState = uiStateOverride ?: sampleLibraryState(layoutMode = layoutMode)
@@ -786,7 +827,7 @@ private fun sampleEpisodes(): List<Episode> = listOf(
 )
 
 private fun sampleLibraryState(
-    layoutMode: LibraryLayoutMode = LibraryLayoutMode.List,
+    layoutMode: LibraryLayoutMode = LibraryLayoutMode.Folders,
 ): LibraryUiState {
     val podcasts = samplePodcasts()
     val episodes = sampleEpisodes()
@@ -999,9 +1040,11 @@ private fun SearchDirectoryWithFloatingDockPreview(
 
 @OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
-private fun HomeWithFloatingDockPreview() {
+private fun HomeWithFloatingDockPreview(
+    homeStateOverride: HomeUiState? = null,
+) {
     val episodes = sampleEpisodes()
-    val homeState = HomeUiState(
+    val homeState = homeStateOverride ?: HomeUiState(
         upNextCards = episodes,
         recentReleases = episodes,
         continueListening = listOf(episodes[0], episodes[2]),
@@ -1115,4 +1158,162 @@ private fun PodcastDetailWithFloatingDockPreview() {
             }
         }
     }
+}
+
+private fun sampleHomeChronologicalEpisodes(
+    decoderArtwork: String,
+    unhedgedArtwork: String,
+): List<Episode> {
+    val dayMs = 86_400_000L
+    val anchor = 1_798_243_200_000L
+    return listOf(
+        Episode(
+            id = "home-ep-01",
+            podcastId = "podcast-decoder",
+            podcastTitle = "Decoder with Nilay Patel",
+            title = "Jensen Huang is out. What did China want from him?",
+            description = "Nilay Patel unpacks export controls, AI compute demand, and what comes next.",
+            audioUrl = "https://example.com/home-01.mp3",
+            artworkUrl = decoderArtwork,
+            publishedEpochMs = anchor,
+            durationMs = 3_120_000L,
+            positionMs = 960_000L,
+        ),
+        Episode(
+            id = "home-ep-02",
+            podcastId = "podcast-ft-unhedged",
+            podcastTitle = "Unhedged",
+            title = "Do dead robots bounce?",
+            description = "Rob Armstrong and Katie Martin unpack markets, rates, and equity volatility.",
+            audioUrl = "https://example.com/home-02.mp3",
+            artworkUrl = unhedgedArtwork,
+            publishedEpochMs = anchor - dayMs,
+            durationMs = 1_680_000L,
+        ),
+        Episode(
+            id = "home-ep-03",
+            podcastId = "podcast-99pi",
+            podcastTitle = "99% Invisible",
+            title = "The Sound of Glass & Concrete",
+            description = "How acoustic architects tune public transit hubs, libraries, and concert halls.",
+            audioUrl = "https://example.com/home-03.mp3",
+            publishedEpochMs = anchor - 2 * dayMs,
+            durationMs = 2_640_000L,
+        ),
+        Episode(
+            id = "home-ep-04",
+            podcastId = "podcast-hardfork",
+            podcastTitle = "Hard Fork",
+            title = "Ambient Computing & On-Device Intelligence",
+            description = "Local-first software, spatial shaders, and why fast offline apps are thriving.",
+            audioUrl = "https://example.com/home-04.mp3",
+            publishedEpochMs = anchor - 4 * dayMs,
+            durationMs = 3_420_000L,
+            positionMs = 1_200_000L,
+        ),
+        Episode(
+            id = "home-ep-05",
+            podcastId = "podcast-acquired",
+            podcastTitle = "Acquired",
+            title = "The Complete History of Portable Audio",
+            description = "Tracing four decades of hardware, codecs, and open RSS podcasting.",
+            audioUrl = "https://example.com/home-05.mp3",
+            publishedEpochMs = anchor - 6 * dayMs,
+            durationMs = 7_200_000L,
+        ),
+        Episode(
+            id = "home-ep-06",
+            podcastId = "podcast-decoder",
+            podcastTitle = "Decoder with Nilay Patel",
+            title = "Why Mobile OS Design Is Converging on Glass",
+            description = "Material surfaces, depth hierarchies, and hardware-accelerated blur on mobile.",
+            audioUrl = "https://example.com/home-06.mp3",
+            artworkUrl = decoderArtwork,
+            publishedEpochMs = anchor - 9 * dayMs,
+            durationMs = 2_940_000L,
+        ),
+        Episode(
+            id = "home-ep-07",
+            podcastId = "podcast-ft-unhedged",
+            podcastTitle = "Unhedged",
+            title = "The Quiet Return of Cash-Flow Compounders",
+            description = "Why durable unit economics are beating narrative multiples again.",
+            audioUrl = "https://example.com/home-07.mp3",
+            artworkUrl = unhedgedArtwork,
+            publishedEpochMs = anchor - 12 * dayMs,
+            durationMs = 1_860_000L,
+        ),
+        Episode(
+            id = "home-ep-08",
+            podcastId = "podcast-99pi",
+            podcastTitle = "99% Invisible",
+            title = "Wayfinding in Megacities",
+            description = "How Tokyo, London, and New York guide millions underground without words.",
+            audioUrl = "https://example.com/home-08.mp3",
+            publishedEpochMs = anchor - 15 * dayMs,
+            durationMs = 2_460_000L,
+        ),
+        Episode(
+            id = "home-ep-09",
+            podcastId = "podcast-hardfork",
+            podcastTitle = "Hard Fork",
+            title = "The Year Open-Weight Models Went Local",
+            description = "Running capable reasoning models directly on phones and laptops.",
+            audioUrl = "https://example.com/home-09.mp3",
+            publishedEpochMs = anchor - 19 * dayMs,
+            durationMs = 3_600_000L,
+        ),
+        Episode(
+            id = "home-ep-10",
+            podcastId = "podcast-acquired",
+            podcastTitle = "Acquired",
+            title = "Rolex: The Paradox of Mechanical Luxury",
+            description = "How a private charitable foundation built the most resilient watchmaker.",
+            audioUrl = "https://example.com/home-10.mp3",
+            publishedEpochMs = anchor - 23 * dayMs,
+            durationMs = 10_800_000L,
+        ),
+        Episode(
+            id = "home-ep-11",
+            podcastId = "podcast-decoder",
+            podcastTitle = "Decoder with Nilay Patel",
+            title = "Inside Modern Audio Hardware & Spatial Mixes",
+            description = "Acoustic engineers explain driver tuning, ANC, and battery trade-offs.",
+            audioUrl = "https://example.com/home-11.mp3",
+            artworkUrl = decoderArtwork,
+            publishedEpochMs = anchor - 27 * dayMs,
+            durationMs = 3_180_000L,
+        ),
+        Episode(
+            id = "home-ep-12",
+            podcastId = "podcast-99pi",
+            podcastTitle = "99% Invisible",
+            title = "Paper Maps in a GPS World",
+            description = "Cartographers on what digital zoom levels leave behind.",
+            audioUrl = "https://example.com/home-12.mp3",
+            publishedEpochMs = anchor - 32 * dayMs,
+            durationMs = 2_280_000L,
+        ),
+        Episode(
+            id = "home-ep-13",
+            podcastId = "podcast-ft-unhedged",
+            podcastTitle = "Unhedged",
+            title = "Semiconductor Capex & Grid Bottlenecks",
+            description = "Power transformers, fabs, and the physical limits of data center buildouts.",
+            audioUrl = "https://example.com/home-13.mp3",
+            artworkUrl = unhedgedArtwork,
+            publishedEpochMs = anchor - 37 * dayMs,
+            durationMs = 1_920_000L,
+        ),
+        Episode(
+            id = "home-ep-14",
+            podcastId = "podcast-hardfork",
+            podcastTitle = "Hard Fork",
+            title = "Building Software That Feels Crafted Again",
+            description = "Small teams, tactile interfaces, and the return of opinionated tools.",
+            audioUrl = "https://example.com/home-14.mp3",
+            publishedEpochMs = anchor - 42 * dayMs,
+            durationMs = 3_060_000L,
+        ),
+    )
 }
