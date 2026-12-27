@@ -395,7 +395,8 @@ private fun sampleHeroUnhedgedEpisode(artworkUrl: String): Episode = Episode(
     podcastId = "podcast-ft-unhedged",
     podcastTitle = "Unhedged",
     title = "The Unhedged 2026 year-end quiz",
-    description = "Rob Armstrong and Katie Martin test their market memories from the past year, looking back at rates, equities, and global surprises.",
+    description = "Rob Armstrong and Katie Martin test their market memories from the past year, " +
+        "looking back at rates, equities, and global surprises.",
     audioUrl = "https://example.com/unhedged-quiz.mp3",
     artworkUrl = artworkUrl,
     publishedEpochMs = 1_766_500_000_000L,
