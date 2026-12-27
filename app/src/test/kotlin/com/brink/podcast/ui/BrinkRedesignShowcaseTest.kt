@@ -110,9 +110,10 @@ class BrinkRedesignShowcaseTest {
             state.continueListening.map { it.id }.toSet() == expectedInProgressIds,
         )
         assertTrue(
-            "Quick Listens should contain unstarted episodes <= 45 min",
+            "Quick Listens should contain unstarted episodes sorted shortest-first",
             state.quickListens.isNotEmpty() &&
-                state.quickListens.all { !it.isPlayed && it.positionMs == 0L && it.durationMs <= 45L * 60_000L },
+                state.quickListens.all { !it.isPlayed && it.positionMs == 0L && it.durationMs > 0L } &&
+                state.quickListens.zipWithNext().all { (a, b) -> a.durationMs <= b.durationMs },
         )
     }
 
@@ -668,6 +669,44 @@ private fun showcaseEpisodes(decoderArt: String, unhedgedArt: String): List<Epis
         artworkUrl = decoderArt,
         publishedEpochMs = 1_764_000_000_000L,
         durationMs = 1_080_000L,
+        positionMs = 0L,
+        isPlayed = false,
+    ),
+    Episode(
+        id = "ep-99pi-mini",
+        podcastId = "podcast-99pi",
+        podcastTitle = "99% Invisible",
+        title = "The Secret Geometry of Subway Tiles",
+        description = "Why bevels and grout lines shaped a century of underground design.",
+        audioUrl = "https://example.com/99pi-tiles.mp3",
+        publishedEpochMs = 1_763_900_000_000L,
+        durationMs = 1_500_000L,
+        positionMs = 0L,
+        isPlayed = false,
+    ),
+    Episode(
+        id = "ep-unhedged-weekend",
+        podcastId = "podcast-ft-unhedged",
+        podcastTitle = "Unhedged",
+        title = "Weekend Mailbag: AI Capex & Credit Spreads",
+        description = "Answering listener questions on hyperscaler debt and earnings season.",
+        audioUrl = "https://example.com/unhedged-mailbag.mp3",
+        artworkUrl = unhedgedArt,
+        publishedEpochMs = 1_763_800_000_000L,
+        durationMs = 840_000L,
+        positionMs = 0L,
+        isPlayed = false,
+    ),
+    Episode(
+        id = "ep-decoder-deep",
+        podcastId = "podcast-decoder",
+        podcastTitle = "Decoder",
+        title = "Inside Next-Gen Silicon Packaging",
+        description = "A deep dive into advanced foundry bottlenecks and optical interconnects.",
+        audioUrl = "https://example.com/decoder-silicon.mp3",
+        artworkUrl = decoderArt,
+        publishedEpochMs = 1_763_700_000_000L,
+        durationMs = 3_120_000L,
         positionMs = 0L,
         isPlayed = false,
     ),

@@ -70,29 +70,12 @@ internal fun QuickListensShelf(
             .fillMaxWidth()
             .testTag("home_quick_listens_shelf"),
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            Text(
-                text = "Quick Listens",
-                style = ShelfTitleStyle,
-                color = colors.textPrimary,
-            )
-            Text(
-                text = "Under 45 min",
-                style = TextStyle(
-                    fontSize = 13.sp,
-                    lineHeight = 17.sp,
-                    fontWeight = FontWeight.Medium,
-                ),
-                color = colors.textSecondary,
-                modifier = Modifier.padding(top = 2.dp),
-            )
-        }
+        Text(
+            text = "Quick Listens",
+            style = ShelfTitleStyle,
+            color = colors.textPrimary,
+            modifier = Modifier.padding(horizontal = 16.dp),
+        )
 
         Spacer(Modifier.height(10.dp))
 

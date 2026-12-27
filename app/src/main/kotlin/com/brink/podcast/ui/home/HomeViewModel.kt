@@ -130,10 +130,7 @@ internal fun buildHomeUiState(
     val heroIds = upNextCards.asSequence().map { it.id }.toSet()
 
     val quickListens = unstartedNewDrops
-        .filter { ep ->
-            ep.id !in heroIds &&
-                ep.durationMs in 1L..QUICK_LISTEN_MAX_DURATION_MS
-        }
+        .filter { ep -> ep.id !in heroIds && ep.durationMs > 0L }
         .sortedBy { it.durationMs }
         .take(MAX_QUICK_LISTENS)
 
@@ -148,6 +145,5 @@ internal fun buildHomeUiState(
     )
 }
 
-private const val MAX_HERO_CARDS = 3
+private const val MAX_HERO_CARDS = 5
 private const val MAX_QUICK_LISTENS = 6
-private const val QUICK_LISTEN_MAX_DURATION_MS = 45L * 60_000L
