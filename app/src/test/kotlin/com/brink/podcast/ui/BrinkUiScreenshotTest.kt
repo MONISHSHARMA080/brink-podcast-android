@@ -39,10 +39,14 @@ import com.brink.podcast.ui.home.HomeScreenContent
 import com.brink.podcast.ui.home.HomeUiState
 import com.brink.podcast.ui.library.EpisodeDetailContent
 import com.brink.podcast.ui.library.EpisodeDetailUiState
+import com.brink.podcast.ui.library.ArtworkStackItem
+import com.brink.podcast.ui.library.LibraryCollectionPreviews
 import com.brink.podcast.ui.library.LibraryLayoutMode
 import com.brink.podcast.ui.library.LibraryQuickCounts
 import com.brink.podcast.ui.library.LibraryScreenContent
 import com.brink.podcast.ui.library.LibraryUiState
+import com.brink.podcast.ui.library.PodcastFolder
+import com.brink.podcast.ui.library.buildPodcastFolders
 import com.brink.podcast.ui.library.PodcastDetailContent
 import com.brink.podcast.ui.library.PodcastDetailUiState
 import com.brink.podcast.ui.library.ShowSettingsSheetContent
@@ -335,35 +339,103 @@ class BrinkUiScreenshotTest {
     }
 
     @Test
+    fun captureLibraryFoldersDark() {
+        composeRule.setContent {
+            BrinkTheme(themeMode = ThemeMode.Dark, glassiness = 0.65f) {
+                LibraryWithFloatingDockPreview(layoutMode = LibraryLayoutMode.Folders)
+            }
+        }
+        composeRule.waitForIdle()
+        captureSnapshot("brink_library_folders_dark.png")
+    }
+
+    @Test
+    fun captureLibraryFoldersLight() {
+        composeRule.setContent {
+            BrinkTheme(themeMode = ThemeMode.Light, glassiness = 0.65f) {
+                LibraryWithFloatingDockPreview(layoutMode = LibraryLayoutMode.Folders)
+            }
+        }
+        composeRule.waitForIdle()
+        captureSnapshot("brink_library_folders_light.png")
+    }
+
+    @Test
     fun captureLibraryPlaylistsDark() {
-        val sampleState = sampleLibraryState().copy(
+        val baseState = sampleLibraryState()
+        val sampleState = baseState.copy(
             selectedFilter = LibraryFilter.Playlists,
             playlists = listOf(
-                Playlist(id = "pl-1", name = "Morning Commute", episodeCount = 4),
-                Playlist(id = "pl-2", name = "Design Deep Dives", episodeCount = 7),
+                Playlist(id = "pl-1", name = "Morning Commute", episodeCount = 3),
+                Playlist(id = "pl-2", name = "Design Deep Dives", episodeCount = 2),
             ),
-            quickCounts = sampleLibraryState().quickCounts.copy(playlists = 2),
+            playlistArtworkStacks = mapOf(
+                "pl-1" to baseState.collectionPreviews.downloads,
+                "pl-2" to baseState.collectionPreviews.bookmarks,
+            ),
+            quickCounts = baseState.quickCounts.copy(playlists = 2),
         )
         composeRule.setContent {
             BrinkTheme(themeMode = ThemeMode.Dark, glassiness = 0.65f) {
-                LibraryScreenContent(
-                    uiState = sampleState,
-                    onOpenPodcast = {},
-                    onOpenEpisode = {},
-                    onOpenSearch = {},
-                    onToggleQuickFilter = {},
-                    onResetFilter = {},
-                    onToggleLayout = {},
-                    onRefresh = {},
-                    onPlayEpisode = {},
-                    onEnqueueNext = {},
-                    onDismissError = {},
-                    bottomContentPadding = PaddingValues(bottom = 112.dp),
-                )
+                LibraryWithFloatingDockPreview(uiStateOverride = sampleState)
             }
         }
         composeRule.waitForIdle()
         captureSnapshot("brink_library_playlists_dark.png")
+    }
+
+    @Test
+    fun captureLibraryPlaylistDetailDark() {
+        val baseState = sampleLibraryState()
+        val episodes = sampleEpisodes()
+        val sampleState = baseState.copy(
+            selectedFilter = LibraryFilter.Playlists,
+            playlists = listOf(
+                Playlist(id = "pl-1", name = "Morning Commute", episodeCount = episodes.size),
+                Playlist(id = "pl-2", name = "Design Deep Dives", episodeCount = 2),
+            ),
+            selectedPlaylistId = "pl-1",
+            selectedPlaylistEpisodes = episodes,
+            playlistArtworkStacks = mapOf(
+                "pl-1" to baseState.collectionPreviews.downloads,
+                "pl-2" to baseState.collectionPreviews.bookmarks,
+            ),
+            quickCounts = baseState.quickCounts.copy(playlists = 2),
+        )
+        composeRule.setContent {
+            BrinkTheme(themeMode = ThemeMode.Dark, glassiness = 0.65f) {
+                LibraryWithFloatingDockPreview(uiStateOverride = sampleState)
+            }
+        }
+        composeRule.waitForIdle()
+        captureSnapshot("brink_library_playlist_detail_dark.png")
+    }
+
+    @Test
+    fun captureLibraryPlaylistDetailLight() {
+        val baseState = sampleLibraryState()
+        val episodes = sampleEpisodes()
+        val sampleState = baseState.copy(
+            selectedFilter = LibraryFilter.Playlists,
+            playlists = listOf(
+                Playlist(id = "pl-1", name = "Morning Commute", episodeCount = episodes.size),
+                Playlist(id = "pl-2", name = "Design Deep Dives", episodeCount = 2),
+            ),
+            selectedPlaylistId = "pl-1",
+            selectedPlaylistEpisodes = episodes,
+            playlistArtworkStacks = mapOf(
+                "pl-1" to baseState.collectionPreviews.downloads,
+                "pl-2" to baseState.collectionPreviews.bookmarks,
+            ),
+            quickCounts = baseState.quickCounts.copy(playlists = 2),
+        )
+        composeRule.setContent {
+            BrinkTheme(themeMode = ThemeMode.Light, glassiness = 0.65f) {
+                LibraryWithFloatingDockPreview(uiStateOverride = sampleState)
+            }
+        }
+        composeRule.waitForIdle()
+        captureSnapshot("brink_library_playlist_detail_light.png")
     }
 
     @Test
@@ -467,8 +539,9 @@ class BrinkUiScreenshotTest {
 @Composable
 private fun LibraryWithFloatingDockPreview(
     layoutMode: LibraryLayoutMode = LibraryLayoutMode.List,
+    uiStateOverride: LibraryUiState? = null,
 ) {
-    val libraryState = sampleLibraryState(layoutMode = layoutMode)
+    val libraryState = uiStateOverride ?: sampleLibraryState(layoutMode = layoutMode)
     val snapshot = samplePlaybackSnapshot(playbackSpeed = 1.0f)
     val backdrop = rememberLayerBackdrop()
     val primaryTabs = listOf(
@@ -715,16 +788,47 @@ private fun sampleEpisodes(): List<Episode> = listOf(
 private fun sampleLibraryState(
     layoutMode: LibraryLayoutMode = LibraryLayoutMode.List,
 ): LibraryUiState {
+    val podcasts = samplePodcasts()
     val episodes = sampleEpisodes()
+    val stacks = podcasts.map { ArtworkStackItem(seedId = it.id, title = it.title, artworkUrl = it.artworkUrl) }
     return LibraryUiState(
-        podcasts = samplePodcasts(),
+        podcasts = podcasts,
+        folders = listOf(
+            PodcastFolder(
+                name = "Technology",
+                podcasts = listOf(podcasts[1], podcasts[0], podcasts[2]),
+                accentIndex = 0,
+            ),
+            PodcastFolder(
+                name = "Design & Culture",
+                podcasts = listOf(podcasts[0], podcasts[2], podcasts[1]),
+                accentIndex = 1,
+            ),
+            PodcastFolder(
+                name = "Business",
+                podcasts = listOf(podcasts[2], podcasts[1]),
+                accentIndex = 2,
+            ),
+            PodcastFolder(
+                name = "Daily Briefings",
+                podcasts = listOf(podcasts[0], podcasts[1]),
+                accentIndex = 3,
+            ),
+        ),
         filteredEpisodes = episodes,
         continueListening = listOf(episodes[0], episodes[2]),
         quickCounts = LibraryQuickCounts(
             downloads = 4,
             bookmarks = 7,
+            playlists = 2,
             starred = 5,
             inProgress = 2,
+        ),
+        collectionPreviews = LibraryCollectionPreviews(
+            downloads = stacks,
+            bookmarks = listOf(stacks[1], stacks[0]),
+            playlists = listOf(stacks[2], stacks[0], stacks[1]),
+            liked = listOf(stacks[0], stacks[2], stacks[1]),
         ),
         selectedFilter = LibraryFilter.All,
         layoutMode = layoutMode,
