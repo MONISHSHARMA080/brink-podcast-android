@@ -34,5 +34,12 @@ sealed interface BrinkRoute : NavKey {
     ) : BrinkRoute
 
     @Serializable
-    data class EpisodeDetail(val episodeId: String) : BrinkRoute
+    data class EpisodeDetail(
+        val episodeId: String,
+        val fromHeroCarousel: Boolean = false,
+        val podcastIdHint: String? = null,
+        val podcastTitleHint: String? = null,
+        val titleHint: String? = null,
+        val artworkUrlHint: String? = null,
+    ) : BrinkRoute
 }
