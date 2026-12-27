@@ -154,11 +154,9 @@ class BrinkRedesignShowcaseTest {
             }
         }
 
-        // Frame A: Minified Root Settings (Dark)
         snap(repeatCount = 6)
         captureNamedPng("$REVIEW_DIR/imp1_settings_root_dark.png")
 
-        // Tap "Display & Liquid Glass" row
         composeRule.onNodeWithTag("settings_row_display").performClick()
         repeat(4) {
             composeRule.mainClock.advanceTimeBy(80L)
@@ -167,22 +165,18 @@ class BrinkRedesignShowcaseTest {
         snap(repeatCount = 6)
         captureNamedPng("$REVIEW_DIR/imp1_display_clear_dark.png")
 
-        // Tap "Tinted" preset
         composeRule.onNodeWithTag("display_preset_tinted").performClick()
         snap(repeatCount = 6)
         captureNamedPng("$REVIEW_DIR/imp1_display_tinted_dark.png")
 
-        // Tap "Off" preset
         composeRule.onNodeWithTag("display_preset_off").performClick()
         snap(repeatCount = 5)
 
-        // Back to "Clear" + switch to Light Theme to verify light contrast
         composeRule.onNodeWithTag("display_preset_clear").performClick()
         settings = settings.copy(themeMode = ThemeMode.Light)
         snap(repeatCount = 6)
         captureNamedPng("$REVIEW_DIR/imp1_display_clear_light.png")
 
-        // Expand Fine-Tune Intensity
         composeRule.onNodeWithTag("display_fine_tune_toggle").performClick()
         repeat(4) {
             composeRule.mainClock.advanceTimeBy(80L)
@@ -190,7 +184,6 @@ class BrinkRedesignShowcaseTest {
         }
         snap(repeatCount = 5)
 
-        // Tap Back to minified Settings (Light)
         composeRule.onNodeWithTag("display_settings_back").performClick()
         repeat(4) {
             composeRule.mainClock.advanceTimeBy(80L)
@@ -224,120 +217,26 @@ class BrinkRedesignShowcaseTest {
         var activeScreen by mutableStateOf(ShowcaseScreen.HomeDark)
 
         composeRule.setContent {
-            val theme = if (activeScreen == ShowcaseScreen.HomeLight) ThemeMode.Light else ThemeMode.Dark
-            BrinkTheme(themeMode = theme, glassiness = 0.72f) {
-                when (activeScreen) {
-                    ShowcaseScreen.HomeDark, ShowcaseScreen.HomeLight -> {
-                        HomeWithDockShowcase(
-                            uiState = homeState,
-                            activeEpisode = episodes.first(),
-                            onOpenPodcast = { activeScreen = ShowcaseScreen.PodcastDetail },
-                            onOpenEpisode = { activeScreen = ShowcaseScreen.EpisodeDetail },
-                            onOpenNowPlaying = { activeScreen = ShowcaseScreen.NowPlaying },
-                        )
-                    }
-                    ShowcaseScreen.PodcastDetail -> {
-                        PodcastDetailContent(
-                            uiState = PodcastDetailUiState(
-                                podcast = shows[2],
-                                episodes = episodes,
-                                isSubscribed = true,
-                                isRefreshing = false,
-                            ),
-                            onBack = { activeScreen = ShowcaseScreen.HomeDark },
-                            onOpenEpisode = { activeScreen = ShowcaseScreen.EpisodeDetail },
-                            onToggleStarred = {},
-                            onRefresh = {},
-                            onUnsubscribe = {},
-                            onPlayEpisode = {},
-                            onEnqueueNext = {},
-                            onToggleDownload = {},
-                            bottomContentPadding = PaddingValues(bottom = 64.dp),
-                        )
-                    }
-                    ShowcaseScreen.EpisodeDetail -> {
-                        EpisodeDetailContent(
-                            uiState = EpisodeDetailUiState(
-                                episode = episodes[1],
-                                bookmarks = emptyList(),
-                            ),
-                            onBack = { activeScreen = ShowcaseScreen.HomeDark },
-                            onOpenPodcast = { activeScreen = ShowcaseScreen.PodcastDetail },
-                            onPlayEpisode = { activeScreen = ShowcaseScreen.NowPlaying },
-                            onPlayFromPosition = {},
-                            onEnqueueNext = {},
-                            onToggleDownload = {},
-                            onToggleStarred = {},
-                            onTogglePlayed = {},
-                            onToggleBookmark = {},
-                            onAddQuickBookmark = {},
-                            onDeleteBookmark = {},
-                            bottomContentPadding = PaddingValues(bottom = 24.dp),
-                        )
-                    }
-                    ShowcaseScreen.NowPlaying -> {
-                        NowPlayingSheetContent(
-                            uiState = NowPlayingUiState(
-                                snapshot = PlaybackSnapshot(
-                                    currentEpisode = episodes.first(),
-                                    status = PlaybackStatus.Playing,
-                                    positionMs = 959_000L,
-                                    durationMs = episodes.first().durationMs,
-                                    playbackSpeed = 1.2f,
-                                ),
-                                stageMode = NowPlayingStageMode.Artwork,
-                                skipBackwardSeconds = 15,
-                                skipForwardSeconds = 30,
-                            ),
-                            onDismiss = { activeScreen = ShowcaseScreen.HomeDark },
-                        )
-                    }
-                }
-            }
+            HomeRedesignShowcaseHost(
+                activeScreen = activeScreen,
+                homeState = homeState,
+                shows = shows,
+                episodes = episodes,
+                onScreenChange = { activeScreen = it },
+            )
         }
         settleAsyncArtwork()
 
-        // 1. Redesigned Home Dark (New Drops Hero + Continue Listening + Quick Listens)
         snap(repeatCount = 7)
         captureNamedPng("$REVIEW_DIR/imp2_home_dark.png")
 
-        // 2. Swipe Hero Carousel left to next episode
-        val pager = composeRule.onNodeWithTag("home_hero_pager")
-        pager.performTouchInput { down(Offset(width * 0.85f, height * 0.35f)) }
-        for (step in 1..6) {
-            val f = step / 6f
-            pager.performTouchInput { moveTo(Offset(width * (0.85f - 0.70f * f), height * 0.35f)) }
-            snap(repeatCount = 1)
-        }
-        pager.performTouchInput { up() }
-        repeat(3) {
-            composeRule.mainClock.advanceTimeBy(70L)
-            snap(repeatCount = 1)
-        }
-        snap(repeatCount = 5)
+        swipeHeroAndScrollHome(::snap)
 
-        // 3. Scroll Home down to reveal Continue Listening + Quick Listens
-        composeRule.onRoot().performTouchInput {
-            swipe(
-                start = Offset(centerX, centerY),
-                end = Offset(centerX, centerY - 620f),
-                durationMillis = 320L,
-            )
-        }
-        repeat(3) {
-            composeRule.mainClock.advanceTimeBy(80L)
-            snap(repeatCount = 1)
-        }
-        snap(repeatCount = 6)
-        captureNamedPng("$REVIEW_DIR/imp2_home_scrolled_dark.png")
-
-        // 4. Redesigned Home Light
         activeScreen = ShowcaseScreen.HomeLight
         settleAsyncArtwork()
         snap(repeatCount = 7)
         captureNamedPng("$REVIEW_DIR/imp2_home_light.png")
 
-        // 5. Tap into Podcast Detail -> Episode Detail -> Now Playing
         activeScreen = ShowcaseScreen.PodcastDetail
         snap(repeatCount = 6)
 
@@ -347,6 +246,36 @@ class BrinkRedesignShowcaseTest {
         activeScreen = ShowcaseScreen.NowPlaying
         settleAsyncArtwork()
         snap(repeatCount = 7)
+    }
+
+    private fun swipeHeroAndScrollHome(snap: (Int) -> Unit) {
+        val pager = composeRule.onNodeWithTag("home_hero_pager")
+        pager.performTouchInput { down(Offset(width * 0.85f, height * 0.35f)) }
+        for (step in 1..6) {
+            val f = step / 6f
+            pager.performTouchInput { moveTo(Offset(width * (0.85f - 0.70f * f), height * 0.35f)) }
+            snap(1)
+        }
+        pager.performTouchInput { up() }
+        repeat(3) {
+            composeRule.mainClock.advanceTimeBy(70L)
+            snap(1)
+        }
+        snap(5)
+
+        composeRule.onRoot().performTouchInput {
+            swipe(
+                start = Offset(centerX, centerY),
+                end = Offset(centerX, centerY - 620f),
+                durationMillis = 320L,
+            )
+        }
+        repeat(3) {
+            composeRule.mainClock.advanceTimeBy(80L)
+            snap(1)
+        }
+        snap(6)
+        captureNamedPng("$REVIEW_DIR/imp2_home_scrolled_dark.png")
     }
 
     private fun prepareFramesDir(dirPath: String): File {
@@ -408,6 +337,86 @@ private enum class ShowcaseScreen {
     PodcastDetail,
     EpisodeDetail,
     NowPlaying,
+}
+
+@Composable
+private fun HomeRedesignShowcaseHost(
+    activeScreen: ShowcaseScreen,
+    homeState: HomeUiState,
+    shows: List<Podcast>,
+    episodes: List<Episode>,
+    onScreenChange: (ShowcaseScreen) -> Unit,
+) {
+    val theme = if (activeScreen == ShowcaseScreen.HomeLight) ThemeMode.Light else ThemeMode.Dark
+    BrinkTheme(themeMode = theme, glassiness = 0.72f) {
+        when (activeScreen) {
+            ShowcaseScreen.HomeDark, ShowcaseScreen.HomeLight -> {
+                HomeWithDockShowcase(
+                    uiState = homeState,
+                    activeEpisode = episodes.first(),
+                    onOpenPodcast = { onScreenChange(ShowcaseScreen.PodcastDetail) },
+                    onOpenEpisode = { onScreenChange(ShowcaseScreen.EpisodeDetail) },
+                    onOpenNowPlaying = { onScreenChange(ShowcaseScreen.NowPlaying) },
+                )
+            }
+            ShowcaseScreen.PodcastDetail -> {
+                PodcastDetailContent(
+                    uiState = PodcastDetailUiState(
+                        podcast = shows[2],
+                        episodes = episodes,
+                        isSubscribed = true,
+                        isRefreshing = false,
+                    ),
+                    onBack = { onScreenChange(ShowcaseScreen.HomeDark) },
+                    onOpenEpisode = { onScreenChange(ShowcaseScreen.EpisodeDetail) },
+                    onToggleStarred = {},
+                    onRefresh = {},
+                    onUnsubscribe = {},
+                    onPlayEpisode = {},
+                    onEnqueueNext = {},
+                    onToggleDownload = {},
+                    bottomContentPadding = PaddingValues(bottom = 64.dp),
+                )
+            }
+            ShowcaseScreen.EpisodeDetail -> {
+                EpisodeDetailContent(
+                    uiState = EpisodeDetailUiState(
+                        episode = episodes[1],
+                        bookmarks = emptyList(),
+                    ),
+                    onBack = { onScreenChange(ShowcaseScreen.HomeDark) },
+                    onOpenPodcast = { onScreenChange(ShowcaseScreen.PodcastDetail) },
+                    onPlayEpisode = { onScreenChange(ShowcaseScreen.NowPlaying) },
+                    onPlayFromPosition = {},
+                    onEnqueueNext = {},
+                    onToggleDownload = {},
+                    onToggleStarred = {},
+                    onTogglePlayed = {},
+                    onToggleBookmark = {},
+                    onAddQuickBookmark = {},
+                    onDeleteBookmark = {},
+                    bottomContentPadding = PaddingValues(bottom = 24.dp),
+                )
+            }
+            ShowcaseScreen.NowPlaying -> {
+                NowPlayingSheetContent(
+                    uiState = NowPlayingUiState(
+                        snapshot = PlaybackSnapshot(
+                            currentEpisode = episodes.first(),
+                            status = PlaybackStatus.Playing,
+                            positionMs = 959_000L,
+                            durationMs = episodes.first().durationMs,
+                            playbackSpeed = 1.2f,
+                        ),
+                        stageMode = NowPlayingStageMode.Artwork,
+                        skipBackwardSeconds = 15,
+                        skipForwardSeconds = 30,
+                    ),
+                    onDismiss = { onScreenChange(ShowcaseScreen.HomeDark) },
+                )
+            }
+        }
+    }
 }
 
 @OptIn(ExperimentalSharedTransitionApi::class)
@@ -583,7 +592,10 @@ private fun showcasePodcasts(decoderArt: String, unhedgedArt: String): List<Podc
     ),
 )
 
-private fun showcaseEpisodes(decoderArt: String, unhedgedArt: String): List<Episode> = listOf(
+private fun showcaseEpisodes(decoderArt: String, unhedgedArt: String): List<Episode> =
+    showcaseInProgressEpisodes(decoderArt) + showcaseNewDropEpisodes(decoderArt, unhedgedArt)
+
+private fun showcaseInProgressEpisodes(decoderArt: String): List<Episode> = listOf(
     Episode(
         id = "ep-decoder-jensen",
         podcastId = "podcast-decoder",
@@ -595,19 +607,6 @@ private fun showcaseEpisodes(decoderArt: String, unhedgedArt: String): List<Epis
         publishedEpochMs = 1_765_843_200_000L,
         durationMs = 1_824_000L,
         positionMs = 959_000L,
-        isPlayed = false,
-    ),
-    Episode(
-        id = "ep-ft-unhedged-robots",
-        podcastId = "podcast-ft-unhedged",
-        podcastTitle = "Unhedged",
-        title = "Do dead robots bounce?",
-        description = "Rob Armstrong and Katie Martin unpack markets, rates, and equity volatility.",
-        audioUrl = "https://example.com/ft-unhedged-robots.mp3",
-        artworkUrl = unhedgedArt,
-        publishedEpochMs = 1_765_238_400_000L,
-        durationMs = 1_255_000L,
-        positionMs = 0L,
         isPlayed = false,
     ),
     Episode(
@@ -632,6 +631,22 @@ private fun showcaseEpisodes(decoderArt: String, unhedgedArt: String): List<Epis
         publishedEpochMs = 1_764_400_000_000L,
         durationMs = 3_600_000L,
         positionMs = 1_320_000L,
+        isPlayed = false,
+    ),
+)
+
+private fun showcaseNewDropEpisodes(decoderArt: String, unhedgedArt: String): List<Episode> = listOf(
+    Episode(
+        id = "ep-ft-unhedged-robots",
+        podcastId = "podcast-ft-unhedged",
+        podcastTitle = "Unhedged",
+        title = "Do dead robots bounce?",
+        description = "Rob Armstrong and Katie Martin unpack markets, rates, and equity volatility.",
+        audioUrl = "https://example.com/ft-unhedged-robots.mp3",
+        artworkUrl = unhedgedArt,
+        publishedEpochMs = 1_765_238_400_000L,
+        durationMs = 1_255_000L,
+        positionMs = 0L,
         isPlayed = false,
     ),
     Episode(
