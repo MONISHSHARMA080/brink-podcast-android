@@ -111,6 +111,7 @@ fun LiquidGlassCanvasButtonContainer(
         shape = CircleShape,
         isDarkOverride = !isLightCanvas,
         contentColor = contentColor,
+        includeShadow = false,
         modifier = modifier
             .size(size)
             .brinkPressScale(

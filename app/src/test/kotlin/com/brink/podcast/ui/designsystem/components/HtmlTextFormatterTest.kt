@@ -33,6 +33,27 @@ class HtmlTextFormatterTest {
     }
 
     @Test
+    fun parseHtmlShowNotes_stripsEmbeddedHtmlColorsForCanvasReadability() {
+        val raw = """<p>The EU moved to reset ties.</p>""" +
+            """<p style="color:grey; font-size:0.75em;">Hosted on Acast. See """ +
+            """<a style="color:grey;" href="https://acast.com/privacy">acast.com/privacy</a> """ +
+            """for more information.</p>"""
+
+        val parsed = parseHtmlShowNotes(raw = raw, linkColor = Color.White)
+
+        assertTrue(parsed.text.contains("Hosted on Acast."))
+        assertTrue(
+            "Embedded HTML foreground colors should be stripped",
+            parsed.spanStyles.none { it.item.color != Color.Unspecified },
+        )
+        assertTrue(
+            "Embedded HTML background colors should be stripped",
+            parsed.spanStyles.none { it.item.background != Color.Unspecified },
+        )
+        assertEquals(1, parsed.getLinkAnnotations(0, parsed.length).size)
+    }
+
+    @Test
     fun parseHtmlShowNotes_preservesPlainTextNewlines() {
         val raw = "Line one.\n\nLine two."
         val parsed = parseHtmlShowNotes(raw = raw, linkColor = Color.White)

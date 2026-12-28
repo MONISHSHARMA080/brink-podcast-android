@@ -1,5 +1,8 @@
 package com.brink.podcast.ui
 
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Paint
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.runtime.getValue
@@ -7,13 +10,13 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
-import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.unit.dp
 import coil3.SingletonImageLoader
 import coil3.request.ImageRequest
@@ -236,6 +239,43 @@ class UserFlowsVisualVerificationTest {
         captureIfReview("home_clean_03_empty_light.png")
     }
 
+    @Test
+    fun episodeDetailNoTopShadowAndReadableHtmlFooter() {
+        val artworkUri = stageRedEconomistArtwork()
+        val episode = sampleEconomistHtmlFooterEpisode(artworkUri)
+
+        composeRule.setContent {
+            BrinkTheme(themeMode = ThemeMode.Dark, glassiness = 0.65f) {
+                EpisodeDetailContent(
+                    uiState = EpisodeDetailUiState(episode = episode),
+                    onBack = {},
+                    onOpenPodcast = {},
+                    onPlayEpisode = {},
+                    onPlayFromPosition = {},
+                    onEnqueueNext = {},
+                    onToggleDownload = {},
+                    onToggleStarred = {},
+                    onTogglePlayed = {},
+                    onToggleBookmark = {},
+                    onAddQuickBookmark = {},
+                    onDeleteBookmark = {},
+                    onAddEpisodeToPlaylist = {},
+                    onCreatePlaylistAndAddEpisode = {},
+                    onDismissStatus = {},
+                    bottomContentPadding = PaddingValues(bottom = 32.dp),
+                )
+            }
+        }
+        settleAsyncArtwork()
+
+        composeRule.onNodeWithContentDescription("Back").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("Play episode").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("Download episode").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("More episode options").assertIsDisplayed()
+        composeRule.onNodeWithText("Hosted on Acast.", substring = true).assertIsDisplayed()
+        captureIfReview("episode_detail_red_clean.png")
+    }
+
     private fun shouldRecordReviewSnapshots(): Boolean =
         System.getenv(REVIEW_CAPTURE_ENV) == "1"
 
@@ -256,6 +296,33 @@ class UserFlowsVisualVerificationTest {
         val cachedFile = File(composeRule.activity.cacheDir, fileName)
         cachedFile.writeBytes(bytes)
         val fileUri = cachedFile.toURI().toString()
+        preloadCoilImage(fileUri)
+        return fileUri
+    }
+
+    private fun stageRedEconomistArtwork(): String {
+        val bitmap = Bitmap.createBitmap(600, 600, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+        canvas.drawColor(ECONOMIST_RED_ARGB)
+        val badgePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = WHITE_ARGB }
+        canvas.drawCircle(116f, 116f, 52f, badgePaint)
+        val emblemPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = BLACK_ARGB
+            style = Paint.Style.STROKE
+            strokeWidth = 26f
+        }
+        canvas.drawCircle(300f, 300f, 155f, emblemPaint)
+        val cachedFile = File(composeRule.activity.cacheDir, "economist_red_test.png")
+        cachedFile.outputStream().use { out ->
+            bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
+        }
+        bitmap.recycle()
+        val fileUri = cachedFile.toURI().toString()
+        preloadCoilImage(fileUri)
+        return fileUri
+    }
+
+    private fun preloadCoilImage(fileUri: String) {
         runBlocking {
             val loader = SingletonImageLoader.get(composeRule.activity)
             val request = ImageRequest.Builder(composeRule.activity)
@@ -263,7 +330,6 @@ class UserFlowsVisualVerificationTest {
                 .build()
             loader.execute(request)
         }
-        return fileUri
     }
 
     private fun settleAsyncArtwork() {
@@ -310,6 +376,25 @@ private fun sampleUnhedgedDownloadEpisode(artworkUri: String): Episode = Episode
     ),
 )
 
+private fun sampleEconomistHtmlFooterEpisode(artworkUri: String): Episode = Episode(
+    id = "ep-economist-brief",
+    podcastId = "pod-economist",
+    podcastTitle = "The World in Brief from The Economist",
+    title = "EU to “reset” ties with Israel; More Hizbullah protests in Lebanon, and more",
+    description = """<p>The EU moved to “reset” ties with Israel after officials met Gadi Eisenkot, """ +
+        """the country’s new prime minister.</p>""" +
+        """<p style="color:grey; font-size:0.85em;">Hosted on Acast. See """ +
+        """<a style="color:grey;" href="https://acast.com/privacy">acast.com/privacy</a> """ +
+        """for more information.</p>""",
+    audioUrl = "https://example.com/economist.mp3",
+    artworkUrl = artworkUri,
+    publishedEpochMs = 1_766_534_400_000L,
+    durationMs = 240_000L,
+)
+
+private const val ECONOMIST_RED_ARGB = -0x14c1cb
+private const val WHITE_ARGB = -0x1
+private const val BLACK_ARGB = -0x1000000
 private const val REVIEW_CAPTURE_ENV = "BRINK_VISUAL_REVIEW"
 private const val REVIEW_SNAPSHOT_DIR = "build/outputs/roborazzi/review"
 @OptIn(ExperimentalRoborazziApi::class)

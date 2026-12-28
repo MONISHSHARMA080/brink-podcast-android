@@ -3,8 +3,10 @@ package com.brink.podcast.ui.designsystem.components
 import android.util.LruCache
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLinkStyles
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.fromHtml
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.core.text.HtmlCompat
@@ -44,7 +46,7 @@ fun parseHtmlShowNotes(
     return AnnotatedString.fromHtml(
         htmlString = htmlInput,
         linkStyles = linkStyles,
-    ).trimWhitespace()
+    ).stripEmbeddedColors().trimWhitespace()
 }
 
 fun stripHtmlToPlainText(raw: String): String {
@@ -61,6 +63,38 @@ fun stripHtmlToPlainText(raw: String): String {
     }
     PlainTextHtmlCache.put(trimmed, plain)
     return plain
+}
+
+private fun AnnotatedString.stripEmbeddedColors(): AnnotatedString {
+    val hasColorSpan = spanStyles.any {
+        it.item.color != Color.Unspecified || it.item.background != Color.Unspecified
+    }
+    if (!hasColorSpan) return this
+
+    return buildAnnotatedString {
+        append(text)
+        spanStyles.forEach { range ->
+            val sanitized = range.item.copy(
+                color = Color.Unspecified,
+                background = Color.Unspecified,
+            )
+            if (sanitized != SpanStyle()) {
+                addStyle(sanitized, range.start, range.end)
+            }
+        }
+        paragraphStyles.forEach { range ->
+            addStyle(range.item, range.start, range.end)
+        }
+        getLinkAnnotations(0, length).forEach { range ->
+            when (val link = range.item) {
+                is LinkAnnotation.Url -> addLink(link, range.start, range.end)
+                is LinkAnnotation.Clickable -> addLink(link, range.start, range.end)
+            }
+        }
+        getStringAnnotations(0, length).forEach { range ->
+            addStringAnnotation(range.tag, range.item, range.start, range.end)
+        }
+    }
 }
 
 private fun AnnotatedString.trimWhitespace(): AnnotatedString {
