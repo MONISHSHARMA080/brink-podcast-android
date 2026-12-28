@@ -745,14 +745,14 @@ private fun computeModalSheenBrush(
     strength: Float,
 ): Brush = if (isDark) {
     Brush.verticalGradient(
-        0.0f to Color(0xFFE6F0FF).copy(alpha = 0.22f * strength),
-        0.22f to Color(0xFFC8DEFF).copy(alpha = 0.06f * strength),
-        0.48f to Color.Transparent,
+        0.0f to Color.White.copy(alpha = 0.12f * strength),
+        0.08f to Color(0xFFDCEBFF).copy(alpha = 0.03f * strength),
+        0.18f to Color.Transparent,
     )
 } else {
     Brush.verticalGradient(
-        0.0f to Color.White.copy(alpha = 0.46f * strength),
-        0.24f to Color.White.copy(alpha = 0.12f * strength),
-        0.48f to Color.Transparent,
+        0.0f to Color.White.copy(alpha = 0.34f * strength),
+        0.12f to Color.White.copy(alpha = 0.08f * strength),
+        0.24f to Color.Transparent,
     )
 }

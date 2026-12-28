@@ -127,11 +127,10 @@ private data class MorphSurfaceFrame(
 )
 
 private data class MorphSurfaceStyle(
+    val isDark: Boolean,
+    val glassiness: Float,
     val crystalBaseFill: Color,
     val luminousVeil: Brush,
-    val topEdgeSpecular: Brush,
-    val crispSpecularRim: Brush,
-    val dispersionRimBrush: Brush,
     val outerHairline: Color,
     val shadowBaseAlpha: Float,
 )
@@ -333,16 +332,17 @@ private fun rememberMorphSurfaceStyle(): MorphSurfaceStyle {
     val glassiness = LocalLiquidGlassLevel.current.coerceIn(0f, 1f)
     return remember(isDark, glassiness) {
         val crystalBaseFill = if (isDark) {
-            Color(0xFFF2F6FF).copy(alpha = lerp(0.28f, 0.20f, glassiness))
+            Color(0xFF141820).copy(alpha = lerp(0.94f, 0.63f, glassiness))
         } else {
-            Color(0xFFFCFDFF).copy(alpha = lerp(0.92f, 0.72f, glassiness))
+            Color(0xFFF8FAFE).copy(alpha = lerp(0.96f, 0.84f, glassiness))
         }
         val luminousVeil = if (isDark) {
             Brush.linearGradient(
                 colorStops = arrayOf(
-                    0.0f to Color.White.copy(alpha = lerp(0.10f, 0.24f, glassiness)),
-                    0.46f to Color(0xFFE6F0FF).copy(alpha = lerp(0.04f, 0.08f, glassiness)),
-                    1.0f to Color.White.copy(alpha = lerp(0.08f, 0.18f, glassiness)),
+                    0.0f to Color.White.copy(alpha = lerp(0.03f, 0.09f, glassiness)),
+                    0.34f to Color.Transparent,
+                    0.78f to Color.Transparent,
+                    1.0f to Color.Black.copy(alpha = lerp(0.08f, 0.16f, glassiness)),
                 ),
                 start = Offset.Zero,
                 end = Offset(Float.POSITIVE_INFINITY, Float.POSITIVE_INFINITY),
@@ -350,65 +350,21 @@ private fun rememberMorphSurfaceStyle(): MorphSurfaceStyle {
         } else {
             Brush.linearGradient(
                 colorStops = arrayOf(
-                    0.0f to Color.White.copy(alpha = lerp(0.20f, 0.34f, glassiness)),
-                    0.50f to Color(0xFFF2F7FF).copy(alpha = lerp(0.08f, 0.14f, glassiness)),
-                    1.0f to Color.White.copy(alpha = lerp(0.18f, 0.28f, glassiness)),
+                    0.0f to Color.White.copy(alpha = lerp(0.14f, 0.24f, glassiness)),
+                    0.42f to Color.Transparent,
+                    1.0f to Color(0xFFCBD5E4).copy(alpha = lerp(0.04f, 0.08f, glassiness)),
                 ),
                 start = Offset.Zero,
                 end = Offset(Float.POSITIVE_INFINITY, Float.POSITIVE_INFINITY),
             )
         }
-        val topEdgeSpecular = Brush.verticalGradient(
-            colorStops = if (isDark) {
-                arrayOf(
-                    0.0f to Color.White.copy(alpha = lerp(0.16f, 0.38f, glassiness)),
-                    0.14f to Color.White.copy(alpha = lerp(0.04f, 0.10f, glassiness)),
-                    0.36f to Color.Transparent,
-                )
-            } else {
-                arrayOf(
-                    0.0f to Color.White.copy(alpha = lerp(0.28f, 0.50f, glassiness)),
-                    0.14f to Color.White.copy(alpha = lerp(0.08f, 0.16f, glassiness)),
-                    0.36f to Color.Transparent,
-                )
-            },
-        )
-        val crispSpecularRim = Brush.linearGradient(
-            colorStops = if (isDark) {
-                arrayOf(
-                    0.0f to Color.White.copy(alpha = lerp(0.56f, 0.92f, glassiness)),
-                    0.30f to Color(0xFFEAF3FF).copy(alpha = lerp(0.24f, 0.38f, glassiness)),
-                    0.68f to Color.White.copy(alpha = lerp(0.14f, 0.24f, glassiness)),
-                    1.0f to Color.White.copy(alpha = lerp(0.38f, 0.66f, glassiness)),
-                )
-            } else {
-                arrayOf(
-                    0.0f to Color.White.copy(alpha = 0.98f),
-                    0.36f to Color.White.copy(alpha = 0.58f),
-                    0.74f to Color(0xFFBACAE2).copy(alpha = 0.36f),
-                    1.0f to Color.White.copy(alpha = 0.84f),
-                )
-            },
-            start = Offset.Zero,
-            end = Offset(Float.POSITIVE_INFINITY, Float.POSITIVE_INFINITY),
-        )
-        val dispersionRimBrush = Brush.linearGradient(
-            colorStops = arrayOf(
-                0.0f to Color(0xFF9BE7FF).copy(alpha = if (isDark) 0.26f else 0.20f),
-                0.45f to Color.White.copy(alpha = if (isDark) 0.32f else 0.36f),
-                1.0f to Color(0xFFE6D6FF).copy(alpha = if (isDark) 0.22f else 0.18f),
-            ),
-            start = Offset.Zero,
-            end = Offset(Float.POSITIVE_INFINITY, Float.POSITIVE_INFINITY),
-        )
         MorphSurfaceStyle(
+            isDark = isDark,
+            glassiness = glassiness,
             crystalBaseFill = crystalBaseFill,
             luminousVeil = luminousVeil,
-            topEdgeSpecular = topEdgeSpecular,
-            crispSpecularRim = crispSpecularRim,
-            dispersionRimBrush = dispersionRimBrush,
-            outerHairline = if (isDark) Color.White.copy(alpha = 0.18f) else Color.Black.copy(alpha = 0.07f),
-            shadowBaseAlpha = if (isDark) 0.22f else 0.12f,
+            outerHairline = if (isDark) Color.Black.copy(alpha = 0.46f) else Color.Black.copy(alpha = 0.14f),
+            shadowBaseAlpha = if (isDark) 0.36f else 0.16f,
         )
     }
 }
@@ -507,9 +463,59 @@ private fun DrawScope.drawMorphGlassPlatter(
         )
     }
 
+    val bottomRight = Offset(frame.left + frame.width, frame.top + frame.height)
+    val g = style.glassiness
+    val frameTopSpecular = Brush.verticalGradient(
+        colorStops = if (style.isDark) {
+            arrayOf(
+                0.0f to Color.White.copy(alpha = lerp(0.10f, 0.28f, g) + 0.10f * blurPulse),
+                0.08f to Color.White.copy(alpha = lerp(0.02f, 0.06f, g)),
+                0.18f to Color.Transparent,
+            )
+        } else {
+            arrayOf(
+                0.0f to Color.White.copy(alpha = lerp(0.24f, 0.42f, g)),
+                0.09f to Color.White.copy(alpha = lerp(0.06f, 0.12f, g)),
+                0.18f to Color.Transparent,
+            )
+        },
+        startY = frame.top,
+        endY = frame.top + frame.height,
+    )
+    val frameSpecularRim = Brush.linearGradient(
+        colorStops = if (style.isDark) {
+            arrayOf(
+                0.0f to Color.White.copy(alpha = lerp(0.56f, 0.98f, g)),
+                0.20f to Color(0xFFDCEBFF).copy(alpha = lerp(0.14f, 0.28f, g)),
+                0.48f to Color.White.copy(alpha = lerp(0.03f, 0.08f, g) + 0.12f * blurPulse),
+                0.76f to Color(0xFFDCEBFF).copy(alpha = lerp(0.10f, 0.24f, g)),
+                1.0f to Color.White.copy(alpha = lerp(0.40f, 0.78f, g)),
+            )
+        } else {
+            arrayOf(
+                0.0f to Color.White.copy(alpha = 0.98f),
+                0.24f to Color.White.copy(alpha = 0.48f),
+                0.52f to Color.Transparent,
+                0.78f to Color(0xFF9CB0CC).copy(alpha = 0.28f),
+                1.0f to Color.White.copy(alpha = 0.86f),
+            )
+        },
+        start = topLeft,
+        end = bottomRight,
+    )
+    val frameDispersionRim = Brush.linearGradient(
+        colorStops = arrayOf(
+            0.0f to Color(0xFF9BE7FF).copy(alpha = if (style.isDark) 0.34f else 0.22f),
+            0.48f to Color.White.copy(alpha = if (style.isDark) 0.36f else 0.34f),
+            1.0f to Color(0xFFE6D6FF).copy(alpha = if (style.isDark) 0.28f else 0.20f),
+        ),
+        start = topLeft,
+        end = bottomRight,
+    )
+
     drawRoundRect(color = style.crystalBaseFill, topLeft = topLeft, size = rectSize, cornerRadius = corner)
     drawRoundRect(brush = style.luminousVeil, topLeft = topLeft, size = rectSize, cornerRadius = corner)
-    drawRoundRect(brush = style.topEdgeSpecular, topLeft = topLeft, size = rectSize, cornerRadius = corner)
+    drawRoundRect(brush = frameTopSpecular, topLeft = topLeft, size = rectSize, cornerRadius = corner)
 
     val hairlineOffset = 0.5.dp.toPx()
     drawRoundRect(
@@ -517,22 +523,22 @@ private fun DrawScope.drawMorphGlassPlatter(
         topLeft = Offset(frame.left - hairlineOffset, frame.top - hairlineOffset),
         size = Size(frame.width + hairlineOffset * 2f, frame.height + hairlineOffset * 2f),
         cornerRadius = CornerRadius(radius + hairlineOffset, radius + hairlineOffset),
-        style = Stroke(width = 0.5.dp.toPx()),
+        style = Stroke(width = 0.75.dp.toPx()),
     )
     drawRoundRect(
-        brush = style.dispersionRimBrush,
+        brush = frameDispersionRim,
         topLeft = topLeft,
         size = rectSize,
         cornerRadius = corner,
-        alpha = lerp(0.18f, 1f, blurPulse),
-        style = Stroke(width = 1.dp.toPx()),
+        alpha = lerp(0.14f, 0.95f, blurPulse),
+        style = Stroke(width = lerp(1.0.dp.toPx(), 1.8.dp.toPx(), blurPulse)),
     )
     drawRoundRect(
-        brush = style.crispSpecularRim,
+        brush = frameSpecularRim,
         topLeft = topLeft,
         size = rectSize,
         cornerRadius = corner,
-        style = Stroke(width = 0.85.dp.toPx()),
+        style = Stroke(width = lerp(1.3.dp.toPx(), 1.9.dp.toPx(), blurPulse)),
     )
 }
 
@@ -682,10 +688,11 @@ private fun LiquidGlassMorphMenuContent(
                         val fullH = size.height.coerceAtLeast(1f)
                         val frame = frameProvider(fullW, fullH)
                         val minAspectScale = min(anchorW / fullW, anchorH / fullH).coerceIn(0.18f, 1f)
-                        val contentScale = lerp(minAspectScale, 1f, frame.sizeProgress)
+                        val contentAlpha = ((frame.sizeProgress - 0.52f) / 0.44f).coerceIn(0f, 1f)
+                        val contentScale = lerp(minAspectScale.coerceAtLeast(0.72f), 1f, contentAlpha)
                         val blurPx = maxContentBlurPx * frame.blurProgress
                         transformOrigin = TransformOrigin.Center
-                        alpha = frame.sizeProgress
+                        alpha = contentAlpha
                         scaleX = contentScale
                         scaleY = contentScale
                         translationX = frame.centerX - fullW / 2f
