@@ -116,7 +116,6 @@ import kotlin.math.roundToInt
 
 private val MiniPlayerShape = RoundedCornerShape(29.dp)
 private val MiniPlayerArtworkShape = RoundedCornerShape(12.dp)
-
 private val NoShadow = Shadow(
     radius = 0.dp,
     offset = DpOffset.Zero,
@@ -150,11 +149,11 @@ fun LiquidGlassSurface(
     val hoistedHighlight = remember(tokens.highlightWidth, tokens.highlightAlpha) {
         Highlight(
             width = tokens.highlightWidth,
-            blurRadius = 0.25.dp,
+            blurRadius = 0.20.dp,
             alpha = tokens.highlightAlpha,
             style = HighlightStyle.Default(
                 angle = 45f,
-                falloff = 1.5f,
+                falloff = 2.0f,
             ),
         )
     }
@@ -250,8 +249,9 @@ private fun Modifier.buildBackdropShaderModifier(
     onDrawSurface = {
         drawRect(fillColor)
     },
-)
-
+).let { base ->
+    tokens.outerHairline?.let { base.border(0.5.dp, it, shape) } ?: base
+}
 private fun Modifier.buildFallbackGlassModifier(
     shape: Shape,
     tokens: LiquidGlassTokens,
@@ -262,21 +262,21 @@ private fun Modifier.buildFallbackGlassModifier(
 ): Modifier {
     val fallbackShadow = if (includeShadow && tokens.glassiness > 0f) {
         Modifier.shadow(
-            elevation = 8.dp,
+            elevation = if (isDark) 8.dp else 12.dp,
             shape = shape,
-            ambientColor = Color.Black.copy(alpha = if (isDark) 0.20f else 0.12f),
-            spotColor = Color.Black.copy(alpha = if (isDark) 0.26f else 0.12f),
+            ambientColor = Color.Black.copy(alpha = if (isDark) 0.26f else 0.18f),
+            spotColor = Color.Black.copy(alpha = if (isDark) 0.34f else 0.24f),
         )
     } else {
         Modifier
     }
     val rimModifier = if (LiquidGlassTokens.isShaderActive(tokens.glassiness)) {
-        Modifier.border(width = 1.dp, brush = fallbackRim, shape = shape)
+        Modifier.border(width = 1.15.dp, brush = fallbackRim, shape = shape)
     } else {
         Modifier
     }
     val outerHairlineModifier = tokens.outerHairline?.let { hairlineColor ->
-        Modifier.border(width = 0.5.dp, color = hairlineColor, shape = shape)
+        Modifier.border(width = 0.75.dp, color = hairlineColor, shape = shape)
     } ?: Modifier
 
     return this
@@ -615,7 +615,7 @@ private fun <T> LiquidBottomTabPill(
         ) {
             primaryTabs.forEach { tab ->
                 val selected = selectedRoute == tab.route
-                val tint = if (selected) colors.textPrimary else colors.textSecondary
+                val tint = if (selected) colors.textPrimary else colors.textPrimary.copy(alpha = if (isDark) 0.72f else 0.60f)
                 val pillBg = when {
                     !selected -> Color.Transparent
                     isDark -> Color.White.copy(alpha = 0.16f)
