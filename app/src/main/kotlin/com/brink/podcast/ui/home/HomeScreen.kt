@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
@@ -39,6 +40,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -53,9 +55,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.brink.podcast.model.Episode
 import com.brink.podcast.ui.designsystem.components.BrinkEpisodeCard
 import com.brink.podcast.ui.designsystem.components.SeamlessArtworkTopOffset
-import com.brink.podcast.ui.designsystem.liquid.LiquidGlassPullToRefreshBox
 import com.brink.podcast.ui.designsystem.liquid.HeroHomeFeedEnter
 import com.brink.podcast.ui.designsystem.liquid.HeroHomeFeedExit
+import com.brink.podcast.ui.designsystem.liquid.LiquidGlassPullToRefreshBox
 import com.brink.podcast.ui.designsystem.liquid.computeHeroStageHeight
 import com.brink.podcast.ui.designsystem.liquid.optionalAnimateEnterExit
 import com.brink.podcast.ui.designsystem.theme.LocalBrinkColors
@@ -145,6 +147,13 @@ internal fun HomeScreenContent(
         enter = HeroHomeFeedEnter,
         exit = HeroHomeFeedExit,
     )
+    val releaseGroups = remember(uiState.recentReleaseGroups, uiState.recentReleases) {
+        if (uiState.recentReleaseGroups.isNotEmpty() || uiState.recentReleases.isEmpty()) {
+            uiState.recentReleaseGroups
+        } else {
+            groupEpisodesByDate(uiState.recentReleases)
+        }
+    }
 
     Box(
         modifier = modifier
@@ -196,7 +205,7 @@ internal fun HomeScreenContent(
 
                 val hasNoContent = uiState.upNextCards.isEmpty() &&
                     uiState.continueListening.isEmpty() &&
-                    uiState.recentReleases.isEmpty()
+                    releaseGroups.isEmpty()
                 if (uiState.isLoading && hasNoContent) {
                     item(key = "home_loading") {
                         Box(
@@ -233,64 +242,148 @@ internal fun HomeScreenContent(
                     }
                 }
 
-                if (uiState.recentReleases.isNotEmpty()) {
-                    item(key = "recent_header") {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .then(feedTransitionModifier)
-                                .padding(horizontal = 16.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(
-                                text = "Latest Releases",
-                                style = TextStyle(
-                                    fontSize = 20.sp,
-                                    lineHeight = 25.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    letterSpacing = (-0.2).sp,
-                                ),
-                                color = colors.textPrimary,
-                            )
-                            Box(
-                                modifier = Modifier
-                                    .size(32.dp)
-                                    .clip(CircleShape)
-                                    .clickable(onClick = onOpenLibrary),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-                                    contentDescription = "See all latest releases",
-                                    tint = colors.textSecondary,
-                                    modifier = Modifier.size(22.dp),
-                                )
-                            }
-                        }
-                        Spacer(Modifier.height(4.dp))
-                    }
-
-                    itemsIndexed(
-                        items = uiState.recentReleases,
-                        key = { _, ep -> "home_recent_${ep.id}" },
-                    ) { index, episode ->
-                        BrinkEpisodeCard(
-                            episode = episode,
-                            modifier = feedTransitionModifier,
-                            showBottomDivider = index < uiState.recentReleases.lastIndex,
-                            isBookmarked = episode.id in uiState.bookmarkedEpisodeIds,
-                            onOpenPodcast = { onOpenPodcast(episode.podcastId) },
-                            onOpenEpisode = { onOpenEpisode(episode.id) },
-                            onPlay = { onPlayEpisode(episode) },
-                            onEnqueueNext = { onEnqueueNext(episode.id) },
-                            onToggleBookmark = { onToggleBookmark(episode) },
-                        )
-                    }
-                }
+                homeRecentReleasesSection(
+                    releaseGroups = releaseGroups,
+                    bookmarkedEpisodeIds = uiState.bookmarkedEpisodeIds,
+                    feedTransitionModifier = feedTransitionModifier,
+                    actions = HomeFeedActions(
+                        onOpenLibrary = onOpenLibrary,
+                        onOpenPodcast = onOpenPodcast,
+                        onOpenEpisode = onOpenEpisode,
+                        onPlayEpisode = onPlayEpisode,
+                        onEnqueueNext = onEnqueueNext,
+                        onToggleBookmark = onToggleBookmark,
+                    ),
+                )
             }
         }
     }
+}
+
+private data class HomeFeedActions(
+    val onOpenLibrary: () -> Unit,
+    val onOpenPodcast: (String) -> Unit,
+    val onOpenEpisode: (String) -> Unit,
+    val onPlayEpisode: (Episode) -> Unit,
+    val onEnqueueNext: (String) -> Unit,
+    val onToggleBookmark: (Episode) -> Unit,
+)
+
+private fun LazyListScope.homeRecentReleasesSection(
+    releaseGroups: List<HomeDateGroup>,
+    bookmarkedEpisodeIds: Set<String>,
+    feedTransitionModifier: Modifier,
+    actions: HomeFeedActions,
+) {
+    if (releaseGroups.isEmpty()) return
+
+    item(key = "recent_header") {
+        HomeLatestReleasesHeader(
+            onOpenLibrary = actions.onOpenLibrary,
+            modifier = feedTransitionModifier,
+        )
+        Spacer(Modifier.height(4.dp))
+    }
+
+    releaseGroups.forEachIndexed { groupIndex, group ->
+        item(
+            key = "home_date_header_${group.dayEpochDay}",
+            contentType = "home_date_header",
+        ) {
+            HomeDateSectionHeader(
+                label = group.label,
+                isFirst = groupIndex == 0,
+                modifier = feedTransitionModifier,
+            )
+        }
+
+        itemsIndexed(
+            items = group.episodes,
+            key = { _, ep -> "home_recent_${ep.id}" },
+            contentType = { _, _ -> "home_episode_card" },
+        ) { index, episode ->
+            BrinkEpisodeCard(
+                episode = episode,
+                modifier = feedTransitionModifier,
+                showBottomDivider = index < group.episodes.lastIndex,
+                isBookmarked = episode.id in bookmarkedEpisodeIds,
+                onOpenPodcast = { actions.onOpenPodcast(episode.podcastId) },
+                onOpenEpisode = { actions.onOpenEpisode(episode.id) },
+                onPlay = { actions.onPlayEpisode(episode) },
+                onEnqueueNext = { actions.onEnqueueNext(episode.id) },
+                onToggleBookmark = { actions.onToggleBookmark(episode) },
+            )
+        }
+    }
+}
+
+@Composable
+private fun HomeLatestReleasesHeader(
+    onOpenLibrary: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = LocalBrinkColors.current
+
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = "Latest Releases",
+            style = TextStyle(
+                fontSize = 20.sp,
+                lineHeight = 25.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = (-0.2).sp,
+            ),
+            color = colors.textPrimary,
+        )
+        Box(
+            modifier = Modifier
+                .size(32.dp)
+                .clip(CircleShape)
+                .clickable(onClick = onOpenLibrary),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                contentDescription = "See all latest releases",
+                tint = colors.textSecondary,
+                modifier = Modifier.size(22.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun HomeDateSectionHeader(
+    label: String,
+    isFirst: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val colors = LocalBrinkColors.current
+
+    Text(
+        text = label,
+        style = TextStyle(
+            fontSize = 14.sp,
+            lineHeight = 18.sp,
+            fontWeight = FontWeight.SemiBold,
+            letterSpacing = (-0.1).sp,
+        ),
+        color = colors.textSecondary,
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(
+                start = 16.dp,
+                end = 16.dp,
+                top = if (isFirst) 10.dp else 20.dp,
+                bottom = 4.dp,
+            ),
+    )
 }
 
 @Composable
