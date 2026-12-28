@@ -26,6 +26,10 @@ import com.brink.podcast.model.ThemeMode
 import com.brink.podcast.ui.designsystem.theme.BrinkTheme
 import com.brink.podcast.ui.home.HomeScreenContent
 import com.brink.podcast.ui.home.HomeUiState
+import com.brink.podcast.ui.home.buildHomeUiState
+import java.time.LocalDate
+import java.time.ZoneOffset
+import java.util.Locale
 import com.brink.podcast.ui.library.EpisodeDetailContent
 import com.brink.podcast.ui.library.EpisodeDetailUiState
 import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
@@ -274,6 +278,94 @@ class UserFlowsVisualVerificationTest {
         composeRule.onNodeWithContentDescription("More episode options").assertIsDisplayed()
         composeRule.onNodeWithText("Hosted on Acast.", substring = true).assertIsDisplayed()
         captureIfReview("episode_detail_red_clean.png")
+    }
+
+    @Test
+    fun homeScreenDateGroupedStreamShowsTodayYesterdayWeekdayAndDate() {
+        val decoderArt = stageAndPreloadArtwork("artwork/decoder_jensen_huang.jpg")
+        val unhedgedArt = stageAndPreloadArtwork("artwork/unhedged_ft.jpg")
+        val economistArt = stageRedEconomistArtwork()
+        val today = LocalDate.of(2026, 12, 28)
+        val utc = ZoneOffset.UTC
+        fun epochAt(date: LocalDate, hour: Int): Long =
+            date.atTime(hour, 0).toInstant(utc).toEpochMilli()
+
+        val episodes = listOf(
+            Episode(
+                id = "ep-today",
+                podcastId = "pod-economist",
+                podcastTitle = "The World in Brief",
+                title = "EU to reset ties with Israel; More Hizbullah protests in Lebanon",
+                audioUrl = "https://example.com/e1.mp3",
+                artworkUrl = economistArt,
+                publishedEpochMs = epochAt(today, 14),
+                durationMs = 240_000L,
+            ),
+            Episode(
+                id = "ep-yesterday",
+                podcastId = "pod-unhedged",
+                podcastTitle = "Unhedged",
+                title = "The Unhedged 2026 year-end quiz",
+                audioUrl = "https://example.com/e2.mp3",
+                artworkUrl = unhedgedArt,
+                publishedEpochMs = epochAt(today.minusDays(1), 16),
+                durationMs = 1_620_000L,
+            ),
+            Episode(
+                id = "ep-thursday",
+                podcastId = "pod-decoder",
+                podcastTitle = "Decoder with Nilay Patel",
+                title = "Jensen Huang is out. What did China want from him?",
+                audioUrl = "https://example.com/e3.mp3",
+                artworkUrl = decoderArt,
+                publishedEpochMs = epochAt(LocalDate.of(2026, 12, 24), 21),
+                durationMs = 3_480_000L,
+            ),
+            Episode(
+                id = "ep-prev-week",
+                podcastId = "pod-economist",
+                podcastTitle = "Economist Podcasts",
+                title = "Perfect pitch: top stories of the week",
+                audioUrl = "https://example.com/e4.mp3",
+                artworkUrl = economistArt,
+                publishedEpochMs = epochAt(LocalDate.of(2026, 12, 21), 21),
+                durationMs = 1_800_000L,
+            ),
+        )
+        val groupedState = buildHomeUiState(
+            allEpisodes = episodes,
+            bookmarks = emptyList(),
+            today = today,
+            zoneId = utc,
+            locale = Locale.US,
+        ).copy(upNextCards = emptyList())
+
+        composeRule.setContent {
+            BrinkTheme(themeMode = ThemeMode.Dark, glassiness = 0.65f) {
+                HomeScreenContent(
+                    uiState = groupedState,
+                    onRefresh = {},
+                    onOpenEpisode = {},
+                    onOpenHeroEpisode = {},
+                    onOpenPodcast = {},
+                    onPlayEpisode = {},
+                    onEnqueueNext = {},
+                    onToggleBookmark = {},
+                    onOpenContinueListening = {},
+                    onOpenLibrary = {},
+                    onOpenSearch = {},
+                    onDismissError = {},
+                    bottomContentPadding = PaddingValues(bottom = 32.dp),
+                )
+            }
+        }
+        settleAsyncArtwork()
+
+        composeRule.onNodeWithText("Today").assertIsDisplayed()
+        composeRule.onNodeWithText("Yesterday").assertIsDisplayed()
+        composeRule.onNodeWithText("Thursday").assertIsDisplayed()
+        composeRule.onNodeWithText("Mon, 21 Dec").assertIsDisplayed()
+        captureIfReview("home_date_grouped_stream.png")
     }
 
     private fun shouldRecordReviewSnapshots(): Boolean =

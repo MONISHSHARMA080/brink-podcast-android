@@ -1,6 +1,9 @@
 package com.brink.podcast.ui.home
 
 import com.brink.podcast.model.Episode
+import java.time.LocalDate
+import java.time.ZoneOffset
+import java.util.Locale
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -68,4 +71,64 @@ class HomeViewModelTest {
         assertEquals(listOf("ep-followed"), state.recentReleases.map { it.id })
         assertEquals(listOf("ep-followed"), state.upNextCards.map { it.id })
     }
+
+    @Test
+    fun buildHomeUiStateGroupsReleasesByTodayYesterdayWeekdayAndDate() {
+        val today = LocalDate.of(2026, 12, 28)
+        val utc = ZoneOffset.UTC
+        fun epochAt(date: LocalDate, hour: Int): Long =
+            date.atTime(hour, 0).toInstant(utc).toEpochMilli()
+
+        val episodes = listOf(
+            sampleEpisode("ep-today-1", epochAt(today, 14)),
+            sampleEpisode("ep-today-2", epochAt(today, 9)),
+            sampleEpisode("ep-yesterday", epochAt(today.minusDays(1), 18)),
+            sampleEpisode("ep-thursday", epochAt(LocalDate.of(2026, 12, 24), 21)),
+            sampleEpisode("ep-prev-week", epochAt(LocalDate.of(2026, 12, 21), 21)),
+            sampleEpisode("ep-prev-year", epochAt(LocalDate.of(2025, 12, 21), 12)),
+        )
+
+        val state = buildHomeUiState(
+            allEpisodes = episodes.shuffled(),
+            bookmarks = emptyList(),
+            today = today,
+            zoneId = utc,
+            locale = Locale.US,
+        )
+
+        assertEquals(
+            listOf("Today", "Yesterday", "Thursday", "Mon, 21 Dec", "Sun, 21 Dec 2025"),
+            state.recentReleaseGroups.map { it.label },
+        )
+        assertEquals(
+            listOf("ep-today-1", "ep-today-2"),
+            state.recentReleaseGroups[0].episodes.map { it.id },
+        )
+        assertEquals(
+            listOf("ep-yesterday"),
+            state.recentReleaseGroups[1].episodes.map { it.id },
+        )
+        assertEquals(
+            listOf("ep-thursday"),
+            state.recentReleaseGroups[2].episodes.map { it.id },
+        )
+        assertEquals(
+            listOf("ep-prev-week"),
+            state.recentReleaseGroups[3].episodes.map { it.id },
+        )
+        assertEquals(
+            listOf("ep-prev-year"),
+            state.recentReleaseGroups[4].episodes.map { it.id },
+        )
+    }
+
+    private fun sampleEpisode(id: String, publishedEpochMs: Long): Episode = Episode(
+        id = id,
+        podcastId = "pod-1",
+        podcastTitle = "Daily Show",
+        title = "Title $id",
+        audioUrl = "https://example.com/$id.mp3",
+        publishedEpochMs = publishedEpochMs,
+        durationMs = 1_800_000L,
+    )
 }
