@@ -98,13 +98,11 @@ class ChapterAndDownloadCancelTest {
 
         assertFalse(viewModel.uiState.value.isDownloading)
 
-        // First tap starts download (suspends in repository until cancelled or completed)
         viewModel.toggleDownload()
         advanceUntilIdle()
         assertTrue(viewModel.uiState.value.isDownloading)
         assertEquals("Downloading episode…", viewModel.uiState.value.statusMessage)
 
-        // Second tap while still downloading cancels immediately without waiting
         viewModel.toggleDownload()
         runCurrent()
         assertFalse(viewModel.uiState.value.isDownloading)

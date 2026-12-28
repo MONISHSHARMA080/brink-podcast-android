@@ -148,7 +148,6 @@ class UserFlowsVisualVerificationTest {
         composeRule.onNodeWithContentDescription("Download episode").assertIsDisplayed()
         captureIfReview("download_flow_01_idle.png")
 
-        // Tap 1: start download
         composeRule.mainClock.autoAdvance = false
         composeRule.onNodeWithContentDescription("Download episode").performClick()
         composeRule.mainClock.advanceTimeBy(180L)
@@ -163,7 +162,6 @@ class UserFlowsVisualVerificationTest {
         composeRule.mainClock.advanceTimeBy(260L)
         captureIfReview("download_flow_04_downloading_c.png")
 
-        // Tap 2 while downloading: cancel immediately
         composeRule.onNodeWithContentDescription("Cancel download").performClick()
         composeRule.mainClock.advanceTimeBy(240L)
         composeRule.mainClock.autoAdvance = true
