@@ -25,7 +25,7 @@ import com.kyant.backdrop.Backdrop
 import com.kyant.backdrop.backdrops.LayerBackdrop
 import com.kyant.backdrop.backdrops.layerBackdrop
 
-private const val CANVAS_BUTTON_PRESS_SCALE = 0.90f
+private const val CANVAS_BUTTON_PRESS_SCALE = 1.08f
 
 data class CanvasTopBarAppearance(
     val isLightCanvas: Boolean,
