@@ -16,6 +16,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -25,6 +26,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowDownward
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DownloadDone
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
@@ -39,9 +41,13 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.brink.podcast.ui.designsystem.liquid.LiquidGlassCanvasButtonContainer
@@ -125,7 +131,7 @@ private fun LiquidDownloadButtonSurface(
     modifier: Modifier = Modifier,
 ) {
     val isDark = LocalIsDarkTheme.current
-    val enabled = visualState != DownloadButtonState.Downloading
+    val enabled = true
 
     when {
         backdrop != null && isLightCanvas != null -> {
@@ -201,7 +207,7 @@ private fun defaultDownloadContentDescription(
     isDownloaded: Boolean,
     isDownloading: Boolean,
 ): String = when {
-    isDownloading -> "Downloading episode"
+    isDownloading -> "Cancel download"
     isDownloaded -> "Remove download"
     else -> "Download episode"
 }
@@ -274,37 +280,44 @@ private fun DownloadingAnimatedGlyph(
     contentDescription: String,
 ) {
     val transition = rememberInfiniteTransition(label = "liquidDownloadLoop")
-    val arrowProgressState = transition.animateFloat(
+    val rotationDeg by transition.animateFloat(
         initialValue = 0f,
-        targetValue = 1f,
+        targetValue = 360f,
         animationSpec = infiniteRepeatable(tween(DOWNLOAD_ARROW_CYCLE_MS, easing = LinearEasing), RepeatMode.Restart),
-        label = "liquidDownloadArrowProgress",
+        label = "liquidDownloadRingRotation",
     )
-    val density = LocalDensity.current
-    val travelPx = with(density) { (iconSize * 0.78f).toPx() }
+    val ringSize = iconSize + 5.dp
+    val cancelIconSize = (iconSize * 0.62f).coerceAtLeast(11.dp)
 
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .clip(CircleShape),
+            .clip(CircleShape)
+            .semantics { this.contentDescription = contentDescription },
         contentAlignment = Alignment.Center,
     ) {
+        Canvas(modifier = Modifier.size(ringSize)) {
+            val strokePx = 2.dp.toPx()
+            drawArc(
+                color = iconTint.copy(alpha = 0.28f),
+                startAngle = 0f,
+                sweepAngle = 360f,
+                useCenter = false,
+                style = Stroke(width = strokePx),
+            )
+            drawArc(
+                color = iconTint,
+                startAngle = rotationDeg - 90f,
+                sweepAngle = 120f,
+                useCenter = false,
+                style = Stroke(width = strokePx, cap = StrokeCap.Round),
+            )
+        }
         Icon(
-            imageVector = Icons.Rounded.ArrowDownward,
-            contentDescription = contentDescription,
+            imageVector = Icons.Rounded.Close,
+            contentDescription = null,
             tint = iconTint,
-            modifier = Modifier
-                .size(iconSize)
-                .graphicsLayer {
-                    val progress = arrowProgressState.value
-                    val eased = FastOutSlowInEasing.transform(progress)
-                    translationY = -travelPx + (travelPx * 2f * eased)
-                    alpha = when {
-                        progress < 0.20f -> (progress / 0.20f).coerceIn(0f, 1f)
-                        progress > 0.74f -> ((1f - progress) / 0.26f).coerceIn(0f, 1f)
-                        else -> 1f
-                    }
-                },
+            modifier = Modifier.size(cancelIconSize),
         )
     }
 }

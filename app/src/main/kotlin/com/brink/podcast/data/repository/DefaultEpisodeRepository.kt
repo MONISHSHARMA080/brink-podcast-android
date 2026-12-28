@@ -29,6 +29,9 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
 
 @SingleIn(AppScope::class)
 @ContributesBinding(AppScope::class)
@@ -45,6 +48,7 @@ class DefaultEpisodeRepository(
 
     private val _downloadingEpisodeIds = MutableStateFlow<Set<String>>(emptySet())
     override val downloadingEpisodeIds: StateFlow<Set<String>> = _downloadingEpisodeIds.asStateFlow()
+    private val activeDownloadJobs = ConcurrentHashMap<String, Job>()
 
     override fun observeEpisodesForPodcast(podcastId: String): Flow<List<Episode>> =
         episodeDao.observeEpisodesForPodcast(podcastId)
@@ -97,6 +101,10 @@ class DefaultEpisodeRepository(
         if (!tryMarkDownloading(episodeId)) {
             return Result.failure(IllegalStateException("Download already in progress"))
         }
+        val currentJob = currentCoroutineContext()[Job]
+        if (currentJob != null) {
+            activeDownloadJobs[episodeId] = currentJob
+        }
         return try {
             withContext(ioDispatcher) {
                 runSuspendCatching {
@@ -116,8 +124,16 @@ class DefaultEpisodeRepository(
                 }
             }
         } finally {
+            if (currentJob != null) {
+                activeDownloadJobs.remove(episodeId, currentJob)
+            }
             _downloadingEpisodeIds.update { it - episodeId }
         }
+    }
+
+    override fun cancelDownload(episodeId: String) {
+        _downloadingEpisodeIds.update { it - episodeId }
+        activeDownloadJobs.remove(episodeId)?.cancel()
     }
 
     private fun tryMarkDownloading(episodeId: String): Boolean {

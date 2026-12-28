@@ -913,9 +913,9 @@ private fun PodcastEpisodeOverflowButton(
                 }
                 if (!isDownloaded) {
                     LiquidGlassMenuItem(
-                        text = if (isDownloading) "Downloading…" else "Download",
+                        text = if (isDownloading) "Cancel Download" else "Download",
                         icon = Icons.Rounded.DownloadForOffline,
-                        enabled = !isDownloading,
+                        enabled = true,
                         onClick = {
                             showMenu = false
                             onToggleDownload()

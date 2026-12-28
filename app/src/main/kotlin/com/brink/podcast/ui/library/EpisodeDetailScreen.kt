@@ -5,6 +5,7 @@ import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -102,6 +103,7 @@ import com.brink.podcast.ui.designsystem.liquid.liquidMenuTriggerMorph
 import com.brink.podcast.ui.designsystem.liquid.optionalAnimateEnterExit
 import com.brink.podcast.ui.designsystem.liquid.optionalSharedBounds
 import com.brink.podcast.ui.designsystem.liquid.optionalSharedElement
+import com.brink.podcast.ui.designsystem.liquid.heroEpisodeTitleStyle
 import com.brink.podcast.ui.designsystem.liquid.rememberHeroContainerOverlayClip
 import com.brink.podcast.ui.designsystem.liquid.resolveCanvasTopBarAppearance
 import com.brink.podcast.ui.designsystem.theme.BrinkDestructive
@@ -322,10 +324,11 @@ internal fun EpisodeDetailContent(
                     itemsIndexed(
                         items = episode.chapters,
                         key = { index, chapter -> "ch_${index}_${chapter.startMs}" },
-                    ) { _, chapter ->
+                    ) { index, chapter ->
                         FullBleedChapterRow(
                             chapter = chapter,
                             inkColor = inkColor,
+                            isActive = isChapterActive(uiState.activePlaybackPositionMs, episode.chapters, index),
                             onJumpToChapter = { onPlayFromPosition(chapter.startMs) },
                         )
                     }
@@ -575,12 +578,7 @@ private fun EpisodeEditorialHeader(
         Spacer(modifier = Modifier.height(4.dp))
         Text(
             text = title,
-            style = TextStyle(
-                fontSize = 24.sp,
-                lineHeight = 29.sp,
-                fontWeight = FontWeight.SemiBold,
-                letterSpacing = (-0.2).sp,
-            ),
+            style = heroEpisodeTitleStyle(),
             color = inkColor,
             maxLines = 3,
             overflow = TextOverflow.Ellipsis,
@@ -868,10 +866,18 @@ private fun EpisodeTopFloatingBar(
     }
 }
 
+private fun isChapterActive(activePos: Long?, chapters: List<Chapter>, index: Int): Boolean {
+    if (activePos == null) return false
+    val startMs = chapters[index].startMs
+    val nextStartMs = chapters.getOrNull(index + 1)?.startMs ?: Long.MAX_VALUE
+    return activePos in startMs until nextStartMs
+}
+
 @Composable
 private fun FullBleedChapterRow(
     chapter: Chapter,
     inkColor: Color,
+    isActive: Boolean,
     onJumpToChapter: () -> Unit,
 ) {
     Row(
@@ -879,34 +885,29 @@ private fun FullBleedChapterRow(
             .fillMaxWidth()
             .padding(horizontal = 20.dp, vertical = 4.dp)
             .clip(RoundedCornerShape(14.dp))
-            .background(inkColor.copy(alpha = 0.10f))
+            .background(inkColor.copy(alpha = if (isActive) 0.22f else 0.10f))
+            .then(if (isActive) Modifier.border(1.dp, inkColor.copy(alpha = 0.36f), RoundedCornerShape(14.dp)) else Modifier)
             .clickable(onClick = onJumpToChapter)
             .padding(horizontal = 14.dp, vertical = 11.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
             text = formatDuration(chapter.startMs),
-            style = tabularTextStyle(
-                TextStyle(
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.SemiBold,
-                ),
-            ),
-            color = inkColor.copy(alpha = 0.72f),
+            style = tabularTextStyle(TextStyle(fontSize = 13.sp, fontWeight = if (isActive) FontWeight.Bold else FontWeight.SemiBold)),
+            color = if (isActive) inkColor else inkColor.copy(alpha = 0.72f),
             modifier = Modifier.width(64.dp),
         )
         Text(
             text = chapter.title,
-            style = TextStyle(
-                fontSize = 14.sp,
-                lineHeight = 19.sp,
-                fontWeight = FontWeight.Medium,
-            ),
+            style = TextStyle(fontSize = 14.sp, lineHeight = 19.sp, fontWeight = if (isActive) FontWeight.Bold else FontWeight.Medium),
             color = inkColor,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f),
         )
+        if (isActive) {
+            Icon(Icons.Rounded.PlayArrow, "Playing chapter", tint = inkColor, modifier = Modifier.padding(start = 8.dp).size(18.dp))
+        }
     }
 }
 

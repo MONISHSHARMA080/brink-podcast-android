@@ -87,6 +87,7 @@ import com.brink.podcast.ui.designsystem.liquid.HeroEpisodeTransitionKeys
 import com.brink.podcast.ui.designsystem.liquid.HeroStageBottomCornerRadius
 import com.brink.podcast.ui.designsystem.liquid.HeroStageOverlayEnter
 import com.brink.podcast.ui.designsystem.liquid.HeroStageOverlayExit
+import com.brink.podcast.ui.designsystem.liquid.heroEpisodeTitleStyle
 import com.brink.podcast.ui.designsystem.liquid.LiquidGlassDropdownMenu
 import com.brink.podcast.ui.designsystem.liquid.liquidMenuTriggerMorph
 import com.brink.podcast.ui.designsystem.liquid.optionalAnimateEnterExit
@@ -529,11 +530,7 @@ private fun AppleTvHeroMetadataOverlay(
     ) {
         Text(
             text = episode.title,
-            style = TextStyle(
-                fontSize = 23.sp,
-                lineHeight = 28.sp,
-                fontWeight = FontWeight.ExtraBold,
-                letterSpacing = (-0.4).sp,
+            style = heroEpisodeTitleStyle(
                 textAlign = TextAlign.Center,
                 shadow = titleShadow,
             ),

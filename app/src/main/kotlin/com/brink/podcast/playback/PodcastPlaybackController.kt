@@ -6,7 +6,7 @@ import kotlinx.coroutines.flow.StateFlow
 
 interface PodcastPlaybackController {
     val snapshot: StateFlow<PlaybackSnapshot>
-    fun playEpisode(episode: Episode)
+    fun playEpisode(episode: Episode, startPositionMs: Long? = null)
     fun togglePlayPause()
     fun seekTo(positionMs: Long)
     fun skipForward(seconds: Int = 30)

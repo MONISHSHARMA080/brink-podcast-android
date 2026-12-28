@@ -18,9 +18,9 @@
                 android:startY="30"
                 android:endX="74"
                 android:endY="74"
-                android:startColor="#FF7A45"
-                android:centerColor="#FF6B3D"
-                android:endColor="#FF5722" />
+                android:startColor="#64D2FF"
+                android:centerColor="#0A84FF"
+                android:endColor="#0055B8" />
         </aapt:attr>
     </path>
 
@@ -54,8 +54,8 @@
                 android:startY="51.7"
                 android:endX="71.2"
                 android:endY="56.3"
-                android:startColor="#FF7A45"
-                android:endColor="#FF5722" />
+                android:startColor="#64D2FF"
+                android:endColor="#0A84FF" />
         </aapt:attr>
     </path>
 

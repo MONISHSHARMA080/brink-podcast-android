@@ -28,6 +28,7 @@ data class HomeUiState(
     val continueListening: List<Episode> = emptyList(),
     val recentReleases: List<Episode> = emptyList(),
     val bookmarkedEpisodeIds: Set<String> = emptySet(),
+    val isLoading: Boolean = true,
     val isRefreshing: Boolean = false,
     val errorMessage: String? = null,
 )
@@ -140,6 +141,7 @@ internal fun buildHomeUiState(
         continueListening = inProgress,
         recentReleases = sortedTimeline,
         bookmarkedEpisodeIds = bookmarks.asSequence().map { it.episodeId }.toSet(),
+        isLoading = false,
         isRefreshing = refreshing,
         errorMessage = error,
     )

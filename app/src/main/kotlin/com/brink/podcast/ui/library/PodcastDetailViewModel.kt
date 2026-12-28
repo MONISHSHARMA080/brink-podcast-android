@@ -528,7 +528,11 @@ class PodcastDetailViewModel(
             }
             return
         }
-        if (episode.id in episodeRepository.downloadingEpisodeIds.value) return
+        if (episode.id in episodeRepository.downloadingEpisodeIds.value) {
+            episodeRepository.cancelDownload(episode.id)
+            statusBanner.show("Download cancelled")
+            return
+        }
 
         viewModelScope.launch {
             if (!ensureSubscribedForEpisodeAction()) return@launch
