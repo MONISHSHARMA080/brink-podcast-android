@@ -285,7 +285,11 @@ class NowPlayingViewModel(
 
     fun toggleDownloadCurrentEpisode() {
         val episode = playbackController.snapshot.value.currentEpisode ?: return
-        if (episode.id in episodeRepository.downloadingEpisodeIds.value) return
+        if (episode.id in episodeRepository.downloadingEpisodeIds.value) {
+            episodeRepository.cancelDownload(episode.id)
+            pendingDownloadIds.remove(episode.id)
+            return
+        }
         if (!pendingDownloadIds.add(episode.id)) return
         dismissDownloadError()
         viewModelScope.launch {

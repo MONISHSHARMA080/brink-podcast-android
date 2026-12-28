@@ -108,7 +108,30 @@ class Media3PodcastPlaybackController(
         }
     }
 
-    override fun playEpisode(episode: Episode) {
+    private fun canSeekCurrentEpisodeInPlace(episodeId: String): Boolean {
+        val sameEpisode = _snapshot.value.currentEpisode?.id == episodeId
+        val isPrepared = exoPlayer.playbackState != Player.STATE_IDLE &&
+            exoPlayer.playbackState != Player.STATE_ENDED
+        return sameEpisode && isPrepared
+    }
+
+    private fun clampTargetPosition(positionMs: Long, durationMs: Long): Long =
+        if (durationMs > 0L) positionMs.coerceIn(0L, durationMs) else positionMs.coerceAtLeast(0L)
+
+    override fun playEpisode(episode: Episode, startPositionMs: Long?) {
+        if (startPositionMs != null && canSeekCurrentEpisodeInPlace(episode.id)) {
+            runOnMain {
+                val duration = currentDurationMs().takeIf { it > 0L } ?: episode.durationMs
+                val clamped = clampTargetPosition(startPositionMs, duration)
+                exoPlayer.seekTo(clamped)
+                _snapshot.update { it.copy(positionMs = clamped) }
+                persistProgressNow(isPlayed = false, explicitPositionMs = clamped)
+                ensurePlaybackSessionConnected()
+                exoPlayer.play()
+                ensureProgressTicker()
+            }
+            return
+        }
         playEpisodeJob?.cancel()
         episodeEndedJob?.cancel()
         episodeEndedJob = null
@@ -137,7 +160,8 @@ class Media3PodcastPlaybackController(
             applyVoiceBoost(effectiveVoiceBoost)
 
             val mediaItem = buildMediaItem(episode)
-            val resumePosition = resolveResumePositionMs(episode, introSkipSeconds)
+            val resumePosition = startPositionMs?.let { clampTargetPosition(it, episode.durationMs) }
+                ?: resolveResumePositionMs(episode, introSkipSeconds)
 
             lastPersistedPositionMs = resumePosition
             _snapshot.update { current ->
@@ -178,6 +202,14 @@ class Media3PodcastPlaybackController(
     override fun seekTo(positionMs: Long) = runOnMain {
         val duration = currentDurationMs()
         val clamped = if (duration > 0L) positionMs.coerceIn(0L, duration) else positionMs.coerceAtLeast(0L)
+        val currentEpisode = _snapshot.value.currentEpisode
+        if (
+            currentEpisode != null &&
+            (exoPlayer.playbackState == Player.STATE_IDLE || exoPlayer.playbackState == Player.STATE_ENDED)
+        ) {
+            playEpisode(currentEpisode, startPositionMs = clamped)
+            return@runOnMain
+        }
         exoPlayer.seekTo(clamped)
         _snapshot.update { it.copy(positionMs = clamped) }
         persistProgressNow(isPlayed = false, explicitPositionMs = clamped)

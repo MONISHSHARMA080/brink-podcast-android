@@ -31,6 +31,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -193,9 +194,27 @@ internal fun HomeScreenContent(
                     }
                 }
 
-                if (uiState.upNextCards.isEmpty()) {
+                val hasNoContent = uiState.upNextCards.isEmpty() &&
+                    uiState.continueListening.isEmpty() &&
+                    uiState.recentReleases.isEmpty()
+                if (uiState.isLoading && hasNoContent) {
+                    item(key = "home_loading") {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 72.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(24.dp),
+                                strokeWidth = 2.dp,
+                                color = colors.textSecondary.copy(alpha = 0.65f),
+                            )
+                        }
+                    }
+                } else if (!uiState.isLoading && hasNoContent) {
                     item(key = "home_empty") {
-                        HomeEmptyCard(onOpenSearch = onOpenSearch)
+                        HomeEmptyStatePrompt(onOpenSearch = onOpenSearch)
                         Spacer(Modifier.height(16.dp))
                     }
                 }
@@ -300,34 +319,38 @@ private fun HomeTopBar() {
 }
 
 @Composable
-private fun HomeEmptyCard(onOpenSearch: () -> Unit) {
+private fun HomeEmptyStatePrompt(onOpenSearch: () -> Unit) {
     val colors = LocalBrinkColors.current
-    Surface(
+    Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp),
-        shape = RoundedCornerShape(20.dp),
-        color = colors.surfaceGrouped,
-        border = BorderStroke(0.5.dp, colors.hairline),
+            .padding(horizontal = 24.dp, vertical = 48.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Column(
-            modifier = Modifier.padding(24.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+        Text(
+            text = "No Episodes Yet",
+            style = MaterialTheme.typography.titleMedium,
+            color = colors.textPrimary,
+        )
+        Text(
+            text = "Search to follow shows and fill your feed.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = colors.textSecondary,
+        )
+        Spacer(Modifier.height(4.dp))
+        Surface(
+            onClick = onOpenSearch,
+            shape = CircleShape,
+            color = colors.surfacePill,
+            border = BorderStroke(0.5.dp, colors.hairline),
         ) {
             Text(
-                text = "Welcome to Brink",
-                style = MaterialTheme.typography.titleMedium,
+                text = "Search Podcasts",
+                style = MaterialTheme.typography.labelLarge,
                 color = colors.textPrimary,
+                modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp),
             )
-            Text(
-                text = "Follow a few shows to fill your Up Next carousel and latest releases.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = colors.textSecondary,
-            )
-            TextButton(onClick = onOpenSearch) {
-                Text("Discover Podcasts", color = colors.accentBrink)
-            }
         }
     }
 }
