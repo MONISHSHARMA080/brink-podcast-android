@@ -1,6 +1,7 @@
 package com.brink.podcast.ui.designsystem.liquid
 
 import android.graphics.BlurMaskFilter
+import android.graphics.Paint as FrameworkPaint
 import android.os.Build
 import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.animateFloat
@@ -49,7 +50,6 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlurEffect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.TransformOrigin
@@ -59,6 +59,7 @@ import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp as colorLerp
+import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
@@ -472,7 +473,7 @@ private fun computeMorphSurfaceFrame(
 private fun DrawScope.drawMorphGlassPlatter(
     frame: MorphSurfaceFrame,
     style: MorphSurfaceStyle,
-    shadowPaint: Paint,
+    shadowPaint: FrameworkPaint,
 ) {
     val topLeft = Offset(frame.left, frame.top)
     val rectSize = Size(frame.width, frame.height)
@@ -485,24 +486,23 @@ private fun DrawScope.drawMorphGlassPlatter(
     val shadowOffsetYPx = lerp(3.dp.toPx(), 10.dp.toPx(), morph)
     val quantizedBlur = round(shadowBlurPx).coerceAtLeast(1f)
     drawIntoCanvas { canvas ->
-        val fw = shadowPaint.asFrameworkPaint()
-        fw.color = android.graphics.Color.argb(
+        shadowPaint.color = android.graphics.Color.argb(
             (style.shadowBaseAlpha * lerp(0.65f, 1f, morph) * 255f).toInt().coerceIn(0, 255),
             0,
             0,
             0,
         )
-        if (fw.maskFilter == null || abs(shadowBlurPx - quantizedBlur) > 0.75f) {
-            fw.maskFilter = BlurMaskFilter(quantizedBlur, BlurMaskFilter.Blur.NORMAL)
+        if (shadowPaint.maskFilter == null || abs(shadowBlurPx - quantizedBlur) > 0.75f) {
+            shadowPaint.maskFilter = BlurMaskFilter(quantizedBlur, BlurMaskFilter.Blur.NORMAL)
         }
-        canvas.drawRoundRect(
-            left = frame.left,
-            top = frame.top + shadowOffsetYPx,
-            right = frame.left + frame.width,
-            bottom = frame.top + frame.height + shadowOffsetYPx,
-            radiusX = radius,
-            radiusY = radius,
-            paint = shadowPaint,
+        canvas.nativeCanvas.drawRoundRect(
+            frame.left,
+            frame.top + shadowOffsetYPx,
+            frame.left + frame.width,
+            frame.top + frame.height + shadowOffsetYPx,
+            radius,
+            radius,
+            shadowPaint,
         )
     }
 
@@ -541,7 +541,7 @@ private fun LiquidGlassMorphSurface(
     modifier: Modifier = Modifier,
 ) {
     val style = rememberMorphSurfaceStyle()
-    val shadowPaint = remember { Paint().apply { isAntiAlias = true } }
+    val shadowPaint = remember { FrameworkPaint(FrameworkPaint.ANTI_ALIAS_FLAG) }
     Box(
         modifier = modifier.drawBehind {
             val frame = frameProvider(size.width, size.height)
