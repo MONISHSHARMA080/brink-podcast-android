@@ -353,7 +353,7 @@ private class FakeQueueRepository : QueueRepository {
 
 private class FakePlaybackController : PodcastPlaybackController {
     override val snapshot: StateFlow<PlaybackSnapshot> = MutableStateFlow(PlaybackSnapshot())
-    override fun playEpisode(episode: Episode) = Unit
+    override fun playEpisode(episode: Episode, startPositionMs: Long?) = Unit
     override fun togglePlayPause() = Unit
     override fun seekTo(positionMs: Long) = Unit
     override fun skipForward(seconds: Int) = Unit
