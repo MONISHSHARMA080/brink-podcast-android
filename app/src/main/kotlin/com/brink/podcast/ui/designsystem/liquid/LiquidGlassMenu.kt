@@ -550,6 +550,53 @@ private fun LiquidGlassMorphSurface(
     )
 }
 
+private fun resolveMorphBlurEffect(blurPx: Float): BlurEffect? =
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && blurPx > 0.5f) {
+        BlurEffect(blurPx, blurPx, TileMode.Decal)
+    } else {
+        null
+    }
+
+@Composable
+private fun LiquidGlassMorphTriggerGlyph(
+    anchorGeometry: LiquidMenuAnchorGeometry,
+    anchorWidth: Int,
+    anchorHeight: Int,
+    maxGlyphBlurPx: Float,
+    triggerIcon: ImageVector,
+    triggerIconSize: Dp,
+    fullSizeProvider: () -> IntSize,
+    frameProvider: (Float, Float) -> MorphSurfaceFrame,
+    modifier: Modifier = Modifier,
+) {
+    val colors = LocalBrinkColors.current
+    Box(
+        modifier = modifier.graphicsLayer {
+            val full = fullSizeProvider()
+            val frame = frameProvider(full.width.toFloat(), full.height.toFloat())
+            val labelFade = (frame.progress / GLYPH_FADE_END).coerceIn(0f, 1f)
+            val blurPx = maxGlyphBlurPx * frame.blurProgress
+            val startCx = anchorGeometry.anchorOffsetInMenuPx.x + anchorWidth / 2f
+            val startCy = anchorGeometry.anchorOffsetInMenuPx.y + anchorHeight / 2f
+            alpha = 1f - labelFade
+            val glyphScale = lerp(1f, 0.80f, labelFade)
+            scaleX = glyphScale
+            scaleY = glyphScale
+            translationX = frame.centerX - startCx
+            translationY = frame.centerY - startCy
+            renderEffect = resolveMorphBlurEffect(blurPx)
+        },
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            imageVector = triggerIcon,
+            contentDescription = null,
+            tint = colors.textPrimary,
+            modifier = Modifier.size(triggerIconSize),
+        )
+    }
+}
+
 @Composable
 private fun LiquidGlassMorphMenuContent(
     expandedState: MutableTransitionState<Boolean>,
@@ -561,7 +608,6 @@ private fun LiquidGlassMorphMenuContent(
 ) {
     val progressState = rememberMorphProgressState(expandedState = expandedState)
     val density = LocalDensity.current
-    val colors = LocalBrinkColors.current
     val clipPath = remember { Path() }
 
     val hBleedPx = with(density) { MENU_HORIZONTAL_BLEED.roundToPx() }
@@ -593,35 +639,16 @@ private fun LiquidGlassMorphMenuContent(
         },
         content = {
             LiquidGlassMorphSurface(frameProvider = frameProvider)
-            Box(
-                modifier = Modifier.graphicsLayer {
-                    val full = fullSizeState.value
-                    val frame = frameProvider(full.width.toFloat(), full.height.toFloat())
-                    val labelFade = (frame.progress / GLYPH_FADE_END).coerceIn(0f, 1f)
-                    val blurPx = maxGlyphBlurPx * frame.blurProgress
-                    val startCx = anchorGeometry.anchorOffsetInMenuPx.x + anchorW / 2f
-                    val startCy = anchorGeometry.anchorOffsetInMenuPx.y + anchorH / 2f
-                    alpha = 1f - labelFade
-                    val glyphScale = lerp(1f, 0.80f, labelFade)
-                    scaleX = glyphScale
-                    scaleY = glyphScale
-                    translationX = frame.centerX - startCx
-                    translationY = frame.centerY - startCy
-                    renderEffect = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && blurPx > 0.5f) {
-                        BlurEffect(blurPx, blurPx, TileMode.Decal)
-                    } else {
-                        null
-                    }
-                },
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    imageVector = triggerIcon,
-                    contentDescription = null,
-                    tint = colors.textPrimary,
-                    modifier = Modifier.size(triggerIconSize),
-                )
-            }
+            LiquidGlassMorphTriggerGlyph(
+                anchorGeometry = anchorGeometry,
+                anchorWidth = anchorW,
+                anchorHeight = anchorH,
+                maxGlyphBlurPx = maxGlyphBlurPx,
+                triggerIcon = triggerIcon,
+                triggerIconSize = triggerIconSize,
+                fullSizeProvider = { fullSizeState.value },
+                frameProvider = frameProvider,
+            )
             Column(
                 modifier = Modifier
                     .widthIn(min = MENU_MIN_WIDTH_DP.dp, max = MENU_MAX_WIDTH_DP.dp)
@@ -662,11 +689,7 @@ private fun LiquidGlassMorphMenuContent(
                         scaleY = contentScale
                         translationX = frame.centerX - fullW / 2f
                         translationY = frame.centerY - fullH / 2f
-                        renderEffect = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && blurPx > 0.5f) {
-                            BlurEffect(blurPx, blurPx, TileMode.Decal)
-                        } else {
-                            null
-                        }
+                        renderEffect = resolveMorphBlurEffect(blurPx)
                     }
                     .padding(vertical = 8.dp),
                 content = content,
