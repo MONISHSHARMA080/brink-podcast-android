@@ -73,6 +73,7 @@ import com.brink.podcast.ui.designsystem.components.ArtworkImage
 import com.brink.podcast.ui.designsystem.components.SystemPlatformActions
 import com.brink.podcast.ui.designsystem.liquid.LiquidGlassDropdownMenu
 import com.brink.podcast.ui.designsystem.liquid.LiquidGlassMenuItem
+import com.brink.podcast.ui.designsystem.liquid.liquidMenuTriggerMorph
 import com.brink.podcast.ui.designsystem.theme.LocalBrinkColors
 import dev.zacsweers.metrox.viewmodel.metroViewModel
 import kotlinx.coroutines.delay
@@ -648,7 +649,12 @@ private fun LocalEpisodeSearchRow(
                 )
             }
             Box {
-                IconButton(onClick = { showMenu = true }, modifier = Modifier.size(34.dp)) {
+                IconButton(
+                    onClick = { showMenu = true },
+                    modifier = Modifier
+                        .liquidMenuTriggerMorph(expanded = showMenu)
+                        .size(34.dp),
+                ) {
                     Icon(
                         imageVector = Icons.Rounded.MoreHoriz,
                         contentDescription = "Episode actions",
@@ -656,36 +662,34 @@ private fun LocalEpisodeSearchRow(
                         modifier = Modifier.size(18.dp),
                     )
                 }
-                if (showMenu) {
-                    LiquidGlassDropdownMenu(
-                        expanded = showMenu,
-                        onDismissRequest = { showMenu = false },
-                    ) {
-                        LiquidGlassMenuItem(
-                            text = if (isBookmarked) "Remove Bookmark" else "Bookmark",
-                            icon = if (isBookmarked) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder,
-                            onClick = {
-                                showMenu = false
-                                onToggleBookmark()
-                            },
-                        )
-                        LiquidGlassMenuItem(
-                            text = "Episode Details",
-                            icon = Icons.Rounded.Info,
-                            onClick = {
-                                showMenu = false
-                                onClick()
-                            },
-                        )
-                        LiquidGlassMenuItem(
-                            text = "Share Episode",
-                            icon = Icons.Rounded.Share,
-                            onClick = {
-                                showMenu = false
-                                SystemPlatformActions.shareEpisode(context, episode)
-                            },
-                        )
-                    }
+                LiquidGlassDropdownMenu(
+                    expanded = showMenu,
+                    onDismissRequest = { showMenu = false },
+                ) {
+                    LiquidGlassMenuItem(
+                        text = if (isBookmarked) "Remove Bookmark" else "Bookmark",
+                        icon = if (isBookmarked) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder,
+                        onClick = {
+                            showMenu = false
+                            onToggleBookmark()
+                        },
+                    )
+                    LiquidGlassMenuItem(
+                        text = "Episode Details",
+                        icon = Icons.Rounded.Info,
+                        onClick = {
+                            showMenu = false
+                            onClick()
+                        },
+                    )
+                    LiquidGlassMenuItem(
+                        text = "Share Episode",
+                        icon = Icons.Rounded.Share,
+                        onClick = {
+                            showMenu = false
+                            SystemPlatformActions.shareEpisode(context, episode)
+                        },
+                    )
                 }
             }
         }

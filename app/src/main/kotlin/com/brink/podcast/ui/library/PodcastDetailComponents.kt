@@ -84,6 +84,7 @@ import com.brink.podcast.ui.designsystem.liquid.LiquidGlassDropdownMenu
 import com.brink.podcast.ui.designsystem.liquid.LiquidGlassMenuDivider
 import com.brink.podcast.ui.designsystem.liquid.LiquidGlassMenuItem
 import com.brink.podcast.ui.designsystem.liquid.canvasLayerBackdrop
+import com.brink.podcast.ui.designsystem.liquid.liquidMenuTriggerMorph
 import com.brink.podcast.ui.designsystem.theme.BrinkDestructive
 import com.brink.podcast.ui.designsystem.theme.BrinkLightCanvasInk
 import com.brink.podcast.ui.designsystem.theme.LocalBrinkColors
@@ -203,53 +204,52 @@ internal fun PodcastHeroHeader(
                         enabled = podcast != null,
                         size = 40.dp,
                         iconSize = 20.dp,
+                        modifier = Modifier.liquidMenuTriggerMorph(expanded = showOverflowMenu),
                     )
-                    if (showOverflowMenu) {
-                        LiquidGlassDropdownMenu(
-                            expanded = true,
-                            onDismissRequest = { showOverflowMenu = false },
-                        ) {
+                    LiquidGlassDropdownMenu(
+                        expanded = showOverflowMenu,
+                        onDismissRequest = { showOverflowMenu = false },
+                    ) {
+                        LiquidGlassMenuItem(
+                            text = "Share Podcast",
+                            icon = Icons.Rounded.IosShare,
+                            onClick = {
+                                showOverflowMenu = false
+                                onSharePodcast()
+                            },
+                        )
+                        LiquidGlassMenuItem(
+                            text = if (isRefreshing) "Refreshing..." else "Refresh Episodes",
+                            icon = Icons.Rounded.Refresh,
+                            enabled = !isRefreshing,
+                            onClick = {
+                                showOverflowMenu = false
+                                onRefresh()
+                            },
+                        )
+                        if (isSubscribed) {
                             LiquidGlassMenuItem(
-                                text = "Share Podcast",
-                                icon = Icons.Rounded.IosShare,
+                                text = if (podcast?.isStarred == true) "Remove Star" else "Star Show",
+                                icon = if (podcast?.isStarred == true) {
+                                    Icons.Rounded.Star
+                                } else {
+                                    Icons.Rounded.StarOutline
+                                },
                                 onClick = {
                                     showOverflowMenu = false
-                                    onSharePodcast()
+                                    onToggleStarred()
                                 },
                             )
+                            LiquidGlassMenuDivider()
                             LiquidGlassMenuItem(
-                                text = if (isRefreshing) "Refreshing..." else "Refresh Episodes",
-                                icon = Icons.Rounded.Refresh,
-                                enabled = !isRefreshing,
+                                text = "Unfollow Show",
+                                icon = Icons.Rounded.RemoveCircleOutline,
+                                destructive = true,
                                 onClick = {
                                     showOverflowMenu = false
-                                    onRefresh()
+                                    onUnsubscribe()
                                 },
                             )
-                            if (isSubscribed) {
-                                LiquidGlassMenuItem(
-                                    text = if (podcast?.isStarred == true) "Remove Star" else "Star Show",
-                                    icon = if (podcast?.isStarred == true) {
-                                        Icons.Rounded.Star
-                                    } else {
-                                        Icons.Rounded.StarOutline
-                                    },
-                                    onClick = {
-                                        showOverflowMenu = false
-                                        onToggleStarred()
-                                    },
-                                )
-                                LiquidGlassMenuDivider()
-                                LiquidGlassMenuItem(
-                                    text = "Unfollow Show",
-                                    icon = Icons.Rounded.RemoveCircleOutline,
-                                    destructive = true,
-                                    onClick = {
-                                        showOverflowMenu = false
-                                        onUnsubscribe()
-                                    },
-                                )
-                            }
                         }
                     }
                 }
@@ -876,6 +876,7 @@ private fun PodcastEpisodeOverflowButton(
     Box {
         Box(
             modifier = Modifier
+                .liquidMenuTriggerMorph(expanded = showMenu)
                 .size(32.dp)
                 .clip(CircleShape)
                 .clickable { showMenu = true },
@@ -888,60 +889,58 @@ private fun PodcastEpisodeOverflowButton(
                 modifier = Modifier.size(18.dp),
             )
         }
-        if (showMenu) {
-            LiquidGlassDropdownMenu(
-                expanded = true,
-                onDismissRequest = { showMenu = false },
-            ) {
+        LiquidGlassDropdownMenu(
+            expanded = showMenu,
+            onDismissRequest = { showMenu = false },
+        ) {
+            LiquidGlassMenuItem(
+                text = "Play Next",
+                icon = Icons.AutoMirrored.Rounded.PlaylistAdd,
+                onClick = {
+                    showMenu = false
+                    onEnqueueNext()
+                },
+            )
+            if (onToggleBookmark != null) {
                 LiquidGlassMenuItem(
-                    text = "Play Next",
-                    icon = Icons.AutoMirrored.Rounded.PlaylistAdd,
+                    text = if (isBookmarked) "Remove Bookmark" else "Bookmark",
+                    icon = if (isBookmarked) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder,
                     onClick = {
                         showMenu = false
-                        onEnqueueNext()
+                        onToggleBookmark()
                     },
                 )
-                if (onToggleBookmark != null) {
-                    LiquidGlassMenuItem(
-                        text = if (isBookmarked) "Remove Bookmark" else "Bookmark",
-                        icon = if (isBookmarked) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder,
-                        onClick = {
-                            showMenu = false
-                            onToggleBookmark()
-                        },
-                    )
-                }
-                if (!isDownloaded) {
-                    LiquidGlassMenuItem(
-                        text = if (isDownloading) "Cancel Download" else "Download",
-                        icon = Icons.Rounded.DownloadForOffline,
-                        enabled = true,
-                        onClick = {
-                            showMenu = false
-                            onToggleDownload()
-                        },
-                    )
-                }
+            }
+            if (!isDownloaded) {
                 LiquidGlassMenuItem(
-                    text = "Share Episode",
-                    icon = Icons.Rounded.Share,
+                    text = if (isDownloading) "Cancel Download" else "Download",
+                    icon = Icons.Rounded.DownloadForOffline,
+                    enabled = true,
                     onClick = {
                         showMenu = false
-                        onShareEpisode()
+                        onToggleDownload()
                     },
                 )
-                if (isDownloaded) {
-                    LiquidGlassMenuDivider()
-                    LiquidGlassMenuItem(
-                        text = "Remove Download",
-                        icon = Icons.Rounded.DeleteOutline,
-                        destructive = true,
-                        onClick = {
-                            showMenu = false
-                            onToggleDownload()
-                        },
-                    )
-                }
+            }
+            LiquidGlassMenuItem(
+                text = "Share Episode",
+                icon = Icons.Rounded.Share,
+                onClick = {
+                    showMenu = false
+                    onShareEpisode()
+                },
+            )
+            if (isDownloaded) {
+                LiquidGlassMenuDivider()
+                LiquidGlassMenuItem(
+                    text = "Remove Download",
+                    icon = Icons.Rounded.DeleteOutline,
+                    destructive = true,
+                    onClick = {
+                        showMenu = false
+                        onToggleDownload()
+                    },
+                )
             }
         }
     }
