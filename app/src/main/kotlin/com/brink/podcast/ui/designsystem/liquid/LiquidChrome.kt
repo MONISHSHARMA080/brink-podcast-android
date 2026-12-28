@@ -303,6 +303,7 @@ fun LiquidGlassCircleButton(
     iconSize: Dp = 20.dp,
     bypassBackdrop: Boolean = false,
 ) {
+    val interactionSource = remember { MutableInteractionSource() }
     LiquidGlassSurface(
         backdrop = backdrop,
         shape = CircleShape,
@@ -310,13 +311,22 @@ fun LiquidGlassCircleButton(
         tintOverride = tintSurfaceOverride,
         contentColor = tint,
         bypassBackdrop = bypassBackdrop,
-        modifier = modifier.size(size),
+        modifier = modifier
+            .size(size)
+            .brinkPressScale(
+                pressedScale = 1.08f,
+                interactionSource = interactionSource,
+            ),
     ) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .clip(CircleShape)
-                .clickable(onClick = onClick),
+                .clickable(
+                    interactionSource = interactionSource,
+                    indication = null,
+                    onClick = onClick,
+                ),
             contentAlignment = Alignment.Center,
         ) {
             Icon(
