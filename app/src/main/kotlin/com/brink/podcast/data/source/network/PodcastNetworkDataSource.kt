@@ -18,6 +18,8 @@ import io.ktor.http.contentType
 import io.ktor.http.isSuccess
 import io.ktor.utils.io.ByteReadChannel
 import io.ktor.utils.io.readAvailable
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.serialization.Serializable
 import java.io.File
 import java.io.IOException
@@ -163,6 +165,7 @@ class PodcastNetworkDataSource(
         target.outputStream().use { output ->
             val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
             while (!channel.isClosedForRead) {
+                currentCoroutineContext().ensureActive()
                 val bytesRead = channel.readAvailable(buffer, 0, buffer.size)
                 if (bytesRead > 0) {
                     output.write(buffer, 0, bytesRead)

@@ -22,11 +22,16 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 
 object HeroEpisodeTransitionKeys {
     fun container(episodeId: String): String = "hero_episode_container_$episodeId"
@@ -39,6 +44,18 @@ object HeroEpisodeTransitionKeys {
 }
 
 val HeroStageBottomCornerRadius: Dp = 28.dp
+
+fun heroEpisodeTitleStyle(
+    textAlign: TextAlign = TextAlign.Start,
+    shadow: Shadow? = null,
+): TextStyle = TextStyle(
+    fontSize = 24.sp,
+    lineHeight = 29.sp,
+    fontWeight = FontWeight.ExtraBold,
+    letterSpacing = (-0.4).sp,
+    textAlign = textAlign,
+    shadow = shadow,
+)
 
 private val HeroExpandEasing = CubicBezierEasing(0.18f, 0.92f, 0.28f, 1.0f)
 
@@ -55,7 +72,7 @@ fun computeHeroStageHeight(
 @OptIn(ExperimentalSharedTransitionApi::class)
 val HeroEpisodeBoundsTransform: BoundsTransform = BoundsTransform { _, _ ->
     tween(
-        durationMillis = 280,
+        durationMillis = 300,
         easing = HeroExpandEasing,
     )
 }
@@ -73,19 +90,20 @@ val HeroEpisodeContainerEnter: EnterTransition = EnterTransition.None
 val HeroEpisodeContainerExit: ExitTransition = ExitTransition.None
 
 val HeroEpisodeTextEnter: EnterTransition = fadeIn(
-    animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing),
+    animationSpec = tween(durationMillis = 90, easing = FastOutSlowInEasing),
+    initialAlpha = 0.85f,
 )
 
 val HeroEpisodeTextExit: ExitTransition = fadeOut(
-    animationSpec = tween(durationMillis = 120, easing = FastOutSlowInEasing),
+    animationSpec = tween(durationMillis = 70, easing = FastOutSlowInEasing),
 )
 
 val HeroPodcastTitleEnter: EnterTransition = fadeIn(
-    animationSpec = tween(durationMillis = 120, delayMillis = 45, easing = FastOutSlowInEasing),
+    animationSpec = tween(durationMillis = 110, delayMillis = 130, easing = FastOutSlowInEasing),
 )
 
 val HeroPodcastTitleExit: ExitTransition = fadeOut(
-    animationSpec = tween(durationMillis = 45, easing = FastOutSlowInEasing),
+    animationSpec = tween(durationMillis = 28, easing = FastOutSlowInEasing),
 )
 
 val HeroStageOverlayEnter: EnterTransition = fadeIn(

@@ -32,6 +32,7 @@ data class EpisodeDetailUiState(
     val playlists: List<Playlist> = emptyList(),
     val isDownloading: Boolean = false,
     val downloadFailureTick: Int = 0,
+    val activePlaybackPositionMs: Long? = null,
     val statusMessage: String? = null,
     val statusIsError: Boolean = false,
 )
@@ -63,8 +64,11 @@ class EpisodeDetailViewModel(
             ) { dbEpisode, fallbackEpisode ->
                 dbEpisode ?: fallbackEpisode
             }
+            val activePositionFlow = playbackController.snapshot
+                .map { snap -> snap.positionMs.takeIf { snap.currentEpisode?.id == episodeId } }
+                .distinctUntilChanged()
             combine(
-                resolvedEpisodeFlow,
+                combine(resolvedEpisodeFlow, activePositionFlow) { ep, pos -> ep to pos },
                 combine(
                     episodeRepository.observeBookmarks(episodeId),
                     playlistRepository.observePlaylists(),
@@ -72,13 +76,14 @@ class EpisodeDetailViewModel(
                 episodeRepository.downloadingEpisodeIds,
                 downloadFailureTicks,
                 statusBanner.state,
-            ) { episode, bookmarksAndPlaylists, downloadingIds, failureTicks, status ->
+            ) { episodeAndPos, bookmarksAndPlaylists, downloadingIds, failureTicks, status ->
                 EpisodeDetailUiState(
-                    episode = episode,
+                    episode = episodeAndPos.first,
                     bookmarks = bookmarksAndPlaylists.first,
                     playlists = bookmarksAndPlaylists.second,
                     isDownloading = episodeId in downloadingIds,
                     downloadFailureTick = failureTicks[episodeId] ?: 0,
+                    activePlaybackPositionMs = episodeAndPos.second,
                     statusMessage = status?.text,
                     statusIsError = status?.isError ?: false,
                 )
@@ -104,8 +109,7 @@ class EpisodeDetailViewModel(
 
     fun playFromPosition(positionMs: Long) {
         val episode = uiState.value.episode ?: return
-        playbackController.playEpisode(episode)
-        playbackController.seekTo(positionMs)
+        playbackController.playEpisode(episode, startPositionMs = positionMs)
     }
 
     fun enqueueNext() {
@@ -125,7 +129,11 @@ class EpisodeDetailViewModel(
             }
             return
         }
-        if (episode.id in episodeRepository.downloadingEpisodeIds.value) return
+        if (episode.id in episodeRepository.downloadingEpisodeIds.value) {
+            episodeRepository.cancelDownload(episode.id)
+            statusBanner.show("Download cancelled")
+            return
+        }
 
         viewModelScope.launch {
             episodeRepository.ensureEpisodeStored(episode)
