@@ -46,6 +46,7 @@ import coil3.memory.MemoryCache
 import coil3.request.ImageRequest
 import coil3.request.crossfade
 import com.brink.podcast.ui.designsystem.theme.BrinkAccent
+import com.brink.podcast.ui.designsystem.theme.BrinkAccentDeep
 import kotlinx.coroutines.launch
 import kotlin.math.PI
 import kotlin.math.absoluteValue
@@ -168,7 +169,7 @@ fun artworkCanvasPaletteFor(
         )
         EditorialShowKind.BrinkStudio -> ArtworkCanvasPalette(
             topColor = BrinkAccent,
-            bottomColor = Color(0xFFD64316),
+            bottomColor = BrinkAccentDeep,
             playAccentColor = BrinkAccent,
             isLightCanvas = false,
         )
