@@ -51,6 +51,7 @@ import androidx.compose.ui.graphics.BlurEffect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -332,16 +333,16 @@ private fun rememberMorphSurfaceStyle(): MorphSurfaceStyle {
     val glassiness = LocalLiquidGlassLevel.current.coerceIn(0f, 1f)
     return remember(isDark, glassiness) {
         val crystalBaseFill = if (isDark) {
-            Color(0xFF283244).copy(alpha = lerp(0.92f, 0.48f, glassiness))
+            Color(0xFFF2F6FF).copy(alpha = lerp(0.28f, 0.20f, glassiness))
         } else {
-            Color(0xFFFCFDFF).copy(alpha = lerp(0.94f, 0.52f, glassiness))
+            Color(0xFFFCFDFF).copy(alpha = lerp(0.92f, 0.72f, glassiness))
         }
         val luminousVeil = if (isDark) {
             Brush.linearGradient(
                 colorStops = arrayOf(
-                    0.0f to Color(0xFFE6F0FF).copy(alpha = lerp(0.05f, 0.16f, glassiness)),
-                    0.46f to Color(0xFFC8DEFF).copy(alpha = lerp(0.02f, 0.06f, glassiness)),
-                    1.0f to Color(0xFFF0F6FF).copy(alpha = lerp(0.04f, 0.13f, glassiness)),
+                    0.0f to Color.White.copy(alpha = lerp(0.10f, 0.24f, glassiness)),
+                    0.46f to Color(0xFFE6F0FF).copy(alpha = lerp(0.04f, 0.08f, glassiness)),
+                    1.0f to Color.White.copy(alpha = lerp(0.08f, 0.18f, glassiness)),
                 ),
                 start = Offset.Zero,
                 end = Offset(Float.POSITIVE_INFINITY, Float.POSITIVE_INFINITY),
@@ -349,9 +350,9 @@ private fun rememberMorphSurfaceStyle(): MorphSurfaceStyle {
         } else {
             Brush.linearGradient(
                 colorStops = arrayOf(
-                    0.0f to Color.White.copy(alpha = lerp(0.18f, 0.32f, glassiness)),
-                    0.50f to Color(0xFFF2F7FF).copy(alpha = lerp(0.06f, 0.12f, glassiness)),
-                    1.0f to Color.White.copy(alpha = lerp(0.16f, 0.26f, glassiness)),
+                    0.0f to Color.White.copy(alpha = lerp(0.20f, 0.34f, glassiness)),
+                    0.50f to Color(0xFFF2F7FF).copy(alpha = lerp(0.08f, 0.14f, glassiness)),
+                    1.0f to Color.White.copy(alpha = lerp(0.18f, 0.28f, glassiness)),
                 ),
                 start = Offset.Zero,
                 end = Offset(Float.POSITIVE_INFINITY, Float.POSITIVE_INFINITY),
@@ -360,13 +361,13 @@ private fun rememberMorphSurfaceStyle(): MorphSurfaceStyle {
         val topEdgeSpecular = Brush.verticalGradient(
             colorStops = if (isDark) {
                 arrayOf(
-                    0.0f to Color.White.copy(alpha = lerp(0.10f, 0.28f, glassiness)),
-                    0.12f to Color.White.copy(alpha = lerp(0.02f, 0.07f, glassiness)),
-                    0.34f to Color.Transparent,
+                    0.0f to Color.White.copy(alpha = lerp(0.16f, 0.38f, glassiness)),
+                    0.14f to Color.White.copy(alpha = lerp(0.04f, 0.10f, glassiness)),
+                    0.36f to Color.Transparent,
                 )
             } else {
                 arrayOf(
-                    0.0f to Color.White.copy(alpha = lerp(0.26f, 0.48f, glassiness)),
+                    0.0f to Color.White.copy(alpha = lerp(0.28f, 0.50f, glassiness)),
                     0.14f to Color.White.copy(alpha = lerp(0.08f, 0.16f, glassiness)),
                     0.36f to Color.Transparent,
                 )
@@ -375,10 +376,10 @@ private fun rememberMorphSurfaceStyle(): MorphSurfaceStyle {
         val crispSpecularRim = Brush.linearGradient(
             colorStops = if (isDark) {
                 arrayOf(
-                    0.0f to Color.White.copy(alpha = lerp(0.42f, 0.80f, glassiness)),
-                    0.30f to Color(0xFFE0EEFF).copy(alpha = lerp(0.18f, 0.32f, glassiness)),
-                    0.68f to Color.White.copy(alpha = lerp(0.10f, 0.20f, glassiness)),
-                    1.0f to Color.White.copy(alpha = lerp(0.28f, 0.56f, glassiness)),
+                    0.0f to Color.White.copy(alpha = lerp(0.56f, 0.92f, glassiness)),
+                    0.30f to Color(0xFFEAF3FF).copy(alpha = lerp(0.24f, 0.38f, glassiness)),
+                    0.68f to Color.White.copy(alpha = lerp(0.14f, 0.24f, glassiness)),
+                    1.0f to Color.White.copy(alpha = lerp(0.38f, 0.66f, glassiness)),
                 )
             } else {
                 arrayOf(
@@ -393,9 +394,9 @@ private fun rememberMorphSurfaceStyle(): MorphSurfaceStyle {
         )
         val dispersionRimBrush = Brush.linearGradient(
             colorStops = arrayOf(
-                0.0f to Color(0xFF9BE7FF).copy(alpha = if (isDark) 0.24f else 0.20f),
-                0.45f to Color.White.copy(alpha = if (isDark) 0.28f else 0.36f),
-                1.0f to Color(0xFFE6D6FF).copy(alpha = if (isDark) 0.20f else 0.18f),
+                0.0f to Color(0xFF9BE7FF).copy(alpha = if (isDark) 0.26f else 0.20f),
+                0.45f to Color.White.copy(alpha = if (isDark) 0.32f else 0.36f),
+                1.0f to Color(0xFFE6D6FF).copy(alpha = if (isDark) 0.22f else 0.18f),
             ),
             start = Offset.Zero,
             end = Offset(Float.POSITIVE_INFINITY, Float.POSITIVE_INFINITY),
@@ -406,8 +407,8 @@ private fun rememberMorphSurfaceStyle(): MorphSurfaceStyle {
             topEdgeSpecular = topEdgeSpecular,
             crispSpecularRim = crispSpecularRim,
             dispersionRimBrush = dispersionRimBrush,
-            outerHairline = if (isDark) Color.Black.copy(alpha = 0.24f) else Color.Black.copy(alpha = 0.09f),
-            shadowBaseAlpha = if (isDark) 0.28f else 0.14f,
+            outerHairline = if (isDark) Color.White.copy(alpha = 0.18f) else Color.Black.copy(alpha = 0.07f),
+            shadowBaseAlpha = if (isDark) 0.22f else 0.12f,
         )
     }
 }
@@ -783,6 +784,15 @@ fun LiquidGlassMenuItem(
                 fontSize = 15.sp,
                 lineHeight = 20.sp,
                 fontWeight = FontWeight.Medium,
+                shadow = if (isDark) {
+                    Shadow(
+                        color = Color.Black.copy(alpha = 0.28f),
+                        offset = Offset(0f, 1f),
+                        blurRadius = 4f,
+                    )
+                } else {
+                    null
+                },
             ),
             color = contentTint,
             maxLines = 1,

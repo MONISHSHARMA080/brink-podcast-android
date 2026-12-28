@@ -700,8 +700,9 @@ private fun computeModalSheetTint(
     val supportsBackdropShader = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
     val tintFraction = computeModalTintFraction(isDark = isDark, isLightArtwork = isLightArtwork)
     val crystalSurface = if (isDark) BrinkDarkGlassBase else BrinkLightGlassBase
+    val crystalBlend = if (isDark) glassiness * 0.28f else glassiness
     val baseGlass = lerp(
-        start = lerp(surfaceElevated, crystalSurface, glassiness),
+        start = lerp(surfaceElevated, crystalSurface, crystalBlend),
         stop = tintColor,
         fraction = tintFraction,
     )
@@ -730,10 +731,10 @@ private fun computeModalGlassAlpha(
     isLightArtwork: Boolean,
 ): Float = if (isDark) {
     when {
-        supportsBackdropShader && isLightArtwork -> 0.54f
-        supportsBackdropShader -> 0.44f
-        isLightArtwork -> 0.64f
-        else -> 0.58f
+        supportsBackdropShader && isLightArtwork -> 0.42f
+        supportsBackdropShader -> 0.36f
+        isLightArtwork -> 0.52f
+        else -> 0.48f
     }
 } else {
     if (supportsBackdropShader) 0.56f else 0.68f
