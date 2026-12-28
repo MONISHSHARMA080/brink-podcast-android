@@ -71,6 +71,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.brink.podcast.ui.designsystem.theme.BrinkDarkGlassBase
+import com.brink.podcast.ui.designsystem.theme.BrinkLightGlassBase
 import com.brink.podcast.ui.designsystem.theme.LocalBrinkColors
 import com.brink.podcast.ui.designsystem.theme.LocalIsDarkTheme
 import com.brink.podcast.ui.designsystem.theme.LocalLiquidGlassLevel
@@ -610,13 +612,20 @@ fun LiquidSheetCloseButton(
 ) {
     val colors = LocalBrinkColors.current
     val (fill, border) = rememberModalControlColors()
+    val interactionSource = remember { MutableInteractionSource() }
     Box(
         modifier = modifier
             .size(34.dp)
+            .brinkPressScale(pressedScale = 1.08f, interactionSource = interactionSource)
             .clip(CircleShape)
             .background(fill)
             .border(width = 0.5.dp, color = border, shape = CircleShape)
-            .clickable(role = Role.Button, onClick = onClick),
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                role = Role.Button,
+                onClick = onClick,
+            ),
         contentAlignment = Alignment.Center,
     ) {
         Icon(
@@ -636,13 +645,20 @@ fun LiquidSheetDonePill(
 ) {
     val colors = LocalBrinkColors.current
     val (fill, border) = rememberModalControlColors()
+    val interactionSource = remember { MutableInteractionSource() }
     Box(
         modifier = modifier
             .height(32.dp)
+            .brinkPressScale(pressedScale = 1.06f, interactionSource = interactionSource)
             .clip(CircleShape)
             .background(fill)
             .border(width = 0.5.dp, color = border, shape = CircleShape)
-            .clickable(role = Role.Button, onClick = onClick)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                role = Role.Button,
+                onClick = onClick,
+            )
             .padding(horizontal = 16.dp),
         contentAlignment = Alignment.Center,
     ) {
@@ -683,8 +699,13 @@ private fun computeModalSheetTint(
     if (!LiquidGlassTokens.isShaderActive(glassiness)) return bgSheet
     val supportsBackdropShader = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
     val tintFraction = computeModalTintFraction(isDark = isDark, isLightArtwork = isLightArtwork)
-    val baseGlass = lerp(start = surfaceElevated, stop = tintColor, fraction = tintFraction)
-    val startAlpha = if (isDark) 0.94f else 0.96f
+    val crystalSurface = if (isDark) BrinkDarkGlassBase else BrinkLightGlassBase
+    val baseGlass = lerp(
+        start = lerp(surfaceElevated, crystalSurface, glassiness),
+        stop = tintColor,
+        fraction = tintFraction,
+    )
+    val startAlpha = if (isDark) 0.92f else 0.94f
     val glassAlpha = computeModalGlassAlpha(
         isDark = isDark,
         supportsBackdropShader = supportsBackdropShader,
@@ -709,13 +730,13 @@ private fun computeModalGlassAlpha(
     isLightArtwork: Boolean,
 ): Float = if (isDark) {
     when {
-        supportsBackdropShader && isLightArtwork -> 0.62f
-        supportsBackdropShader -> 0.48f
-        isLightArtwork -> 0.86f
-        else -> 0.82f
+        supportsBackdropShader && isLightArtwork -> 0.54f
+        supportsBackdropShader -> 0.44f
+        isLightArtwork -> 0.64f
+        else -> 0.58f
     }
 } else {
-    if (supportsBackdropShader) 0.68f else 0.88f
+    if (supportsBackdropShader) 0.56f else 0.68f
 }
 
 private fun computeModalSheenBrush(
@@ -723,14 +744,14 @@ private fun computeModalSheenBrush(
     strength: Float,
 ): Brush = if (isDark) {
     Brush.verticalGradient(
-        0.0f to Color.White.copy(alpha = 0.10f * strength),
-        0.22f to Color.White.copy(alpha = 0.02f * strength),
-        0.45f to Color.Transparent,
+        0.0f to Color(0xFFE6F0FF).copy(alpha = 0.22f * strength),
+        0.22f to Color(0xFFC8DEFF).copy(alpha = 0.06f * strength),
+        0.48f to Color.Transparent,
     )
 } else {
     Brush.verticalGradient(
-        0.0f to Color.White.copy(alpha = 0.36f * strength),
-        0.24f to Color.White.copy(alpha = 0.08f * strength),
+        0.0f to Color.White.copy(alpha = 0.46f * strength),
+        0.24f to Color.White.copy(alpha = 0.12f * strength),
         0.48f to Color.Transparent,
     )
 }

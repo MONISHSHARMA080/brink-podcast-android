@@ -39,10 +39,10 @@ data class LiquidGlassTokens(
 
         private val DarkSolidSurface = DarkBrinkColors.surfaceGrouped
         private val DarkGlassBase = BrinkDarkGlassBase
-        private val DarkFallbackGlassSurface = BrinkDarkFallbackGlassSurface.copy(alpha = 0.98f)
+        private val DarkFallbackGlassSurface = BrinkDarkFallbackGlassSurface.copy(alpha = 0.56f)
         private val LightSolidSurface = LightBrinkColors.surfaceGrouped
         private val LightGlassBase = BrinkLightGlassBase
-        private val LightFallbackGlassSurface = BrinkLightFallbackGlassSurface.copy(alpha = 0.96f)
+        private val LightFallbackGlassSurface = BrinkLightFallbackGlassSurface.copy(alpha = 0.62f)
 
         fun isShaderActive(glassiness: Float): Boolean = glassiness >= SHADER_BYPASS_THRESHOLD
 
@@ -50,11 +50,19 @@ data class LiquidGlassTokens(
             val g = if (glassiness.isNaN()) 0f else glassiness.coerceIn(0f, 1f)
             return if (isDark) {
                 Brush.verticalGradient(
-                    colors = listOf(Color.White.copy(alpha = 0.26f * g), Color.White.copy(alpha = 0.06f * g)),
+                    colorStops = arrayOf(
+                        0.0f to Color.White.copy(alpha = 0.72f * g),
+                        0.42f to Color(0xFFE0EEFF).copy(alpha = 0.24f * g),
+                        1.0f to Color.White.copy(alpha = 0.44f * g),
+                    ),
                 )
             } else {
                 Brush.verticalGradient(
-                    colors = listOf(Color.White.copy(alpha = 0.72f * g), Color.Black.copy(alpha = 0.10f * g)),
+                    colorStops = arrayOf(
+                        0.0f to Color.White.copy(alpha = 0.94f * g),
+                        0.48f to Color.White.copy(alpha = 0.48f * g),
+                        1.0f to Color(0xFFBACAE2).copy(alpha = 0.32f * g),
+                    ),
                 )
             }
         }
@@ -80,7 +88,7 @@ data class LiquidGlassTokens(
                 fallbackBodyFill = fallbackBodyFill,
                 innerGloss = computeFallbackInnerGloss(g = g, isDark = isDark),
                 highlightWidth = 0.75.dp,
-                highlightAlpha = if (isDark) (0.58f * g) else (0.76f * g),
+                highlightAlpha = if (isDark) (0.78f * g) else (0.90f * g),
                 innerShadowRadius = (4f * g).dp,
                 innerShadowColor = Color.Black.copy(alpha = if (isDark) 0.14f else 0.05f),
                 innerShadowAlpha = g,
@@ -95,7 +103,7 @@ data class LiquidGlassTokens(
         }
 
         private fun computeBodyFill(g: Float, isDark: Boolean, useBackdropShader: Boolean): Color {
-            val targetMaxGlassAlpha = if (isDark) 0.42f else 0.46f
+            val targetMaxGlassAlpha = if (isDark) 0.36f else 0.42f
             val alpha = 1f + (targetMaxGlassAlpha - 1f) * g
             val base = when {
                 isDark && useBackdropShader -> DarkGlassBase
@@ -109,17 +117,17 @@ data class LiquidGlassTokens(
         private fun computeFallbackInnerGloss(g: Float, isDark: Boolean): Brush = if (isDark) {
             Brush.verticalGradient(
                 colorStops = arrayOf(
-                    0.0f to Color.White.copy(alpha = 0.09f * g),
-                    0.38f to Color.Transparent,
-                    1.0f to Color.Black.copy(alpha = 0.08f * g),
+                    0.0f to Color(0xFFE6F0FF).copy(alpha = 0.22f * g),
+                    0.38f to Color(0xFFC8DEFF).copy(alpha = 0.06f * g),
+                    1.0f to Color(0xFFF0F6FF).copy(alpha = 0.14f * g),
                 ),
             )
         } else {
             Brush.verticalGradient(
                 colorStops = arrayOf(
-                    0.0f to Color.White.copy(alpha = 0.22f * g),
-                    0.42f to Color.Transparent,
-                    1.0f to Color.Black.copy(alpha = 0.03f * g),
+                    0.0f to Color.White.copy(alpha = 0.38f * g),
+                    0.44f to Color(0xFFF2F7FF).copy(alpha = 0.10f * g),
+                    1.0f to Color.White.copy(alpha = 0.24f * g),
                 ),
             )
         }

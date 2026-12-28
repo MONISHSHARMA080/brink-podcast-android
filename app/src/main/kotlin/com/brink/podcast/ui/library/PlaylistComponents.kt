@@ -59,6 +59,7 @@ import com.brink.podcast.ui.designsystem.components.formatCapsuleMinutes
 import com.brink.podcast.ui.designsystem.liquid.LiquidGlassDropdownMenu
 import com.brink.podcast.ui.designsystem.liquid.LiquidGlassMenuDivider
 import com.brink.podcast.ui.designsystem.liquid.LiquidGlassMenuItem
+import com.brink.podcast.ui.designsystem.liquid.liquidMenuTriggerMorph
 import com.brink.podcast.ui.designsystem.theme.BrinkPlaylistsAccent
 import com.brink.podcast.ui.designsystem.theme.LocalBrinkColors
 import com.brink.podcast.ui.designsystem.theme.LocalIsDarkTheme
@@ -222,7 +223,12 @@ internal fun PlaylistRowCard(
             }
 
             Box {
-                IconButton(onClick = { showMenu = true }, modifier = Modifier.size(40.dp)) {
+                IconButton(
+                    onClick = { showMenu = true },
+                    modifier = Modifier
+                        .liquidMenuTriggerMorph(expanded = showMenu)
+                        .size(40.dp),
+                ) {
                     Icon(
                         imageVector = Icons.Rounded.MoreHoriz,
                         contentDescription = "Playlist actions",
@@ -230,30 +236,28 @@ internal fun PlaylistRowCard(
                         modifier = Modifier.size(20.dp),
                     )
                 }
-                if (showMenu) {
-                    LiquidGlassDropdownMenu(
-                        expanded = true,
-                        onDismissRequest = { showMenu = false },
-                    ) {
-                        LiquidGlassMenuItem(
-                            text = "Rename Playlist",
-                            icon = Icons.Rounded.Edit,
-                            onClick = {
-                                showMenu = false
-                                onRename()
-                            },
-                        )
-                        LiquidGlassMenuDivider()
-                        LiquidGlassMenuItem(
-                            text = "Delete Playlist",
-                            icon = Icons.Rounded.DeleteOutline,
-                            destructive = true,
-                            onClick = {
-                                showMenu = false
-                                onDelete()
-                            },
-                        )
-                    }
+                LiquidGlassDropdownMenu(
+                    expanded = showMenu,
+                    onDismissRequest = { showMenu = false },
+                ) {
+                    LiquidGlassMenuItem(
+                        text = "Rename Playlist",
+                        icon = Icons.Rounded.Edit,
+                        onClick = {
+                            showMenu = false
+                            onRename()
+                        },
+                    )
+                    LiquidGlassMenuDivider()
+                    LiquidGlassMenuItem(
+                        text = "Delete Playlist",
+                        icon = Icons.Rounded.DeleteOutline,
+                        destructive = true,
+                        onClick = {
+                            showMenu = false
+                            onDelete()
+                        },
+                    )
                 }
             }
         }
@@ -378,6 +382,7 @@ internal fun PlaylistDetailHero(
             Box {
                 Box(
                     modifier = Modifier
+                        .liquidMenuTriggerMorph(expanded = showHeroMenu)
                         .size(34.dp)
                         .clip(CircleShape)
                         .background(colors.surfacePill)
@@ -391,30 +396,28 @@ internal fun PlaylistDetailHero(
                         modifier = Modifier.size(18.dp),
                     )
                 }
-                if (showHeroMenu) {
-                    LiquidGlassDropdownMenu(
-                        expanded = true,
-                        onDismissRequest = { showHeroMenu = false },
-                    ) {
-                        LiquidGlassMenuItem(
-                            text = "Rename Playlist",
-                            icon = Icons.Rounded.Edit,
-                            onClick = {
-                                showHeroMenu = false
-                                onRename()
-                            },
-                        )
-                        LiquidGlassMenuDivider()
-                        LiquidGlassMenuItem(
-                            text = "Delete Playlist",
-                            icon = Icons.Rounded.DeleteOutline,
-                            destructive = true,
-                            onClick = {
-                                showHeroMenu = false
-                                onDelete()
-                            },
-                        )
-                    }
+                LiquidGlassDropdownMenu(
+                    expanded = showHeroMenu,
+                    onDismissRequest = { showHeroMenu = false },
+                ) {
+                    LiquidGlassMenuItem(
+                        text = "Rename Playlist",
+                        icon = Icons.Rounded.Edit,
+                        onClick = {
+                            showHeroMenu = false
+                            onRename()
+                        },
+                    )
+                    LiquidGlassMenuDivider()
+                    LiquidGlassMenuItem(
+                        text = "Delete Playlist",
+                        icon = Icons.Rounded.DeleteOutline,
+                        destructive = true,
+                        onClick = {
+                            showHeroMenu = false
+                            onDelete()
+                        },
+                    )
                 }
             }
         }
