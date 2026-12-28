@@ -246,34 +246,40 @@ internal fun HomeScreenContent(
                     releaseGroups = releaseGroups,
                     bookmarkedEpisodeIds = uiState.bookmarkedEpisodeIds,
                     feedTransitionModifier = feedTransitionModifier,
-                    onOpenLibrary = onOpenLibrary,
-                    onOpenPodcast = onOpenPodcast,
-                    onOpenEpisode = onOpenEpisode,
-                    onPlayEpisode = onPlayEpisode,
-                    onEnqueueNext = onEnqueueNext,
-                    onToggleBookmark = onToggleBookmark,
+                    actions = HomeFeedActions(
+                        onOpenLibrary = onOpenLibrary,
+                        onOpenPodcast = onOpenPodcast,
+                        onOpenEpisode = onOpenEpisode,
+                        onPlayEpisode = onPlayEpisode,
+                        onEnqueueNext = onEnqueueNext,
+                        onToggleBookmark = onToggleBookmark,
+                    ),
                 )
             }
         }
     }
 }
 
+private data class HomeFeedActions(
+    val onOpenLibrary: () -> Unit,
+    val onOpenPodcast: (String) -> Unit,
+    val onOpenEpisode: (String) -> Unit,
+    val onPlayEpisode: (Episode) -> Unit,
+    val onEnqueueNext: (String) -> Unit,
+    val onToggleBookmark: (Episode) -> Unit,
+)
+
 private fun LazyListScope.homeRecentReleasesSection(
     releaseGroups: List<HomeDateGroup>,
     bookmarkedEpisodeIds: Set<String>,
     feedTransitionModifier: Modifier,
-    onOpenLibrary: () -> Unit,
-    onOpenPodcast: (String) -> Unit,
-    onOpenEpisode: (String) -> Unit,
-    onPlayEpisode: (Episode) -> Unit,
-    onEnqueueNext: (String) -> Unit,
-    onToggleBookmark: (Episode) -> Unit,
+    actions: HomeFeedActions,
 ) {
     if (releaseGroups.isEmpty()) return
 
     item(key = "recent_header") {
         HomeLatestReleasesHeader(
-            onOpenLibrary = onOpenLibrary,
+            onOpenLibrary = actions.onOpenLibrary,
             modifier = feedTransitionModifier,
         )
         Spacer(Modifier.height(4.dp))
@@ -301,11 +307,11 @@ private fun LazyListScope.homeRecentReleasesSection(
                 modifier = feedTransitionModifier,
                 showBottomDivider = index < group.episodes.lastIndex,
                 isBookmarked = episode.id in bookmarkedEpisodeIds,
-                onOpenPodcast = { onOpenPodcast(episode.podcastId) },
-                onOpenEpisode = { onOpenEpisode(episode.id) },
-                onPlay = { onPlayEpisode(episode) },
-                onEnqueueNext = { onEnqueueNext(episode.id) },
-                onToggleBookmark = { onToggleBookmark(episode) },
+                onOpenPodcast = { actions.onOpenPodcast(episode.podcastId) },
+                onOpenEpisode = { actions.onOpenEpisode(episode.id) },
+                onPlay = { actions.onPlayEpisode(episode) },
+                onEnqueueNext = { actions.onEnqueueNext(episode.id) },
+                onToggleBookmark = { actions.onToggleBookmark(episode) },
             )
         }
     }

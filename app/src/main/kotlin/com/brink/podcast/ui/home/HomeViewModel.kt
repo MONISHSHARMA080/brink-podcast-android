@@ -177,10 +177,8 @@ internal fun groupEpisodesByDate(
     locale: Locale = Locale.getDefault(),
 ): List<HomeDateGroup> {
     if (episodes.isEmpty()) return emptyList()
-    val groups = ArrayList<HomeDateGroup>()
-    var currentEpochDay: Long? = null
-    var currentLabel = ""
-    var currentBucket = ArrayList<Episode>()
+    val grouped = LinkedHashMap<Long, MutableList<Episode>>()
+    val labels = HashMap<Long, String>()
 
     for (episode in episodes) {
         val date = if (episode.publishedEpochMs > 0L) {
@@ -189,29 +187,19 @@ internal fun groupEpisodesByDate(
             null
         }
         val dayKey = date?.toEpochDay() ?: UNKNOWN_DATE_KEY
-        if (currentEpochDay != dayKey) {
-            if (currentBucket.isNotEmpty() && currentEpochDay != null) {
-                groups += HomeDateGroup(
-                    dayEpochDay = currentEpochDay,
-                    label = currentLabel,
-                    episodes = currentBucket,
-                )
-            }
-            currentEpochDay = dayKey
-            currentLabel = formatHomeDateHeader(date = date, today = today, locale = locale)
-            currentBucket = ArrayList()
-        }
-        currentBucket += episode
+        grouped.getOrPut(dayKey) {
+            labels[dayKey] = formatHomeDateHeader(date = date, today = today, locale = locale)
+            ArrayList()
+        }.add(episode)
     }
 
-    if (currentBucket.isNotEmpty() && currentEpochDay != null) {
-        groups += HomeDateGroup(
-            dayEpochDay = currentEpochDay,
-            label = currentLabel,
-            episodes = currentBucket,
+    return grouped.map { (dayKey, items) ->
+        HomeDateGroup(
+            dayEpochDay = dayKey,
+            label = labels.getValue(dayKey),
+            episodes = items,
         )
     }
-    return groups
 }
 
 internal fun formatHomeDateHeader(
