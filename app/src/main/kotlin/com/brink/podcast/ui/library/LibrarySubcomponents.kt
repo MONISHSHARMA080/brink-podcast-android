@@ -33,6 +33,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
@@ -192,9 +193,20 @@ internal fun LibraryIosNavBar(
         Box(
             modifier = Modifier
                 .size(34.dp)
+                .shadow(
+                    elevation = if (isDark) 4.dp else 8.dp,
+                    shape = CircleShape,
+                    ambientColor = Color.Black.copy(alpha = if (isDark) 0.24f else 0.16f),
+                    spotColor = Color.Black.copy(alpha = if (isDark) 0.30f else 0.22f),
+                )
                 .clip(CircleShape)
                 .background(glassBg)
-                .border(width = 0.75.dp, brush = rimBrush, shape = CircleShape)
+                .border(width = 1.dp, brush = rimBrush, shape = CircleShape)
+                .border(
+                    width = 0.75.dp,
+                    color = Color.Black.copy(alpha = if (isDark) 0.28f else 0.16f),
+                    shape = CircleShape,
+                )
                 .clickable(onClick = onAddFeed),
             contentAlignment = Alignment.Center,
         ) {

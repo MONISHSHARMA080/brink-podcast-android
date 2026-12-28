@@ -50,10 +50,10 @@ val BrinkFolderTintAmberLight = Color(0xFFFFF0D1)
 val BrinkFolderTintSlateDark = Color(0xFF23252C)
 val BrinkFolderTintSlateLight = Color(0xFFE8EAF0)
 val BrinkLightCanvasInk = Color(0xFF111111)
-val BrinkDarkGlassBase = Color(0xFFF5F8FF)
-val BrinkDarkFallbackGlassSurface = Color(0xFFEAF0FA)
-val BrinkLightGlassBase = Color(0xFFFCFDFF)
-val BrinkLightFallbackGlassSurface = Color(0xFFFCFDFF)
+val BrinkDarkGlassBase = Color(0xFF14171E)
+val BrinkDarkFallbackGlassSurface = Color(0xFF14171E)
+val BrinkLightGlassBase = Color(0xFFF8FAFF)
+val BrinkLightFallbackGlassSurface = Color(0xFFF6F8FC)
 
 @Immutable
 data class BrinkColors(
