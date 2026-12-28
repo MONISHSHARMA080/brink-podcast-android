@@ -39,10 +39,10 @@ data class LiquidGlassTokens(
 
         private val DarkSolidSurface = DarkBrinkColors.surfaceGrouped
         private val DarkGlassBase = BrinkDarkGlassBase
-        private val DarkFallbackGlassSurface = BrinkDarkFallbackGlassSurface.copy(alpha = 0.56f)
+        private val DarkFallbackGlassSurface = BrinkDarkFallbackGlassSurface.copy(alpha = 0.24f)
         private val LightSolidSurface = LightBrinkColors.surfaceGrouped
         private val LightGlassBase = BrinkLightGlassBase
-        private val LightFallbackGlassSurface = BrinkLightFallbackGlassSurface.copy(alpha = 0.62f)
+        private val LightFallbackGlassSurface = BrinkLightFallbackGlassSurface.copy(alpha = 0.68f)
 
         fun isShaderActive(glassiness: Float): Boolean = glassiness >= SHADER_BYPASS_THRESHOLD
 
@@ -90,7 +90,7 @@ data class LiquidGlassTokens(
                 highlightWidth = 0.75.dp,
                 highlightAlpha = if (isDark) (0.78f * g) else (0.90f * g),
                 innerShadowRadius = (4f * g).dp,
-                innerShadowColor = Color.Black.copy(alpha = if (isDark) 0.14f else 0.05f),
+                innerShadowColor = Color.White.copy(alpha = if (isDark) 0.18f else 0.24f),
                 innerShadowAlpha = g,
                 outerHairline = computeOuterHairline(isDark = isDark, useBackdropShader = useBackdropShader),
             )
@@ -103,7 +103,7 @@ data class LiquidGlassTokens(
         }
 
         private fun computeBodyFill(g: Float, isDark: Boolean, useBackdropShader: Boolean): Color {
-            val targetMaxGlassAlpha = if (isDark) 0.36f else 0.42f
+            val targetMaxGlassAlpha = if (isDark) 0.16f else 0.44f
             val alpha = 1f + (targetMaxGlassAlpha - 1f) * g
             val base = when {
                 isDark && useBackdropShader -> DarkGlassBase
