@@ -258,7 +258,7 @@ object OnboardingStarterCatalog {
                     id = "freakonomics",
                     title = "Freakonomics Radio",
                     author = "Freakonomics Radio Network",
-                    feedUrl = "https://feeds.simplecast.com/Y8lFbコウ",
+                    feedUrl = "https://feeds.simplecast.com/Y8lFb__9",
                     topicId = "culture",
                 ),
                 OnboardingShow(
