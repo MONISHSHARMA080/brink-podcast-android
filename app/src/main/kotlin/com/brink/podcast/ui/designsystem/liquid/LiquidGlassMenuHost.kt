@@ -75,6 +75,7 @@ fun LiquidGlassMenuHost(
             modifier = modifier
                 .fillMaxSize()
                 .onGloballyPositioned { coords ->
+                    if (!coords.isAttached) return@onGloballyPositioned
                     if (hostCoordinates != coords) {
                         hostCoordinates = coords
                     }
@@ -115,7 +116,7 @@ fun LiquidGlassMenuHost(
 }
 
 internal fun Rect.toHostIntRect(hostCoordinates: LayoutCoordinates?): IntRect {
-    val hostTopLeft = hostCoordinates?.localToRoot(Offset.Zero) ?: Offset.Zero
+    val hostTopLeft = hostCoordinates?.takeIf { it.isAttached }?.localToRoot(Offset.Zero) ?: Offset.Zero
     val left = (this.left - hostTopLeft.x).roundToInt()
     val top = (this.top - hostTopLeft.y).roundToInt()
     val right = (this.right - hostTopLeft.x).roundToInt().coerceAtLeast(left + 1)
