@@ -27,11 +27,11 @@ import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -95,19 +95,24 @@ import kotlin.math.min
 import kotlin.math.round
 
 private val MENU_SCREEN_EDGE_MARGIN = 16.dp
+private val MENU_TRIGGER_GAP = 14.dp
 private val MENU_HORIZONTAL_BLEED = 48.dp
 private val MENU_VERTICAL_BLEED = 84.dp
-private val MENU_EXPANDED_CORNER_RADIUS = 26.dp
+private val MENU_EXPANDED_CORNER_RADIUS = 30.dp
+private val MENU_CONTENT_BLUR_RADIUS = 6.dp
 private val MENU_GLYPH_BLUR_RADIUS = 4.dp
+private val MENU_TRAVEL_ARC_PULL = 26.dp
 private const val MENU_MIN_WIDTH_DP = 242
 private const val MENU_MAX_WIDTH_DP = 258
-private const val GLYPH_FADE_END = 0.34f
-private const val LIQUID_SQUASH_X = 0.03f
-private const val LIQUID_STRETCH_Y = 0.03f
-private const val MENU_OVERSHOOT_EXTENT_FACTOR = 0.32f
+private const val MORPH_BLOOM_THRESHOLD = 0.24f
+private const val MORPH_BLOOM_SPAN = 0.76f
+private const val GLYPH_FADE_END = 0.38f
+private const val LIQUID_SQUASH_X = 0.18f
+private const val LIQUID_STRETCH_Y = 0.24f
+private const val MENU_OVERSHOOT_EXTENT_FACTOR = 0.36f
 
-private val MENU_ENTER_PROGRESS_SPRING = spring<Float>(dampingRatio = 0.78f, stiffness = 310f)
-private val MENU_EXIT_PROGRESS_SPRING = spring<Float>(dampingRatio = 0.86f, stiffness = 340f)
+private val MENU_ENTER_PROGRESS_SPRING = spring<Float>(dampingRatio = 0.76f, stiffness = 289f)
+private val MENU_EXIT_PROGRESS_SPRING = spring<Float>(dampingRatio = 0.86f, stiffness = 324f)
 
 private data class MorphSurfaceFrame(
     val left: Float,
@@ -118,6 +123,7 @@ private data class MorphSurfaceFrame(
     val centerY: Float,
     val cornerRadiusPx: Float,
     val progress: Float,
+    val sizeProgress: Float,
     val blurProgress: Float,
 )
 
@@ -242,6 +248,7 @@ private class LiquidGlassMorphMenuPositionProvider(
         popupContentSize: IntSize,
     ): IntOffset {
         val marginPx = with(density) { MENU_SCREEN_EDGE_MARGIN.roundToPx() }
+        val triggerGapPx = with(density) { MENU_TRIGGER_GAP.roundToPx() }
         val hBleedPx = with(density) { MENU_HORIZONTAL_BLEED.roundToPx() }
         val vBleedPx = with(density) { MENU_VERTICAL_BLEED.roundToPx() }
         val offsetXPx = with(density) { contentOffset.x.roundToPx() }
@@ -260,8 +267,8 @@ private class LiquidGlassMorphMenuPositionProvider(
         val maxX = (windowSize.width - menuW - marginPx).coerceAtLeast(marginPx)
         val menuX = rawX.coerceIn(marginPx, maxX)
 
-        val expandDownY = anchorBounds.top + offsetYPx
-        val expandUpY = anchorBounds.bottom - menuH - offsetYPx
+        val expandDownY = anchorBounds.bottom + triggerGapPx + offsetYPx
+        val expandUpY = anchorBounds.top - triggerGapPx - menuH - offsetYPx
         val fitsBelow = expandDownY + menuH + marginPx <= windowSize.height
         val fitsAbove = expandUpY >= marginPx
         val placedAbove = !fitsBelow && fitsAbove
@@ -491,6 +498,7 @@ private fun computeMorphSurfaceFrame(
     anchorGeometry: LiquidMenuAnchorGeometry,
     rawProgress: Float,
     expandedRadiusPx: Float,
+    travelArcPullPx: Float,
 ): MorphSurfaceFrame {
     val anchorW = anchorGeometry.anchorSizePx.width.coerceAtLeast(1).toFloat()
     val anchorH = anchorGeometry.anchorSizePx.height.coerceAtLeast(1).toFloat()
@@ -499,32 +507,34 @@ private fun computeMorphSurfaceFrame(
 
     val clamped = rawProgress.coerceIn(0f, 1f)
     val overshoot = (rawProgress - 1f).coerceAtLeast(0f) * MENU_OVERSHOOT_EXTENT_FACTOR
+
+    val pathT = 1f - (1f - clamped) * (1f - clamped)
+    val sizeT = ((clamped - MORPH_BLOOM_THRESHOLD) / MORPH_BLOOM_SPAN).coerceIn(0f, 1f)
     val blurProgress = (if (clamped > 0.5f) (1f - clamped) / 0.5f else clamped / 0.5f).coerceIn(0f, 1f)
 
     val overshootW = overshoot * fullWidth
     val overshootH = overshoot * fullHeight
-    val baseW = lerp(anchorW, fullWidth, clamped).coerceIn(anchorW, fullWidth) + overshootW
-    val baseH = lerp(anchorH, fullHeight, clamped).coerceIn(anchorH, fullHeight) + overshootH
+    val baseW = lerp(anchorW, fullWidth, sizeT).coerceIn(anchorW, fullWidth) + overshootW
+    val baseH = lerp(anchorH, fullHeight, sizeT).coerceIn(anchorH, fullHeight) + overshootH
 
     val curW = baseW * (1f - blurProgress * LIQUID_SQUASH_X)
     val curH = baseH * (1f + blurProgress * LIQUID_STRETCH_Y)
 
-    val left = if (anchorGeometry.rightAligned) {
-        lerp(anchorX + anchorW, fullWidth, clamped) - curW
-    } else {
-        lerp(anchorX, 0f, clamped)
-    }
-    val top = if (anchorGeometry.placedAbove) {
-        lerp(anchorY + anchorH, fullHeight, clamped) - curH
-    } else {
-        lerp(anchorY, 0f, clamped)
-    }
-    val centerX = left + curW / 2f
-    val centerY = top + curH / 2f
+    val startCenterX = anchorX + anchorW / 2f
+    val startCenterY = anchorY + anchorH / 2f
+    val endCenterX = fullWidth / 2f
+    val endCenterY = fullHeight / 2f
+
+    val jCurveX = pathT * 0.72f + sizeT * 0.28f
+    val pullSign = if (anchorGeometry.placedAbove) -1f else 1f
+    val centerX = lerp(startCenterX, endCenterX, jCurveX)
+    val centerY = lerp(startCenterY, endCenterY, pathT) + pullSign * travelArcPullPx * blurProgress
+
+    val left = centerX - curW / 2f
+    val top = centerY - curH / 2f
 
     val maxCircleRadius = min(curW, curH) / 2f
-    val radiusT = 1f - (1f - clamped) * (1f - clamped)
-    val cornerRadiusPx = lerp(maxCircleRadius, min(expandedRadiusPx, maxCircleRadius), radiusT)
+    val cornerRadiusPx = lerp(maxCircleRadius, min(expandedRadiusPx, maxCircleRadius), sizeT)
 
     return MorphSurfaceFrame(
         left = left,
@@ -535,6 +545,7 @@ private fun computeMorphSurfaceFrame(
         centerY = centerY,
         cornerRadiusPx = cornerRadiusPx,
         progress = clamped,
+        sizeProgress = sizeT,
         blurProgress = blurProgress,
     )
 }
@@ -816,12 +827,14 @@ private fun LiquidGlassMorphMenuContent(
     val hBleedPx = with(density) { MENU_HORIZONTAL_BLEED.roundToPx() }
     val vBleedPx = with(density) { MENU_VERTICAL_BLEED.roundToPx() }
     val expandedRadiusPx = with(density) { MENU_EXPANDED_CORNER_RADIUS.toPx() }
+    val maxContentBlurPx = with(density) { MENU_CONTENT_BLUR_RADIUS.toPx() }
     val maxGlyphBlurPx = with(density) { MENU_GLYPH_BLUR_RADIUS.toPx() }
+    val travelArcPullPx = with(density) { MENU_TRAVEL_ARC_PULL.toPx() }
     val anchorW = anchorGeometry.anchorSizePx.width.coerceAtLeast(1)
     val anchorH = anchorGeometry.anchorSizePx.height.coerceAtLeast(1)
     val fullSizeState = remember { mutableStateOf(IntSize(anchorW, anchorH)) }
 
-    val frameProvider = remember(anchorGeometry, progressState, expandedRadiusPx) {
+    val frameProvider = remember(anchorGeometry, progressState, expandedRadiusPx, travelArcPullPx) {
         { fullW: Float, fullH: Float ->
             computeMorphSurfaceFrame(
                 fullWidth = fullW,
@@ -829,6 +842,7 @@ private fun LiquidGlassMorphMenuContent(
                 anchorGeometry = anchorGeometry,
                 rawProgress = progressState.value,
                 expandedRadiusPx = expandedRadiusPx,
+                travelArcPullPx = travelArcPullPx,
             )
         }
     }
@@ -880,13 +894,17 @@ private fun LiquidGlassMorphMenuContent(
                         val fullW = size.width.coerceAtLeast(1f)
                         val fullH = size.height.coerceAtLeast(1f)
                         val frame = frameProvider(fullW, fullH)
-                        val contentAlpha = ((frame.progress - 0.24f) / 0.54f).coerceIn(0f, 1f)
-                        transformOrigin = TransformOrigin(0f, 0f)
+                        val minAspectScale = min(anchorW / fullW, anchorH / fullH).coerceIn(0.18f, 1f)
+                        val contentAlpha = ((frame.sizeProgress - 0.52f) / 0.44f).coerceIn(0f, 1f)
+                        val contentScale = lerp(minAspectScale.coerceAtLeast(0.72f), 1f, contentAlpha)
+                        val blurPx = maxContentBlurPx * frame.blurProgress
+                        transformOrigin = TransformOrigin.Center
                         alpha = contentAlpha
-                        translationX = frame.left
-                        translationY = frame.top
-                        scaleX = (frame.width / fullW).coerceIn(0.45f, 1.04f)
-                        scaleY = (frame.height / fullH).coerceIn(0.45f, 1.04f)
+                        scaleX = contentScale
+                        scaleY = contentScale
+                        translationX = frame.centerX - fullW / 2f
+                        translationY = frame.centerY - fullH / 2f
+                        renderEffect = resolveMorphBlurEffect(blurPx)
                     }
                     .padding(vertical = 8.dp),
                 content = content,

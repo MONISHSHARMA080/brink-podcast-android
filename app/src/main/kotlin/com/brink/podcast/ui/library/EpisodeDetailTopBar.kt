@@ -1,7 +1,5 @@
 package com.brink.podcast.ui.library
 
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -17,13 +15,10 @@ import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
 import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.util.lerp
 import com.brink.podcast.ui.designsystem.components.EpisodeOverflowMenuItems
 import com.brink.podcast.ui.designsystem.components.LiquidDownloadButton
 import com.brink.podcast.ui.designsystem.liquid.LiquidGlassCanvasCircleButton
@@ -76,17 +71,6 @@ internal fun EpisodeTopFloatingBar(
             iconSize = 22.dp,
         )
 
-        val siblingVisibility by animateFloatAsState(
-            targetValue = if (showMoreMenu) 0f else 1f,
-            animationSpec = tween(durationMillis = if (showMoreMenu) 90 else 160),
-            label = "episodeDetailTopBarSiblingVisibility",
-        )
-        val siblingModifier = Modifier.graphicsLayer {
-            alpha = siblingVisibility
-            val s = lerp(0.88f, 1f, siblingVisibility)
-            scaleX = s
-            scaleY = s
-        }
         Row(
             horizontalArrangement = Arrangement.spacedBy(10.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -100,7 +84,6 @@ internal fun EpisodeTopFloatingBar(
                 tint = inkColor,
                 size = 40.dp,
                 iconSize = 20.dp,
-                modifier = siblingModifier,
             )
 
             LiquidDownloadButton(
@@ -113,7 +96,6 @@ internal fun EpisodeTopFloatingBar(
                 size = 40.dp,
                 iconSize = 20.dp,
                 idleTint = inkColor,
-                modifier = siblingModifier,
             )
 
             Box {
