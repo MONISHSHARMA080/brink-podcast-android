@@ -8,7 +8,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -25,18 +24,15 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
 import androidx.compose.material.icons.rounded.BookmarkAdd
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.ErrorOutline
-import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -71,8 +67,6 @@ import com.brink.podcast.model.Bookmark
 import com.brink.podcast.model.Chapter
 import com.brink.podcast.model.Episode
 import com.brink.podcast.model.Playlist
-import com.brink.podcast.ui.designsystem.components.EpisodeOverflowMenuItems
-import com.brink.podcast.ui.designsystem.components.LiquidDownloadButton
 import com.brink.podcast.ui.designsystem.components.SeamlessArtworkHero
 import com.brink.podcast.ui.designsystem.components.SeamlessArtworkTopOffset
 import com.brink.podcast.ui.designsystem.components.SystemPlatformActions
@@ -94,12 +88,10 @@ import com.brink.podcast.ui.designsystem.liquid.HeroEpisodeDetailChromeExit
 import com.brink.podcast.ui.designsystem.liquid.HeroEpisodeTextEnter
 import com.brink.podcast.ui.designsystem.liquid.HeroEpisodeTextExit
 import com.brink.podcast.ui.designsystem.liquid.HeroEpisodeTransitionKeys
-import com.brink.podcast.ui.designsystem.liquid.LiquidGlassCanvasCircleButton
-import com.brink.podcast.ui.designsystem.liquid.LiquidGlassDropdownMenu
+import com.brink.podcast.ui.designsystem.liquid.LiquidGlassMenuHost
 import com.brink.podcast.ui.designsystem.liquid.LiquidGlassSurface
 import com.brink.podcast.ui.designsystem.liquid.LiquidGlassTokens
 import com.brink.podcast.ui.designsystem.liquid.computeHeroStageHeight
-import com.brink.podcast.ui.designsystem.liquid.liquidMenuTriggerMorph
 import com.brink.podcast.ui.designsystem.liquid.optionalAnimateEnterExit
 import com.brink.podcast.ui.designsystem.liquid.optionalSharedBounds
 import com.brink.podcast.ui.designsystem.liquid.optionalSharedElement
@@ -234,8 +226,7 @@ internal fun EpisodeDetailContent(
     val isLightCanvas = canvasTop.luminance() > 0.42f
     val canvasBottom = lerp(canvasTop, Color.Black, if (isLightCanvas) 0.02f else 0.04f)
     val glassiness = LocalLiquidGlassLevel.current.coerceIn(0f, 1f)
-    val useBackdropLayer = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-        LiquidGlassTokens.isShaderActive(glassiness)
+    val useBackdropLayer = isBackdropLayerEnabled(glassiness)
     val canvasTopState = rememberUpdatedState(canvasTop)
     val contentBackdrop = rememberLayerBackdrop(
         onDraw = {
@@ -263,7 +254,8 @@ internal fun EpisodeDetailContent(
         animatedVisibilityScope = animatedVisibilityScope,
     )
 
-    Box(
+    LiquidGlassMenuHost(
+        backdrop = contentBackdrop.takeIf { useBackdropLayer },
         modifier = Modifier
             .fillMaxSize()
             .then(transitionModifiers.container)
@@ -758,113 +750,6 @@ private fun EpisodeStatusPill(
     }
 }
 
-@Composable
-private fun EpisodeTopFloatingBar(
-    backdrop: Backdrop,
-    isLightCanvas: Boolean,
-    inkColor: Color,
-    isDownloaded: Boolean,
-    isDownloading: Boolean,
-    failureTick: Int,
-    isStarred: Boolean,
-    isPlayed: Boolean,
-    isBookmarked: Boolean,
-    showMoreMenu: Boolean,
-    onShowMoreMenuChange: (Boolean) -> Unit,
-    onBack: () -> Unit,
-    onPlayEpisode: () -> Unit,
-    onToggleDownload: () -> Unit,
-    onEnqueueNext: () -> Unit,
-    onToggleStarred: () -> Unit,
-    onTogglePlayed: () -> Unit,
-    onShare: () -> Unit,
-    onToggleBookmark: () -> Unit,
-    onAddToPlaylist: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .windowInsetsPadding(
-                WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal),
-            )
-            .padding(top = 8.dp, start = 16.dp, end = 16.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        LiquidGlassCanvasCircleButton(
-            backdrop = backdrop,
-            icon = Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
-            contentDescription = "Back",
-            isLightCanvas = isLightCanvas,
-            onClick = onBack,
-            tint = inkColor,
-            size = 40.dp,
-            iconSize = 22.dp,
-        )
-
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            LiquidGlassCanvasCircleButton(
-                backdrop = backdrop,
-                icon = Icons.Rounded.PlayArrow,
-                contentDescription = "Play episode",
-                isLightCanvas = isLightCanvas,
-                onClick = onPlayEpisode,
-                tint = inkColor,
-                size = 40.dp,
-                iconSize = 20.dp,
-            )
-
-            LiquidDownloadButton(
-                isDownloaded = isDownloaded,
-                isDownloading = isDownloading,
-                onClick = onToggleDownload,
-                backdrop = backdrop,
-                isLightCanvas = isLightCanvas,
-                failureTick = failureTick,
-                size = 40.dp,
-                iconSize = 20.dp,
-                idleTint = inkColor,
-            )
-
-            Box {
-                LiquidGlassCanvasCircleButton(
-                    backdrop = backdrop,
-                    icon = Icons.Rounded.MoreHoriz,
-                    contentDescription = "More episode options",
-                    isLightCanvas = isLightCanvas,
-                    onClick = { onShowMoreMenuChange(true) },
-                    tint = inkColor,
-                    size = 40.dp,
-                    iconSize = 20.dp,
-                    modifier = Modifier.liquidMenuTriggerMorph(expanded = showMoreMenu),
-                )
-
-                LiquidGlassDropdownMenu(
-                    expanded = showMoreMenu,
-                    onDismissRequest = { onShowMoreMenuChange(false) },
-                ) {
-                    EpisodeOverflowMenuItems(
-                        isStarred = isStarred,
-                        isPlayed = isPlayed,
-                        isBookmarked = isBookmarked,
-                        isDownloaded = isDownloaded,
-                        onDismiss = { onShowMoreMenuChange(false) },
-                        onEnqueueNext = onEnqueueNext,
-                        onToggleBookmark = onToggleBookmark,
-                        onAddToPlaylist = onAddToPlaylist,
-                        onToggleStar = onToggleStarred,
-                        onTogglePlayed = onTogglePlayed,
-                        onShare = onShare,
-                    )
-                }
-            }
-        }
-    }
-}
 
 private fun isChapterActive(activePos: Long?, chapters: List<Chapter>, index: Int): Boolean {
     if (activePos == null) return false
@@ -987,3 +872,6 @@ private fun EpisodeDetailPlaylistDialogHost(
         },
     )
 }
+
+private fun isBackdropLayerEnabled(glassiness: Float): Boolean =
+    Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && LiquidGlassTokens.isShaderActive(glassiness)
