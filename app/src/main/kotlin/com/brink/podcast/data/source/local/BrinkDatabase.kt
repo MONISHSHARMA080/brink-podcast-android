@@ -20,7 +20,7 @@ import dev.zacsweers.metro.SingleIn
         PlaylistEpisodeEntity::class,
     ],
     version = 3,
-    exportSchema = false,
+    exportSchema = true,
 )
 abstract class BrinkDatabase : RoomDatabase() {
     abstract fun podcastDao(): PodcastDao
@@ -42,7 +42,6 @@ object DatabaseProviders {
             klass = BrinkDatabase::class.java,
             name = "brink_podcast.db",
         )
-            .fallbackToDestructiveMigration(dropAllTables = true)
             .build()
 
     @Provides

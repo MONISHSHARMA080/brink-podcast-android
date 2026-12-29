@@ -9,10 +9,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -23,9 +21,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -49,14 +44,6 @@ import androidx.compose.ui.unit.sp
 import com.brink.podcast.ui.designsystem.theme.LocalBrinkColors
 import com.brink.podcast.ui.designsystem.theme.LocalIsDarkTheme
 import com.brink.podcast.ui.designsystem.theme.tabularTextStyle
-
-private val InlinePlayCapsuleLabelStyle = tabularTextStyle(
-    TextStyle(
-        fontSize = 12.sp,
-        lineHeight = 14.sp,
-        fontWeight = FontWeight.SemiBold,
-    ),
-)
 
 private val SegmentedControlTrackShape = RoundedCornerShape(10.dp)
 private val SegmentedControlThumbShape = RoundedCornerShape(7.dp)
@@ -102,48 +89,6 @@ fun BrinkInlineProgressBar(
                     .background(activeColor),
             )
         }
-    }
-}
-
-@Composable
-fun BrinkInlinePlayCapsule(
-    durationLabel: String,
-    progressFraction: Float,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val colors = LocalBrinkColors.current
-
-    Row(
-        modifier = modifier
-            .defaultMinSize(minWidth = 132.dp)
-            .height(32.dp)
-            .clip(CircleShape)
-            .background(colors.surfacePill)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 11.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        Icon(
-            imageVector = Icons.Rounded.PlayArrow,
-            contentDescription = "Play episode",
-            tint = colors.textPrimary,
-            modifier = Modifier.size(16.dp),
-        )
-        BrinkInlineProgressBar(
-            progress = progressFraction,
-            activeColor = colors.textPrimary,
-            trackColor = colors.textPrimary.copy(alpha = 0.18f),
-            width = 64.dp,
-            height = 3.dp,
-        )
-        Text(
-            text = durationLabel,
-            style = InlinePlayCapsuleLabelStyle,
-            color = colors.textPrimary,
-            maxLines = 1,
-        )
     }
 }
 

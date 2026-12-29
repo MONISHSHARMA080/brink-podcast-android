@@ -8,6 +8,7 @@ import dev.zacsweers.metro.SingleIn
 import io.ktor.client.HttpClient
 import io.ktor.client.plugins.HttpTimeoutConfig
 import io.ktor.client.plugins.timeout
+import io.ktor.client.request.HttpRequestBuilder
 import io.ktor.client.request.get
 import io.ktor.client.request.parameter
 import io.ktor.client.request.prepareGet
@@ -35,11 +36,7 @@ class PodcastNetworkDataSource(
 ) {
 
     suspend fun fetchFeed(feedUrl: String): ParsedFeed {
-        val response = httpClient.get(feedUrl)
-        if (!response.status.isSuccess()) {
-            throw IOException("Feed unavailable (HTTP ${response.status.value})")
-        }
-        val xml = response.bodyAsText()
+        val xml = fetchText(url = feedUrl, errorPrefix = "Feed unavailable")
         return rssParser.parse(xml = xml, feedUrl = feedUrl)
     }
 
@@ -47,31 +44,19 @@ class PodcastNetworkDataSource(
         val trimmed = query.trim()
         if (trimmed.isBlank()) return emptyList()
 
-        val rawJson = httpClient.get(ITUNES_SEARCH_URL) {
+        val rawJson = fetchText(url = ITUNES_SEARCH_URL, errorPrefix = "Directory search failed") {
             parameter("media", "podcast")
             parameter("term", trimmed)
             parameter("limit", limit.coerceIn(1, 100))
-        }.bodyAsText()
-
-        val response = NetworkJson.decodeFromString<ItunesSearchResponse>(rawJson)
-        return response.results.mapNotNull { item ->
-            val feedUrl = item.feedUrl?.trim().orEmpty()
-            if (feedUrl.isBlank()) return@mapNotNull null
-            DirectoryPodcast(
-                feedUrl = feedUrl,
-                title = item.collectionName.orEmpty().ifBlank { item.trackName.orEmpty() },
-                author = item.artistName.orEmpty(),
-                artworkUrl = item.artworkUrl600.orEmpty().ifBlank { item.artworkUrl100.orEmpty() },
-                category = item.primaryGenreName.orEmpty(),
-                episodeCount = item.trackCount ?: 0,
-            )
         }
+        val response = NetworkJson.decodeFromString<ItunesSearchResponse>(rawJson)
+        return response.results.mapNotNull { it.toDirectoryPodcast() }
     }
 
     suspend fun fetchTopPodcasts(countryCode: String, limit: Int = 25): List<ChartPodcast> {
         val code = countryCode.trim().lowercase().ifBlank { "us" }
         val url = APPLE_TOP_PODCASTS_URL.format(Locale.ROOT, code, limit.coerceIn(1, 100))
-        val rawJson = httpClient.get(url).bodyAsText()
+        val rawJson = fetchText(url = url, errorPrefix = "Top charts unavailable")
         val response = NetworkJson.decodeFromString<AppleChartResponse>(rawJson)
         return response.feed.results.mapIndexedNotNull { index, item ->
             val id = item.id.trim()
@@ -95,22 +80,12 @@ class PodcastNetworkDataSource(
     suspend fun lookupPodcastById(appleId: String): DirectoryPodcast? {
         val trimmed = appleId.trim()
         if (trimmed.isBlank()) return null
-        val rawJson = httpClient.get(ITUNES_LOOKUP_URL) {
+        val rawJson = fetchText(url = ITUNES_LOOKUP_URL, errorPrefix = "Podcast lookup failed") {
             parameter("id", trimmed)
             parameter("entity", "podcast")
-        }.bodyAsText()
+        }
         val response = NetworkJson.decodeFromString<ItunesSearchResponse>(rawJson)
-        val item = response.results.firstOrNull { !it.feedUrl.isNullOrBlank() } ?: return null
-        val feedUrl = item.feedUrl?.trim().orEmpty()
-        if (feedUrl.isBlank()) return null
-        return DirectoryPodcast(
-            feedUrl = feedUrl,
-            title = item.collectionName.orEmpty().ifBlank { item.trackName.orEmpty() },
-            author = item.artistName.orEmpty(),
-            artworkUrl = item.artworkUrl600.orEmpty().ifBlank { item.artworkUrl100.orEmpty() },
-            category = item.primaryGenreName.orEmpty(),
-            episodeCount = item.trackCount ?: 0,
-        )
+        return response.results.firstNotNullOfOrNull { it.toDirectoryPodcast() }
     }
 
     suspend fun downloadFile(url: String, destination: File) {
@@ -138,6 +113,18 @@ class PodcastNetworkDataSource(
                 tempFile.delete()
             }
         }
+    }
+
+    private suspend fun fetchText(
+        url: String,
+        errorPrefix: String,
+        configure: HttpRequestBuilder.() -> Unit = {},
+    ): String {
+        val response = httpClient.get(url, configure)
+        if (!response.status.isSuccess()) {
+            throw IOException("$errorPrefix (HTTP ${response.status.value})")
+        }
+        return response.bodyAsText()
     }
 
     private fun validateDownloadResponse(response: HttpResponse) {
@@ -231,9 +218,21 @@ class PodcastNetworkDataSource(
     }
 }
 
+private fun ItunesPodcastDto.toDirectoryPodcast(): DirectoryPodcast? {
+    val cleanFeedUrl = feedUrl?.trim().orEmpty()
+    if (cleanFeedUrl.isBlank()) return null
+    return DirectoryPodcast(
+        feedUrl = cleanFeedUrl,
+        title = collectionName.orEmpty().ifBlank { trackName.orEmpty() },
+        author = artistName.orEmpty(),
+        artworkUrl = artworkUrl600.orEmpty().ifBlank { artworkUrl100.orEmpty() },
+        category = primaryGenreName.orEmpty(),
+        episodeCount = trackCount ?: 0,
+    )
+}
+
 @Serializable
 private data class ItunesSearchResponse(
-    val resultCount: Int = 0,
     val results: List<ItunesPodcastDto> = emptyList(),
 )
 

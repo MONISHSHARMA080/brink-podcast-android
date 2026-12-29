@@ -2,23 +2,20 @@ package com.brink.podcast.playback
 
 import android.content.ComponentName
 import android.content.Context
-import android.media.audiofx.LoudnessEnhancer
 import android.net.Uri
+import android.os.Bundle
 import android.os.Looper
-import androidx.annotation.OptIn
+import android.os.SystemClock
 import androidx.core.net.toUri
-import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
-import androidx.media3.common.util.UnstableApi
-import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.session.MediaController
+import androidx.media3.session.SessionCommand
 import androidx.media3.session.SessionToken
-import com.google.common.util.concurrent.ListenableFuture
 import com.brink.podcast.data.repository.EpisodeRepository
 import com.brink.podcast.data.repository.PodcastRepository
 import com.brink.podcast.data.repository.QueueRepository
@@ -28,11 +25,12 @@ import com.brink.podcast.model.Episode
 import com.brink.podcast.model.PlaybackSnapshot
 import com.brink.podcast.model.PlaybackStatus
 import com.brink.podcast.model.runSuspendCatching
+import com.google.common.util.concurrent.ListenableFuture
+import com.google.common.util.concurrent.MoreExecutors
 import dev.zacsweers.metro.ContributesBinding
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
 import java.io.File
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -46,8 +44,45 @@ import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
 
-@OptIn(UnstableApi::class)
+internal fun clampTargetPosition(positionMs: Long, durationMs: Long): Long =
+    if (durationMs > 0L) positionMs.coerceIn(0L, durationMs) else positionMs.coerceAtLeast(0L)
+
+internal fun resolveResumePositionMs(episode: Episode, introSkipSeconds: Int): Long {
+    if (!episode.isPlayed && episode.positionMs > 0L) {
+        return episode.positionMs
+    }
+    if (episode.positionMs == 0L && introSkipSeconds > 0) {
+        val introSkipMs = introSkipSeconds * 1_000L
+        return if (episode.durationMs > 0L) {
+            introSkipMs.coerceAtMost((episode.durationMs - 1_000L).coerceAtLeast(0L))
+        } else {
+            introSkipMs
+        }
+    }
+    return 0L
+}
+
+internal fun shouldTriggerOutroSkip(
+    isPlaying: Boolean,
+    activeOutroSkipSeconds: Int,
+    positionMs: Long,
+    durationMs: Long,
+    episodeId: String?,
+    triggeredEpisodeId: String?,
+): Boolean {
+    if (!isPlaying || activeOutroSkipSeconds <= 0) return false
+    if (durationMs <= 0L || triggeredEpisodeId == episodeId) return false
+    val outroThresholdMs = durationMs - activeOutroSkipSeconds * 1_000L
+    return outroThresholdMs > 0L && positionMs >= outroThresholdMs
+}
+
+internal fun computeRemainingSleepTimerMs(deadlineElapsedMs: Long, nowElapsedMs: Long): Long =
+    (deadlineElapsedMs - nowElapsedMs).coerceAtLeast(0L)
+
 @SingleIn(AppScope::class)
 @ContributesBinding(AppScope::class)
 @Inject
@@ -64,29 +99,15 @@ class Media3PodcastPlaybackController(
     private val _snapshot = MutableStateFlow(PlaybackSnapshot())
     override val snapshot: StateFlow<PlaybackSnapshot> = _snapshot.asStateFlow()
 
-    private val exoPlayer: ExoPlayer = ExoPlayer.Builder(
-        context.applicationContext,
-        createAudioOnlyRenderersFactory(context.applicationContext),
-        createAudioOnlyMediaSourceFactory(context.applicationContext),
-    )
-        .setLooper(Looper.getMainLooper())
-        .setAudioAttributes(
-            AudioAttributes.Builder()
-                .setUsage(C.USAGE_MEDIA)
-                .setContentType(C.AUDIO_CONTENT_TYPE_SPEECH)
-                .build(),
-            true,
-        )
-        .setHandleAudioBecomingNoisy(true)
-        .build()
-        .also { player ->
-            PlaybackPlayerBridge.sharedPlayer = player
-            player.addListener(PlayerEventListener())
+    private val playerEventListener = PlayerEventListener()
+    private val controllerListener = object : MediaController.Listener {
+        override fun onDisconnected(controller: MediaController) {
+            handleControllerDisconnected(controller)
         }
+    }
 
     private var mediaControllerFuture: ListenableFuture<MediaController>? = null
-    private var loudnessEnhancer: LoudnessEnhancer? = null
-    private var loudnessEnhancerSessionId: Int = C.AUDIO_SESSION_ID_UNSET
+    private var mediaController: MediaController? = null
     private var playEpisodeJob: Job? = null
     private var episodeEndedJob: Job? = null
     private var progressTickerJob: Job? = null
@@ -100,34 +121,37 @@ class Media3PodcastPlaybackController(
         scope.launch {
             val initialSettings = runSuspendCatching { settingsRepository.observeSettings().first() }.getOrNull()
             if (initialSettings != null) {
-                applyPlaybackSpeed(initialSettings.defaultPlaybackSpeed)
-                applyTrimSilence(initialSettings.trimSilence)
-                applyVoiceBoost(initialSettings.voiceBoost)
+                _snapshot.update { current ->
+                    current.copy(
+                        playbackSpeed = initialSettings.defaultPlaybackSpeed,
+                        trimSilenceEnabled = initialSettings.trimSilence,
+                        voiceBoostEnabled = initialSettings.voiceBoost,
+                    )
+                }
             }
             restoreLastPlayedEpisode()
         }
     }
 
     private fun canSeekCurrentEpisodeInPlace(episodeId: String): Boolean {
-        val sameEpisode = _snapshot.value.currentEpisode?.id == episodeId
-        val isPrepared = exoPlayer.playbackState != Player.STATE_IDLE &&
-            exoPlayer.playbackState != Player.STATE_ENDED
+        val controller = mediaController ?: return false
+        val sameEpisode = _snapshot.value.currentEpisode?.id == episodeId &&
+            controller.currentMediaItem?.mediaId == episodeId
+        val isPrepared = controller.playbackState != Player.STATE_IDLE &&
+            controller.playbackState != Player.STATE_ENDED
         return sameEpisode && isPrepared
     }
-
-    private fun clampTargetPosition(positionMs: Long, durationMs: Long): Long =
-        if (durationMs > 0L) positionMs.coerceIn(0L, durationMs) else positionMs.coerceAtLeast(0L)
 
     override fun playEpisode(episode: Episode, startPositionMs: Long?) {
         if (startPositionMs != null && canSeekCurrentEpisodeInPlace(episode.id)) {
             runOnMain {
+                val controller = mediaController ?: return@runOnMain
                 val duration = currentDurationMs().takeIf { it > 0L } ?: episode.durationMs
                 val clamped = clampTargetPosition(startPositionMs, duration)
-                exoPlayer.seekTo(clamped)
+                controller.seekTo(clamped)
                 _snapshot.update { it.copy(positionMs = clamped) }
                 persistProgressNow(isPlayed = false, explicitPositionMs = clamped)
-                ensurePlaybackSessionConnected()
-                exoPlayer.play()
+                controller.play()
                 ensureProgressTicker()
             }
             return
@@ -136,98 +160,122 @@ class Media3PodcastPlaybackController(
         episodeEndedJob?.cancel()
         episodeEndedJob = null
         playEpisodeJob = scope.launch {
-            val settings = runSuspendCatching { settingsRepository.observeSettings().first() }.getOrNull()
-            val podcast = runSuspendCatching {
-                podcastRepository.observePodcast(episode.podcastId).firstOrNull()
-            }.getOrNull()
-
-            val effectiveSpeed = podcast?.customPlaybackSpeed
-                ?: settings?.defaultPlaybackSpeed
-                ?: _snapshot.value.playbackSpeed
-            val effectiveTrimSilence = podcast?.customTrimSilence
-                ?: settings?.trimSilence
-                ?: _snapshot.value.trimSilenceEnabled
-            val effectiveVoiceBoost = podcast?.customVoiceBoost
-                ?: settings?.voiceBoost
-                ?: _snapshot.value.voiceBoostEnabled
-            val introSkipSeconds = (podcast?.introSkipSeconds ?: 0).coerceAtLeast(0)
-            activeOutroSkipSeconds = (podcast?.outroSkipSeconds ?: 0).coerceAtLeast(0)
-            outroSkipTriggeredEpisodeId = null
-            handledEndedEpisodeId = null
-
-            applyPlaybackSpeed(effectiveSpeed)
-            applyTrimSilence(effectiveTrimSilence)
-            applyVoiceBoost(effectiveVoiceBoost)
-
-            val mediaItem = buildMediaItem(episode)
-            val resumePosition = startPositionMs?.let { clampTargetPosition(it, episode.durationMs) }
-                ?: resolveResumePositionMs(episode, introSkipSeconds)
-
-            lastPersistedPositionMs = resumePosition
-            _snapshot.update { current ->
-                current.copy(
-                    currentEpisode = episode,
-                    status = PlaybackStatus.Buffering,
-                    positionMs = resumePosition,
-                    durationMs = episode.durationMs.coerceAtLeast(0L),
-                )
-            }
-
-            ensurePlaybackSessionConnected()
-            exoPlayer.setMediaItem(mediaItem, resumePosition)
-            exoPlayer.prepare()
-            exoPlayer.playWhenReady = true
-            ensureProgressTicker()
-            persistLastPlayedEpisodeId(episode.id)
+            startEpisodePlayback(episode, startPositionMs)
         }
     }
 
+    private suspend fun startEpisodePlayback(episode: Episode, startPositionMs: Long?) {
+        val prefs = resolveEpisodeAudioPreferences(episode.podcastId)
+        activeOutroSkipSeconds = prefs.outroSkipSeconds
+        outroSkipTriggeredEpisodeId = null
+        handledEndedEpisodeId = null
+
+        val resumePosition = startPositionMs?.let { clampTargetPosition(it, episode.durationMs) }
+            ?: resolveResumePositionMs(episode, prefs.introSkipSeconds)
+
+        lastPersistedPositionMs = resumePosition
+        _snapshot.update { current ->
+            current.copy(
+                currentEpisode = episode,
+                status = PlaybackStatus.Buffering,
+                positionMs = resumePosition,
+                durationMs = episode.durationMs.coerceAtLeast(0L),
+                playbackSpeed = prefs.speed,
+                trimSilenceEnabled = prefs.trimSilence,
+                voiceBoostEnabled = prefs.voiceBoost,
+            )
+        }
+
+        val controller = awaitController() ?: run {
+            _snapshot.update { it.copy(status = PlaybackStatus.Paused) }
+            return
+        }
+        applyPlaybackSpeed(controller, prefs.speed)
+        applyTrimSilence(controller, prefs.trimSilence)
+        applyVoiceBoost(controller, prefs.voiceBoost)
+        controller.setMediaItem(buildMediaItem(episode), resumePosition)
+        controller.prepare()
+        controller.playWhenReady = true
+        persistLastPlayedEpisodeId(episode.id)
+    }
+
+    private suspend fun resolveEpisodeAudioPreferences(podcastId: String): EpisodeAudioPreferences {
+        val settings = runSuspendCatching { settingsRepository.observeSettings().first() }.getOrNull()
+        val podcast = runSuspendCatching {
+            podcastRepository.observePodcast(podcastId).firstOrNull()
+        }.getOrNull()
+        val current = _snapshot.value
+        return EpisodeAudioPreferences(
+            speed = podcast?.customPlaybackSpeed ?: settings?.defaultPlaybackSpeed ?: current.playbackSpeed,
+            trimSilence = podcast?.customTrimSilence ?: settings?.trimSilence ?: current.trimSilenceEnabled,
+            voiceBoost = podcast?.customVoiceBoost ?: settings?.voiceBoost ?: current.voiceBoostEnabled,
+            introSkipSeconds = (podcast?.introSkipSeconds ?: 0).coerceAtLeast(0),
+            outroSkipSeconds = (podcast?.outroSkipSeconds ?: 0).coerceAtLeast(0),
+        )
+    }
+
+    private data class EpisodeAudioPreferences(
+        val speed: Float,
+        val trimSilence: Boolean,
+        val voiceBoost: Boolean,
+        val introSkipSeconds: Int,
+        val outroSkipSeconds: Int,
+    )
+
     override fun togglePlayPause() = runOnMain {
         val currentEpisode = _snapshot.value.currentEpisode ?: return@runOnMain
-        if (exoPlayer.playbackState == Player.STATE_IDLE || exoPlayer.playbackState == Player.STATE_ENDED) {
-            playEpisode(currentEpisode)
+        val controller = mediaController
+        val needsPrepare = controller == null ||
+            controller.currentMediaItem?.mediaId != currentEpisode.id ||
+            controller.playbackState == Player.STATE_IDLE ||
+            controller.playbackState == Player.STATE_ENDED
+        if (needsPrepare) {
+            playEpisode(currentEpisode, startPositionMs = _snapshot.value.positionMs)
             return@runOnMain
         }
-        if (exoPlayer.isPlaying) {
-            exoPlayer.pause()
+        if (controller.isPlaying) {
+            controller.pause()
             stopProgressTicker()
             persistProgressNow(isPlayed = false)
         } else {
-            ensurePlaybackSessionConnected()
-            exoPlayer.play()
-            ensureProgressTicker()
+            controller.play()
         }
     }
 
     override fun seekTo(positionMs: Long) = runOnMain {
         val duration = currentDurationMs()
-        val clamped = if (duration > 0L) positionMs.coerceIn(0L, duration) else positionMs.coerceAtLeast(0L)
+        val clamped = clampTargetPosition(positionMs, duration)
         val currentEpisode = _snapshot.value.currentEpisode
-        if (
-            currentEpisode != null &&
-            (exoPlayer.playbackState == Player.STATE_IDLE || exoPlayer.playbackState == Player.STATE_ENDED)
-        ) {
+        val controller = mediaController
+        val needsPrepare = controller == null ||
+            controller.currentMediaItem?.mediaId != currentEpisode?.id ||
+            controller.playbackState == Player.STATE_IDLE ||
+            controller.playbackState == Player.STATE_ENDED
+        if (currentEpisode != null && needsPrepare) {
             playEpisode(currentEpisode, startPositionMs = clamped)
             return@runOnMain
         }
-        exoPlayer.seekTo(clamped)
+        controller?.seekTo(clamped)
         _snapshot.update { it.copy(positionMs = clamped) }
         persistProgressNow(isPlayed = false, explicitPositionMs = clamped)
     }
 
     override fun skipForward(seconds: Int) = runOnMain {
-        val target = exoPlayer.currentPosition + (seconds.coerceAtLeast(1) * 1_000L)
+        val currentPos = mediaController?.currentPosition ?: _snapshot.value.positionMs
+        val target = currentPos + (seconds.coerceAtLeast(1) * 1_000L)
         seekTo(target)
     }
 
     override fun skipBackward(seconds: Int) = runOnMain {
-        val target = (exoPlayer.currentPosition - (seconds.coerceAtLeast(1) * 1_000L)).coerceAtLeast(0L)
+        val currentPos = mediaController?.currentPosition ?: _snapshot.value.positionMs
+        val target = (currentPos - (seconds.coerceAtLeast(1) * 1_000L)).coerceAtLeast(0L)
         seekTo(target)
     }
 
     override fun setPlaybackSpeed(speed: Float) = runOnMain {
         val clamped = speed.coerceIn(0.5f, 3.0f)
-        applyPlaybackSpeed(clamped)
+        _snapshot.update { it.copy(playbackSpeed = clamped) }
+        mediaController?.let { applyPlaybackSpeed(it, clamped) }
         scope.launch {
             val _ = runSuspendCatching { settingsRepository.setDefaultPlaybackSpeed(clamped) }
         }
@@ -242,17 +290,19 @@ class Media3PodcastPlaybackController(
             return@runOnMain
         }
 
-        var remainingMs = minutes * 60_000L
-        _snapshot.update { it.copy(sleepTimerRemainingMs = remainingMs) }
+        val totalMs = minutes * 60_000L
+        val deadlineElapsedMs = SystemClock.elapsedRealtime() + totalMs
+        _snapshot.update { it.copy(sleepTimerRemainingMs = totalMs) }
 
         sleepTimerJob = scope.launch {
-            while (isActive && remainingMs > 0L) {
-                delay(1_000L)
-                remainingMs = (remainingMs - 1_000L).coerceAtLeast(0L)
-                _snapshot.update { it.copy(sleepTimerRemainingMs = if (remainingMs > 0L) remainingMs else null) }
+            while (isActive) {
+                val remainingMs = computeRemainingSleepTimerMs(deadlineElapsedMs, SystemClock.elapsedRealtime())
+                _snapshot.update { it.copy(sleepTimerRemainingMs = remainingMs.takeIf { ms -> ms > 0L }) }
+                if (remainingMs <= 0L) break
+                delay(remainingMs.coerceAtMost(SLEEP_TIMER_TICK_MS))
             }
             if (isActive) {
-                exoPlayer.pause()
+                mediaController?.pause()
                 stopProgressTicker()
                 persistProgressNow(isPlayed = false)
             }
@@ -260,54 +310,82 @@ class Media3PodcastPlaybackController(
     }
 
     override fun setTrimSilence(enabled: Boolean) = runOnMain {
-        applyTrimSilence(enabled)
+        _snapshot.update { it.copy(trimSilenceEnabled = enabled) }
+        mediaController?.let { applyTrimSilence(it, enabled) }
         scope.launch {
             val _ = runSuspendCatching { settingsRepository.setTrimSilence(enabled) }
         }
     }
 
     override fun setVoiceBoost(enabled: Boolean) = runOnMain {
-        applyVoiceBoost(enabled)
+        _snapshot.update { it.copy(voiceBoostEnabled = enabled) }
+        mediaController?.let { applyVoiceBoost(it, enabled) }
         scope.launch {
             val _ = runSuspendCatching { settingsRepository.setVoiceBoost(enabled) }
         }
     }
 
-    private fun ensurePlaybackSessionConnected() {
-        if (mediaControllerFuture != null) return
+    private suspend fun awaitController(): MediaController? {
+        mediaController?.takeIf { it.isConnected }?.let { return it }
         val appContext = context.applicationContext
-        val sessionToken = SessionToken(
-            appContext,
-            ComponentName(appContext, PodcastPlaybackService::class.java),
-        )
-        mediaControllerFuture = runSuspendCatching {
-            MediaController.Builder(appContext, sessionToken).buildAsync()
-        }.getOrNull()
+        val future = mediaControllerFuture ?: run {
+            val sessionToken = SessionToken(
+                appContext,
+                ComponentName(appContext, PodcastPlaybackService::class.java),
+            )
+            MediaController.Builder(appContext, sessionToken)
+                .setListener(controllerListener)
+                .buildAsync()
+                .also { mediaControllerFuture = it }
+        }
+        val connected = runSuspendCatching { future.await() }.getOrNull()
+        if (connected == null || !connected.isConnected) {
+            releaseControllerFuture()
+            return null
+        }
+        if (mediaController !== connected) {
+            mediaController?.removeListener(playerEventListener)
+            connected.addListener(playerEventListener)
+            mediaController = connected
+        }
+        return connected
+    }
+
+    private fun handleControllerDisconnected(controller: MediaController) {
+        if (mediaController === controller) {
+            controller.removeListener(playerEventListener)
+            mediaController = null
+        }
+        releaseControllerFuture()
+        stopProgressTicker()
+        _snapshot.update { current ->
+            if (current.status == PlaybackStatus.Playing || current.status == PlaybackStatus.Buffering) {
+                current.copy(status = PlaybackStatus.Paused)
+            } else {
+                current
+            }
+        }
+    }
+
+    private fun releaseControllerFuture() {
+        mediaControllerFuture?.let(MediaController::releaseFuture)
+        mediaControllerFuture = null
     }
 
     private fun persistLastPlayedEpisodeId(episodeId: String?) {
         scope.launch {
-            try {
-                settingsRepository.setLastPlayedEpisodeId(episodeId)
-            } catch (ce: CancellationException) {
-                throw ce
-            } catch (_: Throwable) {
-            }
+            val _ = runSuspendCatching { settingsRepository.setLastPlayedEpisodeId(episodeId) }
         }
     }
 
     private suspend fun restoreLastPlayedEpisode() {
         if (_snapshot.value.currentEpisode != null) return
-        val restored = try {
+        val restored = runSuspendCatching {
             val savedId = settingsRepository.getLastPlayedEpisodeId()
             val byId = savedId?.let { episodeRepository.observeEpisode(it).firstOrNull() }
             byId ?: episodeRepository.observeAllEpisodes().firstOrNull()
                 ?.firstOrNull { it.positionMs > 0L && !it.isPlayed }
-        } catch (ce: CancellationException) {
-            throw ce
-        } catch (_: Throwable) {
-            null
-        } ?: return
+        }.getOrNull() ?: return
 
         if (_snapshot.value.currentEpisode != null) return
         val position = if (restored.isPlayed) 0L else restored.positionMs.coerceAtLeast(0L)
@@ -321,9 +399,6 @@ class Media3PodcastPlaybackController(
                 durationMs = duration,
             )
         }
-        exoPlayer.setMediaItem(buildMediaItem(restored), position)
-        exoPlayer.playWhenReady = false
-        exoPlayer.prepare()
     }
 
     private inline fun runOnMain(crossinline block: () -> Unit) {
@@ -349,49 +424,25 @@ class Media3PodcastPlaybackController(
             .build()
     }
 
-    private fun resolveResumePositionMs(episode: Episode, introSkipSeconds: Int): Long {
-        if (!episode.isPlayed && episode.positionMs > 0L) {
-            return episode.positionMs
-        }
-        if (episode.positionMs == 0L && introSkipSeconds > 0) {
-            val introSkipMs = introSkipSeconds * 1_000L
-            return if (episode.durationMs > 0L) {
-                introSkipMs.coerceAtMost((episode.durationMs - 1_000L).coerceAtLeast(0L))
-            } else {
-                introSkipMs
-            }
-        }
-        return 0L
+    private fun applyPlaybackSpeed(controller: MediaController, speed: Float) {
+        controller.playbackParameters = PlaybackParameters(speed)
     }
 
-    private fun applyPlaybackSpeed(speed: Float) {
-        exoPlayer.playbackParameters = PlaybackParameters(speed)
-        _snapshot.update { it.copy(playbackSpeed = speed) }
+    private fun applyTrimSilence(controller: MediaController, enabled: Boolean) {
+        sendBooleanCommand(controller, PlaybackSessionCommands.COMMAND_SET_TRIM_SILENCE, enabled)
     }
 
-    private fun applyTrimSilence(enabled: Boolean) {
-        exoPlayer.skipSilenceEnabled = enabled
-        _snapshot.update { it.copy(trimSilenceEnabled = enabled) }
+    private fun applyVoiceBoost(controller: MediaController, enabled: Boolean) {
+        sendBooleanCommand(controller, PlaybackSessionCommands.COMMAND_SET_VOICE_BOOST, enabled)
     }
 
-    private fun applyVoiceBoost(enabled: Boolean) {
-        _snapshot.update { it.copy(voiceBoostEnabled = enabled) }
-        val _ = runSuspendCatching {
-            val sessionId = exoPlayer.audioSessionId
-            if (sessionId != C.AUDIO_SESSION_ID_UNSET && sessionId > 0) {
-                if (loudnessEnhancer != null && loudnessEnhancerSessionId != sessionId) {
-                    val _ = runSuspendCatching { loudnessEnhancer?.release() }
-                    loudnessEnhancer = null
-                    loudnessEnhancerSessionId = C.AUDIO_SESSION_ID_UNSET
-                }
-                val enhancer = loudnessEnhancer ?: LoudnessEnhancer(sessionId).also {
-                    loudnessEnhancer = it
-                    loudnessEnhancerSessionId = sessionId
-                }
-                enhancer.setTargetGain(if (enabled) VOICE_BOOST_GAIN_MB else 0)
-                enhancer.enabled = enabled
-            }
-        }
+    private fun sendBooleanCommand(
+        controller: MediaController,
+        command: SessionCommand,
+        enabled: Boolean,
+    ) {
+        val args = Bundle().apply { putBoolean(PlaybackSessionCommands.EXTRA_ENABLED, enabled) }
+        controller.sendCustomCommand(command, args)
     }
 
     private fun resolveMediaUri(episode: Episode): Uri {
@@ -405,19 +456,8 @@ class Media3PodcastPlaybackController(
         return episode.audioUrl.toUri()
     }
 
-    private fun shouldTriggerOutroSkip(
-        positionMs: Long,
-        durationMs: Long,
-        episodeId: String?,
-    ): Boolean {
-        if (!exoPlayer.isPlaying || activeOutroSkipSeconds <= 0) return false
-        if (durationMs <= 0L || outroSkipTriggeredEpisodeId == episodeId) return false
-        val outroThresholdMs = durationMs - activeOutroSkipSeconds * 1_000L
-        return outroThresholdMs > 0L && positionMs >= outroThresholdMs
-    }
-
     private fun currentDurationMs(): Long {
-        val playerDuration = exoPlayer.duration
+        val playerDuration = mediaController?.duration ?: C.TIME_UNSET
         return if (playerDuration != C.TIME_UNSET && playerDuration > 0L) {
             playerDuration
         } else {
@@ -429,33 +469,43 @@ class Media3PodcastPlaybackController(
         if (progressTickerJob?.isActive == true) return
         progressTickerJob = scope.launch {
             var elapsedSincePersistMs = 0L
-            while (isActive) {
-                val position = exoPlayer.currentPosition.coerceAtLeast(0L)
-                val duration = currentDurationMs()
-                _snapshot.update { current ->
-                    current.copy(
-                        positionMs = position,
-                        durationMs = duration,
-                    )
-                }
-
-                val currentEpisodeId = _snapshot.value.currentEpisode?.id
-                if (shouldTriggerOutroSkip(position, duration, currentEpisodeId)) {
-                    outroSkipTriggeredEpisodeId = currentEpisodeId
-                    exoPlayer.pause()
-                    handleEpisodeEnded()
-                    break
-                }
-
-                if (exoPlayer.isPlaying) {
-                    elapsedSincePersistMs += PROGRESS_TICK_MS
-                    if (elapsedSincePersistMs >= PERSIST_INTERVAL_MS && position != lastPersistedPositionMs) {
-                        elapsedSincePersistMs = 0L
-                        persistProgressNow(isPlayed = false, explicitPositionMs = position)
+            var keepTicking = true
+            while (isActive && keepTicking) {
+                val controller = mediaController?.takeIf { it.isPlaying }
+                if (controller == null) {
+                    keepTicking = false
+                } else {
+                    val position = controller.currentPosition.coerceAtLeast(0L)
+                    val duration = currentDurationMs()
+                    _snapshot.update { current ->
+                        current.copy(positionMs = position, durationMs = duration)
+                    }
+                    val currentEpisodeId = _snapshot.value.currentEpisode?.id
+                    if (
+                        shouldTriggerOutroSkip(
+                            isPlaying = controller.isPlaying,
+                            activeOutroSkipSeconds = activeOutroSkipSeconds,
+                            positionMs = position,
+                            durationMs = duration,
+                            episodeId = currentEpisodeId,
+                            triggeredEpisodeId = outroSkipTriggeredEpisodeId,
+                        )
+                    ) {
+                        outroSkipTriggeredEpisodeId = currentEpisodeId
+                        controller.pause()
+                        handleEpisodeEnded()
+                        keepTicking = false
+                    } else {
+                        elapsedSincePersistMs += PROGRESS_TICK_MS
+                        if (elapsedSincePersistMs >= PERSIST_INTERVAL_MS && position != lastPersistedPositionMs) {
+                            elapsedSincePersistMs = 0L
+                            persistProgressNow(isPlayed = false, explicitPositionMs = position)
+                        }
+                        delay(PROGRESS_TICK_MS)
                     }
                 }
-                delay(PROGRESS_TICK_MS)
             }
+            progressTickerJob = null
         }
     }
 
@@ -466,7 +516,8 @@ class Media3PodcastPlaybackController(
 
     private fun persistProgressNow(isPlayed: Boolean, explicitPositionMs: Long? = null) {
         val episode = _snapshot.value.currentEpisode ?: return
-        val position = (explicitPositionMs ?: exoPlayer.currentPosition).coerceAtLeast(0L)
+        val position = (explicitPositionMs ?: mediaController?.currentPosition ?: _snapshot.value.positionMs)
+            .coerceAtLeast(0L)
         lastPersistedPositionMs = position
         scope.launch {
             val _ = runSuspendCatching {
@@ -507,25 +558,23 @@ class Media3PodcastPlaybackController(
 
     private fun isCurrentEpisodeEnding(): Boolean {
         val currentId = _snapshot.value.currentEpisode?.id
-        return exoPlayer.playbackState == Player.STATE_ENDED ||
+        return mediaController?.playbackState == Player.STATE_ENDED ||
             (currentId != null && (outroSkipTriggeredEpisodeId == currentId || handledEndedEpisodeId == currentId))
     }
 
     private inner class PlayerEventListener : Player.Listener {
         override fun onPlaybackStateChanged(playbackState: Int) {
+            val isPlaying = mediaController?.isPlaying == true
             val status = when (playbackState) {
                 Player.STATE_IDLE -> PlaybackStatus.Idle
                 Player.STATE_BUFFERING -> PlaybackStatus.Buffering
-                Player.STATE_READY -> if (exoPlayer.playWhenReady) PlaybackStatus.Playing else PlaybackStatus.Paused
+                Player.STATE_READY -> if (isPlaying) PlaybackStatus.Playing else PlaybackStatus.Paused
                 Player.STATE_ENDED -> PlaybackStatus.Ended
                 else -> PlaybackStatus.Idle
             }
             val duration = currentDurationMs()
             _snapshot.update { it.copy(status = status, durationMs = duration) }
 
-            if (playbackState == Player.STATE_READY && _snapshot.value.voiceBoostEnabled) {
-                applyVoiceBoost(true)
-            }
             if (playbackState == Player.STATE_IDLE) {
                 stopProgressTicker()
             }
@@ -535,7 +584,7 @@ class Media3PodcastPlaybackController(
         }
 
         override fun onIsPlayingChanged(isPlaying: Boolean) {
-            if (exoPlayer.playbackState == Player.STATE_READY && !isCurrentEpisodeEnding()) {
+            if (mediaController?.playbackState == Player.STATE_READY && !isCurrentEpisodeEnding()) {
                 _snapshot.update {
                     it.copy(status = if (isPlaying) PlaybackStatus.Playing else PlaybackStatus.Paused)
                 }
@@ -557,6 +606,27 @@ class Media3PodcastPlaybackController(
     private companion object {
         const val PROGRESS_TICK_MS = 500L
         const val PERSIST_INTERVAL_MS = 5_000L
-        const val VOICE_BOOST_GAIN_MB = 450
+        const val SLEEP_TIMER_TICK_MS = 1_000L
     }
+}
+
+private suspend fun <T> ListenableFuture<T>.await(): T = suspendCancellableCoroutine { continuation ->
+    addListener(
+        {
+            if (isCancelled) {
+                continuation.cancel()
+            } else {
+                val result = runSuspendCatching { get() }
+                result.fold(
+                    onSuccess = { value ->
+                        if (continuation.isActive) continuation.resume(value)
+                    },
+                    onFailure = { throwable ->
+                        if (continuation.isActive) continuation.resumeWithException(throwable)
+                    },
+                )
+            }
+        },
+        MoreExecutors.directExecutor(),
+    )
 }

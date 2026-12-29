@@ -10,6 +10,7 @@ import com.brink.podcast.data.source.local.PodcastEntity
 import com.brink.podcast.data.source.local.QueueDao
 import com.brink.podcast.data.source.local.QueueItemEntity
 import com.brink.podcast.model.AppScope
+import com.brink.podcast.model.stablePodcastId
 import com.brink.podcast.model.Chapter
 import com.brink.podcast.model.Episode
 import com.brink.podcast.model.Podcast
@@ -24,7 +25,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import java.util.UUID
 
 @SingleIn(AppScope::class)
 @Inject
@@ -213,8 +213,7 @@ class SampleSeedData(
         )
     }
 
-    private fun stableId(seed: String): String =
-        UUID.nameUUIDFromBytes(seed.toByteArray(Charsets.UTF_8)).toString()
+    private fun stableId(seed: String): String = stablePodcastId(seed)
 
     private companion object {
         val KEY_SAMPLE_DATA_SEEDED = booleanPreferencesKey("sample_data_seeded")

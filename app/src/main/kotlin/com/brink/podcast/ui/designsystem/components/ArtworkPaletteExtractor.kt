@@ -26,7 +26,7 @@ import coil3.request.SuccessResult
 import coil3.request.allowHardware
 import coil3.toBitmap
 import com.brink.podcast.ui.designsystem.theme.LocalBrinkColors
-import kotlinx.coroutines.CancellationException
+import com.brink.podcast.model.runSuspendCatching
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -357,19 +357,19 @@ private suspend fun loadAndCachePalette(
         ArtworkPaletteCache.get(cleanedUrl)?.let { return it }
     }
     val extracted = withContext(ioDispatcher) {
-        runCatching {
+        runSuspendCatching {
             val loader = SingletonImageLoader.get(context)
             val request = ImageRequest.Builder(context)
                 .data(cleanedUrl)
                 .size(SAMPLE_SIZE_PX)
                 .allowHardware(false)
                 .build()
-            val result = loader.execute(request) as? SuccessResult ?: return@runCatching null
+            val result = loader.execute(request) as? SuccessResult ?: return@runSuspendCatching null
             val bitmap = result.image.toBitmap()
             withContext(defaultDispatcher) {
                 extractArtworkCanvasPalette(bitmap)
             }
-        }.onFailure { if (it is CancellationException) throw it }.getOrNull()
+        }.getOrNull()
     }
     if (extracted != null) {
         ArtworkPaletteCache.put(cleanedUrl, extracted)

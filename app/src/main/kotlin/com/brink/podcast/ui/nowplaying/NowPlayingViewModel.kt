@@ -2,6 +2,7 @@ package com.brink.podcast.ui.nowplaying
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.brink.podcast.data.repository.DefaultDispatcher
 import com.brink.podcast.data.repository.EpisodeRepository
 import com.brink.podcast.data.repository.QueueRepository
 import com.brink.podcast.data.repository.SettingsRepository
@@ -17,6 +18,7 @@ import dev.zacsweers.metro.ContributesIntoMap
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metrox.viewmodel.ViewModelKey
 import java.util.concurrent.ConcurrentHashMap
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -28,6 +30,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -75,6 +78,7 @@ class NowPlayingViewModel(
     private val episodeRepository: EpisodeRepository,
     private val queueRepository: QueueRepository,
     settingsRepository: SettingsRepository,
+    @DefaultDispatcher defaultDispatcher: CoroutineDispatcher,
 ) : ViewModel() {
 
     private val stageMode = MutableStateFlow(NowPlayingStageMode.Artwork)
@@ -171,7 +175,9 @@ class NowPlayingViewModel(
             skipBackwardSeconds = settings.skipBackwardSeconds,
             skipForwardSeconds = settings.skipForwardSeconds,
         )
-    }.stateIn(
+    }
+        .flowOn(defaultDispatcher)
+        .stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000),
         initialValue = NowPlayingUiState(snapshot = playbackController.snapshot.value),

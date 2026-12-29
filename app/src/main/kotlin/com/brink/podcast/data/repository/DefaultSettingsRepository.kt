@@ -3,6 +3,7 @@ package com.brink.podcast.data.repository
 import android.app.Application
 import android.content.Context
 import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
@@ -73,65 +74,41 @@ class DefaultSettingsRepository(
         glassinessPreview.value = glassiness?.coerceIn(0.0f, 1.0f)
     }
 
-    override suspend fun setGlassiness(value: Float) = withContext(ioDispatcher) {
-        dataStore.edit { prefs ->
-            prefs[KEY_LIQUID_GLASS_LEVEL] = value.coerceIn(0.0f, 1.0f)
-        }
+    override suspend fun setGlassiness(value: Float) {
+        editPrefs { prefs -> prefs[KEY_LIQUID_GLASS_LEVEL] = value.coerceIn(0.0f, 1.0f) }
         glassinessPreview.value = null
-        Unit
     }
 
-    override suspend fun setThemeMode(mode: ThemeMode) = withContext(ioDispatcher) {
-        dataStore.edit { prefs ->
-            prefs[KEY_THEME_MODE] = mode.name
-        }
-        Unit
-    }
+    override suspend fun setThemeMode(mode: ThemeMode) =
+        editPrefs { prefs -> prefs[KEY_THEME_MODE] = mode.name }
 
-    override suspend fun setDefaultPlaybackSpeed(speed: Float) = withContext(ioDispatcher) {
-        dataStore.edit { prefs ->
-            prefs[KEY_DEFAULT_PLAYBACK_SPEED] = speed.coerceIn(0.5f, 3.0f)
-        }
-        Unit
-    }
+    override suspend fun setDefaultPlaybackSpeed(speed: Float) =
+        editPrefs { prefs -> prefs[KEY_DEFAULT_PLAYBACK_SPEED] = speed.coerceIn(0.5f, 3.0f) }
 
     override suspend fun setSkipIntervals(backwardSeconds: Int, forwardSeconds: Int) =
-        withContext(ioDispatcher) {
-            dataStore.edit { prefs ->
-                prefs[KEY_SKIP_BACKWARD_SECONDS] = backwardSeconds.coerceIn(5, 120)
-                prefs[KEY_SKIP_FORWARD_SECONDS] = forwardSeconds.coerceIn(5, 120)
-            }
-            Unit
+        editPrefs { prefs ->
+            prefs[KEY_SKIP_BACKWARD_SECONDS] = backwardSeconds.coerceIn(5, 120)
+            prefs[KEY_SKIP_FORWARD_SECONDS] = forwardSeconds.coerceIn(5, 120)
         }
 
-    override suspend fun setTrimSilence(enabled: Boolean) = withContext(ioDispatcher) {
-        dataStore.edit { prefs ->
-            prefs[KEY_TRIM_SILENCE] = enabled
-        }
-        Unit
-    }
+    override suspend fun setTrimSilence(enabled: Boolean) =
+        editPrefs { prefs -> prefs[KEY_TRIM_SILENCE] = enabled }
 
-    override suspend fun setVoiceBoost(enabled: Boolean) = withContext(ioDispatcher) {
-        dataStore.edit { prefs ->
-            prefs[KEY_VOICE_BOOST] = enabled
-        }
-        Unit
-    }
+    override suspend fun setVoiceBoost(enabled: Boolean) =
+        editPrefs { prefs -> prefs[KEY_VOICE_BOOST] = enabled }
 
     override suspend fun getLastPlayedEpisodeId(): String? = withContext(ioDispatcher) {
         dataStore.data.firstOrNull()?.get(KEY_LAST_PLAYED_EPISODE_ID)
     }
 
-    override suspend fun setLastPlayedEpisodeId(episodeId: String?) = withContext(ioDispatcher) {
-        dataStore.edit { prefs ->
+    override suspend fun setLastPlayedEpisodeId(episodeId: String?) =
+        editPrefs { prefs ->
             if (episodeId.isNullOrBlank()) {
                 prefs.remove(KEY_LAST_PLAYED_EPISODE_ID)
             } else {
                 prefs[KEY_LAST_PLAYED_EPISODE_ID] = episodeId
             }
         }
-        Unit
-    }
 
     override fun observeRecentSearches(): Flow<List<String>> =
         dataStore.data
@@ -139,9 +116,9 @@ class DefaultSettingsRepository(
             .distinctUntilChanged()
             .flowOn(ioDispatcher)
 
-    override suspend fun addRecentSearch(query: String) = withContext(ioDispatcher) {
-        val cleaned = sanitizeRecentSearchQuery(query) ?: return@withContext
-        dataStore.edit { prefs ->
+    override suspend fun addRecentSearch(query: String) {
+        val cleaned = sanitizeRecentSearchQuery(query) ?: return
+        editPrefs { prefs ->
             val current = decodeRecentSearches(prefs[KEY_RECENT_SEARCHES])
             val updated = buildList {
                 add(cleaned)
@@ -153,13 +130,12 @@ class DefaultSettingsRepository(
             }
             prefs[KEY_RECENT_SEARCHES] = encodeRecentSearches(updated)
         }
-        Unit
     }
 
-    override suspend fun removeRecentSearch(query: String) = withContext(ioDispatcher) {
+    override suspend fun removeRecentSearch(query: String) {
         val target = query.trim()
-        if (target.isEmpty()) return@withContext
-        dataStore.edit { prefs ->
+        if (target.isEmpty()) return
+        editPrefs { prefs ->
             val updated = decodeRecentSearches(prefs[KEY_RECENT_SEARCHES])
                 .filterNot { it.equals(target, ignoreCase = true) }
             if (updated.isEmpty()) {
@@ -168,14 +144,15 @@ class DefaultSettingsRepository(
                 prefs[KEY_RECENT_SEARCHES] = encodeRecentSearches(updated)
             }
         }
-        Unit
     }
 
-    override suspend fun clearRecentSearches() = withContext(ioDispatcher) {
-        dataStore.edit { prefs ->
-            prefs.remove(KEY_RECENT_SEARCHES)
+    override suspend fun clearRecentSearches() =
+        editPrefs { prefs -> prefs.remove(KEY_RECENT_SEARCHES) }
+
+    private suspend fun editPrefs(transform: (MutablePreferences) -> Unit) {
+        withContext(ioDispatcher) {
+            dataStore.edit(transform)
         }
-        Unit
     }
 
     companion object {

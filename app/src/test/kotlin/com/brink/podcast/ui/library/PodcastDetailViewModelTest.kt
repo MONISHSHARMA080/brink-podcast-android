@@ -347,7 +347,6 @@ private class FakeQueueRepository : QueueRepository {
 
     override suspend fun enqueueLast(episodeId: String) = Unit
     override suspend fun removeFromQueue(episodeId: String) = Unit
-    override suspend fun moveQueueItem(fromIndex: Int, toIndex: Int) = Unit
     override suspend fun clearQueue() = Unit
 }
 

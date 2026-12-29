@@ -66,7 +66,6 @@ interface QueueRepository {
     suspend fun enqueueNext(episodeId: String)
     suspend fun enqueueLast(episodeId: String)
     suspend fun removeFromQueue(episodeId: String)
-    suspend fun moveQueueItem(fromIndex: Int, toIndex: Int)
     suspend fun clearQueue()
 }
 
