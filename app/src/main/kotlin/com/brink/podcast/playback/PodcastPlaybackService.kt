@@ -3,6 +3,8 @@ package com.brink.podcast.playback
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.media.audiofx.LoudnessEnhancer
+import android.os.Bundle
 import androidx.annotation.OptIn
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
@@ -27,15 +29,24 @@ import androidx.media3.extractor.ts.AdtsExtractor
 import androidx.media3.extractor.wav.WavExtractor
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
+import androidx.media3.session.SessionCommand
+import androidx.media3.session.SessionResult
 import com.brink.podcast.MainActivity
+import com.brink.podcast.model.runSuspendCatching
+import com.google.common.util.concurrent.Futures
+import com.google.common.util.concurrent.ListenableFuture
 
-internal object PlaybackPlayerBridge {
-    @Volatile
-    var sharedPlayer: ExoPlayer? = null
+internal object PlaybackSessionCommands {
+    const val ACTION_SET_TRIM_SILENCE = "com.brink.podcast.playback.SET_TRIM_SILENCE"
+    const val ACTION_SET_VOICE_BOOST = "com.brink.podcast.playback.SET_VOICE_BOOST"
+    const val EXTRA_ENABLED = "enabled"
+
+    val COMMAND_SET_TRIM_SILENCE = SessionCommand(ACTION_SET_TRIM_SILENCE, Bundle.EMPTY)
+    val COMMAND_SET_VOICE_BOOST = SessionCommand(ACTION_SET_VOICE_BOOST, Bundle.EMPTY)
 }
 
 @OptIn(UnstableApi::class)
-internal fun createAudioOnlyRenderersFactory(context: Context): RenderersFactory =
+private fun createAudioOnlyRenderersFactory(context: Context): RenderersFactory =
     RenderersFactory { handler, _, audioListener, _, _ ->
         arrayOf<Renderer>(
             MediaCodecAudioRenderer(
@@ -48,7 +59,7 @@ internal fun createAudioOnlyRenderersFactory(context: Context): RenderersFactory
     }
 
 @OptIn(UnstableApi::class)
-internal fun createAudioOnlyMediaSourceFactory(context: Context): MediaSource.Factory =
+private fun createAudioOnlyMediaSourceFactory(context: Context): MediaSource.Factory =
     ProgressiveMediaSource.Factory(
         DefaultDataSource.Factory(context),
         ExtractorsFactory {
@@ -73,12 +84,68 @@ internal fun createAudioOnlyMediaSourceFactory(context: Context): MediaSource.Fa
 @OptIn(UnstableApi::class)
 class PodcastPlaybackService : MediaSessionService() {
 
+    private var exoPlayer: ExoPlayer? = null
     private var mediaSession: MediaSession? = null
-    private var ownedFallbackPlayer: ExoPlayer? = null
+    internal val activeMediaSession: MediaSession? get() = mediaSession
+    private var loudnessEnhancer: LoudnessEnhancer? = null
+    private var loudnessEnhancerSessionId: Int = C.AUDIO_SESSION_ID_UNSET
+    private var voiceBoostEnabled: Boolean = false
+
+    private val audioEffectListener = object : Player.Listener {
+        override fun onAudioSessionIdChanged(audioSessionId: Int) {
+            if (voiceBoostEnabled) {
+                applyVoiceBoost(enabled = true, explicitSessionId = audioSessionId)
+            }
+        }
+
+        override fun onPlaybackStateChanged(playbackState: Int) {
+            if (playbackState == Player.STATE_READY && voiceBoostEnabled) {
+                applyVoiceBoost(enabled = true)
+            }
+        }
+    }
+
+    private val sessionCallback = object : MediaSession.Callback {
+        override fun onConnect(
+            session: MediaSession,
+            controller: MediaSession.ControllerInfo,
+        ): MediaSession.ConnectionResult {
+            val sessionCommands = MediaSession.ConnectionResult.DEFAULT_SESSION_COMMANDS
+                .buildUpon()
+                .add(PlaybackSessionCommands.COMMAND_SET_TRIM_SILENCE)
+                .add(PlaybackSessionCommands.COMMAND_SET_VOICE_BOOST)
+                .build()
+            return MediaSession.ConnectionResult.accept(
+                sessionCommands,
+                MediaSession.ConnectionResult.DEFAULT_PLAYER_COMMANDS,
+            )
+        }
+
+        override fun onCustomCommand(
+            session: MediaSession,
+            controller: MediaSession.ControllerInfo,
+            customCommand: SessionCommand,
+            args: Bundle,
+        ): ListenableFuture<SessionResult> {
+            val enabled = args.getBoolean(PlaybackSessionCommands.EXTRA_ENABLED, false)
+            return when (customCommand.customAction) {
+                PlaybackSessionCommands.ACTION_SET_TRIM_SILENCE -> {
+                    exoPlayer?.skipSilenceEnabled = enabled
+                    Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
+                }
+                PlaybackSessionCommands.ACTION_SET_VOICE_BOOST -> {
+                    voiceBoostEnabled = enabled
+                    applyVoiceBoost(enabled = enabled)
+                    Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
+                }
+                else -> super.onCustomCommand(session, controller, customCommand, args)
+            }
+        }
+    }
 
     override fun onCreate() {
         super.onCreate()
-        val player: Player = PlaybackPlayerBridge.sharedPlayer ?: ExoPlayer.Builder(
+        val player = ExoPlayer.Builder(
             this,
             createAudioOnlyRenderersFactory(applicationContext),
             createAudioOnlyMediaSourceFactory(applicationContext),
@@ -91,8 +158,12 @@ class PodcastPlaybackService : MediaSessionService() {
                 true,
             )
             .setHandleAudioBecomingNoisy(true)
+            .setWakeMode(C.WAKE_MODE_NETWORK)
             .build()
-            .also { ownedFallbackPlayer = it }
+            .also { createdPlayer ->
+                createdPlayer.addListener(audioEffectListener)
+                exoPlayer = createdPlayer
+            }
 
         val launchIntent = Intent(this, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
@@ -106,26 +177,57 @@ class PodcastPlaybackService : MediaSessionService() {
 
         mediaSession = MediaSession.Builder(this, player)
             .setSessionActivity(sessionActivityPendingIntent)
+            .setCallback(sessionCallback)
             .build()
     }
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = mediaSession
 
     override fun onTaskRemoved(rootIntent: Intent?) {
-        val player = mediaSession?.player
-        val isActivelyPlaying = player != null &&
-            player.playWhenReady &&
-            player.playbackState != Player.STATE_ENDED
-        if (!isActivelyPlaying) {
-            stopSelf()
+        mediaSession?.player?.let { player ->
+            player.pause()
+            player.stop()
+            player.clearMediaItems()
         }
+        pauseAllPlayersAndStopSelf()
     }
 
     override fun onDestroy() {
-        mediaSession?.release()
+        releaseLoudnessEnhancer()
+        exoPlayer?.removeListener(audioEffectListener)
+        mediaSession?.let { session ->
+            session.player.release()
+            session.release()
+        }
         mediaSession = null
-        ownedFallbackPlayer?.release()
-        ownedFallbackPlayer = null
+        exoPlayer = null
         super.onDestroy()
+    }
+
+    private fun applyVoiceBoost(enabled: Boolean, explicitSessionId: Int? = null) {
+        val player = exoPlayer ?: return
+        val sessionId = explicitSessionId ?: player.audioSessionId
+        if (sessionId == C.AUDIO_SESSION_ID_UNSET || sessionId <= 0) return
+        val _ = runSuspendCatching {
+            if (loudnessEnhancer != null && loudnessEnhancerSessionId != sessionId) {
+                releaseLoudnessEnhancer()
+            }
+            val enhancer = loudnessEnhancer ?: LoudnessEnhancer(sessionId).also {
+                loudnessEnhancer = it
+                loudnessEnhancerSessionId = sessionId
+            }
+            enhancer.setTargetGain(if (enabled) VOICE_BOOST_GAIN_MB else 0)
+            enhancer.enabled = enabled
+        }
+    }
+
+    private fun releaseLoudnessEnhancer() {
+        val _ = runSuspendCatching { loudnessEnhancer?.release() }
+        loudnessEnhancer = null
+        loudnessEnhancerSessionId = C.AUDIO_SESSION_ID_UNSET
+    }
+
+    private companion object {
+        const val VOICE_BOOST_GAIN_MB = 450
     }
 }
