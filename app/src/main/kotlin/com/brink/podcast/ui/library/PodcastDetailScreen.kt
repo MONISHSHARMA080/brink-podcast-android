@@ -233,7 +233,7 @@ fun PodcastDetailScreen(
 
         if (showBackdropStage) {
             LiquidSheetScrim(
-                alpha = motion.scrimAlpha,
+                alphaProvider = { motion.scrimAlpha },
                 dismissible = showOverlay,
                 onDismiss = { showSettingsSheet = false },
             )
