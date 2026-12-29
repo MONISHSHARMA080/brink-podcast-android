@@ -149,11 +149,11 @@ fun LiquidGlassSurface(
     val hoistedHighlight = remember(tokens.highlightWidth, tokens.highlightAlpha) {
         Highlight(
             width = tokens.highlightWidth,
-            blurRadius = 0.20.dp,
+            blurRadius = 0.16.dp,
             alpha = tokens.highlightAlpha,
             style = HighlightStyle.Default(
                 angle = 45f,
-                falloff = 2.0f,
+                falloff = 2.2f,
             ),
         )
     }

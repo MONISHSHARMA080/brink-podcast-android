@@ -127,15 +127,20 @@ class EpisodeMenuAndHeroVisualTest {
         settleAsyncArtwork()
 
         if (shouldRecordReviewSnapshots()) {
+            captureReviewImage("review_morph_00_closed.png")
             composeRule.mainClock.autoAdvance = false
             composeRule.onNodeWithContentDescription("More episode options").performClick()
-            composeRule.mainClock.advanceTimeBy(48L)
-            captureReviewImage("review_menu_morph_t15.png", popupOverlay = true)
-            composeRule.mainClock.advanceTimeBy(96L)
-            captureReviewImage("review_menu_morph_t50.png", popupOverlay = true)
+            listOf(32L, 32L, 32L, 48L, 48L, 64L, 96L).forEachIndexed { idx, stepMs ->
+                composeRule.mainClock.advanceTimeBy(stepMs)
+                val frameNum = idx + 1
+                captureReviewImage("review_morph_0${frameNum}.png")
+                if (frameNum == 2) captureReviewImage("review_menu_morph_t15.png")
+                if (frameNum == 4) captureReviewImage("review_menu_morph_t50.png")
+            }
             composeRule.mainClock.autoAdvance = true
             composeRule.waitForIdle()
-            captureReviewImage("review_episode_detail_menu_open.png", popupOverlay = true)
+            captureReviewImage("review_morph_08_open.png")
+            captureReviewImage("review_episode_detail_menu_open.png")
         } else {
             composeRule.onNodeWithContentDescription("More episode options").performClick()
             composeRule.waitForIdle()
