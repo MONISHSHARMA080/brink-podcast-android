@@ -7,31 +7,29 @@ import com.brink.podcast.data.source.local.EpisodeDao
 import com.brink.podcast.data.source.local.EpisodeEntity
 import com.brink.podcast.data.source.local.PodcastDao
 import com.brink.podcast.data.source.local.PodcastEntity
+import com.brink.podcast.data.source.network.PodcastNetworkDataSource
 import com.brink.podcast.model.AppScope
 import com.brink.podcast.model.Bookmark
 import com.brink.podcast.model.Episode
 import com.brink.podcast.model.runSuspendCatching
-import com.brink.podcast.data.source.network.PodcastNetworkDataSource
 import dev.zacsweers.metro.ContributesBinding
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
+import java.io.File
+import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeoutOrNull
-import java.io.File
-import java.util.UUID
-import java.util.concurrent.ConcurrentHashMap
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.currentCoroutineContext
 
 @SingleIn(AppScope::class)
 @ContributesBinding(AppScope::class)
@@ -117,17 +115,14 @@ class DefaultEpisodeRepository(
                         episodeId = episodeId,
                         localFilePath = destination.absolutePath,
                     )
-                    withTimeoutOrNull(DOWNLOAD_COMMIT_SYNC_TIMEOUT_MS) {
-                        episodeDao.observeEpisode(episodeId).first { !it?.localFilePath.isNullOrBlank() }
-                    }
                     destination.absolutePath
                 }
             }
         } finally {
-            if (currentJob != null) {
-                activeDownloadJobs.remove(episodeId, currentJob)
+            val removedOwnedJob = currentJob == null || activeDownloadJobs.remove(episodeId, currentJob)
+            if (removedOwnedJob) {
+                _downloadingEpisodeIds.update { it - episodeId }
             }
-            _downloadingEpisodeIds.update { it - episodeId }
         }
     }
 
@@ -209,9 +204,5 @@ class DefaultEpisodeRepository(
 
     override suspend fun deleteBookmark(bookmarkId: String) = withContext(ioDispatcher) {
         bookmarkDao.deleteBookmark(bookmarkId)
-    }
-
-    private companion object {
-        const val DOWNLOAD_COMMIT_SYNC_TIMEOUT_MS = 250L
     }
 }

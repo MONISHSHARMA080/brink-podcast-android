@@ -129,9 +129,6 @@ interface QueueDao {
     @Upsert
     suspend fun upsertQueueItems(items: List<QueueItemEntity>)
 
-    @Query("DELETE FROM queue_items WHERE episodeId = :episodeId")
-    suspend fun deleteByEpisodeId(episodeId: String)
-
     @Query("DELETE FROM queue_items")
     suspend fun clearQueue()
 
@@ -172,8 +169,15 @@ interface PlaylistDao {
     @Query("SELECT * FROM playlists ORDER BY createdEpochMs DESC")
     fun observePlaylists(): Flow<List<PlaylistEntity>>
 
-    @Query("SELECT * FROM playlist_episodes ORDER BY position ASC, addedEpochMs ASC")
-    fun observeAllPlaylistEpisodes(): Flow<List<PlaylistEpisodeEntity>>
+    @Query(
+        """
+        SELECT pe.playlistId, e.artworkUrl, e.podcastArtworkUrl
+        FROM playlist_episodes pe
+        INNER JOIN episodes e ON e.id = pe.episodeId
+        ORDER BY pe.position ASC, pe.addedEpochMs ASC
+        """
+    )
+    fun observePlaylistEpisodeArtworks(): Flow<List<PlaylistEpisodeArtworkRow>>
 
     @Query(
         """

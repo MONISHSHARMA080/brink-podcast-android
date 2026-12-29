@@ -62,18 +62,6 @@ class DefaultQueueRepository(
         }
     }
 
-    override suspend fun moveQueueItem(fromIndex: Int, toIndex: Int) = withContext(ioDispatcher) {
-        mutex.withLock {
-            val current = queueDao.getQueueItems().map { it.episodeId }.toMutableList()
-            if (fromIndex !in current.indices || toIndex !in current.indices || fromIndex == toIndex) {
-                return@withLock
-            }
-            val item = current.removeAt(fromIndex)
-            current.add(toIndex, item)
-            queueDao.replaceQueue(current.toQueueEntities())
-        }
-    }
-
     override suspend fun clearQueue() = withContext(ioDispatcher) {
         mutex.withLock {
             queueDao.clearQueue()

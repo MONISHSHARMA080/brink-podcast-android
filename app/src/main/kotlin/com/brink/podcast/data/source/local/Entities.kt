@@ -218,16 +218,6 @@ data class BookmarkEntity(
         createdEpochMs = createdEpochMs,
     )
 
-    companion object {
-        fun fromDomain(bookmark: Bookmark): BookmarkEntity = BookmarkEntity(
-            id = bookmark.id,
-            episodeId = bookmark.episodeId,
-            positionMs = bookmark.positionMs,
-            title = bookmark.title,
-            note = bookmark.note,
-            createdEpochMs = bookmark.createdEpochMs,
-        )
-    }
 }
 
 @Entity(tableName = "playlists")
@@ -264,4 +254,10 @@ data class PlaylistEpisodeEntity(
     val episodeId: String,
     val addedEpochMs: Long = 0L,
     val position: Int = 0,
+)
+
+data class PlaylistEpisodeArtworkRow(
+    val playlistId: String,
+    val artworkUrl: String,
+    val podcastArtworkUrl: String,
 )

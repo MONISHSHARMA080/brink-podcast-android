@@ -9,11 +9,8 @@ import io.ktor.client.HttpClient
 import io.ktor.client.engine.okhttp.OkHttp
 import io.ktor.client.plugins.DefaultRequest
 import io.ktor.client.plugins.HttpTimeout
-import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.client.request.header
-import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
-import io.ktor.serialization.kotlinx.json.json
 import kotlinx.serialization.json.Json
 
 internal val NetworkJson: Json = Json {
@@ -33,10 +30,6 @@ object NetworkProviders {
     fun provideHttpClient(): HttpClient = HttpClient(OkHttp) {
         install(DefaultRequest) {
             header(HttpHeaders.UserAgent, DEFAULT_USER_AGENT)
-        }
-        install(ContentNegotiation) {
-            json(NetworkJson)
-            json(NetworkJson, contentType = ContentType.Text.JavaScript)
         }
         install(HttpTimeout) {
             requestTimeoutMillis = 45_000L
