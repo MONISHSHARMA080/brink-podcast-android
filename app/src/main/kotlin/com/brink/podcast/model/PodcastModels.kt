@@ -190,6 +190,7 @@ data class UserSettings(
     val skipForwardSeconds: Int = 30,
     val trimSilence: Boolean = false,
     val voiceBoost: Boolean = false,
+    val hasCompletedOnboarding: Boolean = false,
 ) {
     companion object {
         const val DEFAULT_GLASSINESS = 0.65f

@@ -24,6 +24,7 @@ import com.brink.podcast.ui.BrinkAppShell
 import com.brink.podcast.ui.designsystem.theme.BrinkTheme
 import com.brink.podcast.ui.designsystem.theme.DarkBrinkColors
 import com.brink.podcast.ui.designsystem.theme.LightBrinkColors
+import com.brink.podcast.ui.onboarding.OnboardingFlowScreen
 import dev.zacsweers.metrox.viewmodel.LocalMetroViewModelFactory
 
 class MainActivity : ComponentActivity() {
@@ -40,9 +41,10 @@ class MainActivity : ComponentActivity() {
         val appGraph = (application as BrinkPodcastApplication).appGraph
 
         setContent {
-            val settings by appGraph.settingsRepository
+            val loadedSettings by appGraph.settingsRepository
                 .observeSettings()
-                .collectAsStateWithLifecycle(initialValue = UserSettings())
+                .collectAsStateWithLifecycle(initialValue = null)
+            val settings = loadedSettings ?: UserSettings()
 
             val systemInDark = isSystemInDarkTheme()
             val isDark = when (settings.themeMode) {
@@ -73,11 +75,15 @@ class MainActivity : ComponentActivity() {
                     themeMode = settings.themeMode,
                     glassiness = settings.glassiness,
                 ) {
-                    BrinkAppShell(
-                        playbackController = appGraph.playbackController,
-                        skipBackwardSeconds = settings.skipBackwardSeconds,
-                        skipForwardSeconds = settings.skipForwardSeconds,
-                    )
+                    if (loadedSettings != null && !settings.hasCompletedOnboarding) {
+                        OnboardingFlowScreen(onFinished = {})
+                    } else if (loadedSettings != null) {
+                        BrinkAppShell(
+                            playbackController = appGraph.playbackController,
+                            skipBackwardSeconds = settings.skipBackwardSeconds,
+                            skipForwardSeconds = settings.skipForwardSeconds,
+                        )
+                    }
                 }
             }
         }
