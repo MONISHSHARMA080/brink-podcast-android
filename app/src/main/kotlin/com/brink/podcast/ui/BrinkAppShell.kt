@@ -69,6 +69,7 @@ import com.brink.podcast.ui.designsystem.liquid.LiquidGlassTokens
 import com.brink.podcast.ui.designsystem.liquid.LiquidTabItem
 import com.brink.podcast.ui.designsystem.liquid.NowPlayingEnterTransition
 import com.brink.podcast.ui.designsystem.liquid.NowPlayingExitTransition
+import com.brink.podcast.ui.designsystem.liquid.LiquidGlassMenuHost
 import com.brink.podcast.ui.designsystem.theme.LocalBrinkColors
 import com.brink.podcast.ui.designsystem.theme.LocalLiquidGlassLevel
 import com.brink.podcast.ui.home.ContinueListeningScreen
@@ -235,7 +236,8 @@ fun BrinkAppShell(
             .fillMaxSize()
             .background(colors.bgCanvas),
     ) {
-        Box(
+        LiquidGlassMenuHost(
+            backdrop = contentBackdrop.takeIf { dockVisibleOrTransitioning && !screenModalOverlayVisible },
             modifier = Modifier
                 .fillMaxSize()
                 .nestedScroll(dockNestedScrollController),
