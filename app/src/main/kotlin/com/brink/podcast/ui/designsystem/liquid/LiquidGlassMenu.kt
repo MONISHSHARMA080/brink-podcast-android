@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material3.Icon
@@ -45,7 +46,6 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlurEffect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.TileMode
@@ -61,6 +61,7 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -93,6 +94,7 @@ import com.kyant.backdrop.shadow.Shadow as BackdropShadow
 import kotlin.math.abs
 import kotlin.math.min
 import kotlin.math.round
+import kotlin.math.roundToInt
 
 private val MENU_SCREEN_EDGE_MARGIN = 16.dp
 private val MENU_TRIGGER_GAP = 14.dp
@@ -136,28 +138,6 @@ private data class MorphSurfaceStyle(
     val outerHairline: Color,
     val shadowBaseAlpha: Float,
 )
-
-private class MorphPlatterShape(
-    private val frameProvider: (Float, Float) -> MorphSurfaceFrame,
-) : Shape {
-    override fun createOutline(
-        size: Size,
-        layoutDirection: LayoutDirection,
-        density: Density,
-    ): Outline {
-        val frame = frameProvider(size.width, size.height)
-        val radius = CornerRadius(frame.cornerRadiusPx, frame.cornerRadiusPx)
-        return Outline.Rounded(
-            RoundRect(
-                left = frame.left,
-                top = frame.top,
-                right = frame.left + frame.width,
-                bottom = frame.top + frame.height,
-                cornerRadius = radius,
-            ),
-        )
-    }
-}
 
 @Composable
 fun Modifier.brinkPressScale(
@@ -312,7 +292,10 @@ fun LiquidGlassDropdownMenu(
     if (overlayHost != null) {
         Box(
             modifier = Modifier.onGloballyPositioned { coords ->
-                val nextBounds = coords.parentLayoutCoordinates?.boundsInRoot()
+                if (!coords.isAttached) return@onGloballyPositioned
+                val nextBounds = coords.parentLayoutCoordinates
+                    ?.takeIf { it.isAttached }
+                    ?.boundsInRoot()
                     ?: coords.boundsInRoot()
                 if (nextBounds != anchorBoundsInRoot) {
                     anchorBoundsInRoot = nextBounds
@@ -338,19 +321,21 @@ fun LiquidGlassDropdownMenu(
                         dismissOnClickOutside = properties.dismissOnClickOutside,
                         onDismissRequest = { latestOnDismiss() },
                         overlayContent = { hostCoords, hostSize, backdrop ->
-                            HostedLiquidGlassMenuOverlay(
-                                expandedState = expandedState,
-                                anchorBoundsInHost = anchorBoundsInRoot.toHostIntRect(hostCoords),
-                                hostSize = hostSize,
-                                contentOffset = latestOffset,
-                                density = density,
-                                layoutDirection = layoutDirection,
-                                backdrop = backdrop,
-                                triggerIcon = latestTriggerIcon,
-                                triggerIconSize = latestTriggerIconSize,
-                                modifier = latestModifier,
-                                content = latestContent,
-                            )
+                            if (!anchorBoundsInRoot.isEmpty) {
+                                HostedLiquidGlassMenuOverlay(
+                                    expandedState = expandedState,
+                                    anchorBoundsInHost = anchorBoundsInRoot.toHostIntRect(hostCoords),
+                                    hostSize = hostSize,
+                                    contentOffset = latestOffset,
+                                    density = density,
+                                    layoutDirection = layoutDirection,
+                                    backdrop = backdrop,
+                                    triggerIcon = latestTriggerIcon,
+                                    triggerIconSize = latestTriggerIconSize,
+                                    modifier = latestModifier,
+                                    content = latestContent,
+                                )
+                            }
                         },
                     ),
                 )
@@ -429,6 +414,7 @@ private fun HostedLiquidGlassMenuOverlay(
         modifier = modifier
             .offset { menuOffset }
             .onGloballyPositioned { coords ->
+                if (!coords.isAttached) return@onGloballyPositioned
                 if (hostSize.width > 0 && hostSize.height > 0) {
                     val computed = positionProvider.calculatePosition(
                         anchorBounds = anchorBoundsInHost,
@@ -517,8 +503,8 @@ private fun computeMorphSurfaceFrame(
     val baseW = lerp(anchorW, fullWidth, sizeT).coerceIn(anchorW, fullWidth) + overshootW
     val baseH = lerp(anchorH, fullHeight, sizeT).coerceIn(anchorH, fullHeight) + overshootH
 
-    val curW = baseW * (1f - blurProgress * LIQUID_SQUASH_X)
-    val curH = baseH * (1f + blurProgress * LIQUID_STRETCH_Y)
+    val curW = (baseW * (1f - blurProgress * LIQUID_SQUASH_X)).coerceAtLeast(1f)
+    val curH = (baseH * (1f + blurProgress * LIQUID_STRETCH_Y)).coerceAtLeast(1f)
 
     val startCenterX = anchorX + anchorW / 2f
     val startCenterY = anchorY + anchorH / 2f
@@ -673,9 +659,13 @@ private fun DrawScope.drawMorphGlassPlatter(
     )
 }
 
+internal fun createMorphBackdropShape(cornerRadiusPx: Float): Shape =
+    RoundedCornerShape(cornerRadiusPx.coerceAtLeast(0f))
+
 @Composable
 private fun LiquidGlassMorphSurface(
     frameProvider: (Float, Float) -> MorphSurfaceFrame,
+    fullSizeProvider: () -> IntSize,
     backdrop: Backdrop?,
     modifier: Modifier = Modifier,
 ) {
@@ -685,7 +675,6 @@ private fun LiquidGlassMorphSurface(
         LiquidGlassTokens.isShaderActive(style.glassiness)
 
     if (useShader) {
-        val morphShape = remember(frameProvider) { MorphPlatterShape(frameProvider) }
         val g = style.glassiness
         val tokens = remember(g, style.isDark) { LiquidGlassTokens.from(g, style.isDark) }
         val menuBlur = (18f * g).dp
@@ -715,37 +704,63 @@ private fun LiquidGlassMorphSurface(
                 alpha = tokens.innerShadowAlpha,
             )
         }
-        Box(
-            modifier = modifier.drawBackdrop(
-                backdrop = backdrop,
-                shape = { morphShape },
-                effects = {
-                    if (tokens.vibrancyEnabled) {
-                        vibrancy()
-                    }
-                    if (menuBlur > 0.dp) {
-                        blur(menuBlur.toPx())
-                    }
-                    if (refractionHeight > 0.dp && refractionAmount > 0.dp) {
-                        lens(
-                            refractionHeight = refractionHeight.toPx(),
-                            refractionAmount = refractionAmount.toPx(),
-                            depthEffect = true,
-                            chromaticAberration = tokens.chromaticAberration,
+        val currentFrame: () -> MorphSurfaceFrame = {
+            val full = fullSizeProvider()
+            frameProvider(
+                full.width.coerceAtLeast(1).toFloat(),
+                full.height.coerceAtLeast(1).toFloat(),
+            )
+        }
+        Box(modifier = modifier) {
+            Box(
+                modifier = Modifier
+                    .layout { measurable, constraints ->
+                        val fullW = constraints.maxWidth.coerceAtLeast(1).toFloat()
+                        val fullH = constraints.maxHeight.coerceAtLeast(1).toFloat()
+                        val frame = frameProvider(fullW, fullH)
+                        val placeable = measurable.measure(
+                            Constraints.fixed(
+                                width = frame.width.roundToInt().coerceAtLeast(1),
+                                height = frame.height.roundToInt().coerceAtLeast(1),
+                            ),
                         )
+                        layout(constraints.maxWidth, constraints.maxHeight) {
+                            placeable.place(frame.left.roundToInt(), frame.top.roundToInt())
+                        }
                     }
-                },
-                highlight = { highlight },
-                shadow = { dropShadow },
-                innerShadow = { innerShadow },
-                onDrawSurface = {
-                    val frame = frameProvider(size.width, size.height)
-                    val frostAlpha = lerp(0.14f, style.shaderBodyFill.alpha, frame.progress)
-                    drawRect(style.shaderBodyFill.copy(alpha = frostAlpha))
-                    drawRect(style.luminousVeil)
-                },
-            ),
-        )
+                    .drawBackdrop(
+                        backdrop = backdrop,
+                        shape = { createMorphBackdropShape(currentFrame().cornerRadiusPx) },
+                        effects = {
+                            if (tokens.vibrancyEnabled) {
+                                vibrancy()
+                            }
+                            if (menuBlur > 0.dp) {
+                                blur(menuBlur.toPx())
+                            }
+                            val maxRefraction = (min(size.width, size.height) * 0.48f).coerceAtLeast(0f)
+                            val clampedHeight = min(refractionHeight.toPx(), maxRefraction)
+                            val clampedAmount = min(refractionAmount.toPx(), maxRefraction)
+                            if (clampedHeight > 0f && clampedAmount > 0f) {
+                                lens(
+                                    refractionHeight = clampedHeight,
+                                    refractionAmount = clampedAmount,
+                                    depthEffect = true,
+                                    chromaticAberration = tokens.chromaticAberration,
+                                )
+                            }
+                        },
+                        highlight = { highlight },
+                        shadow = { dropShadow },
+                        innerShadow = { innerShadow },
+                        onDrawSurface = {
+                            val frostAlpha = lerp(0.14f, style.shaderBodyFill.alpha, currentFrame().progress)
+                            drawRect(style.shaderBodyFill.copy(alpha = frostAlpha))
+                            drawRect(style.luminousVeil)
+                        },
+                    ),
+            )
+        }
     } else {
         val shadowPaint = remember { FrameworkPaint(FrameworkPaint.ANTI_ALIAS_FLAG) }
         val lastShadowBlurPx = remember { floatArrayOf(-1f) }
@@ -832,7 +847,8 @@ private fun LiquidGlassMorphMenuContent(
     val travelArcPullPx = with(density) { MENU_TRAVEL_ARC_PULL.toPx() }
     val anchorW = anchorGeometry.anchorSizePx.width.coerceAtLeast(1)
     val anchorH = anchorGeometry.anchorSizePx.height.coerceAtLeast(1)
-    val fullSizeState = remember { mutableStateOf(IntSize(anchorW, anchorH)) }
+    val fullSizeRef = remember { intArrayOf(anchorW, anchorH) }
+    val fullSizeProvider = remember { { IntSize(fullSizeRef[0], fullSizeRef[1]) } }
 
     val frameProvider = remember(anchorGeometry, progressState, expandedRadiusPx, travelArcPullPx) {
         { fullW: Float, fullH: Float ->
@@ -852,7 +868,11 @@ private fun LiquidGlassMorphMenuContent(
             alpha = if (anchorGeometry.resolved) 1f else 0f
         },
         content = {
-            LiquidGlassMorphSurface(frameProvider = frameProvider, backdrop = backdrop)
+            LiquidGlassMorphSurface(
+                frameProvider = frameProvider,
+                fullSizeProvider = fullSizeProvider,
+                backdrop = backdrop,
+            )
             LiquidGlassMorphTriggerGlyph(
                 anchorGeometry = anchorGeometry,
                 anchorWidth = anchorW,
@@ -860,7 +880,7 @@ private fun LiquidGlassMorphMenuContent(
                 maxGlyphBlurPx = maxGlyphBlurPx,
                 triggerIcon = triggerIcon,
                 triggerIconSize = triggerIconSize,
-                fullSizeProvider = { fullSizeState.value },
+                fullSizeProvider = fullSizeProvider,
                 frameProvider = frameProvider,
             )
             Column(
@@ -914,10 +934,8 @@ private fun LiquidGlassMorphMenuContent(
         val menuPlaceable = measurables[2].measure(constraints.copy(minWidth = 0, minHeight = 0))
         val fullW = menuPlaceable.width.coerceAtLeast(anchorW)
         val fullH = menuPlaceable.height.coerceAtLeast(anchorH)
-        val resolvedSize = IntSize(fullW, fullH)
-        if (fullSizeState.value != resolvedSize) {
-            fullSizeState.value = resolvedSize
-        }
+        fullSizeRef[0] = fullW
+        fullSizeRef[1] = fullH
         val surfacePlaceable = measurables[0].measure(Constraints.fixed(fullW, fullH))
         val glyphPlaceable = measurables[1].measure(Constraints.fixed(anchorW, anchorH))
         layout(fullW + hBleedPx * 2, fullH + vBleedPx * 2) {
