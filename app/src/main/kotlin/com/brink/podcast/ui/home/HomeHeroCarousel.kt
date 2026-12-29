@@ -5,7 +5,6 @@ import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -88,7 +87,9 @@ import com.brink.podcast.ui.designsystem.liquid.HeroStageBottomCornerRadius
 import com.brink.podcast.ui.designsystem.liquid.HeroStageOverlayEnter
 import com.brink.podcast.ui.designsystem.liquid.HeroStageOverlayExit
 import com.brink.podcast.ui.designsystem.liquid.heroEpisodeTitleStyle
+import com.brink.podcast.ui.designsystem.liquid.LiquidGlassCanvasCircleButton
 import com.brink.podcast.ui.designsystem.liquid.LiquidGlassDropdownMenu
+import com.brink.podcast.ui.designsystem.liquid.canvasLayerBackdrop
 import com.brink.podcast.ui.designsystem.liquid.liquidMenuTriggerMorph
 import com.brink.podcast.ui.designsystem.liquid.optionalAnimateEnterExit
 import com.brink.podcast.ui.designsystem.liquid.optionalRenderInSharedOverlay
@@ -96,7 +97,10 @@ import com.brink.podcast.ui.designsystem.liquid.optionalSharedBounds
 import com.brink.podcast.ui.designsystem.liquid.optionalSharedElement
 import com.brink.podcast.ui.designsystem.liquid.rememberHeroContainerOverlayClip
 import com.brink.podcast.ui.designsystem.theme.BrinkLightCanvasInk
+import com.brink.podcast.ui.designsystem.theme.LocalLiquidGlassLevel
 import com.brink.podcast.ui.designsystem.theme.tabularTextStyle
+import com.kyant.backdrop.Backdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import kotlin.math.abs
 
 private const val HERO_LOOP_MULTIPLIER = 400
@@ -331,6 +335,8 @@ private fun AppleTvHeroPage(
         episodeTitle = episode.title,
     )
     val isLightBottom = palette.isLightBottomEdge
+    val glassiness = LocalLiquidGlassLevel.current.coerceIn(0f, 1f)
+    val heroBackdrop = rememberLayerBackdrop()
     val density = LocalDensity.current
     val containerSize = LocalWindowInfo.current.containerSize
     val windowWidth = with(density) { containerSize.width.toDp() }
@@ -426,44 +432,50 @@ private fun AppleTvHeroPage(
                 }
             },
     ) {
-        SeamlessArtworkBackdropCanvas(
-            palette = palette,
-            artworkTop = artworkTop,
-            artworkSize = artworkSize,
-            fadeBottomToDeep = false,
-            modifier = Modifier.fillMaxSize(),
-        )
-
         Box(
             modifier = Modifier
-                .padding(top = artworkTop)
-                .size(artworkSize)
-                .align(Alignment.TopCenter)
-                .then(artworkSharedModifier)
-                .graphicsLayer {
-                    val offset = pageOffsetProvider()
-                    val absOffset = abs(offset)
-                    val scale = 1f + (ARTWORK_PARALLAX_FACTOR * absOffset)
-                    scaleX = scale
-                    scaleY = scale
-                    translationX = offset * size.width * ARTWORK_PARALLAX_FACTOR
-                },
-            contentAlignment = Alignment.Center,
+                .fillMaxSize()
+                .canvasLayerBackdrop(heroBackdrop, glassiness),
         ) {
-            val artworkShapeModifier = if (isFullBleedWidth) {
-                Modifier.seamlessArtworkVerticalFeather(enabled = true)
-            } else {
-                Modifier.clip(RoundedCornerShape(20.dp))
-            }
-            ArtworkImage(
-                url = episode.effectiveArtworkUrl,
-                seedId = episode.podcastId,
-                podcastTitle = episode.podcastTitle,
-                contentDescription = episode.title,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .then(artworkShapeModifier),
+            SeamlessArtworkBackdropCanvas(
+                palette = palette,
+                artworkTop = artworkTop,
+                artworkSize = artworkSize,
+                fadeBottomToDeep = false,
+                modifier = Modifier.fillMaxSize(),
             )
+
+            Box(
+                modifier = Modifier
+                    .padding(top = artworkTop)
+                    .size(artworkSize)
+                    .align(Alignment.TopCenter)
+                    .then(artworkSharedModifier)
+                    .graphicsLayer {
+                        val offset = pageOffsetProvider()
+                        val absOffset = abs(offset)
+                        val scale = 1f + (ARTWORK_PARALLAX_FACTOR * absOffset)
+                        scaleX = scale
+                        scaleY = scale
+                        translationX = offset * size.width * ARTWORK_PARALLAX_FACTOR
+                    },
+                contentAlignment = Alignment.Center,
+            ) {
+                val artworkShapeModifier = if (isFullBleedWidth) {
+                    Modifier.seamlessArtworkVerticalFeather(enabled = true)
+                } else {
+                    Modifier.clip(RoundedCornerShape(20.dp))
+                }
+                ArtworkImage(
+                    url = episode.effectiveArtworkUrl,
+                    seedId = episode.podcastId,
+                    podcastTitle = episode.podcastTitle,
+                    contentDescription = episode.title,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .then(artworkShapeModifier),
+                )
+            }
         }
 
         Box(
@@ -476,6 +488,7 @@ private fun AppleTvHeroPage(
                 episode = episode,
                 isBookmarked = isBookmarked,
                 isLightBottom = isLightBottom,
+                backdrop = heroBackdrop,
                 pageOffsetProvider = pageOffsetProvider,
                 onOpenEpisode = onOpenEpisode,
                 onOpenPodcast = onOpenPodcast,
@@ -497,6 +510,7 @@ private fun AppleTvHeroMetadataOverlay(
     episode: Episode,
     isBookmarked: Boolean,
     isLightBottom: Boolean,
+    backdrop: Backdrop,
     pageOffsetProvider: () -> Float,
     onOpenEpisode: () -> Unit,
     onOpenPodcast: () -> Unit,
@@ -573,6 +587,7 @@ private fun AppleTvHeroMetadataOverlay(
             playLabel = playLabel,
             isBookmarked = isBookmarked,
             isLightBottom = isLightBottom,
+            backdrop = backdrop,
             onPlay = onPlay,
             onOpenEpisode = onOpenEpisode,
             onEnqueueNext = onEnqueueNext,
@@ -588,6 +603,7 @@ private fun AppleTvHeroActionRow(
     playLabel: String,
     isBookmarked: Boolean,
     isLightBottom: Boolean,
+    backdrop: Backdrop,
     onPlay: () -> Unit,
     onOpenEpisode: () -> Unit,
     onEnqueueNext: () -> Unit,
@@ -599,16 +615,6 @@ private fun AppleTvHeroActionRow(
     val playContainer = if (isLightBottom) BrinkLightCanvasInk else Color.White
     val playContent = if (isLightBottom) Color.White else BrinkLightCanvasInk
     val actionInk = if (isLightBottom) BrinkLightCanvasInk else Color.White
-    val actionContainer = if (isLightBottom) {
-        BrinkLightCanvasInk.copy(alpha = 0.14f)
-    } else {
-        Color.Black.copy(alpha = 0.28f)
-    }
-    val actionBorder = if (isLightBottom) {
-        BrinkLightCanvasInk.copy(alpha = 0.20f)
-    } else {
-        Color.White.copy(alpha = 0.28f)
-    }
 
     Row(
         modifier = modifier,
@@ -655,23 +661,17 @@ private fun AppleTvHeroActionRow(
         }
 
         Box {
-            Box(
-                modifier = Modifier
-                    .liquidMenuTriggerMorph(expanded = showMenu)
-                    .size(46.dp)
-                    .clip(CircleShape)
-                    .background(actionContainer)
-                    .border(0.75.dp, actionBorder, CircleShape)
-                    .clickable { showMenu = true },
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.MoreHoriz,
-                    contentDescription = "Episode actions",
-                    tint = actionInk,
-                    modifier = Modifier.size(22.dp),
-                )
-            }
+            LiquidGlassCanvasCircleButton(
+                backdrop = backdrop,
+                icon = Icons.Rounded.MoreHoriz,
+                contentDescription = "Episode actions",
+                isLightCanvas = isLightBottom,
+                onClick = { showMenu = true },
+                tint = actionInk,
+                size = 46.dp,
+                iconSize = 22.dp,
+                modifier = Modifier.liquidMenuTriggerMorph(expanded = showMenu),
+            )
 
             LiquidGlassDropdownMenu(
                 expanded = showMenu,
