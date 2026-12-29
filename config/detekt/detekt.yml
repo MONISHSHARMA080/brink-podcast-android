@@ -94,7 +94,7 @@ Compose:
     active: true
   CompositionLocalAllowlist:
     active: true
-    allowedCompositionLocals: LocalBrinkColors,LocalIsDarkTheme,LocalLiquidGlassLevel
+    allowedCompositionLocals: LocalBrinkColors,LocalIsDarkTheme,LocalLiquidGlassLevel,LocalLiquidGlassMenuHost
   LambdaParameterInRestartableEffect:
     active: true
   ModifierClickableOrder:

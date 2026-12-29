@@ -46,7 +46,8 @@ class LiquidGlassTokensTest {
 
         assertTrue(tinted.bodyFill.alpha > clear.bodyFill.alpha)
         assertTrue(clear.bodyFill.alpha > max.bodyFill.alpha)
-        assertTrue(clear.blurRadius in 6.dp..18.dp)
+        assertTrue(clear.bodyFill.alpha < 0.28f)
+        assertTrue(clear.blurRadius in 4.dp..18.dp)
         assertTrue(max.refractionHeight <= 18.dp)
         assertTrue(max.refractionAmount <= 32.dp)
         assertFalse(tinted.chromaticAberration)
