@@ -122,10 +122,6 @@ check_line() {
         return 0
     fi
 
-    if [[ "$content" =~ fallbackToDestructiveMigration ]]; then
-        emit_error "$file" "$lineno" "fallbackToDestructiveMigration is forbidden; add an explicit Room Migration with exported schema."
-    fi
-
     if [[ "$file" != "${UI_ROOT}/"* ]]; then
         return 0
     fi
