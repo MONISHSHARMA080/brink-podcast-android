@@ -61,8 +61,7 @@ class DefaultSettingsRepository(
                         .coerceIn(5, 120),
                     trimSilence = prefs[KEY_TRIM_SILENCE] ?: false,
                     voiceBoost = prefs[KEY_VOICE_BOOST] ?: false,
-                    hasCompletedOnboarding = prefs[KEY_ONBOARDING_COMPLETED]
-                        ?: (prefs[KEY_SAMPLE_DATA_SEEDED] == true || prefs.asMap().isNotEmpty()),
+                    hasCompletedOnboarding = prefs[KEY_ONBOARDING_COMPLETED] ?: false,
                 )
             },
             glassinessPreview,

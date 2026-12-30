@@ -23,6 +23,17 @@ android {
         targetSdk = 36
         versionCode = 48
         versionName = "1.0.1"
+
+        val posthogApiKey = providers.gradleProperty("POSTHOG_API_KEY").orNull
+            ?: providers.environmentVariable("POSTHOG_API_KEY").orNull
+            ?: ""
+        val posthogHost = providers.gradleProperty("POSTHOG_HOST").orNull
+            ?: providers.environmentVariable("POSTHOG_HOST").orNull
+            ?: "https://us.i.posthog.com"
+        val escapedKey = posthogApiKey.replace("\\", "\\\\").replace("\"", "\\\"")
+        val escapedHost = posthogHost.replace("\\", "\\\\").replace("\"", "\\\"")
+        buildConfigField("String", "POSTHOG_API_KEY", "\"$escapedKey\"")
+        buildConfigField("String", "POSTHOG_HOST", "\"$escapedHost\"")
     }
 
     androidResources {
@@ -89,6 +100,7 @@ android {
 
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 
     testOptions {
@@ -217,6 +229,7 @@ dependencies {
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.kotlinx.coroutines.core)
     implementation(libs.kotlinx.coroutines.android)
+    implementation(libs.posthog.android)
 
     testImplementation(libs.junit)
     testImplementation(platform(libs.androidx.compose.bom))

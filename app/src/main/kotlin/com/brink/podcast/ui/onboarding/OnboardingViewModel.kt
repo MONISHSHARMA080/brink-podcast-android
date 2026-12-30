@@ -4,6 +4,8 @@ import android.app.Application
 import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.brink.podcast.analytics.OnboardingAnalytics
+import com.brink.podcast.analytics.OnboardingExperimentAssignment
 import com.brink.podcast.data.repository.IoDispatcher
 import com.brink.podcast.data.repository.PodcastRepository
 import com.brink.podcast.data.repository.SettingsRepository
@@ -38,6 +40,7 @@ enum class OnboardingStep {
 data class OnboardingUiState(
     val step: OnboardingStep = OnboardingStep.Welcome,
     val topics: List<OnboardingTopic> = OnboardingCatalog.baseTopics,
+    val topicsVariantAssignment: OnboardingExperimentAssignment = OnboardingExperimentAssignment(),
     val selectedTopicIds: Set<String> = emptySet(),
     val expandedTopicId: String? = null,
     val selectedShows: List<OnboardingShow> = emptyList(),
@@ -57,16 +60,31 @@ class OnboardingViewModel(
     private val application: Application,
     private val podcastRepository: PodcastRepository,
     private val settingsRepository: SettingsRepository,
+    private val onboardingAnalytics: OnboardingAnalytics,
     @IoDispatcher private val ioDispatcher: CoroutineDispatcher,
 ) : ViewModel() {
 
-    private val _uiState = MutableStateFlow(OnboardingUiState())
+    private val _uiState = MutableStateFlow(
+        OnboardingUiState(
+            topicsVariantAssignment = onboardingAnalytics.resolveTopicsVariant(),
+        ),
+    )
     val uiState: StateFlow<OnboardingUiState> = _uiState.asStateFlow()
 
     private var searchJob: Job? = null
+    private var topicsVariantLocked = false
+    private var topicsOutcomeRecorded = false
 
     init {
         loadLocalizedCatalog()
+        onboardingAnalytics.registerFeatureFlagsListener {
+            viewModelScope.launch {
+                if (!topicsVariantLocked && _uiState.value.step == OnboardingStep.Welcome) {
+                    val resolved = onboardingAnalytics.resolveTopicsVariant(emitFlagCalled = false)
+                    _uiState.update { it.copy(topicsVariantAssignment = resolved) }
+                }
+            }
+        }
     }
 
     private fun loadLocalizedCatalog() {
@@ -91,14 +109,26 @@ class OnboardingViewModel(
             } else {
                 async { fetchChartsOrEmpty("us") }
             }
-            localDeferred.await() to (globalDeferred?.await() ?: emptyList())
+            localDeferred.await() to globalDeferred?.await().orEmpty()
         }
 
     private suspend fun fetchChartsOrEmpty(countryCode: String): List<ChartPodcast> =
         podcastRepository.fetchTopPodcasts(countryCode, limit = 50).getOrDefault(emptyList())
 
     fun onContinueFromWelcome() {
-        _uiState.update { it.copy(step = OnboardingStep.Topics, statusMessage = null) }
+        val assignment = if (!topicsVariantLocked) {
+            topicsVariantLocked = true
+            onboardingAnalytics.resolveTopicsVariant(emitFlagCalled = true)
+        } else {
+            _uiState.value.topicsVariantAssignment
+        }
+        _uiState.update {
+            it.copy(
+                step = OnboardingStep.Topics,
+                topicsVariantAssignment = assignment,
+                statusMessage = null,
+            )
+        }
     }
 
     fun onBack() {
@@ -125,13 +155,20 @@ class OnboardingViewModel(
         }
     }
 
-    fun onContinueFromTopics() {
-        _uiState.update {
-            it.copy(step = OnboardingStep.PickShows, expandedTopicId = null, statusMessage = null)
-        }
-    }
+    fun onContinueFromTopics() = completeTopicsStep(OUTCOME_CONTINUE)
 
-    fun onSkipToPickShows() {
+    fun onSkipToPickShows() = completeTopicsStep(OUTCOME_SKIP)
+
+    private fun completeTopicsStep(action: String) {
+        val state = _uiState.value
+        if (!topicsOutcomeRecorded) {
+            topicsOutcomeRecorded = true
+            onboardingAnalytics.recordTopicsOutcome(
+                assignment = state.topicsVariantAssignment,
+                action = action,
+                selectedTopicIds = state.selectedTopicIds,
+            )
+        }
         _uiState.update {
             it.copy(step = OnboardingStep.PickShows, expandedTopicId = null, statusMessage = null)
         }
@@ -144,9 +181,9 @@ class OnboardingViewModel(
     fun onToggleShow(show: OnboardingShow) {
         _uiState.update { state ->
             val key = show.selectionKey
-            val exists = state.selectedShows.any { it.selectionKey == key }
-            val updated = if (exists) {
-                state.selectedShows.filterNot { it.selectionKey == key }
+            val index = state.selectedShows.indexOfFirst { it.selectionKey == key }
+            val updated = if (index >= 0) {
+                state.selectedShows.toMutableList().apply { removeAt(index) }
             } else {
                 state.selectedShows + show
             }
@@ -183,8 +220,8 @@ class OnboardingViewModel(
                     _uiState.update { it.copy(searchResults = results, isSearching = false) }
                 }
                 .onFailure {
-                    _uiState.update {
-                        it.copy(
+                    _uiState.update { state ->
+                        state.copy(
                             searchResults = emptyList(),
                             isSearching = false,
                             statusMessage = "Could not search podcasts right now.",
@@ -222,7 +259,6 @@ class OnboardingViewModel(
             onSkipAll()
             return
         }
-        _uiState.update { it.copy(step = OnboardingStep.SettingUp, statusMessage = null) }
         viewModelScope.launch {
             val resolvedUrls = resolveFeedUrls(selected)
             subscribeFeedsAndFinish(resolvedUrls)
@@ -278,5 +314,10 @@ class OnboardingViewModel(
         feedUrls.map { url -> async { podcastRepository.subscribeByFeedUrl(url) } }
             .awaitAll()
             .any { it.isSuccess }
+    }
+
+    private companion object {
+        const val OUTCOME_CONTINUE = "continue"
+        const val OUTCOME_SKIP = "skip"
     }
 }

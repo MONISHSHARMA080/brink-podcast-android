@@ -3,15 +3,12 @@ package com.brink.podcast.ui.onboarding
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -29,6 +26,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
@@ -40,22 +40,22 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -67,216 +67,6 @@ import com.brink.podcast.ui.designsystem.theme.LocalIsDarkTheme
 import com.kyant.backdrop.Backdrop
 import kotlin.math.cos
 import kotlin.math.sin
-
-@Composable
-internal fun LiftedGlassTopicTile(
-    topic: OnboardingTopic,
-    selected: Boolean,
-    dimmed: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val colors = LocalBrinkColors.current
-    val interactionSource = remember { MutableInteractionSource() }
-    val scale by animateFloatAsState(
-        targetValue = if (selected) 1.035f else 1f,
-        animationSpec = spring(dampingRatio = 0.78f, stiffness = 420f),
-        label = "topicScale",
-    )
-    val fanBoost by animateFloatAsState(
-        targetValue = if (selected) 3f else 0f,
-        animationSpec = spring(dampingRatio = 0.8f, stiffness = 360f),
-        label = "topicFanBoost",
-    )
-    val contentAlpha by animateFloatAsState(
-        targetValue = if (dimmed) 0.56f else 1f,
-        animationSpec = tween(220),
-        label = "topicAlpha",
-    )
-
-    Column(
-        modifier = modifier
-            .graphicsLayer {
-                scaleX = scale
-                scaleY = scale
-            }
-            .alpha(contentAlpha)
-            .clickable(
-                interactionSource = interactionSource,
-                indication = null,
-                onClick = onClick,
-            )
-            .padding(vertical = 6.dp, horizontal = 4.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        FiveCoverGlassStack(
-            shows = topic.shows,
-            selected = selected,
-            fanBoostDeg = fanBoost,
-        )
-        Column(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(2.dp),
-        ) {
-            Text(
-                text = topic.title,
-                style = TextStyle(
-                    fontSize = 17.sp,
-                    lineHeight = 21.sp,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = (-0.2).sp,
-                ),
-                color = colors.textPrimary,
-                textAlign = TextAlign.Center,
-                maxLines = 1,
-            )
-            Text(
-                text = topic.subtitle,
-                style = TextStyle(fontSize = 12.sp, lineHeight = 15.sp),
-                color = colors.textSecondary,
-                textAlign = TextAlign.Center,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-    }
-}
-
-@Composable
-private fun FiveCoverGlassStack(
-    shows: List<OnboardingShow>,
-    selected: Boolean,
-    fanBoostDeg: Float,
-) {
-    val density = LocalDensity.current
-    val isDark = LocalIsDarkTheme.current
-    val rimColor = if (isDark) Color.White.copy(alpha = 0.16f) else Color.White.copy(alpha = 0.92f)
-
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(132.dp),
-        contentAlignment = Alignment.BottomCenter,
-    ) {
-        if (shows.size >= 5) {
-            LeaningArtworkTile(
-                show = shows[3],
-                size = 66.dp,
-                cornerRadius = 13.dp,
-                elevation = 4.dp,
-                dimAlpha = 0.22f,
-                rimColor = rimColor,
-                modifier = Modifier.graphicsLayer {
-                    transformOrigin = TransformOrigin(0.5f, 1f)
-                    rotationZ = -(22f + fanBoostDeg)
-                    translationX = with(density) { (-38).dp.toPx() }
-                    translationY = with(density) { (-10).dp.toPx() }
-                },
-            )
-            LeaningArtworkTile(
-                show = shows[4],
-                size = 66.dp,
-                cornerRadius = 13.dp,
-                elevation = 4.dp,
-                dimAlpha = 0.22f,
-                rimColor = rimColor,
-                modifier = Modifier.graphicsLayer {
-                    transformOrigin = TransformOrigin(0.5f, 1f)
-                    rotationZ = 22f + fanBoostDeg
-                    translationX = with(density) { 38.dp.toPx() }
-                    translationY = with(density) { (-10).dp.toPx() }
-                },
-            )
-        }
-        if (shows.size >= 3) {
-            LeaningArtworkTile(
-                show = shows[1],
-                size = 78.dp,
-                cornerRadius = 15.dp,
-                elevation = 7.dp,
-                dimAlpha = 0.10f,
-                rimColor = rimColor,
-                modifier = Modifier.graphicsLayer {
-                    transformOrigin = TransformOrigin(0.5f, 1f)
-                    rotationZ = -(12f + fanBoostDeg * 0.6f)
-                    translationX = with(density) { (-20).dp.toPx() }
-                    translationY = with(density) { (-6).dp.toPx() }
-                },
-            )
-            LeaningArtworkTile(
-                show = shows[2],
-                size = 78.dp,
-                cornerRadius = 15.dp,
-                elevation = 7.dp,
-                dimAlpha = 0.10f,
-                rimColor = rimColor,
-                modifier = Modifier.graphicsLayer {
-                    transformOrigin = TransformOrigin(0.5f, 1f)
-                    rotationZ = 12f + fanBoostDeg * 0.6f
-                    translationX = with(density) { 20.dp.toPx() }
-                    translationY = with(density) { (-6).dp.toPx() }
-                },
-            )
-        }
-        shows.firstOrNull()?.let { hero ->
-            Box(modifier = Modifier.size(96.dp)) {
-                LeaningArtworkTile(
-                    show = hero,
-                    size = 96.dp,
-                    cornerRadius = 18.dp,
-                    elevation = 12.dp,
-                    dimAlpha = 0f,
-                    rimColor = rimColor,
-                )
-                if (selected) {
-                    FrostedGlassCheckBadge(
-                        size = 26.dp,
-                        modifier = Modifier
-                            .align(Alignment.TopEnd)
-                            .padding(6.dp),
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun LeaningArtworkTile(
-    show: OnboardingShow,
-    size: Dp,
-    cornerRadius: Dp,
-    elevation: Dp,
-    dimAlpha: Float,
-    rimColor: Color,
-    modifier: Modifier = Modifier,
-) {
-    val shape = RoundedCornerShape(cornerRadius)
-    Box(
-        modifier = modifier
-            .size(size)
-            .shadow(elevation = elevation, shape = shape, clip = false)
-            .clip(shape)
-            .border(1.dp, rimColor, shape),
-    ) {
-        ArtworkImage(
-            url = show.artworkUrl,
-            seedId = show.id,
-            podcastTitle = show.title,
-            contentDescription = null,
-            modifier = Modifier.fillMaxSize(),
-        )
-        if (dimAlpha > 0f) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(Color.Black.copy(alpha = dimAlpha)),
-            )
-        }
-    }
-}
 
 @Composable
 internal fun OpmlImportBanner(onClick: () -> Unit) {
@@ -336,6 +126,22 @@ internal fun OnboardingSearchField(
 ) {
     val colors = LocalBrinkColors.current
     val shape = RoundedCornerShape(22.dp)
+    val textFieldState = rememberTextFieldState(initialText = query)
+    val latestQuery by rememberUpdatedState(query)
+    val latestOnQueryChanged by rememberUpdatedState(onQueryChanged)
+
+    LaunchedEffect(query) {
+        if (textFieldState.text.toString() != query) {
+            textFieldState.setTextAndPlaceCursorAtEnd(query)
+        }
+    }
+    LaunchedEffect(textFieldState) {
+        snapshotFlow { textFieldState.text.toString() }.collect { current ->
+            if (current != latestQuery) {
+                latestOnQueryChanged(current)
+            }
+        }
+    }
 
     Row(
         modifier = Modifier
@@ -355,7 +161,7 @@ internal fun OnboardingSearchField(
             modifier = Modifier.size(18.dp),
         )
         Box(modifier = Modifier.weight(1f)) {
-            if (query.isEmpty()) {
+            if (textFieldState.text.isEmpty()) {
                 Text(
                     text = "Search podcasts",
                     style = TextStyle(fontSize = 14.5.sp),
@@ -363,9 +169,8 @@ internal fun OnboardingSearchField(
                 )
             }
             BasicTextField(
-                value = query,
-                onValueChange = onQueryChanged,
-                singleLine = true,
+                state = textFieldState,
+                lineLimits = TextFieldLineLimits.SingleLine,
                 textStyle = TextStyle(fontSize = 14.5.sp, color = colors.textPrimary),
                 cursorBrush = SolidColor(colors.textPrimary),
                 modifier = Modifier.fillMaxWidth(),
@@ -675,7 +480,7 @@ internal fun StandaloneContinueButton(
 }
 
 @Composable
-internal fun FrostedGlassCheckBadge(
+private fun FrostedGlassCheckBadge(
     size: Dp,
     modifier: Modifier = Modifier,
 ) {

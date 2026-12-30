@@ -25,11 +25,12 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
@@ -45,9 +46,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.brink.podcast.analytics.OnboardingTopicsVariant
 import com.brink.podcast.model.DirectoryPodcast
 import com.brink.podcast.ui.designsystem.theme.LocalBrinkColors
-import com.kyant.backdrop.Backdrop
+import com.kyant.backdrop.backdrops.LayerBackdrop
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import dev.zacsweers.metrox.viewmodel.metroViewModel
@@ -101,6 +103,7 @@ fun OnboardingFlowScreen(
                 OnboardingStep.Topics -> OnboardingTopicsStep(
                     backdrop = backdrop,
                     topics = uiState.topics,
+                    topicsVariant = uiState.topicsVariantAssignment.variant,
                     selectedTopicIds = uiState.selectedTopicIds,
                     onToggleTopic = viewModel::onToggleTopic,
                     onBack = viewModel::onBack,
@@ -193,34 +196,44 @@ private fun OnboardingWelcomeStep(
 
 @Composable
 private fun OnboardingTopicsStep(
-    backdrop: Backdrop,
+    backdrop: LayerBackdrop,
     topics: List<OnboardingTopic>,
+    topicsVariant: OnboardingTopicsVariant,
     selectedTopicIds: Set<String>,
     onToggleTopic: (String) -> Unit,
     onBack: () -> Unit,
     onSkip: () -> Unit,
     onContinue: () -> Unit,
 ) {
-    val hasAnySelection = selectedTopicIds.isNotEmpty()
-
     Box(modifier = Modifier.fillMaxSize()) {
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
                 .layerBackdrop(backdrop),
-            contentPadding = PaddingValues(top = 108.dp, bottom = 132.dp, start = 16.dp, end = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(22.dp),
+            contentPadding = PaddingValues(top = 108.dp, bottom = 132.dp),
         ) {
             item(key = "topics_header") {
                 TopicsStepHeader()
             }
-            items(topics.chunked(2), key = { row -> row.joinToString { it.id } }) { row ->
-                TopicsGridRow(
-                    row = row,
-                    selectedTopicIds = selectedTopicIds,
-                    hasAnySelection = hasAnySelection,
-                    onToggleTopic = onToggleTopic,
-                )
+            itemsIndexed(topics, key = { _, topic -> topic.id }) { index, topic ->
+                val isSelected = topic.id in selectedTopicIds
+                when (topicsVariant) {
+                    OnboardingTopicsVariant.SHINGLE_RIBBON -> ShingleRibbonTopicRow(
+                        topic = topic,
+                        rowIndex = index,
+                        selected = isSelected,
+                        showTopDivider = index > 0,
+                        onToggle = { onToggleTopic(topic.id) },
+                    )
+
+                    OnboardingTopicsVariant.RIGHT_STACK_FILMSTRIP -> RightStackFilmstripTopicRow(
+                        topic = topic,
+                        rowIndex = index,
+                        selected = isSelected,
+                        showTopDivider = index > 0,
+                        onToggle = { onToggleTopic(topic.id) },
+                    )
+                }
             }
         }
 
@@ -230,9 +243,15 @@ private fun OnboardingTopicsStep(
             onSkip = onSkip,
         )
 
+        val count = selectedTopicIds.size
+        val ctaLabel = when {
+            count == 0 -> "Pick at least 1 genre"
+            count == 1 -> "Continue (1 genre)"
+            else -> "Continue ($count genres)"
+        }
         OnboardingBottomContinueOverlay(
-            label = if (selectedTopicIds.isEmpty()) "Pick at least 1 topic" else "Continue (${selectedTopicIds.size})",
-            enabled = selectedTopicIds.isNotEmpty(),
+            label = ctaLabel,
+            enabled = count > 0,
             onClick = onContinue,
             modifier = Modifier.align(Alignment.BottomCenter),
         )
@@ -242,7 +261,7 @@ private fun OnboardingTopicsStep(
 @Composable
 private fun TopicsStepHeader() {
     val colors = LocalBrinkColors.current
-    Column(modifier = Modifier.padding(horizontal = 4.dp)) {
+    Column(modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 18.dp)) {
         Text(
             text = "What are you into?",
             style = TextStyle(
@@ -255,7 +274,7 @@ private fun TopicsStepHeader() {
         )
         Spacer(Modifier.height(6.dp))
         Text(
-            text = "Pick a few topics — we'll start you with top shows.",
+            text = "Pick a few genres — we'll tune your top shows.",
             style = TextStyle(fontSize = 15.sp, lineHeight = 21.sp),
             color = colors.textSecondary,
         )
@@ -263,34 +282,8 @@ private fun TopicsStepHeader() {
 }
 
 @Composable
-private fun TopicsGridRow(
-    row: List<OnboardingTopic>,
-    selectedTopicIds: Set<String>,
-    hasAnySelection: Boolean,
-    onToggleTopic: (String) -> Unit,
-) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        row.forEach { topic ->
-            LiftedGlassTopicTile(
-                topic = topic,
-                selected = topic.id in selectedTopicIds,
-                dimmed = hasAnySelection && topic.id !in selectedTopicIds,
-                onClick = { onToggleTopic(topic.id) },
-                modifier = Modifier.weight(1f),
-            )
-        }
-        if (row.size == 1) {
-            Spacer(Modifier.weight(1f))
-        }
-    }
-}
-
-@Composable
 private fun OnboardingPickShowsStep(
-    backdrop: Backdrop,
+    backdrop: LayerBackdrop,
     uiState: OnboardingUiState,
     onBack: () -> Unit,
     onSkip: () -> Unit,
@@ -353,7 +346,7 @@ private fun OnboardingPickShowsStep(
 
 @Composable
 private fun PickShowsSeeAllList(
-    backdrop: Backdrop,
+    backdrop: LayerBackdrop,
     topic: OnboardingTopic,
     selectedShowKeys: Set<String>,
     onToggleShow: (OnboardingShow) -> Unit,
@@ -435,7 +428,7 @@ private fun PickShowsSeeAllRow(
 
 @Composable
 private fun PickShowsCatalogList(
-    backdrop: Backdrop,
+    backdrop: LayerBackdrop,
     uiState: OnboardingUiState,
     orderedTopics: List<OnboardingTopic>,
     onImportOpml: () -> Unit,
