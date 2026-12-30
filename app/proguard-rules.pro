@@ -23,6 +23,10 @@
     static <1>$Companion Companion;
 }
 
+-keepclassmembers class * extends com.google.protobuf.GeneratedMessageLite {
+    <fields>;
+}
+
 -keep class * extends androidx.room.RoomDatabase
 -keep @androidx.room.Entity class *
 -keep class com.brink.podcast.data.source.local.**_Impl { *; }
