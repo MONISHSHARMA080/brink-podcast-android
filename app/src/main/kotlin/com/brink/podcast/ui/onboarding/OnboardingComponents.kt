@@ -386,10 +386,9 @@ internal fun ShowGridCard(
 ) {
     val colors = LocalBrinkColors.current
     val artShape = RoundedCornerShape(20.dp)
-    val cardModifier = if (modifier == Modifier) Modifier.width(142.dp) else modifier
 
     Column(
-        modifier = cardModifier.clickable(onClick = onClick),
+        modifier = modifier.clickable(onClick = onClick),
     ) {
         Box(
             modifier = Modifier
@@ -405,31 +404,13 @@ internal fun ShowGridCard(
                 contentDescription = title,
                 modifier = Modifier.fillMaxSize(),
             )
-            Box(
+            ShowSelectionBadge(
+                selected = selected,
+                title = title,
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
                     .padding(8.dp),
-            ) {
-                if (selected) {
-                    FrostedGlassCheckBadge(size = 34.dp)
-                } else {
-                    Box(
-                        modifier = Modifier
-                            .size(34.dp)
-                            .clip(CircleShape)
-                            .background(Color.Black.copy(alpha = 0.54f))
-                            .border(1.dp, Color.White.copy(alpha = 0.32f), CircleShape),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Add,
-                            contentDescription = "Follow $title",
-                            tint = Color.White,
-                            modifier = Modifier.size(20.dp),
-                        )
-                    }
-                }
-            }
+            )
         }
         Spacer(Modifier.height(7.dp))
         Text(
@@ -446,6 +427,35 @@ internal fun ShowGridCard(
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
+    }
+}
+
+@Composable
+private fun ShowSelectionBadge(
+    selected: Boolean,
+    title: String,
+    modifier: Modifier = Modifier,
+) {
+    Box(modifier = modifier) {
+        if (selected) {
+            FrostedGlassCheckBadge(size = 34.dp)
+        } else {
+            Box(
+                modifier = Modifier
+                    .size(34.dp)
+                    .clip(CircleShape)
+                    .background(Color.Black.copy(alpha = 0.54f))
+                    .border(1.dp, Color.White.copy(alpha = 0.32f), CircleShape),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Add,
+                    contentDescription = "Follow $title",
+                    tint = Color.White,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+        }
     }
 }
 

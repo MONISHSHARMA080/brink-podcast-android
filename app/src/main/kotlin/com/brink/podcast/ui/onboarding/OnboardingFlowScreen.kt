@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -200,7 +201,6 @@ private fun OnboardingTopicsStep(
     onSkip: () -> Unit,
     onContinue: () -> Unit,
 ) {
-    val colors = LocalBrinkColors.current
     val hasAnySelection = selectedTopicIds.isNotEmpty()
 
     Box(modifier = Modifier.fillMaxSize()) {
@@ -212,44 +212,15 @@ private fun OnboardingTopicsStep(
             verticalArrangement = Arrangement.spacedBy(22.dp),
         ) {
             item(key = "topics_header") {
-                Column(modifier = Modifier.padding(horizontal = 4.dp)) {
-                    Text(
-                        text = "What are you into?",
-                        style = TextStyle(
-                            fontSize = 30.sp,
-                            lineHeight = 35.sp,
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = (-0.6).sp,
-                        ),
-                        color = colors.textPrimary,
-                    )
-                    Spacer(Modifier.height(6.dp))
-                    Text(
-                        text = "Pick a few topics — we'll start you with top shows.",
-                        style = TextStyle(fontSize = 15.sp, lineHeight = 21.sp),
-                        color = colors.textSecondary,
-                    )
-                }
+                TopicsStepHeader()
             }
-
             items(topics.chunked(2), key = { row -> row.joinToString { it.id } }) { row ->
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    row.forEach { topic ->
-                        LiftedGlassTopicTile(
-                            topic = topic,
-                            selected = topic.id in selectedTopicIds,
-                            dimmed = hasAnySelection && topic.id !in selectedTopicIds,
-                            onClick = { onToggleTopic(topic.id) },
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
-                    if (row.size == 1) {
-                        Spacer(Modifier.weight(1f))
-                    }
-                }
+                TopicsGridRow(
+                    row = row,
+                    selectedTopicIds = selectedTopicIds,
+                    hasAnySelection = hasAnySelection,
+                    onToggleTopic = onToggleTopic,
+                )
             }
         }
 
@@ -269,6 +240,55 @@ private fun OnboardingTopicsStep(
 }
 
 @Composable
+private fun TopicsStepHeader() {
+    val colors = LocalBrinkColors.current
+    Column(modifier = Modifier.padding(horizontal = 4.dp)) {
+        Text(
+            text = "What are you into?",
+            style = TextStyle(
+                fontSize = 30.sp,
+                lineHeight = 35.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = (-0.6).sp,
+            ),
+            color = colors.textPrimary,
+        )
+        Spacer(Modifier.height(6.dp))
+        Text(
+            text = "Pick a few topics — we'll start you with top shows.",
+            style = TextStyle(fontSize = 15.sp, lineHeight = 21.sp),
+            color = colors.textSecondary,
+        )
+    }
+}
+
+@Composable
+private fun TopicsGridRow(
+    row: List<OnboardingTopic>,
+    selectedTopicIds: Set<String>,
+    hasAnySelection: Boolean,
+    onToggleTopic: (String) -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        row.forEach { topic ->
+            LiftedGlassTopicTile(
+                topic = topic,
+                selected = topic.id in selectedTopicIds,
+                dimmed = hasAnySelection && topic.id !in selectedTopicIds,
+                onClick = { onToggleTopic(topic.id) },
+                modifier = Modifier.weight(1f),
+            )
+        }
+        if (row.size == 1) {
+            Spacer(Modifier.weight(1f))
+        }
+    }
+}
+
+@Composable
 private fun OnboardingPickShowsStep(
     backdrop: Backdrop,
     uiState: OnboardingUiState,
@@ -281,7 +301,6 @@ private fun OnboardingPickShowsStep(
     onToggleDirectoryPodcast: (DirectoryPodcast) -> Unit,
     onContinue: () -> Unit,
 ) {
-    val colors = LocalBrinkColors.current
     val expandedTopic = remember(uiState.topics, uiState.expandedTopicId) {
         uiState.topics.firstOrNull { it.id == uiState.expandedTopicId }
     }
@@ -296,182 +315,24 @@ private fun OnboardingPickShowsStep(
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
-        LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .layerBackdrop(backdrop),
-            contentPadding = PaddingValues(top = 108.dp, bottom = 132.dp),
-            verticalArrangement = Arrangement.spacedBy(22.dp),
-        ) {
-            if (expandedTopic != null) {
-                item(key = "see_all_header") {
-                    Column(modifier = Modifier.padding(horizontal = 20.dp)) {
-                        Text(
-                            text = "Top in ${expandedTopic.title}",
-                            style = TextStyle(
-                                fontSize = 29.sp,
-                                lineHeight = 34.sp,
-                                fontWeight = FontWeight.Bold,
-                                letterSpacing = (-0.6).sp,
-                            ),
-                            color = colors.textPrimary,
-                        )
-                        Spacer(Modifier.height(6.dp))
-                        Text(
-                            text = "Tap any show to follow it in your feed.",
-                            style = TextStyle(fontSize = 15.sp),
-                            color = colors.textSecondary,
-                        )
-                    }
-                }
-                items(
-                    items = expandedTopic.shows.chunked(2),
-                    key = { row -> "grid_${row.joinToString { it.selectionKey }}" },
-                ) { row ->
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 20.dp),
-                        horizontalArrangement = Arrangement.spacedBy(14.dp),
-                    ) {
-                        row.forEach { show ->
-                            ShowGridCard(
-                                title = show.title,
-                                author = show.author,
-                                artworkUrl = show.artworkUrl,
-                                seedId = show.id,
-                                selected = show.selectionKey in uiState.selectedShowKeys,
-                                onClick = { onToggleShow(show) },
-                                modifier = Modifier.weight(1f),
-                            )
-                        }
-                        if (row.size == 1) {
-                            Spacer(Modifier.weight(1f))
-                        }
-                    }
-                }
-            } else {
-                item(key = "pick_header") {
-                    Column(modifier = Modifier.padding(horizontal = 20.dp)) {
-                        Text(
-                            text = "Pick podcasts to follow",
-                            style = TextStyle(
-                                fontSize = 29.sp,
-                                lineHeight = 34.sp,
-                                fontWeight = FontWeight.Bold,
-                                letterSpacing = (-0.6).sp,
-                            ),
-                            color = colors.textPrimary,
-                        )
-                        Spacer(Modifier.height(6.dp))
-                        Text(
-                            text = "Follow a few shows to build your feed.",
-                            style = TextStyle(fontSize = 15.sp),
-                            color = colors.textSecondary,
-                        )
-                        Spacer(Modifier.height(16.dp))
-                        OpmlImportBanner(onClick = onImportOpml)
-                        Spacer(Modifier.height(12.dp))
-                        OnboardingSearchField(
-                            query = uiState.searchQuery,
-                            onQueryChanged = onSearchQueryChanged,
-                        )
-                        uiState.statusMessage?.let { msg ->
-                            Spacer(Modifier.height(8.dp))
-                            Text(
-                                text = msg,
-                                style = TextStyle(fontSize = 13.sp),
-                                color = colors.textSecondary,
-                            )
-                        }
-                    }
-                }
-
-                if (uiState.searchQuery.trim().length >= 2) {
-                    item(key = "search_results") {
-                        if (uiState.isSearching) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(vertical = 24.dp),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                CircularProgressIndicator(
-                                    modifier = Modifier.size(22.dp),
-                                    strokeWidth = 2.dp,
-                                    color = colors.textPrimary,
-                                )
-                            }
-                        } else {
-                            LazyRow(
-                                contentPadding = PaddingValues(horizontal = 20.dp),
-                                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            ) {
-                                items(uiState.searchResults, key = { it.feedUrl }) { podcast ->
-                                    ShowGridCard(
-                                        title = podcast.title,
-                                        author = podcast.author,
-                                        artworkUrl = podcast.artworkUrl,
-                                        seedId = podcast.feedUrl,
-                                        selected = podcast.feedUrl in uiState.selectedShowKeys,
-                                        onClick = { onToggleDirectoryPodcast(podcast) },
-                                    )
-                                }
-                            }
-                        }
-                    }
-                } else {
-                    items(orderedTopics, key = { it.id }) { topic ->
-                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 20.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Text(
-                                    text = "Top in ${topic.title}",
-                                    style = TextStyle(
-                                        fontSize = 20.sp,
-                                        lineHeight = 24.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        letterSpacing = (-0.3).sp,
-                                    ),
-                                    color = colors.textPrimary,
-                                )
-                                Text(
-                                    text = "See all",
-                                    style = TextStyle(
-                                        fontSize = 14.sp,
-                                        fontWeight = FontWeight.Medium,
-                                    ),
-                                    color = colors.textSecondary,
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(10.dp))
-                                        .clickable { onOpenSeeAll(topic.id) }
-                                        .padding(horizontal = 6.dp, vertical = 4.dp),
-                                )
-                            }
-                            LazyRow(
-                                contentPadding = PaddingValues(horizontal = 20.dp),
-                                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            ) {
-                                items(topic.shows, key = { "${topic.id}_${it.selectionKey}" }) { show ->
-                                    ShowGridCard(
-                                        title = show.title,
-                                        author = show.author,
-                                        artworkUrl = show.artworkUrl,
-                                        seedId = show.id,
-                                        selected = show.selectionKey in uiState.selectedShowKeys,
-                                        onClick = { onToggleShow(show) },
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            }
+        if (expandedTopic != null) {
+            PickShowsSeeAllList(
+                backdrop = backdrop,
+                topic = expandedTopic,
+                selectedShowKeys = uiState.selectedShowKeys,
+                onToggleShow = onToggleShow,
+            )
+        } else {
+            PickShowsCatalogList(
+                backdrop = backdrop,
+                uiState = uiState,
+                orderedTopics = orderedTopics,
+                onImportOpml = onImportOpml,
+                onSearchQueryChanged = onSearchQueryChanged,
+                onOpenSeeAll = onOpenSeeAll,
+                onToggleShow = onToggleShow,
+                onToggleDirectoryPodcast = onToggleDirectoryPodcast,
+            )
         }
 
         OnboardingFloatingTopBar(
@@ -487,5 +348,277 @@ private fun OnboardingPickShowsStep(
             onClick = onContinue,
             modifier = Modifier.align(Alignment.BottomCenter),
         )
+    }
+}
+
+@Composable
+private fun PickShowsSeeAllList(
+    backdrop: Backdrop,
+    topic: OnboardingTopic,
+    selectedShowKeys: Set<String>,
+    onToggleShow: (OnboardingShow) -> Unit,
+) {
+    LazyColumn(
+        modifier = Modifier
+            .fillMaxSize()
+            .layerBackdrop(backdrop),
+        contentPadding = PaddingValues(top = 108.dp, bottom = 132.dp),
+        verticalArrangement = Arrangement.spacedBy(22.dp),
+    ) {
+        item(key = "see_all_header") {
+            PickShowsSeeAllHeader(topicTitle = topic.title)
+        }
+        items(
+            items = topic.shows.chunked(2),
+            key = { row -> "grid_${row.joinToString { it.selectionKey }}" },
+        ) { row ->
+            PickShowsSeeAllRow(
+                row = row,
+                selectedShowKeys = selectedShowKeys,
+                onToggleShow = onToggleShow,
+            )
+        }
+    }
+}
+
+@Composable
+private fun PickShowsSeeAllHeader(topicTitle: String) {
+    val colors = LocalBrinkColors.current
+    Column(modifier = Modifier.padding(horizontal = 20.dp)) {
+        Text(
+            text = "Top in $topicTitle",
+            style = TextStyle(
+                fontSize = 29.sp,
+                lineHeight = 34.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = (-0.6).sp,
+            ),
+            color = colors.textPrimary,
+        )
+        Spacer(Modifier.height(6.dp))
+        Text(
+            text = "Tap any show to follow it in your feed.",
+            style = TextStyle(fontSize = 15.sp),
+            color = colors.textSecondary,
+        )
+    }
+}
+
+@Composable
+private fun PickShowsSeeAllRow(
+    row: List<OnboardingShow>,
+    selectedShowKeys: Set<String>,
+    onToggleShow: (OnboardingShow) -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 20.dp),
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        row.forEach { show ->
+            ShowGridCard(
+                title = show.title,
+                author = show.author,
+                artworkUrl = show.artworkUrl,
+                seedId = show.id,
+                selected = show.selectionKey in selectedShowKeys,
+                onClick = { onToggleShow(show) },
+                modifier = Modifier.weight(1f),
+            )
+        }
+        if (row.size == 1) {
+            Spacer(Modifier.weight(1f))
+        }
+    }
+}
+
+@Composable
+private fun PickShowsCatalogList(
+    backdrop: Backdrop,
+    uiState: OnboardingUiState,
+    orderedTopics: List<OnboardingTopic>,
+    onImportOpml: () -> Unit,
+    onSearchQueryChanged: (String) -> Unit,
+    onOpenSeeAll: (String) -> Unit,
+    onToggleShow: (OnboardingShow) -> Unit,
+    onToggleDirectoryPodcast: (DirectoryPodcast) -> Unit,
+) {
+    LazyColumn(
+        modifier = Modifier
+            .fillMaxSize()
+            .layerBackdrop(backdrop),
+        contentPadding = PaddingValues(top = 108.dp, bottom = 132.dp),
+        verticalArrangement = Arrangement.spacedBy(22.dp),
+    ) {
+        item(key = "pick_header") {
+            PickShowsHeader(
+                searchQuery = uiState.searchQuery,
+                statusMessage = uiState.statusMessage,
+                onImportOpml = onImportOpml,
+                onSearchQueryChanged = onSearchQueryChanged,
+            )
+        }
+        if (uiState.searchQuery.trim().length >= 2) {
+            item(key = "search_results") {
+                PickShowsSearchSection(
+                    isSearching = uiState.isSearching,
+                    results = uiState.searchResults,
+                    selectedShowKeys = uiState.selectedShowKeys,
+                    onToggleDirectoryPodcast = onToggleDirectoryPodcast,
+                )
+            }
+        } else {
+            items(orderedTopics, key = { it.id }) { topic ->
+                PickShowsTopicCarousel(
+                    topic = topic,
+                    selectedShowKeys = uiState.selectedShowKeys,
+                    onOpenSeeAll = onOpenSeeAll,
+                    onToggleShow = onToggleShow,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun PickShowsHeader(
+    searchQuery: String,
+    statusMessage: String?,
+    onImportOpml: () -> Unit,
+    onSearchQueryChanged: (String) -> Unit,
+) {
+    val colors = LocalBrinkColors.current
+    Column(modifier = Modifier.padding(horizontal = 20.dp)) {
+        Text(
+            text = "Pick podcasts to follow",
+            style = TextStyle(
+                fontSize = 29.sp,
+                lineHeight = 34.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = (-0.6).sp,
+            ),
+            color = colors.textPrimary,
+        )
+        Spacer(Modifier.height(6.dp))
+        Text(
+            text = "Follow a few shows to build your feed.",
+            style = TextStyle(fontSize = 15.sp),
+            color = colors.textSecondary,
+        )
+        Spacer(Modifier.height(16.dp))
+        OpmlImportBanner(onClick = onImportOpml)
+        Spacer(Modifier.height(12.dp))
+        OnboardingSearchField(
+            query = searchQuery,
+            onQueryChanged = onSearchQueryChanged,
+        )
+        statusMessage?.let { msg ->
+            Spacer(Modifier.height(8.dp))
+            Text(
+                text = msg,
+                style = TextStyle(fontSize = 13.sp),
+                color = colors.textSecondary,
+            )
+        }
+    }
+}
+
+@Composable
+private fun PickShowsSearchSection(
+    isSearching: Boolean,
+    results: List<DirectoryPodcast>,
+    selectedShowKeys: Set<String>,
+    onToggleDirectoryPodcast: (DirectoryPodcast) -> Unit,
+) {
+    val colors = LocalBrinkColors.current
+    if (isSearching) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = 24.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            CircularProgressIndicator(
+                modifier = Modifier.size(22.dp),
+                strokeWidth = 2.dp,
+                color = colors.textPrimary,
+            )
+        }
+    } else {
+        LazyRow(
+            contentPadding = PaddingValues(horizontal = 20.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            items(results, key = { it.feedUrl }) { podcast ->
+                ShowGridCard(
+                    title = podcast.title,
+                    author = podcast.author,
+                    artworkUrl = podcast.artworkUrl,
+                    seedId = podcast.feedUrl,
+                    selected = podcast.feedUrl in selectedShowKeys,
+                    onClick = { onToggleDirectoryPodcast(podcast) },
+                    modifier = Modifier.width(142.dp),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun PickShowsTopicCarousel(
+    topic: OnboardingTopic,
+    selectedShowKeys: Set<String>,
+    onOpenSeeAll: (String) -> Unit,
+    onToggleShow: (OnboardingShow) -> Unit,
+) {
+    val colors = LocalBrinkColors.current
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = "Top in ${topic.title}",
+                style = TextStyle(
+                    fontSize = 20.sp,
+                    lineHeight = 24.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = (-0.3).sp,
+                ),
+                color = colors.textPrimary,
+            )
+            Text(
+                text = "See all",
+                style = TextStyle(
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Medium,
+                ),
+                color = colors.textSecondary,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(10.dp))
+                    .clickable { onOpenSeeAll(topic.id) }
+                    .padding(horizontal = 6.dp, vertical = 4.dp),
+            )
+        }
+        LazyRow(
+            contentPadding = PaddingValues(horizontal = 20.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            items(topic.shows, key = { "${topic.id}_${it.selectionKey}" }) { show ->
+                ShowGridCard(
+                    title = show.title,
+                    author = show.author,
+                    artworkUrl = show.artworkUrl,
+                    seedId = show.id,
+                    selected = show.selectionKey in selectedShowKeys,
+                    onClick = { onToggleShow(show) },
+                    modifier = Modifier.width(142.dp),
+                )
+            }
+        }
     }
 }

@@ -8,6 +8,7 @@ import com.brink.podcast.data.repository.IoDispatcher
 import com.brink.podcast.data.repository.PodcastRepository
 import com.brink.podcast.data.repository.SettingsRepository
 import com.brink.podcast.model.AppScope
+import com.brink.podcast.model.ChartPodcast
 import com.brink.podcast.model.DirectoryPodcast
 import com.brink.podcast.model.resolveDeviceCountryCode
 import com.brink.podcast.model.runSuspendCatching
@@ -71,19 +72,7 @@ class OnboardingViewModel(
     private fun loadLocalizedCatalog() {
         viewModelScope.launch {
             val deviceCountry = resolveDeviceCountryCode()
-            val (localCharts, globalCharts) = coroutineScope {
-                val localDeferred = async {
-                    podcastRepository.fetchTopPodcasts(deviceCountry, limit = 50).getOrDefault(emptyList())
-                }
-                val globalDeferred = async {
-                    if (deviceCountry == "us") {
-                        emptyList()
-                    } else {
-                        podcastRepository.fetchTopPodcasts("us", limit = 50).getOrDefault(emptyList())
-                    }
-                }
-                localDeferred.await() to globalDeferred.await()
-            }
+            val (localCharts, globalCharts) = fetchRegionalAndGlobalCharts(deviceCountry)
             val merged = OnboardingCatalog.mergeRegionalAndGlobalCharts(
                 localCharts = localCharts,
                 globalCharts = globalCharts,
@@ -91,6 +80,22 @@ class OnboardingViewModel(
             _uiState.update { it.copy(topics = merged) }
         }
     }
+
+    private suspend fun fetchRegionalAndGlobalCharts(
+        deviceCountry: String,
+    ): Pair<List<ChartPodcast>, List<ChartPodcast>> =
+        coroutineScope {
+            val localDeferred = async { fetchChartsOrEmpty(deviceCountry) }
+            val globalDeferred = if (deviceCountry == "us") {
+                null
+            } else {
+                async { fetchChartsOrEmpty("us") }
+            }
+            localDeferred.await() to (globalDeferred?.await() ?: emptyList())
+        }
+
+    private suspend fun fetchChartsOrEmpty(countryCode: String): List<ChartPodcast> =
+        podcastRepository.fetchTopPodcasts(countryCode, limit = 50).getOrDefault(emptyList())
 
     fun onContinueFromWelcome() {
         _uiState.update { it.copy(step = OnboardingStep.Topics, statusMessage = null) }
@@ -191,11 +196,7 @@ class OnboardingViewModel(
 
     fun onImportOpmlUri(uri: Uri) {
         viewModelScope.launch {
-            val content = withContext(ioDispatcher) {
-                runSuspendCatching {
-                    application.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
-                }.getOrNull()
-            }
+            val content = readOpmlContent(uri)
             if (content.isNullOrBlank()) {
                 _uiState.update { it.copy(statusMessage = "Could not read that OPML file.") }
                 return@launch
@@ -209,6 +210,12 @@ class OnboardingViewModel(
         }
     }
 
+    private suspend fun readOpmlContent(uri: Uri): String? = withContext(ioDispatcher) {
+        runSuspendCatching {
+            application.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
+        }.getOrNull()
+    }
+
     fun onFinishWithSelectedShows() {
         val selected = _uiState.value.selectedShows
         if (selected.isEmpty()) {
@@ -217,21 +224,22 @@ class OnboardingViewModel(
         }
         _uiState.update { it.copy(step = OnboardingStep.SettingUp, statusMessage = null) }
         viewModelScope.launch {
-            val resolvedUrls = coroutineScope {
-                selected.map { show ->
-                    async {
-                        if (show.feedUrl.isNotBlank()) {
-                            show.feedUrl
-                        } else if (show.appleId.isNotBlank()) {
-                            podcastRepository.lookupPodcastById(show.appleId).getOrNull()?.feedUrl
-                        } else {
-                            null
-                        }
-                    }
-                }.awaitAll().filterNotNull().distinct()
-            }
+            val resolvedUrls = resolveFeedUrls(selected)
             subscribeFeedsAndFinish(resolvedUrls)
         }
+    }
+
+    private suspend fun resolveFeedUrls(shows: List<OnboardingShow>): List<String> = coroutineScope {
+        shows.map { show -> async { resolveShowFeedUrl(show) } }
+            .awaitAll()
+            .filterNotNull()
+            .distinct()
+    }
+
+    private suspend fun resolveShowFeedUrl(show: OnboardingShow): String? = when {
+        show.feedUrl.isNotBlank() -> show.feedUrl
+        show.appleId.isNotBlank() -> podcastRepository.lookupPodcastById(show.appleId).getOrNull()?.feedUrl
+        else -> null
     }
 
     fun onSkipAll() {
@@ -252,12 +260,8 @@ class OnboardingViewModel(
         }
         _uiState.update { it.copy(step = OnboardingStep.SettingUp, statusMessage = null) }
         viewModelScope.launch {
-            val results = coroutineScope {
-                feedUrls.map { url ->
-                    async { podcastRepository.subscribeByFeedUrl(url) }
-                }.awaitAll()
-            }
-            if (results.any { it.isSuccess }) {
+            val anySubscribed = subscribeAllFeeds(feedUrls)
+            if (anySubscribed) {
                 settingsRepository.setOnboardingCompleted(true)
             } else {
                 _uiState.update {
@@ -268,5 +272,11 @@ class OnboardingViewModel(
                 }
             }
         }
+    }
+
+    private suspend fun subscribeAllFeeds(feedUrls: List<String>): Boolean = coroutineScope {
+        feedUrls.map { url -> async { podcastRepository.subscribeByFeedUrl(url) } }
+            .awaitAll()
+            .any { it.isSuccess }
     }
 }

@@ -51,36 +51,44 @@ class SampleSeedData(
         if (completedInProcess) return
         withContext(ioDispatcher) {
             mutex.withLock {
-                if (completedInProcess) return@withLock
-
-                val dataStore = application.brinkSettingsDataStore
-                val prefs = dataStore.data.first()
-                val alreadySeeded = prefs[DefaultSettingsRepository.KEY_SAMPLE_DATA_SEEDED] == true
-                val isFreshOnboardingInstall = prefs[DefaultSettingsRepository.KEY_ONBOARDING_COMPLETED] != true &&
-                    prefs.asMap().isEmpty()
-                if (alreadySeeded || podcastDao.countPodcasts() > 0 || isFreshOnboardingInstall) {
-                    if (!alreadySeeded && podcastDao.countPodcasts() > 0) {
-                        dataStore.edit { it[DefaultSettingsRepository.KEY_SAMPLE_DATA_SEEDED] = true }
-                    }
-                    completedInProcess = true
-                    return@withLock
-                }
-
-                val now = System.currentTimeMillis()
-                val podcasts = buildSamplePodcasts(now)
-                val episodes = buildSampleEpisodes(now, podcasts)
-
-                podcastDao.upsertPodcasts(podcasts.map(PodcastEntity::fromDomain))
-                episodeDao.upsertEpisodes(episodes.map(EpisodeEntity::fromDomain))
-                queueDao.replaceQueue(
-                    listOf(
-                        QueueItemEntity(episodeId = episodes[0].id, queueOrder = 0),
-                        QueueItemEntity(episodeId = episodes[2].id, queueOrder = 1),
-                    ),
-                )
-                dataStore.edit { it[DefaultSettingsRepository.KEY_SAMPLE_DATA_SEEDED] = true }
-                completedInProcess = true
+                seedIfEmptyLocked()
             }
+        }
+    }
+
+    private suspend fun seedIfEmptyLocked() {
+        if (completedInProcess) return
+        val dataStore = application.brinkSettingsDataStore
+        val prefs = dataStore.data.first()
+        val alreadySeeded = prefs[DefaultSettingsRepository.KEY_SAMPLE_DATA_SEEDED] == true
+        val hasExistingPodcasts = podcastDao.countPodcasts() > 0
+        val isFreshOnboardingInstall = prefs[DefaultSettingsRepository.KEY_ONBOARDING_COMPLETED] != true &&
+            prefs.asMap().isEmpty()
+        if (alreadySeeded || hasExistingPodcasts || isFreshOnboardingInstall) {
+            markSeededIfNeeded(alreadySeeded, hasExistingPodcasts)
+            completedInProcess = true
+            return
+        }
+
+        val now = System.currentTimeMillis()
+        val podcasts = buildSamplePodcasts(now)
+        val episodes = buildSampleEpisodes(now, podcasts)
+
+        podcastDao.upsertPodcasts(podcasts.map(PodcastEntity::fromDomain))
+        episodeDao.upsertEpisodes(episodes.map(EpisodeEntity::fromDomain))
+        queueDao.replaceQueue(
+            listOf(
+                QueueItemEntity(episodeId = episodes[0].id, queueOrder = 0),
+                QueueItemEntity(episodeId = episodes[2].id, queueOrder = 1),
+            ),
+        )
+        dataStore.edit { it[DefaultSettingsRepository.KEY_SAMPLE_DATA_SEEDED] = true }
+        completedInProcess = true
+    }
+
+    private suspend fun markSeededIfNeeded(alreadySeeded: Boolean, hasExistingPodcasts: Boolean) {
+        if (!alreadySeeded && hasExistingPodcasts) {
+            application.brinkSettingsDataStore.edit { it[DefaultSettingsRepository.KEY_SAMPLE_DATA_SEEDED] = true }
         }
     }
 
