@@ -1,0 +1,491 @@
+package com.brink.podcast.ui.onboarding
+
+import android.net.Uri
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.brink.podcast.model.DirectoryPodcast
+import com.brink.podcast.ui.designsystem.theme.LocalBrinkColors
+import com.kyant.backdrop.Backdrop
+import com.kyant.backdrop.backdrops.layerBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
+import dev.zacsweers.metrox.viewmodel.metroViewModel
+
+@Composable
+fun OnboardingFlowScreen(
+    viewModel: OnboardingViewModel = metroViewModel(),
+) {
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+
+    val opmlLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument(),
+    ) { uri: Uri? ->
+        if (uri != null) {
+            viewModel.onImportOpmlUri(uri)
+        }
+    }
+
+    BackHandler(enabled = uiState.step == OnboardingStep.Topics || uiState.step == OnboardingStep.PickShows) {
+        viewModel.onBack()
+    }
+
+    val colors = LocalBrinkColors.current
+    val canvasColorState = rememberUpdatedState(colors.bgCanvas)
+    val backdrop = rememberLayerBackdrop(
+        onDraw = {
+            drawRect(canvasColorState.value)
+            drawContent()
+        },
+    )
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(colors.bgCanvas),
+    ) {
+        AnimatedContent(
+            targetState = uiState.step,
+            transitionSpec = {
+                (fadeIn(tween(240)) + slideInHorizontally(tween(260)) { it / 5 }) togetherWith
+                    (fadeOut(tween(180)) + slideOutHorizontally(tween(220)) { -it / 6 })
+            },
+            label = "onboardingStep",
+        ) { step ->
+            when (step) {
+                OnboardingStep.Welcome -> OnboardingWelcomeStep(
+                    onContinue = viewModel::onContinueFromWelcome,
+                    onImportOpml = { opmlLauncher.launch(arrayOf("*/*")) },
+                )
+
+                OnboardingStep.Topics -> OnboardingTopicsStep(
+                    backdrop = backdrop,
+                    topics = uiState.topics,
+                    selectedTopicIds = uiState.selectedTopicIds,
+                    onToggleTopic = viewModel::onToggleTopic,
+                    onBack = viewModel::onBack,
+                    onSkip = viewModel::onSkipToPickShows,
+                    onContinue = viewModel::onContinueFromTopics,
+                )
+
+                OnboardingStep.PickShows -> OnboardingPickShowsStep(
+                    backdrop = backdrop,
+                    uiState = uiState,
+                    onBack = viewModel::onBack,
+                    onSkip = viewModel::onSkipAll,
+                    onImportOpml = { opmlLauncher.launch(arrayOf("*/*")) },
+                    onSearchQueryChanged = viewModel::onSearchQueryChanged,
+                    onOpenSeeAll = viewModel::onOpenSeeAll,
+                    onToggleShow = viewModel::onToggleShow,
+                    onToggleDirectoryPodcast = viewModel::onToggleDirectoryPodcast,
+                    onContinue = viewModel::onFinishWithSelectedShows,
+                )
+
+                OnboardingStep.SettingUp -> OnboardingSetupStep(
+                    shows = uiState.selectedShows,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun OnboardingWelcomeStep(
+    onContinue: () -> Unit,
+    onImportOpml: () -> Unit,
+) {
+    val colors = LocalBrinkColors.current
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .statusBarsPadding()
+            .navigationBarsPadding()
+            .padding(horizontal = 24.dp),
+    ) {
+        Spacer(Modifier.height(64.dp))
+        BrinkMarkBadge(size = 56.dp)
+        Spacer(Modifier.height(36.dp))
+        Text(
+            text = "Podcasts,\nall in one place.",
+            style = TextStyle(
+                fontSize = 38.sp,
+                lineHeight = 44.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = (-0.8).sp,
+            ),
+            color = colors.textPrimary,
+        )
+        Spacer(Modifier.height(18.dp))
+        Text(
+            text = "Brink helps you listen better, save moments with notes, and discover what to play next based on your interests.",
+            style = TextStyle(
+                fontSize = 18.sp,
+                lineHeight = 27.sp,
+                fontWeight = FontWeight.Normal,
+            ),
+            color = colors.textSecondary,
+        )
+        Spacer(Modifier.weight(1f))
+        StandaloneContinueButton(
+            label = "Continue",
+            enabled = true,
+            onClick = onContinue,
+        )
+        Spacer(Modifier.height(12.dp))
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(14.dp))
+                .clickable(onClick = onImportOpml)
+                .padding(vertical = 10.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = "Import from another app",
+                style = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.Medium),
+                color = colors.textSecondary,
+            )
+        }
+        Spacer(Modifier.height(14.dp))
+    }
+}
+
+@Composable
+private fun OnboardingTopicsStep(
+    backdrop: Backdrop,
+    topics: List<OnboardingTopic>,
+    selectedTopicIds: Set<String>,
+    onToggleTopic: (String) -> Unit,
+    onBack: () -> Unit,
+    onSkip: () -> Unit,
+    onContinue: () -> Unit,
+) {
+    val colors = LocalBrinkColors.current
+    val hasAnySelection = selectedTopicIds.isNotEmpty()
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .layerBackdrop(backdrop),
+            contentPadding = PaddingValues(top = 108.dp, bottom = 132.dp, start = 16.dp, end = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(22.dp),
+        ) {
+            item(key = "topics_header") {
+                Column(modifier = Modifier.padding(horizontal = 4.dp)) {
+                    Text(
+                        text = "What are you into?",
+                        style = TextStyle(
+                            fontSize = 30.sp,
+                            lineHeight = 35.sp,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = (-0.6).sp,
+                        ),
+                        color = colors.textPrimary,
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        text = "Pick a few topics — we'll start you with top shows.",
+                        style = TextStyle(fontSize = 15.sp, lineHeight = 21.sp),
+                        color = colors.textSecondary,
+                    )
+                }
+            }
+
+            items(topics.chunked(2), key = { row -> row.joinToString { it.id } }) { row ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    row.forEach { topic ->
+                        LiftedGlassTopicTile(
+                            topic = topic,
+                            selected = topic.id in selectedTopicIds,
+                            dimmed = hasAnySelection && topic.id !in selectedTopicIds,
+                            onClick = { onToggleTopic(topic.id) },
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                    if (row.size == 1) {
+                        Spacer(Modifier.weight(1f))
+                    }
+                }
+            }
+        }
+
+        OnboardingFloatingTopBar(
+            backdrop = backdrop,
+            onBack = onBack,
+            onSkip = onSkip,
+        )
+
+        OnboardingBottomContinueOverlay(
+            label = if (selectedTopicIds.isEmpty()) "Pick at least 1 topic" else "Continue (${selectedTopicIds.size})",
+            enabled = selectedTopicIds.isNotEmpty(),
+            onClick = onContinue,
+            modifier = Modifier.align(Alignment.BottomCenter),
+        )
+    }
+}
+
+@Composable
+private fun OnboardingPickShowsStep(
+    backdrop: Backdrop,
+    uiState: OnboardingUiState,
+    onBack: () -> Unit,
+    onSkip: () -> Unit,
+    onImportOpml: () -> Unit,
+    onSearchQueryChanged: (String) -> Unit,
+    onOpenSeeAll: (String) -> Unit,
+    onToggleShow: (OnboardingShow) -> Unit,
+    onToggleDirectoryPodcast: (DirectoryPodcast) -> Unit,
+    onContinue: () -> Unit,
+) {
+    val colors = LocalBrinkColors.current
+    val expandedTopic = remember(uiState.topics, uiState.expandedTopicId) {
+        uiState.topics.firstOrNull { it.id == uiState.expandedTopicId }
+    }
+    val orderedTopics = remember(uiState.topics, uiState.selectedTopicIds) {
+        if (uiState.selectedTopicIds.isEmpty()) {
+            uiState.topics
+        } else {
+            val chosen = uiState.topics.filter { it.id in uiState.selectedTopicIds }
+            val rest = uiState.topics.filterNot { it.id in uiState.selectedTopicIds }
+            chosen + rest
+        }
+    }
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .layerBackdrop(backdrop),
+            contentPadding = PaddingValues(top = 108.dp, bottom = 132.dp),
+            verticalArrangement = Arrangement.spacedBy(22.dp),
+        ) {
+            if (expandedTopic != null) {
+                item(key = "see_all_header") {
+                    Column(modifier = Modifier.padding(horizontal = 20.dp)) {
+                        Text(
+                            text = "Top in ${expandedTopic.title}",
+                            style = TextStyle(
+                                fontSize = 29.sp,
+                                lineHeight = 34.sp,
+                                fontWeight = FontWeight.Bold,
+                                letterSpacing = (-0.6).sp,
+                            ),
+                            color = colors.textPrimary,
+                        )
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            text = "Tap any show to follow it in your feed.",
+                            style = TextStyle(fontSize = 15.sp),
+                            color = colors.textSecondary,
+                        )
+                    }
+                }
+                items(
+                    items = expandedTopic.shows.chunked(2),
+                    key = { row -> "grid_${row.joinToString { it.selectionKey }}" },
+                ) { row ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 20.dp),
+                        horizontalArrangement = Arrangement.spacedBy(14.dp),
+                    ) {
+                        row.forEach { show ->
+                            ShowGridCard(
+                                title = show.title,
+                                author = show.author,
+                                artworkUrl = show.artworkUrl,
+                                seedId = show.id,
+                                selected = show.selectionKey in uiState.selectedShowKeys,
+                                onClick = { onToggleShow(show) },
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                        if (row.size == 1) {
+                            Spacer(Modifier.weight(1f))
+                        }
+                    }
+                }
+            } else {
+                item(key = "pick_header") {
+                    Column(modifier = Modifier.padding(horizontal = 20.dp)) {
+                        Text(
+                            text = "Pick podcasts to follow",
+                            style = TextStyle(
+                                fontSize = 29.sp,
+                                lineHeight = 34.sp,
+                                fontWeight = FontWeight.Bold,
+                                letterSpacing = (-0.6).sp,
+                            ),
+                            color = colors.textPrimary,
+                        )
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            text = "Follow a few shows to build your feed.",
+                            style = TextStyle(fontSize = 15.sp),
+                            color = colors.textSecondary,
+                        )
+                        Spacer(Modifier.height(16.dp))
+                        OpmlImportBanner(onClick = onImportOpml)
+                        Spacer(Modifier.height(12.dp))
+                        OnboardingSearchField(
+                            query = uiState.searchQuery,
+                            onQueryChanged = onSearchQueryChanged,
+                        )
+                        uiState.statusMessage?.let { msg ->
+                            Spacer(Modifier.height(8.dp))
+                            Text(
+                                text = msg,
+                                style = TextStyle(fontSize = 13.sp),
+                                color = colors.textSecondary,
+                            )
+                        }
+                    }
+                }
+
+                if (uiState.searchQuery.trim().length >= 2) {
+                    item(key = "search_results") {
+                        if (uiState.isSearching) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 24.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(22.dp),
+                                    strokeWidth = 2.dp,
+                                    color = colors.textPrimary,
+                                )
+                            }
+                        } else {
+                            LazyRow(
+                                contentPadding = PaddingValues(horizontal = 20.dp),
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                items(uiState.searchResults, key = { it.feedUrl }) { podcast ->
+                                    ShowGridCard(
+                                        title = podcast.title,
+                                        author = podcast.author,
+                                        artworkUrl = podcast.artworkUrl,
+                                        seedId = podcast.feedUrl,
+                                        selected = podcast.feedUrl in uiState.selectedShowKeys,
+                                        onClick = { onToggleDirectoryPodcast(podcast) },
+                                    )
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    items(orderedTopics, key = { it.id }) { topic ->
+                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 20.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    text = "Top in ${topic.title}",
+                                    style = TextStyle(
+                                        fontSize = 20.sp,
+                                        lineHeight = 24.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        letterSpacing = (-0.3).sp,
+                                    ),
+                                    color = colors.textPrimary,
+                                )
+                                Text(
+                                    text = "See all",
+                                    style = TextStyle(
+                                        fontSize = 14.sp,
+                                        fontWeight = FontWeight.Medium,
+                                    ),
+                                    color = colors.textSecondary,
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .clickable { onOpenSeeAll(topic.id) }
+                                        .padding(horizontal = 6.dp, vertical = 4.dp),
+                                )
+                            }
+                            LazyRow(
+                                contentPadding = PaddingValues(horizontal = 20.dp),
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                items(topic.shows, key = { "${topic.id}_${it.selectionKey}" }) { show ->
+                                    ShowGridCard(
+                                        title = show.title,
+                                        author = show.author,
+                                        artworkUrl = show.artworkUrl,
+                                        seedId = show.id,
+                                        selected = show.selectionKey in uiState.selectedShowKeys,
+                                        onClick = { onToggleShow(show) },
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        OnboardingFloatingTopBar(
+            backdrop = backdrop,
+            onBack = onBack,
+            onSkip = onSkip,
+        )
+
+        val count = uiState.selectedShows.size
+        OnboardingBottomContinueOverlay(
+            label = if (count == 0) "Pick at least 1 show" else "Continue ($count)",
+            enabled = count > 0,
+            onClick = onContinue,
+            modifier = Modifier.align(Alignment.BottomCenter),
+        )
+    }
+}
