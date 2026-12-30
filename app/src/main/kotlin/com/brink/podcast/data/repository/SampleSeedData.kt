@@ -1,7 +1,6 @@
 package com.brink.podcast.data.repository
 
 import android.app.Application
-import androidx.datastore.preferences.core.edit
 import com.brink.podcast.data.source.local.EpisodeDao
 import com.brink.podcast.data.source.local.EpisodeEntity
 import com.brink.podcast.data.source.local.PodcastDao
@@ -9,11 +8,11 @@ import com.brink.podcast.data.source.local.PodcastEntity
 import com.brink.podcast.data.source.local.QueueDao
 import com.brink.podcast.data.source.local.QueueItemEntity
 import com.brink.podcast.model.AppScope
-import com.brink.podcast.model.stablePodcastId
 import com.brink.podcast.model.Chapter
 import com.brink.podcast.model.Episode
 import com.brink.podcast.model.Podcast
 import com.brink.podcast.model.runSuspendCatching
+import com.brink.podcast.model.stablePodcastId
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
 import kotlinx.coroutines.CoroutineDispatcher
@@ -59,11 +58,10 @@ class SampleSeedData(
     private suspend fun seedIfEmptyLocked() {
         if (completedInProcess) return
         val dataStore = application.brinkSettingsDataStore
-        val prefs = dataStore.data.first()
-        val alreadySeeded = prefs[DefaultSettingsRepository.KEY_SAMPLE_DATA_SEEDED] == true
+        val settings = dataStore.data.first()
+        val alreadySeeded = settings.sampleDataSeeded
         val hasExistingPodcasts = podcastDao.countPodcasts() > 0
-        val isFreshOnboardingInstall = prefs[DefaultSettingsRepository.KEY_ONBOARDING_COMPLETED] != true &&
-            prefs.asMap().isEmpty()
+        val isFreshOnboardingInstall = !settings.onboardingCompleted
         if (alreadySeeded || hasExistingPodcasts || isFreshOnboardingInstall) {
             markSeededIfNeeded(alreadySeeded, hasExistingPodcasts)
             completedInProcess = true
@@ -82,13 +80,15 @@ class SampleSeedData(
                 QueueItemEntity(episodeId = episodes[2].id, queueOrder = 1),
             ),
         )
-        dataStore.edit { it[DefaultSettingsRepository.KEY_SAMPLE_DATA_SEEDED] = true }
+        dataStore.updateData { it.toBuilder().setSampleDataSeeded(true).build() }
         completedInProcess = true
     }
 
     private suspend fun markSeededIfNeeded(alreadySeeded: Boolean, hasExistingPodcasts: Boolean) {
         if (!alreadySeeded && hasExistingPodcasts) {
-            application.brinkSettingsDataStore.edit { it[DefaultSettingsRepository.KEY_SAMPLE_DATA_SEEDED] = true }
+            application.brinkSettingsDataStore.updateData {
+                it.toBuilder().setSampleDataSeeded(true).build()
+            }
         }
     }
 
@@ -224,5 +224,4 @@ class SampleSeedData(
     }
 
     private fun stableId(seed: String): String = stablePodcastId(seed)
-
 }

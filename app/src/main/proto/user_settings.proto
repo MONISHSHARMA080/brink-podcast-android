@@ -1,0 +1,24 @@
+syntax = "proto3";
+
+option java_package = "com.brink.podcast.data.proto";
+option java_multiple_files = true;
+
+enum ThemeModeProto {
+  THEME_MODE_SYSTEM = 0;
+  THEME_MODE_LIGHT = 1;
+  THEME_MODE_DARK = 2;
+}
+
+message UserSettingsProto {
+  optional float glassiness = 1;
+  ThemeModeProto theme_mode = 2;
+  optional float default_playback_speed = 3;
+  optional int32 skip_backward_seconds = 4;
+  optional int32 skip_forward_seconds = 5;
+  bool trim_silence = 6;
+  bool voice_boost = 7;
+  bool onboarding_completed = 8;
+  bool sample_data_seeded = 9;
+  string last_played_episode_id = 10;
+  repeated string recent_searches = 11;
+}
