@@ -61,6 +61,8 @@ class DefaultSettingsRepository(
                         .coerceIn(5, 120),
                     trimSilence = prefs[KEY_TRIM_SILENCE] ?: false,
                     voiceBoost = prefs[KEY_VOICE_BOOST] ?: false,
+                    hasCompletedOnboarding = prefs[KEY_ONBOARDING_COMPLETED]
+                        ?: (prefs[KEY_SAMPLE_DATA_SEEDED] == true || prefs.asMap().isNotEmpty()),
                 )
             },
             glassinessPreview,
@@ -96,6 +98,9 @@ class DefaultSettingsRepository(
 
     override suspend fun setVoiceBoost(enabled: Boolean) =
         editPrefs { prefs -> prefs[KEY_VOICE_BOOST] = enabled }
+
+    override suspend fun setOnboardingCompleted(completed: Boolean) =
+        editPrefs { prefs -> prefs[KEY_ONBOARDING_COMPLETED] = completed }
 
     override suspend fun getLastPlayedEpisodeId(): String? = withContext(ioDispatcher) {
         dataStore.data.firstOrNull()?.get(KEY_LAST_PLAYED_EPISODE_ID)
@@ -163,6 +168,8 @@ class DefaultSettingsRepository(
         private val KEY_SKIP_FORWARD_SECONDS = intPreferencesKey("skip_forward_seconds")
         private val KEY_TRIM_SILENCE = booleanPreferencesKey("trim_silence")
         private val KEY_VOICE_BOOST = booleanPreferencesKey("voice_boost")
+        internal val KEY_ONBOARDING_COMPLETED = booleanPreferencesKey("onboarding_completed")
+        internal val KEY_SAMPLE_DATA_SEEDED = booleanPreferencesKey("sample_data_seeded")
         private val KEY_LAST_PLAYED_EPISODE_ID = stringPreferencesKey("last_played_episode_id")
         private val KEY_RECENT_SEARCHES = stringPreferencesKey("recent_search_queries")
     }

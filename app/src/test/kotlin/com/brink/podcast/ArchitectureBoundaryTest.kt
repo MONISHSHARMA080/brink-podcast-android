@@ -45,7 +45,7 @@ class ArchitectureBoundaryTest {
     @Test
     fun designSystemNeverImportsFeaturePackages() {
         val forbidden = Regex(
-            """^\s*import\s+com\.brink\.podcast\.ui\.(home|library|search|settings|nowplaying)\.""",
+            """^\s*import\s+com\.brink\.podcast\.ui\.(home|library|search|settings|nowplaying|onboarding)\.""",
         )
         val violations = findViolations(File(packageRoot, "ui/designsystem"), forbidden)
         assertTrue("Design system boundary violations:\n${violations.joinToString("\n")}", violations.isEmpty())

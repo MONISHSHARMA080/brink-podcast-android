@@ -1,7 +1,6 @@
 package com.brink.podcast.data.repository
 
 import android.app.Application
-import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import com.brink.podcast.data.source.local.EpisodeDao
 import com.brink.podcast.data.source.local.EpisodeEntity
@@ -55,10 +54,13 @@ class SampleSeedData(
                 if (completedInProcess) return@withLock
 
                 val dataStore = application.brinkSettingsDataStore
-                val alreadySeeded = dataStore.data.first()[KEY_SAMPLE_DATA_SEEDED] == true
-                if (alreadySeeded || podcastDao.countPodcasts() > 0) {
-                    if (!alreadySeeded) {
-                        dataStore.edit { it[KEY_SAMPLE_DATA_SEEDED] = true }
+                val prefs = dataStore.data.first()
+                val alreadySeeded = prefs[DefaultSettingsRepository.KEY_SAMPLE_DATA_SEEDED] == true
+                val isFreshOnboardingInstall = prefs[DefaultSettingsRepository.KEY_ONBOARDING_COMPLETED] != true &&
+                    prefs.asMap().isEmpty()
+                if (alreadySeeded || podcastDao.countPodcasts() > 0 || isFreshOnboardingInstall) {
+                    if (!alreadySeeded && podcastDao.countPodcasts() > 0) {
+                        dataStore.edit { it[DefaultSettingsRepository.KEY_SAMPLE_DATA_SEEDED] = true }
                     }
                     completedInProcess = true
                     return@withLock
@@ -76,7 +78,7 @@ class SampleSeedData(
                         QueueItemEntity(episodeId = episodes[2].id, queueOrder = 1),
                     ),
                 )
-                dataStore.edit { it[KEY_SAMPLE_DATA_SEEDED] = true }
+                dataStore.edit { it[DefaultSettingsRepository.KEY_SAMPLE_DATA_SEEDED] = true }
                 completedInProcess = true
             }
         }
@@ -215,7 +217,4 @@ class SampleSeedData(
 
     private fun stableId(seed: String): String = stablePodcastId(seed)
 
-    private companion object {
-        val KEY_SAMPLE_DATA_SEEDED = booleanPreferencesKey("sample_data_seeded")
-    }
 }
