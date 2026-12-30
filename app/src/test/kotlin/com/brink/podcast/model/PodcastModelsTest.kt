@@ -39,4 +39,24 @@ class PodcastModelsTest {
 
         assertNotEquals(idA, idB)
     }
+
+    @Test
+    fun resolveDeviceCountryCode_normalizesValidIsoAndFallsBackToUs() {
+        assertEquals("in", resolveDeviceCountryCode("IN"))
+        assertEquals("fr", resolveDeviceCountryCode(" fr "))
+        assertEquals("us", resolveDeviceCountryCode(""))
+        assertEquals("us", resolveDeviceCountryCode("invalid"))
+    }
+
+    @Test
+    fun chartCountryFromCountryCode_supportsArbitraryIsoCountriesAndOrdersSelectedFirst() {
+        val france = ChartCountry.fromCountryCode("FR")
+        assertEquals("fr", france.code)
+        assertEquals("France", france.displayName)
+        assertEquals("🇫🇷", france.flagEmoji)
+
+        val options = ChartCountry.chipOptionsFor(france)
+        assertEquals("fr", options.first().code)
+        assertEquals(ChartCountry.PRESETS.size + 1, options.size)
+    }
 }

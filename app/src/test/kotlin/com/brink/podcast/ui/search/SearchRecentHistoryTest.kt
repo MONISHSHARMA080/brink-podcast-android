@@ -1,11 +1,17 @@
 package com.brink.podcast.ui.search
 
-import com.brink.podcast.data.repository.decodeRecentSearches
-import com.brink.podcast.data.repository.encodeRecentSearches
+import com.brink.podcast.data.proto.ThemeModeProto
+import com.brink.podcast.data.proto.UserSettingsProto
+import com.brink.podcast.data.repository.UserSettingsSerializer
 import com.brink.podcast.data.repository.sanitizeRecentSearchQuery
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
 
 class SearchRecentHistoryTest {
 
@@ -25,16 +31,31 @@ class SearchRecentHistoryTest {
     }
 
     @Test
-    fun encodeAndDecodeRecentSearches_roundTripsAndFiltersBlank() {
-        val input = listOf("99% Invisible", "Decoder with Nilay Patel", "Acquired", "Hard Fork")
-        val encoded = encodeRecentSearches(input)
-        assertEquals(input, decodeRecentSearches(encoded))
+    fun userSettingsSerializer_roundTripsProtoFieldsAndRecentSearches() = runBlocking {
+        val original = UserSettingsProto.newBuilder()
+            .setGlassiness(0.5f)
+            .setThemeMode(ThemeModeProto.THEME_MODE_DARK)
+            .setOnboardingCompleted(true)
+            .addAllRecentSearches(listOf("Hard Fork", "99% Invisible", "Acquired"))
+            .build()
+
+        val bytes = ByteArrayOutputStream().use { out ->
+            UserSettingsSerializer.writeTo(original, out)
+            out.toByteArray()
+        }
+        val decoded = UserSettingsSerializer.readFrom(ByteArrayInputStream(bytes))
+
+        assertEquals(0.5f, decoded.glassiness, 0.0001f)
+        assertEquals(ThemeModeProto.THEME_MODE_DARK, decoded.themeMode)
+        assertTrue(decoded.onboardingCompleted)
+        assertEquals(listOf("Hard Fork", "99% Invisible", "Acquired"), decoded.recentSearchesList)
     }
 
     @Test
-    fun decodeRecentSearches_handlesNullOrBlank() {
-        assertEquals(emptyList<String>(), decodeRecentSearches(null))
-        assertEquals(emptyList<String>(), decodeRecentSearches(""))
-        assertEquals(emptyList<String>(), decodeRecentSearches("   \n  "))
+    fun userSettingsSerializer_defaultInstanceHasOnboardingUncompleted() {
+        val defaults = UserSettingsSerializer.defaultValue
+        assertFalse(defaults.hasGlassiness())
+        assertFalse(defaults.onboardingCompleted)
+        assertTrue(defaults.recentSearchesList.isEmpty())
     }
 }

@@ -3,6 +3,7 @@ package com.brink.podcast.data.source.network
 import com.brink.podcast.model.AppScope
 import com.brink.podcast.model.ChartPodcast
 import com.brink.podcast.model.DirectoryPodcast
+import com.brink.podcast.model.resolveDeviceCountryCode
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
 import io.ktor.client.HttpClient
@@ -40,12 +41,17 @@ class PodcastNetworkDataSource(
         return rssParser.parse(xml = xml, feedUrl = feedUrl)
     }
 
-    suspend fun searchDirectory(query: String, limit: Int = 25): List<DirectoryPodcast> {
+    suspend fun searchDirectory(
+        query: String,
+        countryCode: String = resolveDeviceCountryCode(),
+        limit: Int = 25,
+    ): List<DirectoryPodcast> {
         val trimmed = query.trim()
         if (trimmed.isBlank()) return emptyList()
 
         val rawJson = fetchText(url = ITUNES_SEARCH_URL, errorPrefix = "Directory search failed") {
             parameter("media", "podcast")
+            parameter("country", resolveDeviceCountryCode(countryCode))
             parameter("term", trimmed)
             parameter("limit", limit.coerceIn(1, 100))
         }
@@ -54,8 +60,23 @@ class PodcastNetworkDataSource(
     }
 
     suspend fun fetchTopPodcasts(countryCode: String, limit: Int = 25): List<ChartPodcast> {
-        val code = countryCode.trim().lowercase().ifBlank { "us" }
-        val url = APPLE_TOP_PODCASTS_URL.format(Locale.ROOT, code, limit.coerceIn(1, 100))
+        val code = resolveDeviceCountryCode(countryCode)
+        val coercedLimit = limit.coerceIn(1, 100)
+        val primary = try {
+            fetchTopPodcastsForStorefront(code, coercedLimit)
+        } catch (error: IOException) {
+            if (code == "us") throw error
+            emptyList()
+        }
+        if (primary.isNotEmpty() || code == "us") return primary
+        return fetchTopPodcastsForStorefront("us", coercedLimit)
+    }
+
+    private suspend fun fetchTopPodcastsForStorefront(
+        storefrontCode: String,
+        limit: Int,
+    ): List<ChartPodcast> {
+        val url = APPLE_TOP_PODCASTS_URL.format(Locale.ROOT, storefrontCode, limit)
         val rawJson = fetchText(url = url, errorPrefix = "Top charts unavailable")
         val response = NetworkJson.decodeFromString<AppleChartResponse>(rawJson)
         return response.feed.results.mapIndexedNotNull { index, item ->

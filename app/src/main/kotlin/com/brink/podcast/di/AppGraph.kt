@@ -3,6 +3,7 @@ package com.brink.podcast.di
 import android.app.Application
 import android.content.Context
 import androidx.lifecycle.ViewModel
+import com.brink.podcast.analytics.OnboardingAnalytics
 import com.brink.podcast.data.repository.SampleSeedData
 import com.brink.podcast.data.repository.SettingsRepository
 import com.brink.podcast.model.AppScope
@@ -34,6 +35,7 @@ interface AppGraph : ViewModelGraph {
     val playbackController: PodcastPlaybackController
     val sampleSeedData: SampleSeedData
     val httpClient: HttpClient
+    val onboardingAnalytics: OnboardingAnalytics
 
     @Provides
     fun provideApplicationContext(application: Application): Context = application

@@ -1,6 +1,7 @@
 package com.brink.podcast.model
 
 import kotlinx.serialization.Serializable
+import java.util.Locale
 import java.util.UUID
 
 abstract class AppScope private constructor()
@@ -107,27 +108,63 @@ data class DirectoryPodcast(
     val episodeCount: Int = 0,
 )
 
-enum class ChartCountry(
+fun resolveDeviceCountryCode(raw: String? = Locale.getDefault().country): String =
+    raw?.trim()?.lowercase(Locale.ROOT)?.takeIf { it.length == 2 && it.all { c -> c in 'a'..'z' } } ?: "us"
+
+fun countryCodeToFlagEmoji(code: String): String {
+    val upper = code.trim().uppercase(Locale.ROOT)
+    if (upper.length != 2 || !upper.all { it in 'A'..'Z' }) return "🌐"
+    val first = Character.toChars(0x1F1E6 + (upper[0] - 'A'))
+    val second = Character.toChars(0x1F1E6 + (upper[1] - 'A'))
+    return String(first) + String(second)
+}
+
+data class ChartCountry(
     val code: String,
     val displayName: String,
     val flagEmoji: String,
 ) {
-    INDIA("in", "India", "🇮🇳"),
-    UNITED_STATES("us", "United States", "🇺🇸"),
-    UNITED_KINGDOM("gb", "United Kingdom", "🇬🇧"),
-    CANADA("ca", "Canada", "🇨🇦"),
-    AUSTRALIA("au", "Australia", "🇦🇺"),
-    GERMANY("de", "Germany", "🇩🇪"),
-    JAPAN("jp", "Japan", "🇯🇵"),
-    BRAZIL("br", "Brazil", "🇧🇷"),
-    MEXICO("mx", "Mexico", "🇲🇽"),
-    ;
-
     companion object {
+        val INDIA = ChartCountry("in", "India", "🇮🇳")
+        val UNITED_STATES = ChartCountry("us", "United States", "🇺🇸")
+        val UNITED_KINGDOM = ChartCountry("gb", "United Kingdom", "🇬🇧")
+        val CANADA = ChartCountry("ca", "Canada", "🇨🇦")
+        val AUSTRALIA = ChartCountry("au", "Australia", "🇦🇺")
+        val GERMANY = ChartCountry("de", "Germany", "🇩🇪")
+        val JAPAN = ChartCountry("jp", "Japan", "🇯🇵")
+        val BRAZIL = ChartCountry("br", "Brazil", "🇧🇷")
+        val MEXICO = ChartCountry("mx", "Mexico", "🇲🇽")
+
+        val PRESETS: List<ChartCountry> = listOf(
+            UNITED_STATES,
+            INDIA,
+            UNITED_KINGDOM,
+            CANADA,
+            AUSTRALIA,
+            GERMANY,
+            JAPAN,
+            BRAZIL,
+            MEXICO,
+        )
+
         fun fromCountryCode(countryCode: String?): ChartCountry {
-            val normalized = countryCode?.trim()?.lowercase().orEmpty()
-            return entries.firstOrNull { it.code == normalized } ?: INDIA
+            val normalized = resolveDeviceCountryCode(countryCode)
+            PRESETS.firstOrNull { it.code == normalized }?.let { return it }
+            val upper = normalized.uppercase(Locale.ROOT)
+            val displayName = Locale.Builder()
+                .setRegion(upper)
+                .build()
+                .getDisplayCountry(Locale.ENGLISH)
+                .ifBlank { upper }
+            return ChartCountry(
+                code = normalized,
+                displayName = displayName,
+                flagEmoji = countryCodeToFlagEmoji(normalized),
+            )
         }
+
+        fun chipOptionsFor(selected: ChartCountry): List<ChartCountry> =
+            listOf(selected) + PRESETS.filterNot { it.code == selected.code }
     }
 }
 
@@ -190,6 +227,7 @@ data class UserSettings(
     val skipForwardSeconds: Int = 30,
     val trimSilence: Boolean = false,
     val voiceBoost: Boolean = false,
+    val hasCompletedOnboarding: Boolean = false,
 ) {
     companion object {
         const val DEFAULT_GLASSINESS = 0.65f

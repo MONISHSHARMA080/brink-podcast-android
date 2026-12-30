@@ -42,6 +42,7 @@ object DatabaseProviders {
             klass = BrinkDatabase::class.java,
             name = "brink_podcast.db",
         )
+            .fallbackToDestructiveMigration(dropAllTables = true)
             .build()
 
     @Provides

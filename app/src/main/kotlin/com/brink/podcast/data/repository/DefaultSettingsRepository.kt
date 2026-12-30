@@ -1,16 +1,9 @@
 package com.brink.podcast.data.repository
 
 import android.app.Application
-import android.content.Context
 import androidx.datastore.core.DataStore
-import androidx.datastore.preferences.core.MutablePreferences
-import androidx.datastore.preferences.core.Preferences
-import androidx.datastore.preferences.core.booleanPreferencesKey
-import androidx.datastore.preferences.core.edit
-import androidx.datastore.preferences.core.floatPreferencesKey
-import androidx.datastore.preferences.core.intPreferencesKey
-import androidx.datastore.preferences.core.stringPreferencesKey
-import androidx.datastore.preferences.preferencesDataStore
+import com.brink.podcast.data.proto.ThemeModeProto
+import com.brink.podcast.data.proto.UserSettingsProto
 import com.brink.podcast.model.AppScope
 import com.brink.podcast.model.ThemeMode
 import com.brink.podcast.model.UserSettings
@@ -27,10 +20,6 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 
-internal val Context.brinkSettingsDataStore: DataStore<Preferences> by preferencesDataStore(
-    name = "brink_settings",
-)
-
 @SingleIn(AppScope::class)
 @ContributesBinding(AppScope::class)
 @Inject
@@ -41,26 +30,25 @@ class DefaultSettingsRepository(
 
     private val glassinessPreview = MutableStateFlow<Float?>(null)
 
-    private val dataStore: DataStore<Preferences>
+    private val dataStore: DataStore<UserSettingsProto>
         get() = application.brinkSettingsDataStore
 
     override fun observeSettings(): Flow<UserSettings> =
         combine(
-            dataStore.data.map { prefs ->
+            dataStore.data.map { proto ->
                 UserSettings(
-                    glassiness = (prefs[KEY_LIQUID_GLASS_LEVEL] ?: UserSettings.DEFAULT_GLASSINESS)
+                    glassiness = (if (proto.hasGlassiness()) proto.glassiness else UserSettings.DEFAULT_GLASSINESS)
                         .coerceIn(0.0f, 1.0f),
-                    themeMode = prefs[KEY_THEME_MODE]
-                        ?.let { name -> ThemeMode.entries.firstOrNull { it.name == name } }
-                        ?: ThemeMode.System,
-                    defaultPlaybackSpeed = (prefs[KEY_DEFAULT_PLAYBACK_SPEED] ?: 1.0f)
+                    themeMode = proto.themeMode.toDomain(),
+                    defaultPlaybackSpeed = (if (proto.hasDefaultPlaybackSpeed()) proto.defaultPlaybackSpeed else 1.0f)
                         .coerceIn(0.5f, 3.0f),
-                    skipBackwardSeconds = (prefs[KEY_SKIP_BACKWARD_SECONDS] ?: 15)
+                    skipBackwardSeconds = (if (proto.hasSkipBackwardSeconds()) proto.skipBackwardSeconds else 15)
                         .coerceIn(5, 120),
-                    skipForwardSeconds = (prefs[KEY_SKIP_FORWARD_SECONDS] ?: 30)
+                    skipForwardSeconds = (if (proto.hasSkipForwardSeconds()) proto.skipForwardSeconds else 30)
                         .coerceIn(5, 120),
-                    trimSilence = prefs[KEY_TRIM_SILENCE] ?: false,
-                    voiceBoost = prefs[KEY_VOICE_BOOST] ?: false,
+                    trimSilence = proto.trimSilence,
+                    voiceBoost = proto.voiceBoost,
+                    hasCompletedOnboarding = proto.onboardingCompleted,
                 )
             },
             glassinessPreview,
@@ -75,51 +63,54 @@ class DefaultSettingsRepository(
     }
 
     override suspend fun setGlassiness(value: Float) {
-        editPrefs { prefs -> prefs[KEY_LIQUID_GLASS_LEVEL] = value.coerceIn(0.0f, 1.0f) }
+        updateProto { setGlassiness(value.coerceIn(0.0f, 1.0f)) }
         glassinessPreview.value = null
     }
 
     override suspend fun setThemeMode(mode: ThemeMode) =
-        editPrefs { prefs -> prefs[KEY_THEME_MODE] = mode.name }
+        updateProto { setThemeMode(mode.toProto()) }
 
     override suspend fun setDefaultPlaybackSpeed(speed: Float) =
-        editPrefs { prefs -> prefs[KEY_DEFAULT_PLAYBACK_SPEED] = speed.coerceIn(0.5f, 3.0f) }
+        updateProto { setDefaultPlaybackSpeed(speed.coerceIn(0.5f, 3.0f)) }
 
     override suspend fun setSkipIntervals(backwardSeconds: Int, forwardSeconds: Int) =
-        editPrefs { prefs ->
-            prefs[KEY_SKIP_BACKWARD_SECONDS] = backwardSeconds.coerceIn(5, 120)
-            prefs[KEY_SKIP_FORWARD_SECONDS] = forwardSeconds.coerceIn(5, 120)
+        updateProto {
+            setSkipBackwardSeconds(backwardSeconds.coerceIn(5, 120))
+            setSkipForwardSeconds(forwardSeconds.coerceIn(5, 120))
         }
 
     override suspend fun setTrimSilence(enabled: Boolean) =
-        editPrefs { prefs -> prefs[KEY_TRIM_SILENCE] = enabled }
+        updateProto { setTrimSilence(enabled) }
 
     override suspend fun setVoiceBoost(enabled: Boolean) =
-        editPrefs { prefs -> prefs[KEY_VOICE_BOOST] = enabled }
+        updateProto { setVoiceBoost(enabled) }
+
+    override suspend fun setOnboardingCompleted(completed: Boolean) =
+        updateProto { setOnboardingCompleted(completed) }
 
     override suspend fun getLastPlayedEpisodeId(): String? = withContext(ioDispatcher) {
-        dataStore.data.firstOrNull()?.get(KEY_LAST_PLAYED_EPISODE_ID)
+        dataStore.data.firstOrNull()?.lastPlayedEpisodeId?.takeIf { it.isNotBlank() }
     }
 
     override suspend fun setLastPlayedEpisodeId(episodeId: String?) =
-        editPrefs { prefs ->
+        updateProto {
             if (episodeId.isNullOrBlank()) {
-                prefs.remove(KEY_LAST_PLAYED_EPISODE_ID)
+                clearLastPlayedEpisodeId()
             } else {
-                prefs[KEY_LAST_PLAYED_EPISODE_ID] = episodeId
+                setLastPlayedEpisodeId(episodeId)
             }
         }
 
     override fun observeRecentSearches(): Flow<List<String>> =
         dataStore.data
-            .map { prefs -> decodeRecentSearches(prefs[KEY_RECENT_SEARCHES]) }
+            .map { proto -> proto.recentSearchesList.take(MAX_RECENT_SEARCHES) }
             .distinctUntilChanged()
             .flowOn(ioDispatcher)
 
     override suspend fun addRecentSearch(query: String) {
         val cleaned = sanitizeRecentSearchQuery(query) ?: return
-        editPrefs { prefs ->
-            val current = decodeRecentSearches(prefs[KEY_RECENT_SEARCHES])
+        updateProto {
+            val current = recentSearchesList.toList()
             val updated = buildList {
                 add(cleaned)
                 current.forEach { existing ->
@@ -128,47 +119,46 @@ class DefaultSettingsRepository(
                     }
                 }
             }
-            prefs[KEY_RECENT_SEARCHES] = encodeRecentSearches(updated)
+            clearRecentSearches()
+            addAllRecentSearches(updated)
         }
     }
 
     override suspend fun removeRecentSearch(query: String) {
         val target = query.trim()
         if (target.isEmpty()) return
-        editPrefs { prefs ->
-            val updated = decodeRecentSearches(prefs[KEY_RECENT_SEARCHES])
-                .filterNot { it.equals(target, ignoreCase = true) }
-            if (updated.isEmpty()) {
-                prefs.remove(KEY_RECENT_SEARCHES)
-            } else {
-                prefs[KEY_RECENT_SEARCHES] = encodeRecentSearches(updated)
-            }
+        updateProto {
+            val updated = recentSearchesList.filterNot { it.equals(target, ignoreCase = true) }
+            clearRecentSearches()
+            addAllRecentSearches(updated)
         }
     }
 
     override suspend fun clearRecentSearches() =
-        editPrefs { prefs -> prefs.remove(KEY_RECENT_SEARCHES) }
+        updateProto { clearRecentSearches() }
 
-    private suspend fun editPrefs(transform: (MutablePreferences) -> Unit) {
+    private suspend fun updateProto(transform: UserSettingsProto.Builder.() -> Unit) {
         withContext(ioDispatcher) {
-            dataStore.edit(transform)
+            dataStore.updateData { current ->
+                current.toBuilder().apply(transform).build()
+            }
         }
-    }
-
-    companion object {
-        private val KEY_LIQUID_GLASS_LEVEL = floatPreferencesKey("liquid_glass_level")
-        private val KEY_THEME_MODE = stringPreferencesKey("theme_mode")
-        private val KEY_DEFAULT_PLAYBACK_SPEED = floatPreferencesKey("default_playback_speed")
-        private val KEY_SKIP_BACKWARD_SECONDS = intPreferencesKey("skip_backward_seconds")
-        private val KEY_SKIP_FORWARD_SECONDS = intPreferencesKey("skip_forward_seconds")
-        private val KEY_TRIM_SILENCE = booleanPreferencesKey("trim_silence")
-        private val KEY_VOICE_BOOST = booleanPreferencesKey("voice_boost")
-        private val KEY_LAST_PLAYED_EPISODE_ID = stringPreferencesKey("last_played_episode_id")
-        private val KEY_RECENT_SEARCHES = stringPreferencesKey("recent_search_queries")
     }
 }
 
 private const val MAX_RECENT_SEARCHES = 10
+
+private fun ThemeModeProto.toDomain(): ThemeMode = when (this) {
+    ThemeModeProto.THEME_MODE_LIGHT -> ThemeMode.Light
+    ThemeModeProto.THEME_MODE_DARK -> ThemeMode.Dark
+    ThemeModeProto.THEME_MODE_SYSTEM, ThemeModeProto.UNRECOGNIZED -> ThemeMode.System
+}
+
+private fun ThemeMode.toProto(): ThemeModeProto = when (this) {
+    ThemeMode.System -> ThemeModeProto.THEME_MODE_SYSTEM
+    ThemeMode.Light -> ThemeModeProto.THEME_MODE_LIGHT
+    ThemeMode.Dark -> ThemeModeProto.THEME_MODE_DARK
+}
 
 internal fun sanitizeRecentSearchQuery(raw: String): String? {
     val cleaned = raw
@@ -181,16 +171,3 @@ internal fun sanitizeRecentSearchQuery(raw: String): String? {
     }
     return cleaned
 }
-
-internal fun encodeRecentSearches(queries: List<String>): String =
-    queries.joinToString(separator = "\n")
-
-internal fun decodeRecentSearches(encoded: String?): List<String> =
-    encoded
-        ?.lineSequence()
-        ?.map { it.trim() }
-        ?.filter { it.isNotEmpty() }
-        ?.distinctBy { it.lowercase() }
-        ?.take(MAX_RECENT_SEARCHES)
-        ?.toList()
-        .orEmpty()

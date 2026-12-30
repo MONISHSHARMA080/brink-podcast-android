@@ -78,6 +78,7 @@ interface SettingsRepository {
     suspend fun setSkipIntervals(backwardSeconds: Int, forwardSeconds: Int)
     suspend fun setTrimSilence(enabled: Boolean)
     suspend fun setVoiceBoost(enabled: Boolean)
+    suspend fun setOnboardingCompleted(completed: Boolean) {}
     suspend fun getLastPlayedEpisodeId(): String? = null
     suspend fun setLastPlayedEpisodeId(episodeId: String?) {}
     fun observeRecentSearches(): Flow<List<String>> = flowOf(emptyList())

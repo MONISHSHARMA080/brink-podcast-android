@@ -66,7 +66,7 @@ internal fun CountryChipStrip(
     onSelectCountry: (ChartCountry) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val countries = ChartCountry.entries
+    val countries = remember(selectedCountry) { ChartCountry.chipOptionsFor(selectedCountry) }
     val listState = rememberLazyListState()
 
     LaunchedEffect(selectedCountry) {

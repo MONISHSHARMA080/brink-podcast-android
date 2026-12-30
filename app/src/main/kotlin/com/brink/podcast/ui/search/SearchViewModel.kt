@@ -54,7 +54,7 @@ data class SearchUiState(
     val isSubmittingFeed: Boolean = false,
     val statusMessage: String? = null,
     val errorMessage: String? = null,
-    val selectedCountry: ChartCountry = ChartCountry.INDIA,
+    val selectedCountry: ChartCountry = ChartCountry.fromCountryCode(Locale.getDefault().country),
     val topPodcasts: List<ChartPodcast> = emptyList(),
     val isLoadingTopPodcasts: Boolean = false,
     val topPodcastsError: String? = null,

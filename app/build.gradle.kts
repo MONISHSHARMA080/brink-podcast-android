@@ -5,6 +5,7 @@ plugins {
     alias(libs.plugins.ksp)
     alias(libs.plugins.metro)
     alias(libs.plugins.room)
+    alias(libs.plugins.protobuf)
     alias(libs.plugins.detekt)
     alias(libs.plugins.roborazzi)
 }
@@ -23,6 +24,17 @@ android {
         targetSdk = 36
         versionCode = 48
         versionName = "1.0.1"
+
+        val posthogApiKey = providers.gradleProperty("POSTHOG_API_KEY").orNull
+            ?: providers.environmentVariable("POSTHOG_API_KEY").orNull
+            ?: ""
+        val posthogHost = providers.gradleProperty("POSTHOG_HOST").orNull
+            ?: providers.environmentVariable("POSTHOG_HOST").orNull
+            ?: "https://us.i.posthog.com"
+        val escapedKey = posthogApiKey.replace("\\", "\\\\").replace("\"", "\\\"")
+        val escapedHost = posthogHost.replace("\\", "\\\\").replace("\"", "\\\"")
+        buildConfigField("String", "POSTHOG_API_KEY", "\"$escapedKey\"")
+        buildConfigField("String", "POSTHOG_HOST", "\"$escapedHost\"")
     }
 
     androidResources {
@@ -89,6 +101,7 @@ android {
 
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 
     testOptions {
@@ -171,6 +184,21 @@ room {
     schemaDirectory("$projectDir/schemas")
 }
 
+protobuf {
+    protoc {
+        artifact = libs.protobuf.protoc.get().toString()
+    }
+    generateProtoTasks {
+        all().configureEach {
+            builtins {
+                create("java") {
+                    option("lite")
+                }
+            }
+        }
+    }
+}
+
 detekt {
     buildUponDefaultConfig = true
     allRules = false
@@ -193,7 +221,8 @@ dependencies {
     implementation(libs.androidx.lifecycle.runtime.ktx)
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.androidx.lifecycle.viewmodel.compose)
-    implementation(libs.androidx.datastore.preferences)
+    implementation(libs.androidx.datastore)
+    implementation(libs.protobuf.javalite)
 
     implementation(libs.bundles.navigation3)
 
@@ -217,6 +246,7 @@ dependencies {
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.kotlinx.coroutines.core)
     implementation(libs.kotlinx.coroutines.android)
+    implementation(libs.posthog.android)
 
     testImplementation(libs.junit)
     testImplementation(platform(libs.androidx.compose.bom))

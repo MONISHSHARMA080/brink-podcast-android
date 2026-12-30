@@ -19,6 +19,7 @@ class BrinkPodcastApplication : Application(), SingletonImageLoader.Factory {
 
     override fun onCreate() {
         super.onCreate()
+        appGraph.onboardingAnalytics.initialize()
         appGraph.sampleSeedData.seedOnStartup()
     }
 
