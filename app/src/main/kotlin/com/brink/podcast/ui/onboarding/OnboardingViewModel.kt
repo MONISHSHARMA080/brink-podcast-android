@@ -41,12 +41,34 @@ enum class OnboardingStep {
     SettingUp,
 }
 
+data class GenreShowFeedState(
+    val allLoadedShows: List<OnboardingShow> = emptyList(),
+    val visibleCount: Int = DEFAULT_GENRE_PAGE_SIZE,
+    val isLoadingChart: Boolean = false,
+    val isLoadingMore: Boolean = false,
+    val chartLoaded: Boolean = false,
+    val searchOffset: Int = 0,
+    val hasMoreRemote: Boolean = true,
+) {
+    val visibleShows: List<OnboardingShow>
+        get() = allLoadedShows.take(visibleCount)
+
+    val isLoading: Boolean
+        get() = isLoadingChart || isLoadingMore
+
+    val hasMoreToReveal: Boolean
+        get() = visibleCount < allLoadedShows.size || hasMoreRemote
+}
+
 data class OnboardingUiState(
     val step: OnboardingStep = OnboardingStep.Welcome,
     val topics: List<OnboardingTopic> = OnboardingCatalog.baseTopics,
     val topicsVariantAssignment: OnboardingExperimentAssignment = OnboardingExperimentAssignment(),
     val selectedTopicIds: Set<String> = emptySet(),
+    val activePickTopicId: String? = null,
     val expandedTopicId: String? = null,
+    val genreShowFeeds: Map<String, GenreShowFeedState> = emptyMap(),
+    val combinedVisibleCount: Int = DEFAULT_GENRE_PAGE_SIZE,
     val selectedShows: List<OnboardingShow> = emptyList(),
     val searchQuery: String = "",
     val searchResults: List<DirectoryPodcast> = emptyList(),
@@ -56,6 +78,8 @@ data class OnboardingUiState(
     val selectedShowKeys: Set<String>
         get() = selectedShows.mapTo(HashSet()) { it.selectionKey }
 }
+
+private const val DEFAULT_GENRE_PAGE_SIZE = 24
 
 @ContributesIntoMap(AppScope::class)
 @ViewModelKey
@@ -187,12 +211,18 @@ class OnboardingViewModel(
     }
 
     fun onToggleTopic(topicId: String) {
+        var added = false
         _uiState.update { state ->
             val updated = state.selectedTopicIds.toMutableSet()
-            if (!updated.add(topicId)) {
+            if (updated.add(topicId)) {
+                added = true
+            } else {
                 updated.remove(topicId)
             }
             state.copy(selectedTopicIds = updated)
+        }
+        if (added) {
+            ensureGenreShowsLoaded(topicId)
         }
     }
 
@@ -210,13 +240,271 @@ class OnboardingViewModel(
                 selectedTopicIds = state.selectedTopicIds,
             )
         }
+        val initialActiveTopic = if (state.selectedTopicIds.size == 1) {
+            state.selectedTopicIds.first()
+        } else {
+            null
+        }
         _uiState.update {
-            it.copy(step = OnboardingStep.PickShows, expandedTopicId = null, statusMessage = null)
+            it.copy(
+                step = OnboardingStep.PickShows,
+                activePickTopicId = initialActiveTopic,
+                expandedTopicId = null,
+                combinedVisibleCount = DEFAULT_GENRE_PAGE_SIZE,
+                statusMessage = null,
+            )
+        }
+        state.selectedTopicIds.forEach { topicId ->
+            ensureGenreShowsLoaded(topicId)
+        }
+    }
+
+    fun onSelectPickTopicFilter(topicId: String?) {
+        _uiState.update {
+            it.copy(
+                activePickTopicId = topicId,
+                combinedVisibleCount = DEFAULT_GENRE_PAGE_SIZE,
+            )
+        }
+        if (topicId != null) {
+            ensureGenreShowsLoaded(topicId)
+        } else {
+            _uiState.value.selectedTopicIds.forEach { ensureGenreShowsLoaded(it) }
         }
     }
 
     fun onOpenSeeAll(topicId: String) {
         _uiState.update { it.copy(expandedTopicId = topicId) }
+        ensureGenreShowsLoaded(topicId)
+    }
+
+    fun onLoadMoreShows(topicId: String?) {
+        if (topicId != null) {
+            loadMoreForSingleGenre(topicId)
+            return
+        }
+        val state = _uiState.value
+        val selectedIds = state.selectedTopicIds
+        if (selectedIds.isEmpty()) return
+        val nextCombined = state.combinedVisibleCount + DEFAULT_GENRE_PAGE_SIZE
+        _uiState.update { it.copy(combinedVisibleCount = nextCombined) }
+        val perTopicTarget = (nextCombined / selectedIds.size) + DEFAULT_GENRE_PAGE_SIZE
+        selectedIds.forEach { id ->
+            val feed = state.genreShowFeeds[id]
+            if (feed == null || !feed.chartLoaded) {
+                ensureGenreShowsLoaded(id)
+            } else if (feed.allLoadedShows.size < perTopicTarget && feed.hasMoreRemote && !feed.isLoadingMore) {
+                fetchNextGenreSearchPage(id)
+            }
+        }
+    }
+
+    private fun loadMoreForSingleGenre(topicId: String) {
+        val feed = _uiState.value.genreShowFeeds[topicId]
+        if (feed == null || (!feed.chartLoaded && !feed.isLoadingChart)) {
+            ensureGenreShowsLoaded(topicId)
+            return
+        }
+        if (feed.visibleCount < feed.allLoadedShows.size) {
+            val nextVisible = (feed.visibleCount + DEFAULT_GENRE_PAGE_SIZE)
+                .coerceAtMost(feed.allLoadedShows.size)
+            updateGenreFeed(topicId) { it.copy(visibleCount = nextVisible) }
+            prewarmShowUrls(feed.allLoadedShows.subList(feed.visibleCount, nextVisible))
+            if (feed.allLoadedShows.size - nextVisible <= DEFAULT_GENRE_PAGE_SIZE &&
+                feed.hasMoreRemote &&
+                !feed.isLoadingMore
+            ) {
+                fetchNextGenreSearchPage(topicId)
+            }
+            return
+        }
+        if (feed.hasMoreRemote && !feed.isLoadingMore && !feed.isLoadingChart) {
+            fetchNextGenreSearchPage(topicId)
+        }
+    }
+
+    private fun ensureGenreShowsLoaded(topicId: String) {
+        val state = _uiState.value
+        val topic = state.topics.firstOrNull { it.id == topicId } ?: return
+        val existing = state.genreShowFeeds[topicId]
+        if (existing != null && (existing.chartLoaded || existing.isLoadingChart)) return
+
+        val seeded = existing?.allLoadedShows?.ifEmpty { topic.shows } ?: topic.shows
+        updateGenreFeed(topicId) {
+            it.copy(
+                allLoadedShows = seeded,
+                visibleCount = maxOf(it.visibleCount, DEFAULT_GENRE_PAGE_SIZE),
+                isLoadingChart = true,
+            )
+        }
+
+        viewModelScope.launch {
+            val deviceCountry = resolveDeviceCountryCode()
+            val (localCharts, globalCharts) = fetchRegionalAndGlobalGenreCharts(
+                deviceCountry = deviceCountry,
+                genreId = topic.appleGenreId,
+            )
+            val mergedShows = mergeGenreShows(
+                topicId = topic.id,
+                curatedShows = topic.shows,
+                localCharts = localCharts,
+                globalCharts = globalCharts,
+            )
+            updateGenreFeed(topicId) { current ->
+                current.copy(
+                    allLoadedShows = mergeUniqueShows(mergedShows, current.allLoadedShows),
+                    isLoadingChart = false,
+                    chartLoaded = true,
+                )
+            }
+            prewarmShowUrls(mergedShows.take(DEFAULT_GENRE_PAGE_SIZE))
+        }
+    }
+
+    private fun fetchNextGenreSearchPage(topicId: String) {
+        val state = _uiState.value
+        val topic = state.topics.firstOrNull { it.id == topicId } ?: return
+        val feed = state.genreShowFeeds[topicId] ?: return
+        if (feed.isLoadingMore || !feed.hasMoreRemote || topic.appleGenreId <= 0) return
+
+        val offset = feed.searchOffset
+        if (offset >= MAX_GENRE_SEARCH_OFFSET) {
+            updateGenreFeed(topicId) { it.copy(hasMoreRemote = false) }
+            return
+        }
+        updateGenreFeed(topicId) { it.copy(isLoadingMore = true) }
+
+        viewModelScope.launch {
+            val fetched = podcastRepository.searchDirectoryByGenre(
+                query = topic.title,
+                genreId = topic.appleGenreId,
+                limit = GENRE_SEARCH_PAGE_SIZE,
+                offset = offset,
+            ).getOrDefault(emptyList())
+
+            val mapped = fetched.map { podcast ->
+                OnboardingShow(
+                    id = podcast.feedUrl,
+                    title = podcast.title,
+                    author = podcast.author,
+                    feedUrl = podcast.feedUrl,
+                    artworkUrl = OnboardingCatalog.toOnboardingArtworkUrl(podcast.artworkUrl),
+                    topicId = topic.id,
+                )
+            }
+
+            updateGenreFeed(topicId) { current ->
+                val combined = mergeUniqueShows(current.allLoadedShows, mapped)
+                val addedCount = combined.size - current.allLoadedShows.size
+                val nextOffset = offset + GENRE_SEARCH_PAGE_SIZE
+                val hasMore = fetched.size >= GENRE_SEARCH_PAGE_SIZE &&
+                    addedCount > 0 &&
+                    nextOffset < MAX_GENRE_SEARCH_OFFSET
+                current.copy(
+                    allLoadedShows = combined,
+                    visibleCount = (current.visibleCount + DEFAULT_GENRE_PAGE_SIZE)
+                        .coerceAtMost(combined.size.coerceAtLeast(DEFAULT_GENRE_PAGE_SIZE)),
+                    isLoadingMore = false,
+                    searchOffset = nextOffset,
+                    hasMoreRemote = hasMore,
+                )
+            }
+            prewarmShowUrls(mapped.take(DEFAULT_GENRE_PAGE_SIZE))
+        }
+    }
+
+    private suspend fun fetchRegionalAndGlobalGenreCharts(
+        deviceCountry: String,
+        genreId: Int,
+    ): Pair<List<ChartPodcast>, List<ChartPodcast>> =
+        coroutineScope {
+            val localDeferred = async { fetchGenreChartsOrEmpty(deviceCountry, genreId) }
+            val globalDeferred = if (deviceCountry == "us") {
+                null
+            } else {
+                async { fetchGenreChartsOrEmpty("us", genreId) }
+            }
+            localDeferred.await() to globalDeferred?.await().orEmpty()
+        }
+
+    private suspend fun fetchGenreChartsOrEmpty(
+        countryCode: String,
+        genreId: Int,
+    ): List<ChartPodcast> =
+        podcastRepository.fetchTopPodcastsByGenre(
+            countryCode = countryCode,
+            genreId = genreId,
+            limit = GENRE_CHART_FETCH_LIMIT,
+        ).getOrDefault(emptyList())
+
+    private fun mergeGenreShows(
+        topicId: String,
+        curatedShows: List<OnboardingShow>,
+        localCharts: List<ChartPodcast>,
+        globalCharts: List<ChartPodcast>,
+    ): List<OnboardingShow> {
+        val chartShows = buildList {
+            val maxLen = maxOf(localCharts.size, globalCharts.size)
+            for (i in 0 until maxLen) {
+                localCharts.getOrNull(i)?.let { add(it.toOnboardingShow(topicId)) }
+                globalCharts.getOrNull(i)?.let { add(it.toOnboardingShow(topicId)) }
+            }
+        }
+        return mergeUniqueShows(curatedShows, chartShows)
+    }
+
+    private fun ChartPodcast.toOnboardingShow(topicId: String): OnboardingShow =
+        OnboardingShow(
+            id = "genre_chart_${topicId}_$appleId",
+            title = title,
+            author = author,
+            appleId = appleId,
+            artworkUrl = OnboardingCatalog.toOnboardingArtworkUrl(artworkUrl),
+            topicId = topicId,
+        )
+
+    private fun mergeUniqueShows(
+        primary: List<OnboardingShow>,
+        secondary: List<OnboardingShow>,
+    ): List<OnboardingShow> {
+        val result = ArrayList<OnboardingShow>(primary.size + secondary.size)
+        val seenKeys = HashSet<String>()
+        val seenTitles = HashSet<String>()
+        (primary + secondary).forEach { show ->
+            val key = show.selectionKey
+            val normalizedTitle = show.title.trim().lowercase()
+            if (seenKeys.add(key) && seenTitles.add(normalizedTitle)) {
+                result.add(show)
+            }
+        }
+        return result
+    }
+
+    private fun updateGenreFeed(
+        topicId: String,
+        transform: (GenreShowFeedState) -> GenreShowFeedState,
+    ) {
+        _uiState.update { state ->
+            val current = state.genreShowFeeds[topicId] ?: GenreShowFeedState()
+            val updatedMap = state.genreShowFeeds.toMutableMap()
+            updatedMap[topicId] = transform(current)
+            state.copy(genreShowFeeds = updatedMap)
+        }
+    }
+
+    private fun prewarmShowUrls(shows: List<OnboardingShow>) {
+        val urls = shows
+            .map { it.artworkUrl.trim() }
+            .filter { it.isNotBlank() && prewarmedUrls.add(it) }
+        if (urls.isEmpty()) return
+        viewModelScope.launch(ioDispatcher) {
+            runSuspendCatching {
+                val loader = SingletonImageLoader.get(application)
+                urls.forEach { url ->
+                    loader.enqueue(buildPrewarmRequest(url))
+                }
+            }
+        }
     }
 
     fun onToggleShow(show: OnboardingShow) {
@@ -361,6 +649,9 @@ class OnboardingViewModel(
         const val OUTCOME_CONTINUE = "continue"
         const val OUTCOME_SKIP = "skip"
         const val CHART_FETCH_LIMIT = 100
+        const val GENRE_CHART_FETCH_LIMIT = 200
+        const val GENRE_SEARCH_PAGE_SIZE = 50
+        const val MAX_GENRE_SEARCH_OFFSET = 400
         const val PRIORITY_TOPIC_COUNT = 6
         const val PREWARM_ARTWORK_PX = 300
     }
