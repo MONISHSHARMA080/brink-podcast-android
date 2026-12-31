@@ -10,10 +10,15 @@ import com.brink.podcast.model.PodcastPreview
 import com.brink.podcast.model.QueueEntry
 import com.brink.podcast.model.ThemeMode
 import com.brink.podcast.model.UserSettings
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.flowOf
+
+const val DEFAULT_ONBOARDING_SUBSCRIBE_WAIT_MS: Long = 1_200L
 
 private val emptyDownloadingEpisodeIds: StateFlow<Set<String>> = MutableStateFlow(emptySet())
 
@@ -22,6 +27,18 @@ interface PodcastRepository {
     fun observePodcast(podcastId: String): Flow<Podcast?>
     suspend fun fetchPodcastPreview(feedUrl: String): Result<PodcastPreview>
     suspend fun subscribeByFeedUrl(feedUrl: String): Result<Podcast>
+    suspend fun subscribeFeedsForOnboarding(
+        feedUrls: List<String>,
+        maxWaitMs: Long = DEFAULT_ONBOARDING_SUBSCRIBE_WAIT_MS,
+    ): Boolean {
+        val uniqueUrls = feedUrls.filter { it.isNotBlank() }.distinct()
+        if (uniqueUrls.isEmpty()) return false
+        return coroutineScope {
+            uniqueUrls.map { url -> async { subscribeByFeedUrl(url) } }
+                .awaitAll()
+                .any { it.isSuccess }
+        }
+    }
     suspend fun refreshPodcast(podcastId: String): Result<Unit>
     suspend fun refreshAllPodcasts(): Result<Unit>
     suspend fun toggleStarred(podcastId: String)

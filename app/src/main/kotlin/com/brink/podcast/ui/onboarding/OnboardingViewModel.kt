@@ -33,6 +33,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.updateAndGet
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.util.concurrent.ConcurrentHashMap
 
 enum class OnboardingStep {
@@ -606,6 +607,7 @@ class OnboardingViewModel(
             onSkipAll()
             return
         }
+        _uiState.update { it.copy(step = OnboardingStep.SettingUp, statusMessage = null) }
         viewModelScope.launch {
             val resolvedUrls = resolveFeedUrls(selected)
             subscribeFeedsAndFinish(resolvedUrls)
@@ -621,7 +623,9 @@ class OnboardingViewModel(
 
     private suspend fun resolveShowFeedUrl(show: OnboardingShow): String? = when {
         show.feedUrl.isNotBlank() -> show.feedUrl
-        show.appleId.isNotBlank() -> podcastRepository.lookupPodcastById(show.appleId).getOrNull()?.feedUrl
+        show.appleId.isNotBlank() -> withTimeoutOrNull(ONBOARDING_FEED_RESOLVE_TIMEOUT_MS) {
+            podcastRepository.lookupPodcastById(show.appleId).getOrNull()?.feedUrl
+        }
         else -> null
     }
 
@@ -657,11 +661,8 @@ class OnboardingViewModel(
         }
     }
 
-    private suspend fun subscribeAllFeeds(feedUrls: List<String>): Boolean = coroutineScope {
-        feedUrls.map { url -> async { podcastRepository.subscribeByFeedUrl(url) } }
-            .awaitAll()
-            .any { it.isSuccess }
-    }
+    private suspend fun subscribeAllFeeds(feedUrls: List<String>): Boolean =
+        podcastRepository.subscribeFeedsForOnboarding(feedUrls)
 
 }
 
@@ -780,3 +781,5 @@ internal fun DirectoryPodcast.toOnboardingShow(
     artworkUrl = OnboardingCatalog.toOnboardingArtworkUrl(artworkUrl),
     topicId = topicId,
 )
+
+private const val ONBOARDING_FEED_RESOLVE_TIMEOUT_MS: Long = 1_200L
