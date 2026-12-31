@@ -25,8 +25,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -119,7 +119,6 @@ fun OnboardingFlowScreen(
                     onSkip = viewModel::onSkipAll,
                     onImportOpml = { opmlLauncher.launch(arrayOf("*/*")) },
                     onSearchQueryChanged = viewModel::onSearchQueryChanged,
-                    onSelectPickTopicFilter = viewModel::onSelectPickTopicFilter,
                     onOpenSeeAll = viewModel::onOpenSeeAll,
                     onLoadMoreShows = viewModel::onLoadMoreShows,
                     onToggleShow = viewModel::onToggleShow,
@@ -292,7 +291,6 @@ private fun OnboardingPickShowsStep(
     onSkip: () -> Unit,
     onImportOpml: () -> Unit,
     onSearchQueryChanged: (String) -> Unit,
-    onSelectPickTopicFilter: (String?) -> Unit,
     onOpenSeeAll: (String) -> Unit,
     onLoadMoreShows: (String?) -> Unit,
     onToggleShow: (OnboardingShow) -> Unit,
@@ -305,7 +303,6 @@ private fun OnboardingPickShowsStep(
             uiState = uiState,
             onImportOpml = onImportOpml,
             onSearchQueryChanged = onSearchQueryChanged,
-            onSelectPickTopicFilter = onSelectPickTopicFilter,
             onOpenSeeAll = onOpenSeeAll,
             onLoadMoreShows = onLoadMoreShows,
             onToggleShow = onToggleShow,
@@ -334,7 +331,6 @@ private fun PickShowsStepContent(
     uiState: OnboardingUiState,
     onImportOpml: () -> Unit,
     onSearchQueryChanged: (String) -> Unit,
-    onSelectPickTopicFilter: (String?) -> Unit,
     onOpenSeeAll: (String) -> Unit,
     onLoadMoreShows: (String?) -> Unit,
     onToggleShow: (OnboardingShow) -> Unit,
@@ -343,50 +339,34 @@ private fun PickShowsStepContent(
     val expandedTopic = remember(uiState.topics, uiState.expandedTopicId) {
         uiState.topics.firstOrNull { it.id == uiState.expandedTopicId }
     }
-    val selectedTopics = remember(uiState.topics, uiState.selectedTopicIds) {
-        uiState.topics.filter { it.id in uiState.selectedTopicIds }
+    val orderedTopics = remember(uiState.topics, uiState.selectedTopicIds) {
+        val selected = uiState.topics.filter { it.id in uiState.selectedTopicIds }
+        selected.ifEmpty { uiState.topics }
     }
-    when {
-        expandedTopic != null -> {
-            val single = buildSingleGenreDisplayState(expandedTopic, uiState.genreShowFeeds)
-            PickShowsSeeAllList(
-                backdrop = backdrop,
-                topic = expandedTopic,
-                shows = single.shows,
-                isLoadingMore = single.isLoading,
-                hasMore = single.hasMore,
-                selectedShowKeys = uiState.selectedShowKeys,
-                onLoadMore = { onLoadMoreShows(expandedTopic.id) },
-                onToggleShow = onToggleShow,
-            )
-        }
-
-        selectedTopics.isNotEmpty() -> {
-            PickShowsInfiniteFeed(
-                backdrop = backdrop,
-                uiState = uiState,
-                selectedTopics = selectedTopics,
-                onImportOpml = onImportOpml,
-                onSearchQueryChanged = onSearchQueryChanged,
-                onSelectPickTopicFilter = onSelectPickTopicFilter,
-                onLoadMoreShows = onLoadMoreShows,
-                onToggleShow = onToggleShow,
-                onToggleDirectoryPodcast = onToggleDirectoryPodcast,
-            )
-        }
-
-        else -> {
-            PickShowsCatalogList(
-                backdrop = backdrop,
-                uiState = uiState,
-                orderedTopics = uiState.topics,
-                onImportOpml = onImportOpml,
-                onSearchQueryChanged = onSearchQueryChanged,
-                onOpenSeeAll = onOpenSeeAll,
-                onToggleShow = onToggleShow,
-                onToggleDirectoryPodcast = onToggleDirectoryPodcast,
-            )
-        }
+    if (expandedTopic != null) {
+        val single = buildSingleGenreDisplayState(expandedTopic, uiState.genreShowFeeds)
+        PickShowsSeeAllList(
+            backdrop = backdrop,
+            topic = expandedTopic,
+            shows = single.shows,
+            moreLikeThis = uiState.moreLikeThis?.takeIf { it.anchorTopicId == expandedTopic.id },
+            isLoadingMore = single.isLoading,
+            hasMore = single.hasMore,
+            selectedShowKeys = uiState.selectedShowKeys,
+            onLoadMore = { onLoadMoreShows(expandedTopic.id) },
+            onToggleShow = onToggleShow,
+        )
+    } else {
+        PickShowsCatalogList(
+            backdrop = backdrop,
+            uiState = uiState,
+            orderedTopics = orderedTopics,
+            onImportOpml = onImportOpml,
+            onSearchQueryChanged = onSearchQueryChanged,
+            onOpenSeeAll = onOpenSeeAll,
+            onToggleShow = onToggleShow,
+            onToggleDirectoryPodcast = onToggleDirectoryPodcast,
+        )
     }
 }
 
@@ -395,6 +375,7 @@ private fun PickShowsSeeAllList(
     backdrop: LayerBackdrop,
     topic: OnboardingTopic,
     shows: List<OnboardingShow>,
+    moreLikeThis: MoreLikeThisSection?,
     isLoadingMore: Boolean,
     hasMore: Boolean,
     selectedShowKeys: Set<String>,
@@ -424,6 +405,15 @@ private fun PickShowsSeeAllList(
     ) {
         item(key = "see_all_header") {
             PickShowsSeeAllHeader(topicTitle = topic.title)
+        }
+        if (moreLikeThis != null && (moreLikeThis.shows.isNotEmpty() || moreLikeThis.isLoading)) {
+            item(key = "see_all_more_like_${moreLikeThis.anchorShow.selectionKey}") {
+                MoreLikeThisCarousel(
+                    section = moreLikeThis,
+                    selectedShowKeys = selectedShowKeys,
+                    onToggleShow = onToggleShow,
+                )
+            }
         }
         itemsIndexed(
             items = rows,
@@ -506,6 +496,10 @@ private fun PickShowsCatalogList(
     onToggleShow: (OnboardingShow) -> Unit,
     onToggleDirectoryPodcast: (DirectoryPodcast) -> Unit,
 ) {
+    val activeMoreLikeThis = uiState.moreLikeThis?.takeIf { it.shows.isNotEmpty() || it.isLoading }
+    val anchorTopicVisible = activeMoreLikeThis != null &&
+        orderedTopics.any { it.id == activeMoreLikeThis.anchorTopicId }
+
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
@@ -531,13 +525,34 @@ private fun PickShowsCatalogList(
                 )
             }
         } else {
-            items(orderedTopics, key = { it.id }) { topic ->
-                PickShowsTopicCarousel(
-                    topic = topic,
-                    selectedShowKeys = uiState.selectedShowKeys,
-                    onOpenSeeAll = onOpenSeeAll,
-                    onToggleShow = onToggleShow,
-                )
+            if (activeMoreLikeThis != null && !anchorTopicVisible) {
+                item(key = "more_like_top_${activeMoreLikeThis.anchorShow.selectionKey}") {
+                    MoreLikeThisCarousel(
+                        section = activeMoreLikeThis,
+                        selectedShowKeys = uiState.selectedShowKeys,
+                        onToggleShow = onToggleShow,
+                    )
+                }
+            }
+            orderedTopics.forEach { topic ->
+                item(key = "topic_${topic.id}") {
+                    PickShowsTopicCarousel(
+                        topic = topic,
+                        shows = buildCarouselShows(topic, uiState.genreShowFeeds),
+                        selectedShowKeys = uiState.selectedShowKeys,
+                        onOpenSeeAll = onOpenSeeAll,
+                        onToggleShow = onToggleShow,
+                    )
+                }
+                if (activeMoreLikeThis != null && activeMoreLikeThis.anchorTopicId == topic.id) {
+                    item(key = "more_like_${topic.id}_${activeMoreLikeThis.anchorShow.selectionKey}") {
+                        MoreLikeThisCarousel(
+                            section = activeMoreLikeThis,
+                            selectedShowKeys = uiState.selectedShowKeys,
+                            onToggleShow = onToggleShow,
+                        )
+                    }
+                }
             }
         }
     }
@@ -630,6 +645,7 @@ internal fun PickShowsSearchSection(
 @Composable
 private fun PickShowsTopicCarousel(
     topic: OnboardingTopic,
+    shows: List<OnboardingShow>,
     selectedShowKeys: Set<String>,
     onOpenSeeAll: (String) -> Unit,
     onToggleShow: (OnboardingShow) -> Unit,
@@ -653,24 +669,15 @@ private fun PickShowsTopicCarousel(
                 ),
                 color = colors.textPrimary,
             )
-            Text(
-                text = "See all",
-                style = TextStyle(
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Medium,
-                ),
-                color = colors.textSecondary,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(10.dp))
-                    .clickable { onOpenSeeAll(topic.id) }
-                    .padding(horizontal = 6.dp, vertical = 4.dp),
+            ExpandGenreButton(
+                onClick = { onOpenSeeAll(topic.id) },
             )
         }
         LazyRow(
             contentPadding = PaddingValues(horizontal = 20.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            items(topic.shows, key = { "${topic.id}_${it.selectionKey}" }) { show ->
+            items(shows, key = { "${topic.id}_${it.selectionKey}" }) { show ->
                 ShowGridCard(
                     title = show.title,
                     author = show.author,
