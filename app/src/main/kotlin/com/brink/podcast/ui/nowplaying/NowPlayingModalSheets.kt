@@ -130,6 +130,7 @@ internal fun PlaybackEffectsModalView(
         onDismiss = onClose,
         visible = visible,
         floatingInset = true,
+        frostedLightSurface = true,
         contentHorizontalPadding = 18.dp,
         headerTrailing = {
             LiquidSheetCloseButton(

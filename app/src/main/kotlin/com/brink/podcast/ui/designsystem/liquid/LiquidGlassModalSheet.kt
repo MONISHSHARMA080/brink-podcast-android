@@ -40,6 +40,7 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.State
@@ -73,8 +74,11 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.util.lerp as floatLerp
+import com.brink.podcast.ui.designsystem.theme.BrinkColors
 import com.brink.podcast.ui.designsystem.theme.BrinkDarkGlassBase
 import com.brink.podcast.ui.designsystem.theme.BrinkLightGlassBase
+import com.brink.podcast.ui.designsystem.theme.LightBrinkColors
 import com.brink.podcast.ui.designsystem.theme.LocalBrinkColors
 import com.brink.podcast.ui.designsystem.theme.LocalIsDarkTheme
 import com.brink.podcast.ui.designsystem.theme.LocalLiquidGlassLevel
@@ -240,41 +244,23 @@ fun LiquidGlassModalSheet(
     contentHorizontalPadding: Dp = 16.dp,
     heightFraction: Float? = null,
     floatingInset: Boolean = false,
+    frostedLightSurface: Boolean = false,
     headerTrailing: @Composable () -> Unit = {},
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val glassiness = LocalLiquidGlassLevel.current.coerceIn(0f, 1f)
-    val isDark = LocalIsDarkTheme.current
-    val colors = LocalBrinkColors.current
+    val visuals = rememberModalSheetVisuals(
+        tintColor = tintColor,
+        isLightArtwork = isLightArtwork,
+        glassiness = glassiness,
+        frostedLightSurface = frostedLightSurface,
+    )
     val density = LocalDensity.current
     val scope = rememberCoroutineScope()
     val dismissThresholdPx = with(density) { 96.dp.toPx() }
     val dismissVelocityPxPerSec = with(density) { 800.dp.toPx() }
     val maxDragOffsetPx = with(density) { 420.dp.toPx() }
     val latestOnDismiss by rememberUpdatedState(onDismiss)
-
-    val sheetTint = remember(
-        tintColor,
-        isLightArtwork,
-        glassiness,
-        isDark,
-        colors.bgSheet,
-        colors.surfaceElevated,
-    ) {
-        computeModalSheetTint(
-            tintColor = tintColor,
-            isLightArtwork = isLightArtwork,
-            glassiness = glassiness,
-            isDark = isDark,
-            bgSheet = colors.bgSheet,
-            surfaceElevated = colors.surfaceElevated,
-        )
-    }
-    val topSheenBrush = remember(isDark, glassiness) {
-        computeModalSheenBrush(isDark = isDark, strength = glassiness)
-    }
-    val handleColor = colors.textPrimary.copy(alpha = if (isDark) 0.34f else 0.22f)
-    val blurRadius = if (LiquidGlassTokens.isShaderActive(glassiness)) (16f * glassiness).dp else 0.dp
 
     val dragState = remember(
         scope,
@@ -297,26 +283,11 @@ fun LiquidGlassModalSheet(
         createModalSheetNestedScrollConnection(dragState)
     }
     val sheetShape = if (floatingInset) FloatingModalSheetShape else ModalSheetShape
-    val sheetBoundsModifier = when {
-        floatingInset -> {
-            Modifier
-                .fillMaxWidth()
-                .wrapContentHeight()
-                .navigationBarsPadding()
-                .padding(horizontal = 12.dp, vertical = 12.dp)
-        }
-        heightFraction != null -> {
-            Modifier
-                .fillMaxWidth()
-                .fillMaxHeight(heightFraction.coerceIn(0.1f, 1f))
-        }
-        else -> {
-            Modifier
-                .fillMaxSize()
-                .statusBarsPadding()
-                .padding(top = topPadding)
-        }
-    }
+    val sheetBoundsModifier = resolveSheetBoundsModifier(
+        floatingInset = floatingInset,
+        heightFraction = heightFraction,
+        topPadding = topPadding,
+    )
     val surfaceSizeModifier = if (floatingInset) {
         Modifier.fillMaxWidth().wrapContentHeight()
     } else {
@@ -334,36 +305,42 @@ fun LiquidGlassModalSheet(
             LiquidGlassSurface(
                 backdrop = backdrop,
                 shape = sheetShape,
-                tintOverride = sheetTint,
-                contentColor = colors.textPrimary,
+                tintOverride = visuals.sheetTint,
+                isDarkOverride = visuals.isDarkOverride,
+                contentColor = visuals.colors.textPrimary,
                 includeShadow = floatingInset,
-                blurRadiusOverride = blurRadius,
+                blurRadiusOverride = visuals.blurRadius,
                 modifier = surfaceSizeModifier,
             ) {
-                Column(
-                    modifier = surfaceSizeModifier
-                        .clip(sheetShape)
-                        .background(topSheenBrush)
-                        .pointerInput(Unit) { detectTapGestures {} },
-                    horizontalAlignment = Alignment.CenterHorizontally,
+                CompositionLocalProvider(
+                    LocalBrinkColors provides visuals.colors,
+                    LocalIsDarkTheme provides visuals.isDark,
                 ) {
-                    ModalSheetHeader(
-                        title = title,
-                        subtitle = subtitle,
-                        handleColor = handleColor,
-                        dragState = dragState,
-                        headerTrailing = headerTrailing,
-                    )
-
                     Column(
-                        modifier = Modifier
-                            .then(if (floatingInset) Modifier.wrapContentHeight() else Modifier.weight(1f))
-                            .fillMaxWidth()
-                            .nestedScroll(nestedScrollConnection)
-                            .padding(horizontal = contentHorizontalPadding),
+                        modifier = surfaceSizeModifier
+                            .clip(sheetShape)
+                            .background(visuals.topSheenBrush)
+                            .pointerInput(Unit) { detectTapGestures {} },
                         horizontalAlignment = Alignment.CenterHorizontally,
-                        content = content,
-                    )
+                    ) {
+                        ModalSheetHeader(
+                            title = title,
+                            subtitle = subtitle,
+                            handleColor = visuals.handleColor,
+                            dragState = dragState,
+                            headerTrailing = headerTrailing,
+                        )
+
+                        Column(
+                            modifier = Modifier
+                                .then(if (floatingInset) Modifier.wrapContentHeight() else Modifier.weight(1f))
+                                .fillMaxWidth()
+                                .nestedScroll(nestedScrollConnection)
+                                .padding(horizontal = contentHorizontalPadding),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            content = content,
+                        )
+                    }
                 }
             }
         }
@@ -759,4 +736,109 @@ private fun computeModalSheenBrush(
         0.12f to Color.White.copy(alpha = 0.08f * strength),
         0.24f to Color.Transparent,
     )
+}
+
+private fun computeFrostedMenuSheetTint(glassiness: Float): Color {
+    val supportsBackdropShader = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+    val alpha = if (supportsBackdropShader) {
+        floatLerp(0.92f, 0.46f, glassiness)
+    } else {
+        floatLerp(0.94f, 0.76f, glassiness)
+    }
+    return BrinkLightGlassBase.copy(alpha = alpha)
+}
+
+private fun computeFrostedMenuVeilBrush(glassiness: Float): Brush = Brush.linearGradient(
+    colorStops = arrayOf(
+        0.0f to Color.White.copy(alpha = floatLerp(0.18f, 0.34f, glassiness)),
+        0.42f to Color.Transparent,
+        1.0f to Color(0xFFD4DEEC).copy(alpha = floatLerp(0.05f, 0.12f, glassiness)),
+    ),
+)
+
+private data class ModalSheetVisuals(
+    val isDark: Boolean,
+    val isDarkOverride: Boolean?,
+    val colors: BrinkColors,
+    val sheetTint: Color,
+    val topSheenBrush: Brush,
+    val handleColor: Color,
+    val blurRadius: Dp,
+)
+
+@Composable
+private fun rememberModalSheetVisuals(
+    tintColor: Color,
+    isLightArtwork: Boolean,
+    glassiness: Float,
+    frostedLightSurface: Boolean,
+): ModalSheetVisuals {
+    val isDark = if (frostedLightSurface) false else LocalIsDarkTheme.current
+    val colors = if (frostedLightSurface) LightBrinkColors else LocalBrinkColors.current
+    val sheetTint = remember(
+        tintColor,
+        isLightArtwork,
+        glassiness,
+        isDark,
+        frostedLightSurface,
+        colors.bgSheet,
+        colors.surfaceElevated,
+    ) {
+        if (frostedLightSurface) {
+            computeFrostedMenuSheetTint(glassiness = glassiness)
+        } else {
+            computeModalSheetTint(
+                tintColor = tintColor,
+                isLightArtwork = isLightArtwork,
+                glassiness = glassiness,
+                isDark = isDark,
+                bgSheet = colors.bgSheet,
+                surfaceElevated = colors.surfaceElevated,
+            )
+        }
+    }
+    val topSheenBrush = remember(isDark, glassiness, frostedLightSurface) {
+        if (frostedLightSurface) {
+            computeFrostedMenuVeilBrush(glassiness = glassiness)
+        } else {
+            computeModalSheenBrush(isDark = isDark, strength = glassiness)
+        }
+    }
+    val handleColor = colors.textPrimary.copy(alpha = if (isDark) 0.34f else 0.22f)
+    val blurMultiplier = if (frostedLightSurface) 18f else 16f
+    val blurRadius = if (LiquidGlassTokens.isShaderActive(glassiness)) (blurMultiplier * glassiness).dp else 0.dp
+    return ModalSheetVisuals(
+        isDark = isDark,
+        isDarkOverride = if (frostedLightSurface) false else null,
+        colors = colors,
+        sheetTint = sheetTint,
+        topSheenBrush = topSheenBrush,
+        handleColor = handleColor,
+        blurRadius = blurRadius,
+    )
+}
+
+private fun resolveSheetBoundsModifier(
+    floatingInset: Boolean,
+    heightFraction: Float?,
+    topPadding: Dp,
+): Modifier = when {
+    floatingInset -> {
+        Modifier
+            .fillMaxWidth()
+            .wrapContentHeight()
+            .navigationBarsPadding()
+            .padding(horizontal = 12.dp, vertical = 12.dp)
+    }
+    heightFraction != null -> {
+        Modifier
+            .fillMaxWidth()
+            .fillMaxHeight(heightFraction.coerceIn(0.1f, 1f))
+    }
+    else -> {
+        Modifier
+            .fillMaxSize()
+            .statusBarsPadding()
+            .padding(top = topPadding)
+    }
 }
