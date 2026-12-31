@@ -30,6 +30,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.flow.updateAndGet
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.concurrent.ConcurrentHashMap
@@ -66,6 +67,11 @@ internal data class GenreFeedDisplayState(
     val hasMore: Boolean,
 )
 
+data class SimilarArrivalBatch(
+    val batchId: Long = 0L,
+    val arrivedOrder: Map<String, Int> = emptyMap(),
+)
+
 data class OnboardingUiState(
     val step: OnboardingStep = OnboardingStep.Welcome,
     val topics: List<OnboardingTopic> = OnboardingCatalog.baseTopics,
@@ -73,8 +79,7 @@ data class OnboardingUiState(
     val selectedTopicIds: Set<String> = emptySet(),
     val expandedTopicId: String? = null,
     val genreShowFeeds: Map<String, GenreShowFeedState> = emptyMap(),
-    val enrichedTopicNotes: Map<String, String> = emptyMap(),
-    val similarShowKeys: Set<String> = emptySet(),
+    val similarArrival: SimilarArrivalBatch = SimilarArrivalBatch(),
     val selectedShows: List<OnboardingShow> = emptyList(),
     val searchQuery: String = "",
     val searchResults: List<DirectoryPodcast> = emptyList(),
@@ -310,7 +315,7 @@ class OnboardingViewModel(
                 .onSuccess { results ->
                     _uiState.update { it.copy(expandedSearchResults = results, isExpandedSearching = false) }
                 }
-                .onFailure { _ ->
+                .onFailure {
                     _uiState.update { state ->
                         state.copy(expandedSearchResults = emptyList(), isExpandedSearching = false)
                     }
@@ -460,14 +465,12 @@ class OnboardingViewModel(
     }
 
     fun onToggleShow(show: OnboardingShow) {
-        var added = false
-        _uiState.update { state ->
-            val key = show.selectionKey
+        val key = show.selectionKey
+        val after = _uiState.updateAndGet { state ->
             val index = state.selectedShows.indexOfFirst { it.selectionKey == key }
             val updated = if (index >= 0) {
                 state.selectedShows.toMutableList().apply { removeAt(index) }
             } else {
-                added = true
                 state.selectedShows + show
             }
             state.copy(
@@ -475,7 +478,7 @@ class OnboardingViewModel(
                 statusMessage = null,
             )
         }
-        if (added) {
+        if (after.selectedShows.any { it.selectionKey == key }) {
             enrichGenreWithSimilarShows(show)
         }
     }
@@ -487,9 +490,9 @@ class OnboardingViewModel(
         moreLikeThisJob = viewModelScope.launch {
             val remoteShows = fetchRemoteSimilarShows(anchorShow, topic)
             if (remoteShows.isEmpty()) return@launch
-            var addedShows: List<OnboardingShow> = emptyList()
-            updateGenreFeed(topic.id) { current ->
-                val base = current.allLoadedShows.ifEmpty { topic.shows }
+            val updated = _uiState.updateAndGet { current ->
+                val feed = current.genreShowFeeds[topic.id] ?: GenreShowFeedState()
+                val base = feed.allLoadedShows.ifEmpty { topic.shows }
                 val existingKeys = base.mapTo(HashSet()) { it.selectionKey }
                 val existingTitles = base.mapTo(HashSet()) { normalizeShowTitleKey(it.title) }
                 val distinctNew = remoteShows
@@ -498,36 +501,37 @@ class OnboardingViewModel(
                             normalizeShowTitleKey(show.title) !in existingTitles
                     }
                     .take(SIMILAR_INJECT_LIMIT)
-                addedShows = distinctNew
                 if (distinctNew.isEmpty()) {
                     current
                 } else {
-                    val merged = insertSimilarAfterAnchor(base, anchorShow, distinctNew)
+                    val updatedFeed = feed.copy(
+                        allLoadedShows = insertSimilarAfterAnchor(base, anchorShow, distinctNew),
+                        visibleCount = maxOf(feed.visibleCount, DEFAULT_GENRE_PAGE_SIZE),
+                    )
                     current.copy(
-                        allLoadedShows = merged,
-                        visibleCount = maxOf(current.visibleCount, DEFAULT_GENRE_PAGE_SIZE),
+                        genreShowFeeds = current.genreShowFeeds + (topic.id to updatedFeed),
+                        similarArrival = SimilarArrivalBatch(
+                            batchId = current.similarArrival.batchId + 1L,
+                            arrivedOrder = distinctNew.mapIndexed { index, show ->
+                                show.selectionKey to index
+                            }.toMap(),
+                        ),
                     )
                 }
             }
-            if (addedShows.isNotEmpty()) {
-                val newKeys = addedShows.map { it.selectionKey }
-                _uiState.update { current ->
-                    current.copy(
-                        enrichedTopicNotes = current.enrichedTopicNotes + (topic.id to "Similar to ${anchorShow.title}"),
-                        similarShowKeys = current.similarShowKeys + newKeys,
-                    )
-                }
-                prewarmShowUrls(addedShows)
+            val addedKeys = updated.similarArrival.arrivedOrder.keys
+            if (addedKeys.isNotEmpty()) {
+                prewarmShowUrls(remoteShows.filter { it.selectionKey in addedKeys })
             }
         }
     }
 
     private suspend fun fetchRemoteSimilarShows(
         anchorShow: OnboardingShow,
-        topic: OnboardingTopic?,
+        topic: OnboardingTopic,
     ): List<OnboardingShow> {
         val query = buildSimilarSearchQuery(anchorShow, topic)
-        val raw = if (topic != null && topic.appleGenreId > 0) {
+        val raw = if (topic.appleGenreId > 0) {
             podcastRepository.searchDirectoryByGenre(
                 query = query,
                 genreId = topic.appleGenreId,
@@ -537,11 +541,10 @@ class OnboardingViewModel(
         } else {
             podcastRepository.searchDirectory(query).getOrDefault(emptyList())
         }
-        val targetTopicId = topic?.id ?: anchorShow.topicId
-        val anchorTitleLower = anchorShow.title.trim().lowercase()
+        val anchorTitleKey = normalizeShowTitleKey(anchorShow.title)
         return raw
-            .filterNot { it.title.trim().lowercase() == anchorTitleLower }
-            .map { it.toOnboardingShow(topicId = targetTopicId) }
+            .filterNot { normalizeShowTitleKey(it.title) == anchorTitleKey }
+            .map { it.toOnboardingShow(topicId = topic.id) }
     }
 
     fun onToggleDirectoryPodcast(podcast: DirectoryPodcast) {
@@ -744,9 +747,9 @@ private fun insertSimilarAfterAnchor(
 
 private fun buildSimilarSearchQuery(
     anchorShow: OnboardingShow,
-    topic: OnboardingTopic?,
+    topic: OnboardingTopic,
 ): String {
-    val topicTitle = topic?.title?.trim().orEmpty()
+    val topicTitle = topic.title.trim()
     val showTitle = anchorShow.title.trim()
     return when {
         topicTitle.isNotEmpty() && showTitle.isNotEmpty() -> "$topicTitle $showTitle"

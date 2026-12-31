@@ -14,7 +14,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -196,18 +196,26 @@ internal fun ExpandGenreButton(
         )
         Icon(
             imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
-            contentDescription = "Expand genre",
+            contentDescription = null,
             tint = colors.textPrimary.copy(alpha = 0.85f),
             modifier = Modifier.size(15.dp),
         )
     }
 }
 
+internal fun SimilarArrivalBatch.toCardArrival(
+    showKey: String,
+    horizontal: Boolean,
+): ShowCardArrival? {
+    val order = arrivedOrder[showKey] ?: return null
+    return ShowCardArrival(batchId = batchId, order = order, horizontal = horizontal)
+}
+
 @Composable
 internal fun ExpandedGenreRibbonSection(
     topicId: String,
     shows: List<OnboardingShow>,
-    similarShowKeys: Set<String>,
+    similarArrival: SimilarArrivalBatch,
     selectedShowKeys: Set<String>,
     onToggleShow: (OnboardingShow) -> Unit,
 ) {
@@ -238,9 +246,14 @@ internal fun ExpandedGenreRibbonSection(
                     artworkUrl = show.artworkUrl,
                     seedId = show.id,
                     selected = show.selectionKey in selectedShowKeys,
-                    badgeLabel = if (show.selectionKey in similarShowKeys) "Similar" else null,
+                    arrival = similarArrival.toCardArrival(show.selectionKey, horizontal = true),
                     onClick = { onToggleShow(show) },
-                    modifier = Modifier.width(136.dp),
+                    modifier = Modifier
+                        .width(136.dp)
+                        .animateItem(
+                            fadeInSpec = null,
+                            placementSpec = spring(dampingRatio = 0.80f, stiffness = 120f),
+                        ),
                 )
             }
         }
@@ -249,7 +262,7 @@ internal fun ExpandedGenreRibbonSection(
 
 @Composable
 internal fun PickShowsInfiniteScrollTrigger(
-    listState: LazyListState,
+    gridState: LazyGridState,
     key: String,
     enabled: Boolean,
     hasMore: Boolean,
@@ -260,10 +273,10 @@ internal fun PickShowsInfiniteScrollTrigger(
     val latestHasMore by rememberUpdatedState(hasMore)
     val latestIsLoading by rememberUpdatedState(isLoading)
 
-    LaunchedEffect(listState, key, enabled) {
+    LaunchedEffect(gridState, key, enabled) {
         if (!enabled) return@LaunchedEffect
         snapshotFlow {
-            val layoutInfo = listState.layoutInfo
+            val layoutInfo = gridState.layoutInfo
             val lastIndex = layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1
             lastIndex to layoutInfo.totalItemsCount
         }

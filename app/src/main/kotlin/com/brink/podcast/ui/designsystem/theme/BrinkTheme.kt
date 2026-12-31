@@ -17,6 +17,7 @@ import com.brink.podcast.model.ThemeMode
 import com.brink.podcast.model.UserSettings
 
 val BrinkAccent = Color(0xFF0A84FF)
+val BrinkAccentLight = Color(0xFF0066CC)
 val BrinkAccentDeep = Color(0xFF0055B8)
 val BrinkSwitchOn = Color(0xFF34C759)
 val BrinkDestructive = Color(0xFFFF453A)
@@ -74,7 +75,7 @@ val LightBrinkColors = BrinkColors(
     textPrimary = Color(0xFF000000),
     textSecondary = Color(0xFF6C6C70),
     textTertiary = Color(0xFFAEAEB2),
-    accentBrink = BrinkAccent,
+    accentBrink = BrinkAccentLight,
     accentSwitchOn = BrinkSwitchOn,
 )
 
@@ -100,9 +101,9 @@ private val BrinkDarkColorScheme = darkColorScheme(
 )
 
 private val BrinkLightColorScheme = lightColorScheme(
-    primary = BrinkAccent,
+    primary = BrinkAccentLight,
     onPrimary = Color.White,
-    secondary = BrinkAccent,
+    secondary = BrinkAccentLight,
     onSecondary = Color.White,
     tertiary = BrinkSwitchOn,
     onTertiary = Color.White,
