@@ -1,6 +1,8 @@
 package com.brink.podcast.ui.onboarding
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -8,6 +10,7 @@ import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.keyframes
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -46,7 +49,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Download
@@ -64,7 +66,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
@@ -85,6 +89,8 @@ import com.brink.podcast.ui.designsystem.liquid.LiquidGlassSurface
 import com.brink.podcast.ui.designsystem.theme.LocalBrinkColors
 import com.brink.podcast.ui.designsystem.theme.LocalIsDarkTheme
 import com.kyant.backdrop.Backdrop
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 import kotlin.math.cos
 import kotlin.math.sin
 
@@ -227,6 +233,15 @@ internal fun OnboardingSearchField(
     }
 }
 
+internal data class ShowCardArrival(
+    val batchId: Long,
+    val order: Int,
+    val horizontal: Boolean = true,
+)
+
+private val ShowArtShape = RoundedCornerShape(20.dp)
+private val ArrivalOvershootEasing = CubicBezierEasing(0.22f, 1.18f, 0.36f, 1f)
+
 @Composable
 internal fun ShowGridCard(
     title: String,
@@ -236,63 +251,99 @@ internal fun ShowGridCard(
     selected: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    badgeLabel: String? = null,
+    arrival: ShowCardArrival? = null,
 ) {
     val colors = LocalBrinkColors.current
     val haptic = LocalHapticFeedback.current
-    val artShape = RoundedCornerShape(20.dp)
-    val cardScale by animateFloatAsState(
-        targetValue = if (selected) 0.96f else 1f,
+    val cardScaleState = animateFloatAsState(
+        targetValue = if (selected) 0.965f else 1f,
         animationSpec = spring(
-            dampingRatio = Spring.DampingRatioMediumBouncy,
-            stiffness = Spring.StiffnessMedium,
+            dampingRatio = 0.60f,
+            stiffness = 460f,
         ),
         label = "showCardScale",
     )
 
-    Column(
-        modifier = modifier.clickable {
-            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-            onClick()
-        },
-    ) {
-        val borderWidth = if (selected) 2.dp else 0.75.dp
-        val borderColor = if (selected) colors.textPrimary else colors.hairline
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .aspectRatio(1f)
-                .graphicsLayer {
-                    scaleX = cardScale
-                    scaleY = cardScale
-                }
-                .clip(artShape)
-                .border(borderWidth, borderColor, artShape),
-        ) {
-            ArtworkImage(
-                url = artworkUrl,
-                seedId = seedId,
-                podcastTitle = title,
-                contentDescription = title,
-                modifier = Modifier.fillMaxSize(),
-                extractPalette = false,
-            )
-            if (!badgeLabel.isNullOrBlank()) {
-                SimilarShowPillBadge(
-                    label = badgeLabel,
-                    modifier = Modifier
-                        .align(Alignment.TopStart)
-                        .padding(8.dp),
-                )
-            }
-            ShowSelectionBadge(
-                selected = selected,
-                title = title,
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .padding(8.dp),
+    var wasSelected by remember { mutableStateOf(selected) }
+    val selectRipple = remember { Animatable(1f) }
+    LaunchedEffect(selected) {
+        if (selected && !wasSelected) {
+            selectRipple.snapTo(0f)
+            selectRipple.animateTo(
+                targetValue = 1f,
+                animationSpec = tween(durationMillis = 700, easing = FastOutSlowInEasing),
             )
         }
+        wasSelected = selected
+    }
+
+    val arrivalBatchId = arrival?.batchId ?: 0L
+    val revealProgress = remember(arrivalBatchId) {
+        Animatable(if (arrival != null) 0f else 1f)
+    }
+    val rimGlow = remember(arrivalBatchId) { Animatable(0f) }
+    LaunchedEffect(arrivalBatchId) {
+        val currentArrival = arrival ?: return@LaunchedEffect
+        val staggerMs = currentArrival.order * 100
+        coroutineScope {
+            launch {
+                revealProgress.animateTo(
+                    targetValue = 1f,
+                    animationSpec = tween(
+                        durationMillis = 600,
+                        delayMillis = staggerMs,
+                        easing = ArrivalOvershootEasing,
+                    ),
+                )
+            }
+            launch {
+                rimGlow.animateTo(
+                    targetValue = 0f,
+                    animationSpec = keyframes {
+                        durationMillis = 1840
+                        delayMillis = staggerMs
+                        0f at 0
+                        1f at 235 using FastOutSlowInEasing
+                        0.92f at 1035
+                        0f at 1840 using FastOutSlowInEasing
+                    },
+                )
+            }
+        }
+    }
+
+    Column(
+        modifier = modifier
+            .graphicsLayer {
+                val p = revealProgress.value
+                if (p < 0.999f || p > 1.001f) {
+                    val remaining = 1f - p
+                    alpha = (p / 0.55f).coerceIn(0f, 1f)
+                    val s = 0.80f + 0.20f * p
+                    scaleX = s
+                    scaleY = s
+                    if (arrival?.horizontal != false) {
+                        translationX = -26.dp.toPx() * remaining
+                        translationY = 6.dp.toPx() * remaining
+                    } else {
+                        translationY = -16.dp.toPx() * remaining
+                    }
+                }
+            }
+            .clickable {
+                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                onClick()
+            },
+    ) {
+        ShowArtworkFrame(
+            title = title,
+            artworkUrl = artworkUrl,
+            seedId = seedId,
+            selected = selected,
+            cardScale = { cardScaleState.value },
+            selectRipple = { selectRipple.value },
+            rimGlow = { rimGlow.value },
+        )
         Spacer(Modifier.height(7.dp))
         Text(
             text = title,
@@ -312,31 +363,102 @@ internal fun ShowGridCard(
 }
 
 @Composable
-private fun SimilarShowPillBadge(
-    label: String,
-    modifier: Modifier = Modifier,
+private fun ShowArtworkFrame(
+    title: String,
+    artworkUrl: String,
+    seedId: String,
+    selected: Boolean,
+    cardScale: () -> Float,
+    selectRipple: () -> Float,
+    rimGlow: () -> Float,
 ) {
-    Row(
-        modifier = modifier
-            .clip(RoundedCornerShape(10.dp))
-            .background(Color.Black.copy(alpha = 0.78f))
-            .border(0.75.dp, Color.White.copy(alpha = 0.28f), RoundedCornerShape(10.dp))
-            .padding(horizontal = 7.dp, vertical = 3.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(3.dp),
+    val colors = LocalBrinkColors.current
+    val isDark = LocalIsDarkTheme.current
+    val borderWidth = if (selected) 2.dp else 0.75.dp
+    val borderColor = if (selected) colors.textPrimary else colors.hairline
+    val accentColor = colors.accentBrink
+    val ripplePeakAlpha = if (isDark) 0.88f else 0.95f
+    val density = LocalDensity.current
+    val rimStroke = remember(density) { Stroke(width = with(density) { 5.5.dp.toPx() }) }
+    val rimCornerRadius = remember(density) {
+        val px = with(density) { 20.dp.toPx() }
+        CornerRadius(px, px)
+    }
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .aspectRatio(1f),
     ) {
-        Icon(
-            imageVector = Icons.Rounded.AutoAwesome,
-            contentDescription = null,
-            tint = Color.White,
-            modifier = Modifier.size(11.dp),
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    val r = selectRipple()
+                    if (r < 0.999f) {
+                        val s = 1f + r * 0.075f
+                        scaleX = s
+                        scaleY = s
+                        alpha = (1f - r) * ripplePeakAlpha
+                    } else {
+                        alpha = 0f
+                    }
+                }
+                .border(2.5.dp, accentColor, ShowArtShape),
         )
-        Text(
-            text = label,
-            style = TextStyle(fontSize = 10.5.sp, fontWeight = FontWeight.SemiBold),
-            color = Color.White,
-            maxLines = 1,
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    val g = rimGlow()
+                    alpha = g * 0.45f
+                    val s = 1f + g * 0.028f
+                    scaleX = s
+                    scaleY = s
+                }
+                .border(4.dp, accentColor, ShowArtShape),
         )
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    val s = cardScale()
+                    scaleX = s
+                    scaleY = s
+                }
+                .clip(ShowArtShape)
+                .drawWithContent {
+                    drawContent()
+                    val glow = rimGlow()
+                    if (glow > 0.01f) {
+                        drawRoundRect(
+                            color = accentColor.copy(alpha = glow * 0.16f),
+                            cornerRadius = rimCornerRadius,
+                        )
+                        drawRoundRect(
+                            color = accentColor.copy(alpha = glow),
+                            cornerRadius = rimCornerRadius,
+                            style = rimStroke,
+                        )
+                    }
+                }
+                .border(borderWidth, borderColor, ShowArtShape),
+        ) {
+            ArtworkImage(
+                url = artworkUrl,
+                seedId = seedId,
+                podcastTitle = title,
+                contentDescription = title,
+                modifier = Modifier.fillMaxSize(),
+                extractPalette = false,
+            )
+            ShowSelectionBadge(
+                selected = selected,
+                title = title,
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(8.dp),
+            )
+        }
     }
 }
 
@@ -349,14 +471,30 @@ private fun ShowSelectionBadge(
     AnimatedContent(
         targetState = selected,
         transitionSpec = {
-            (scaleIn(tween(180), initialScale = 0.72f) + fadeIn(tween(130))) togetherWith
+            (scaleIn(spring(dampingRatio = 0.62f, stiffness = 500f), initialScale = 0.60f) + fadeIn(tween(120))) togetherWith
                 (scaleOut(tween(120), targetScale = 0.72f) + fadeOut(tween(100)))
         },
         label = "showSelectBadge",
         modifier = modifier,
     ) { isSelected ->
         if (isSelected) {
-            FrostedGlassCheckBadge(size = 34.dp)
+            val colors = LocalBrinkColors.current
+            Box(
+                modifier = Modifier
+                    .size(34.dp)
+                    .shadow(elevation = 6.dp, shape = CircleShape, clip = false)
+                    .clip(CircleShape)
+                    .background(colors.textPrimary)
+                    .border(1.5.dp, colors.bgCanvas, CircleShape),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Check,
+                    contentDescription = "Selected",
+                    tint = colors.bgCanvas,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
         } else {
             Box(
                 modifier = Modifier
@@ -693,30 +831,6 @@ internal fun StandaloneContinueButton(
                 modifier = Modifier.size(18.dp),
             )
         }
-    }
-}
-
-@Composable
-private fun FrostedGlassCheckBadge(
-    size: Dp,
-    modifier: Modifier = Modifier,
-) {
-    val colors = LocalBrinkColors.current
-    Box(
-        modifier = modifier
-            .size(size)
-            .shadow(elevation = 6.dp, shape = CircleShape, clip = false)
-            .clip(CircleShape)
-            .background(colors.textPrimary)
-            .border(1.5.dp, colors.bgCanvas, CircleShape),
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(
-            imageVector = Icons.Rounded.Check,
-            contentDescription = "Selected",
-            tint = colors.bgCanvas,
-            modifier = Modifier.size(size * 0.58f),
-        )
     }
 }
 

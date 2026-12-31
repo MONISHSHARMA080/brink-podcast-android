@@ -30,9 +30,13 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.itemsIndexed as gridItemsIndexed
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
@@ -47,7 +51,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -407,8 +410,7 @@ private fun PickShowsStepContent(
             shows = single.shows,
             isLoadingMore = single.isLoading,
             hasMore = single.hasMore,
-            enrichedNote = uiState.enrichedTopicNotes[expandedTopic.id],
-            similarShowKeys = uiState.similarShowKeys,
+            similarArrival = uiState.similarArrival,
             selectedShowKeys = uiState.selectedShowKeys,
             expandedSearchQuery = uiState.expandedSearchQuery,
             expandedSearchResults = uiState.expandedSearchResults,
@@ -437,8 +439,7 @@ private fun PickShowsSeeAllList(
     shows: List<OnboardingShow>,
     isLoadingMore: Boolean,
     hasMore: Boolean,
-    enrichedNote: String?,
-    similarShowKeys: Set<String>,
+    similarArrival: SimilarArrivalBatch,
     selectedShowKeys: Set<String>,
     expandedSearchQuery: String,
     expandedSearchResults: List<DirectoryPodcast>,
@@ -446,13 +447,13 @@ private fun PickShowsSeeAllList(
     onLoadMore: () -> Unit,
     onToggleShow: (OnboardingShow) -> Unit,
 ) {
-    val listState = rememberLazyListState()
+    val gridState = rememberLazyGridState()
     val colors = LocalBrinkColors.current
     val trimmedQuery = expandedSearchQuery.trim()
     val isSearchActive = trimmedQuery.isNotEmpty()
 
     PickShowsInfiniteScrollTrigger(
-        listState = listState,
+        gridState = gridState,
         key = topic.id,
         enabled = !isSearchActive,
         hasMore = hasMore,
@@ -474,10 +475,10 @@ private fun PickShowsSeeAllList(
     val gridShows = remember(filteredShows, hasRibbon) {
         if (hasRibbon) filteredShows.drop(EXPANDED_RIBBON_COUNT) else filteredShows
     }
-    val rows = remember(gridShows) { gridShows.chunked(2) }
 
-    LazyColumn(
-        state = listState,
+    LazyVerticalGrid(
+        columns = GridCells.Fixed(2),
+        state = gridState,
         modifier = Modifier
             .fillMaxSize()
             .layerBackdrop(backdrop),
@@ -485,7 +486,7 @@ private fun PickShowsSeeAllList(
         verticalArrangement = Arrangement.spacedBy(22.dp),
     ) {
         if (isSearchActive) {
-            item(key = "see_all_search_heading") {
+            item(key = "see_all_search_heading", span = { GridItemSpan(maxLineSpan) }) {
                 Text(
                     text = "Results in ${topic.title}",
                     style = TextStyle(
@@ -498,12 +499,12 @@ private fun PickShowsSeeAllList(
                     modifier = Modifier.padding(horizontal = 20.dp),
                 )
             }
-            if (isExpandedSearching && rows.isEmpty()) {
-                item(key = "see_all_search_loading") {
+            if (isExpandedSearching && gridShows.isEmpty()) {
+                item(key = "see_all_search_loading", span = { GridItemSpan(maxLineSpan) }) {
                     PickShowsLoadingFooter()
                 }
-            } else if (!isExpandedSearching && rows.isEmpty()) {
-                item(key = "see_all_search_empty") {
+            } else if (!isExpandedSearching && gridShows.isEmpty()) {
+                item(key = "see_all_search_empty", span = { GridItemSpan(maxLineSpan) }) {
                     Text(
                         text = "No shows matching \"$trimmedQuery\" in ${topic.title}.",
                         style = TextStyle(fontSize = 14.5.sp),
@@ -513,23 +514,22 @@ private fun PickShowsSeeAllList(
                 }
             }
         } else {
-            item(key = "see_all_header") {
+            item(key = "see_all_header", span = { GridItemSpan(maxLineSpan) }) {
                 PickShowsSeeAllHeader(
                     topicTitle = topic.title,
-                    enrichedNote = enrichedNote,
                 )
             }
             if (featuredShows.isNotEmpty()) {
-                item(key = "see_all_featured_ribbon") {
+                item(key = "see_all_featured_ribbon", span = { GridItemSpan(maxLineSpan) }) {
                     ExpandedGenreRibbonSection(
                         topicId = topic.id,
                         shows = featuredShows,
-                        similarShowKeys = similarShowKeys,
+                        similarArrival = similarArrival,
                         selectedShowKeys = selectedShowKeys,
                         onToggleShow = onToggleShow,
                     )
                 }
-                item(key = "see_all_more_heading") {
+                item(key = "see_all_more_heading", span = { GridItemSpan(maxLineSpan) }) {
                     Text(
                         text = "More in ${topic.title}",
                         style = TextStyle(
@@ -544,23 +544,32 @@ private fun PickShowsSeeAllList(
                 }
             }
         }
-        items(
-            items = rows,
-            key = { row -> "grid_${topic.id}_${row.joinToString("_") { it.selectionKey }}" },
-        ) { row ->
-            PickShowsSeeAllRow(
-                row = row,
-                similarShowKeys = similarShowKeys,
-                selectedShowKeys = selectedShowKeys,
-                onToggleShow = onToggleShow,
-                modifier = Modifier.animateItem(
-                    fadeInSpec = tween(220),
-                    placementSpec = spring(dampingRatio = 0.85f, stiffness = 360f),
-                ),
+        gridItemsIndexed(
+            items = gridShows,
+            key = { _, show -> "grid_${topic.id}_${show.selectionKey}" },
+        ) { index, show ->
+            val isLeftColumn = index % 2 == 0
+            ShowGridCard(
+                title = show.title,
+                author = show.author,
+                artworkUrl = show.artworkUrl,
+                seedId = show.id,
+                selected = show.selectionKey in selectedShowKeys,
+                arrival = similarArrival.toCardArrival(show.selectionKey, horizontal = false),
+                onClick = { onToggleShow(show) },
+                modifier = Modifier
+                    .padding(
+                        start = if (isLeftColumn) 20.dp else 7.dp,
+                        end = if (isLeftColumn) 7.dp else 20.dp,
+                    )
+                    .animateItem(
+                        fadeInSpec = null,
+                        placementSpec = spring(dampingRatio = 0.80f, stiffness = 120f),
+                    ),
             )
         }
         if (!isSearchActive && isLoadingMore) {
-            item(key = "see_all_loading_more") {
+            item(key = "see_all_loading_more", span = { GridItemSpan(maxLineSpan) }) {
                 PickShowsLoadingFooter()
             }
         }
@@ -596,7 +605,6 @@ private fun mergeExpandedGenreSearchShows(
 @Composable
 private fun PickShowsSeeAllHeader(
     topicTitle: String,
-    enrichedNote: String?,
 ) {
     val colors = LocalBrinkColors.current
     Column(modifier = Modifier.padding(horizontal = 20.dp)) {
@@ -607,47 +615,10 @@ private fun PickShowsSeeAllHeader(
         )
         Spacer(Modifier.height(6.dp))
         Text(
-            text = enrichedNote ?: "Popular in your region and worldwide.",
-            style = TextStyle(
-                fontSize = 15.sp,
-                fontWeight = if (enrichedNote != null) FontWeight.Medium else FontWeight.Normal,
-            ),
-            color = if (enrichedNote != null) colors.accentBrink else colors.textSecondary,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
+            text = "Popular in your region and worldwide.",
+            style = TextStyle(fontSize = 15.sp),
+            color = colors.textSecondary,
         )
-    }
-}
-
-@Composable
-internal fun PickShowsSeeAllRow(
-    row: List<OnboardingShow>,
-    selectedShowKeys: Set<String>,
-    onToggleShow: (OnboardingShow) -> Unit,
-    modifier: Modifier = Modifier,
-    similarShowKeys: Set<String> = emptySet(),
-) {
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(horizontal = 20.dp),
-        horizontalArrangement = Arrangement.spacedBy(14.dp),
-    ) {
-        row.forEach { show ->
-            ShowGridCard(
-                title = show.title,
-                author = show.author,
-                artworkUrl = show.artworkUrl,
-                seedId = show.id,
-                selected = show.selectionKey in selectedShowKeys,
-                badgeLabel = if (show.selectionKey in similarShowKeys) "Similar" else null,
-                onClick = { onToggleShow(show) },
-                modifier = Modifier.weight(1f),
-            )
-        }
-        if (row.size == 1) {
-            Spacer(Modifier.weight(1f))
-        }
     }
 }
 
@@ -691,8 +662,7 @@ private fun PickShowsCatalogList(
                 PickShowsTopicCarousel(
                     topic = topic,
                     shows = buildCarouselShows(topic, uiState.genreShowFeeds),
-                    enrichedNote = uiState.enrichedTopicNotes[topic.id],
-                    similarShowKeys = uiState.similarShowKeys,
+                    similarArrival = uiState.similarArrival,
                     selectedShowKeys = uiState.selectedShowKeys,
                     onOpenSeeAll = onOpenSeeAll,
                     onToggleShow = onToggleShow,
@@ -785,8 +755,7 @@ internal fun PickShowsSearchSection(
 private fun PickShowsTopicCarousel(
     topic: OnboardingTopic,
     shows: List<OnboardingShow>,
-    enrichedNote: String?,
-    similarShowKeys: Set<String>,
+    similarArrival: SimilarArrivalBatch,
     selectedShowKeys: Set<String>,
     onOpenSeeAll: (String) -> Unit,
     onToggleShow: (OnboardingShow) -> Unit,
@@ -800,27 +769,19 @@ private fun PickShowsTopicCarousel(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = "Top in ${topic.title}",
-                    style = TextStyle(
-                        fontSize = 20.sp,
-                        lineHeight = 24.sp,
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = (-0.3).sp,
-                    ),
-                    color = colors.textPrimary,
-                )
-                if (!enrichedNote.isNullOrBlank()) {
-                    Text(
-                        text = enrichedNote,
-                        style = TextStyle(fontSize = 12.5.sp, lineHeight = 16.sp, fontWeight = FontWeight.Medium),
-                        color = colors.textPrimary.copy(alpha = 0.72f),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
+            Text(
+                text = "Top in ${topic.title}",
+                style = TextStyle(
+                    fontSize = 20.sp,
+                    lineHeight = 24.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = (-0.3).sp,
+                ),
+                color = colors.textPrimary,
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(end = 12.dp),
+            )
             ExpandGenreButton(
                 onClick = { onOpenSeeAll(topic.id) },
             )
@@ -836,13 +797,13 @@ private fun PickShowsTopicCarousel(
                     artworkUrl = show.artworkUrl,
                     seedId = show.id,
                     selected = show.selectionKey in selectedShowKeys,
-                    badgeLabel = if (show.selectionKey in similarShowKeys) "Similar" else null,
+                    arrival = similarArrival.toCardArrival(show.selectionKey, horizontal = true),
                     onClick = { onToggleShow(show) },
                     modifier = Modifier
                         .width(142.dp)
                         .animateItem(
-                            fadeInSpec = tween(260),
-                            placementSpec = spring(dampingRatio = 0.82f, stiffness = 360f),
+                            fadeInSpec = null,
+                            placementSpec = spring(dampingRatio = 0.80f, stiffness = 120f),
                         ),
                 )
             }
