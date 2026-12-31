@@ -4,6 +4,9 @@ import android.app.Application
 import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import coil3.SingletonImageLoader
+import coil3.request.ImageRequest
+import coil3.size.Size
 import com.brink.podcast.analytics.OnboardingAnalytics
 import com.brink.podcast.analytics.OnboardingExperimentAssignment
 import com.brink.podcast.data.repository.IoDispatcher
@@ -76,6 +79,7 @@ class OnboardingViewModel(
     private var topicsOutcomeRecorded = false
 
     init {
+        prewarmTopicArtwork(OnboardingCatalog.baseTopics)
         loadLocalizedCatalog()
         onboardingAnalytics.registerFeatureFlagsListener {
             viewModelScope.launch {
@@ -96,6 +100,29 @@ class OnboardingViewModel(
                 globalCharts = globalCharts,
             )
             _uiState.update { it.copy(topics = merged) }
+            prewarmTopicArtwork(merged)
+        }
+    }
+
+    private fun prewarmTopicArtwork(topics: List<OnboardingTopic>) {
+        val urls = topics
+            .flatMap { topic -> topic.shows.take(PREWARM_SHOWS_PER_TOPIC) }
+            .map { it.artworkUrl.trim() }
+            .filter { it.isNotBlank() }
+            .distinct()
+        if (urls.isEmpty()) return
+        viewModelScope.launch(ioDispatcher) {
+            runSuspendCatching {
+                val loader = SingletonImageLoader.get(application)
+                urls.forEach { url ->
+                    val request = ImageRequest.Builder(application)
+                        .data(url)
+                        .memoryCacheKey(url)
+                        .size(Size(PREWARM_ARTWORK_PX, PREWARM_ARTWORK_PX))
+                        .build()
+                    loader.enqueue(request)
+                }
+            }
         }
     }
 
@@ -113,7 +140,7 @@ class OnboardingViewModel(
         }
 
     private suspend fun fetchChartsOrEmpty(countryCode: String): List<ChartPodcast> =
-        podcastRepository.fetchTopPodcasts(countryCode, limit = 50).getOrDefault(emptyList())
+        podcastRepository.fetchTopPodcasts(countryCode, limit = CHART_FETCH_LIMIT).getOrDefault(emptyList())
 
     fun onContinueFromWelcome() {
         val assignment = if (!topicsVariantLocked) {
@@ -319,5 +346,8 @@ class OnboardingViewModel(
     private companion object {
         const val OUTCOME_CONTINUE = "continue"
         const val OUTCOME_SKIP = "skip"
+        const val CHART_FETCH_LIMIT = 100
+        const val PREWARM_SHOWS_PER_TOPIC = 5
+        const val PREWARM_ARTWORK_PX = 300
     }
 }
