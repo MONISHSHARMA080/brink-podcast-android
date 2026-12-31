@@ -139,13 +139,24 @@ internal fun OpmlImportBanner(onClick: () -> Unit) {
     }
 }
 
+internal val OnboardingPageTitleStyle = TextStyle(
+    fontSize = 29.sp,
+    lineHeight = 34.sp,
+    fontWeight = FontWeight.Bold,
+    letterSpacing = (-0.6).sp,
+)
+
+private val OrbitTileShape = RoundedCornerShape(12.dp)
+
 @Composable
-internal fun OnboardingSearchField(
+internal fun SyncedSearchInput(
     query: String,
+    placeholder: String,
     onQueryChanged: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    fieldModifier: Modifier = Modifier,
 ) {
     val colors = LocalBrinkColors.current
-    val shape = RoundedCornerShape(22.dp)
     val textFieldState = rememberTextFieldState(initialText = query)
     val latestQuery by rememberUpdatedState(query)
     val latestOnQueryChanged by rememberUpdatedState(onQueryChanged)
@@ -162,6 +173,33 @@ internal fun OnboardingSearchField(
             }
         }
     }
+
+    Box(modifier = modifier) {
+        if (textFieldState.text.isEmpty()) {
+            Text(
+                text = placeholder,
+                style = TextStyle(fontSize = 14.5.sp),
+                color = colors.textSecondary,
+                maxLines = 1,
+            )
+        }
+        BasicTextField(
+            state = textFieldState,
+            lineLimits = TextFieldLineLimits.SingleLine,
+            textStyle = TextStyle(fontSize = 14.5.sp, color = colors.textPrimary),
+            cursorBrush = SolidColor(colors.textPrimary),
+            modifier = fieldModifier.fillMaxWidth(),
+        )
+    }
+}
+
+@Composable
+internal fun OnboardingSearchField(
+    query: String,
+    onQueryChanged: (String) -> Unit,
+) {
+    val colors = LocalBrinkColors.current
+    val shape = RoundedCornerShape(22.dp)
 
     Row(
         modifier = Modifier
@@ -180,22 +218,12 @@ internal fun OnboardingSearchField(
             tint = colors.textSecondary,
             modifier = Modifier.size(18.dp),
         )
-        Box(modifier = Modifier.weight(1f)) {
-            if (textFieldState.text.isEmpty()) {
-                Text(
-                    text = "Search podcasts",
-                    style = TextStyle(fontSize = 14.5.sp),
-                    color = colors.textSecondary,
-                )
-            }
-            BasicTextField(
-                state = textFieldState,
-                lineLimits = TextFieldLineLimits.SingleLine,
-                textStyle = TextStyle(fontSize = 14.5.sp, color = colors.textPrimary),
-                cursorBrush = SolidColor(colors.textPrimary),
-                modifier = Modifier.fillMaxWidth(),
-            )
-        }
+        SyncedSearchInput(
+            query = query,
+            placeholder = "Search podcasts",
+            onQueryChanged = onQueryChanged,
+            modifier = Modifier.weight(1f),
+        )
     }
 }
 
@@ -355,7 +383,7 @@ internal fun OnboardingSetupStep(shows: List<OnboardingShow>) {
     var entered by remember { mutableStateOf(false) }
     SideEffect { if (!entered) entered = true }
     val infinite = rememberInfiniteTransition(label = "setupRings")
-    val outerPulse by infinite.animateFloat(
+    val outerPulseState = infinite.animateFloat(
         initialValue = 0.95f,
         targetValue = 1.05f,
         animationSpec = infiniteRepeatable(
@@ -364,7 +392,7 @@ internal fun OnboardingSetupStep(shows: List<OnboardingShow>) {
         ),
         label = "outerPulse",
     )
-    val innerPulse by infinite.animateFloat(
+    val innerPulseState = infinite.animateFloat(
         initialValue = 1.04f,
         targetValue = 0.96f,
         animationSpec = infiniteRepeatable(
@@ -373,7 +401,7 @@ internal fun OnboardingSetupStep(shows: List<OnboardingShow>) {
         ),
         label = "innerPulse",
     )
-    val rippleProgress by infinite.animateFloat(
+    val rippleProgressState = infinite.animateFloat(
         initialValue = 0f,
         targetValue = 1f,
         animationSpec = infiniteRepeatable(
@@ -382,7 +410,7 @@ internal fun OnboardingSetupStep(shows: List<OnboardingShow>) {
         ),
         label = "rippleProgress",
     )
-    val orbitDeg by infinite.animateFloat(
+    val orbitDegState = infinite.animateFloat(
         initialValue = 0f,
         targetValue = 360f,
         animationSpec = infiniteRepeatable(
@@ -391,7 +419,7 @@ internal fun OnboardingSetupStep(shows: List<OnboardingShow>) {
         ),
         label = "orbit",
     )
-    val bobPhase by infinite.animateFloat(
+    val bobPhaseState = infinite.animateFloat(
         initialValue = 0f,
         targetValue = (Math.PI * 2.0).toFloat(),
         animationSpec = infiniteRepeatable(
@@ -402,6 +430,7 @@ internal fun OnboardingSetupStep(shows: List<OnboardingShow>) {
     )
     val density = LocalDensity.current
     val orbiting = shows.take(5)
+    val tileBorderColor = colors.textPrimary.copy(alpha = 0.28f)
 
     Column(
         modifier = Modifier
@@ -416,29 +445,42 @@ internal fun OnboardingSetupStep(shows: List<OnboardingShow>) {
             modifier = Modifier.size(300.dp),
             contentAlignment = Alignment.Center,
         ) {
-            val rippleScale = 0.52f + rippleProgress * 0.64f
-            val rippleAlpha = (1f - rippleProgress) * 0.32f
             Box(
                 modifier = Modifier
                     .size(256.dp)
                     .graphicsLayer {
-                        scaleX = rippleScale
-                        scaleY = rippleScale
-                        alpha = rippleAlpha
+                        val p = rippleProgressState.value
+                        val s = 0.52f + p * 0.64f
+                        scaleX = s
+                        scaleY = s
+                        alpha = (1f - p) * 0.32f
                     }
                     .border(1.5.dp, colors.accentBrink, CircleShape),
             )
             Box(
                 modifier = Modifier
-                    .size(256.dp * outerPulse)
+                    .size(256.dp)
+                    .graphicsLayer {
+                        val p = outerPulseState.value
+                        scaleX = p
+                        scaleY = p
+                    }
                     .clip(CircleShape)
                     .background(colors.textPrimary.copy(alpha = 0.05f))
                     .border(1.dp, colors.textPrimary.copy(alpha = 0.16f), CircleShape),
             )
-            Canvas(modifier = Modifier.size(256.dp * outerPulse)) {
+            Canvas(
+                modifier = Modifier
+                    .size(256.dp)
+                    .graphicsLayer {
+                        val p = outerPulseState.value
+                        scaleX = p
+                        scaleY = p
+                    },
+            ) {
                 drawArc(
                     color = colors.accentBrink.copy(alpha = 0.58f),
-                    startAngle = orbitDeg * 1.4f - 90f,
+                    startAngle = orbitDegState.value * 1.4f - 90f,
                     sweepAngle = 72f,
                     useCenter = false,
                     style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round),
@@ -446,7 +488,12 @@ internal fun OnboardingSetupStep(shows: List<OnboardingShow>) {
             }
             Box(
                 modifier = Modifier
-                    .size(186.dp * innerPulse)
+                    .size(186.dp)
+                    .graphicsLayer {
+                        val p = innerPulseState.value
+                        scaleX = p
+                        scaleY = p
+                    }
                     .clip(CircleShape)
                     .background(colors.textPrimary.copy(alpha = 0.08f))
                     .border(1.dp, colors.textPrimary.copy(alpha = 0.22f), CircleShape),
@@ -455,7 +502,7 @@ internal fun OnboardingSetupStep(shows: List<OnboardingShow>) {
 
             val radiusPx = with(density) { 108.dp.toPx() }
             orbiting.forEachIndexed { index, show ->
-                val entranceScale by animateFloatAsState(
+                val entranceScaleState = animateFloatAsState(
                     targetValue = if (entered) 1f else 0.35f,
                     animationSpec = spring(
                         dampingRatio = Spring.DampingRatioMediumBouncy,
@@ -464,27 +511,23 @@ internal fun OnboardingSetupStep(shows: List<OnboardingShow>) {
                     label = "orbitEnter_$index",
                 )
                 val baseAngle = (360f / orbiting.size.coerceAtLeast(1)) * index - 70f
-                val rad = Math.toRadians((baseAngle + orbitDeg).toDouble())
-                val phase = bobPhase + index * 1.25f
-                val tileBobScale = 1f + 0.07f * sin(phase.toDouble()).toFloat()
-                val tileTilt = sin(phase.toDouble()).toFloat() * 4.5f
-                val apexFactor = ((-sin(rad).toFloat()) + 1f) * 0.5f
-                val tileShape = RoundedCornerShape(12.dp)
-                val borderTint = colors.textPrimary.copy(alpha = 0.18f + apexFactor * 0.42f)
                 Box(
                     modifier = Modifier
                         .graphicsLayer {
+                            val rad = Math.toRadians((baseAngle + orbitDegState.value).toDouble())
+                            val phase = bobPhaseState.value + index * 1.25f
+                            val bobWave = sin(phase.toDouble()).toFloat()
+                            val combined = entranceScaleState.value * (1f + 0.07f * bobWave)
                             translationX = (radiusPx * cos(rad)).toFloat()
                             translationY = (radiusPx * sin(rad)).toFloat()
-                            val combined = entranceScale * tileBobScale
                             scaleX = combined
                             scaleY = combined
-                            rotationZ = tileTilt
+                            rotationZ = bobWave * 4.5f
                         }
                         .size(48.dp)
-                        .shadow(8.dp, tileShape)
-                        .clip(tileShape)
-                        .border(1.5.dp, borderTint, tileShape),
+                        .shadow(8.dp, OrbitTileShape)
+                        .clip(OrbitTileShape)
+                        .border(1.5.dp, tileBorderColor, OrbitTileShape),
                 ) {
                     ArtworkImage(
                         url = show.artworkUrl,
@@ -630,7 +673,6 @@ internal fun StandaloneContinueButton(
             .height(54.dp)
             .then(if (enabled) Modifier.shadow(10.dp, shape, clip = false) else Modifier)
             .clip(shape)
-            .background(colors.bgCanvas)
             .background(bg)
             .then(if (!enabled) Modifier.border(0.75.dp, colors.hairline, shape) else Modifier)
             .clickable(enabled = enabled, onClick = onClick),

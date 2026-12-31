@@ -5,7 +5,6 @@ import androidx.compose.animation.core.spring
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -20,10 +19,6 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.input.TextFieldLineLimits
-import androidx.compose.foundation.text.input.rememberTextFieldState
-import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.Close
@@ -42,18 +37,20 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.lerp
 import androidx.compose.ui.unit.sp
 import com.brink.podcast.ui.designsystem.liquid.LiquidGlassSurface
 import com.brink.podcast.ui.designsystem.theme.LocalBrinkColors
 import com.brink.podcast.ui.designsystem.theme.LocalIsDarkTheme
 import com.kyant.backdrop.Backdrop
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlin.math.roundToInt
+
+private val GenreSearchPillShape = RoundedCornerShape(21.dp)
 
 @Composable
 internal fun MorphingGenreSearchBar(
@@ -69,22 +66,7 @@ internal fun MorphingGenreSearchBar(
     val colors = LocalBrinkColors.current
     val isDark = LocalIsDarkTheme.current
     val focusRequester = remember { FocusRequester() }
-    val textFieldState = rememberTextFieldState(initialText = query)
-    val latestQuery by rememberUpdatedState(query)
-    val latestOnQueryChanged by rememberUpdatedState(onQueryChanged)
 
-    LaunchedEffect(query) {
-        if (textFieldState.text.toString() != query) {
-            textFieldState.setTextAndPlaceCursorAtEnd(query)
-        }
-    }
-    LaunchedEffect(textFieldState) {
-        snapshotFlow { textFieldState.text.toString() }.collect { current ->
-            if (current != latestQuery) {
-                latestOnQueryChanged(current)
-            }
-        }
-    }
     LaunchedEffect(expanded) {
         if (expanded) {
             focusRequester.requestFocus()
@@ -97,24 +79,30 @@ internal fun MorphingGenreSearchBar(
         label = "genreSearchMorph",
     )
     val contentAlpha = ((morphFraction - 0.25f) / 0.75f).coerceIn(0f, 1f)
-    val pillShape = RoundedCornerShape(21.dp)
 
-    BoxWithConstraints(
+    Box(
         modifier = modifier.height(42.dp),
         contentAlignment = Alignment.CenterEnd,
     ) {
-        val collapsedSize = 42.dp
-        val targetWidth = lerp(collapsedSize, maxWidth.coerceAtLeast(collapsedSize), morphFraction)
-
         LiquidGlassSurface(
             backdrop = backdrop,
-            shape = pillShape,
+            shape = GenreSearchPillShape,
             isDarkOverride = isDark,
             contentColor = colors.textPrimary,
             includeShadow = !isDark,
             modifier = Modifier
-                .width(targetWidth)
-                .height(collapsedSize),
+                .height(42.dp)
+                .layout { measurable, constraints ->
+                    val collapsedPx = 42.dp.roundToPx()
+                    val maxPx = constraints.maxWidth.coerceAtLeast(collapsedPx)
+                    val targetWidthPx = (collapsedPx + (maxPx - collapsedPx) * morphFraction).roundToInt()
+                    val placeable = measurable.measure(
+                        constraints.copy(minWidth = targetWidthPx, maxWidth = targetWidthPx),
+                    )
+                    layout(placeable.width, placeable.height) {
+                        placeable.placeRelative(0, 0)
+                    }
+                },
         ) {
             if (!expanded && morphFraction < 0.12f) {
                 Box(
@@ -145,29 +133,15 @@ internal fun MorphingGenreSearchBar(
                         tint = colors.textSecondary,
                         modifier = Modifier.size(18.dp),
                     )
-                    Box(
+                    SyncedSearchInput(
+                        query = query,
+                        placeholder = "Search $topicTitle",
+                        onQueryChanged = onQueryChanged,
                         modifier = Modifier
                             .weight(1f)
                             .graphicsLayer { alpha = contentAlpha },
-                    ) {
-                        if (textFieldState.text.isEmpty()) {
-                            Text(
-                                text = "Search $topicTitle",
-                                style = TextStyle(fontSize = 14.5.sp),
-                                color = colors.textSecondary,
-                                maxLines = 1,
-                            )
-                        }
-                        BasicTextField(
-                            state = textFieldState,
-                            lineLimits = TextFieldLineLimits.SingleLine,
-                            textStyle = TextStyle(fontSize = 14.5.sp, color = colors.textPrimary),
-                            cursorBrush = SolidColor(colors.textPrimary),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .focusRequester(focusRequester),
-                        )
-                    }
+                        fieldModifier = Modifier.focusRequester(focusRequester),
+                    )
                     Box(
                         modifier = Modifier
                             .size(26.dp)
@@ -339,8 +313,6 @@ internal fun buildSingleGenreDisplayState(
     val feed = genreShowFeeds[topic.id]
     val shows = feed?.visibleShows?.ifEmpty { topic.shows } ?: topic.shows
     return GenreFeedDisplayState(
-        activeTopicId = topic.id,
-        activeTopic = topic,
         shows = shows,
         isLoading = feed?.isLoading == true,
         hasMore = feed?.hasMoreToReveal ?: true,

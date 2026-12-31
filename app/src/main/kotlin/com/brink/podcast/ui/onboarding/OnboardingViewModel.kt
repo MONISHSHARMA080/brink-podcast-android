@@ -61,8 +61,6 @@ data class GenreShowFeedState(
 }
 
 internal data class GenreFeedDisplayState(
-    val activeTopicId: String?,
-    val activeTopic: OnboardingTopic?,
     val shows: List<OnboardingShow>,
     val isLoading: Boolean,
     val hasMore: Boolean,
@@ -73,12 +71,10 @@ data class OnboardingUiState(
     val topics: List<OnboardingTopic> = OnboardingCatalog.baseTopics,
     val topicsVariantAssignment: OnboardingExperimentAssignment = OnboardingExperimentAssignment(),
     val selectedTopicIds: Set<String> = emptySet(),
-    val activePickTopicId: String? = null,
     val expandedTopicId: String? = null,
     val genreShowFeeds: Map<String, GenreShowFeedState> = emptyMap(),
     val enrichedTopicNotes: Map<String, String> = emptyMap(),
-    val similarSourceByShowKey: Map<String, String> = emptyMap(),
-    val combinedVisibleCount: Int = DEFAULT_GENRE_PAGE_SIZE,
+    val similarShowKeys: Set<String> = emptySet(),
     val selectedShows: List<OnboardingShow> = emptyList(),
     val searchQuery: String = "",
     val searchResults: List<DirectoryPodcast> = emptyList(),
@@ -260,17 +256,10 @@ class OnboardingViewModel(
                 selectedTopicIds = state.selectedTopicIds,
             )
         }
-        val initialActiveTopic = if (state.selectedTopicIds.size == 1) {
-            state.selectedTopicIds.first()
-        } else {
-            null
-        }
         _uiState.update {
             it.copy(
                 step = OnboardingStep.PickShows,
-                activePickTopicId = initialActiveTopic,
                 expandedTopicId = null,
-                combinedVisibleCount = DEFAULT_GENRE_PAGE_SIZE,
                 statusMessage = null,
             )
         }
@@ -279,20 +268,6 @@ class OnboardingViewModel(
         }
         topicsToLoad.forEach { topicId ->
             ensureGenreShowsLoaded(topicId)
-        }
-    }
-
-    fun onSelectPickTopicFilter(topicId: String?) {
-        _uiState.update {
-            it.copy(
-                activePickTopicId = topicId,
-                combinedVisibleCount = DEFAULT_GENRE_PAGE_SIZE,
-            )
-        }
-        if (topicId != null) {
-            ensureGenreShowsLoaded(topicId)
-        } else {
-            _uiState.value.selectedTopicIds.forEach { ensureGenreShowsLoaded(it) }
         }
     }
 
@@ -343,28 +318,7 @@ class OnboardingViewModel(
         }
     }
 
-    fun onLoadMoreShows(topicId: String?) {
-        if (topicId != null) {
-            loadMoreForSingleGenre(topicId)
-            return
-        }
-        val state = _uiState.value
-        val selectedIds = state.selectedTopicIds
-        if (selectedIds.isEmpty()) return
-        val nextCombined = state.combinedVisibleCount + DEFAULT_GENRE_PAGE_SIZE
-        _uiState.update { it.copy(combinedVisibleCount = nextCombined) }
-        val perTopicTarget = (nextCombined / selectedIds.size) + DEFAULT_GENRE_PAGE_SIZE
-        selectedIds.forEach { id ->
-            val feed = state.genreShowFeeds[id]
-            if (feed == null || !feed.chartLoaded) {
-                ensureGenreShowsLoaded(id)
-            } else if (feed.allLoadedShows.size < perTopicTarget && feed.hasMoreRemote && !feed.isLoadingMore) {
-                fetchNextGenreSearchPage(id)
-            }
-        }
-    }
-
-    private fun loadMoreForSingleGenre(topicId: String) {
+    fun onLoadMoreShows(topicId: String) {
         val feed = _uiState.value.genreShowFeeds[topicId]
         if (feed == null || (!feed.chartLoaded && !feed.isLoadingChart)) {
             ensureGenreShowsLoaded(topicId)
@@ -446,16 +400,7 @@ class OnboardingViewModel(
                 offset = offset,
             ).getOrDefault(emptyList())
 
-            val mapped = fetched.map { podcast ->
-                OnboardingShow(
-                    id = podcast.feedUrl,
-                    title = podcast.title,
-                    author = podcast.author,
-                    feedUrl = podcast.feedUrl,
-                    artworkUrl = OnboardingCatalog.toOnboardingArtworkUrl(podcast.artworkUrl),
-                    topicId = topic.id,
-                )
-            }
+            val mapped = fetched.map { it.toOnboardingShow(topicId = topic.id) }
 
             updateGenreFeed(topicId) { current ->
                 val combined = mergeUniqueShows(current.allLoadedShows, mapped)
@@ -565,11 +510,11 @@ class OnboardingViewModel(
                 }
             }
             if (addedShows.isNotEmpty()) {
-                val newMarkers = addedShows.associate { it.selectionKey to anchorShow.title }
+                val newKeys = addedShows.map { it.selectionKey }
                 _uiState.update { current ->
                     current.copy(
                         enrichedTopicNotes = current.enrichedTopicNotes + (topic.id to "Similar to ${anchorShow.title}"),
-                        similarSourceByShowKey = current.similarSourceByShowKey + newMarkers,
+                        similarShowKeys = current.similarShowKeys + newKeys,
                     )
                 }
                 prewarmShowUrls(addedShows)
@@ -596,29 +541,11 @@ class OnboardingViewModel(
         val anchorTitleLower = anchorShow.title.trim().lowercase()
         return raw
             .filterNot { it.title.trim().lowercase() == anchorTitleLower }
-            .map { podcast ->
-                OnboardingShow(
-                    id = podcast.feedUrl,
-                    title = podcast.title,
-                    author = podcast.author,
-                    feedUrl = podcast.feedUrl,
-                    artworkUrl = OnboardingCatalog.toOnboardingArtworkUrl(podcast.artworkUrl),
-                    topicId = targetTopicId,
-                )
-            }
+            .map { it.toOnboardingShow(topicId = targetTopicId) }
     }
 
     fun onToggleDirectoryPodcast(podcast: DirectoryPodcast) {
-        onToggleShow(
-            OnboardingShow(
-                id = podcast.feedUrl,
-                title = podcast.title,
-                author = podcast.author,
-                feedUrl = podcast.feedUrl,
-                artworkUrl = podcast.artworkUrl,
-                topicId = podcast.category.lowercase(),
-            ),
-        )
+        onToggleShow(podcast.toOnboardingShow(topicId = podcast.category.lowercase()))
     }
 
     fun onSearchQueryChanged(query: String) {
@@ -838,3 +765,15 @@ private const val PRIORITY_TOPIC_COUNT = 6
 private const val PREWARM_ARTWORK_PX = 300
 private const val SIMILAR_INJECT_LIMIT = 4
 private const val MORE_LIKE_THIS_FETCH_LIMIT = 20
+
+internal fun DirectoryPodcast.toOnboardingShow(
+    topicId: String,
+    id: String = feedUrl,
+): OnboardingShow = OnboardingShow(
+    id = id,
+    title = title,
+    author = author,
+    feedUrl = feedUrl,
+    artworkUrl = OnboardingCatalog.toOnboardingArtworkUrl(artworkUrl),
+    topicId = topicId,
+)

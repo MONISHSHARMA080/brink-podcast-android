@@ -303,7 +303,7 @@ private fun OnboardingPickShowsStep(
     onSearchQueryChanged: (String) -> Unit,
     onExpandedSearchQueryChanged: (String) -> Unit,
     onOpenSeeAll: (String) -> Unit,
-    onLoadMoreShows: (String?) -> Unit,
+    onLoadMoreShows: (String) -> Unit,
     onToggleShow: (OnboardingShow) -> Unit,
     onToggleDirectoryPodcast: (DirectoryPodcast) -> Unit,
     onContinue: () -> Unit,
@@ -388,7 +388,7 @@ private fun PickShowsStepContent(
     onImportOpml: () -> Unit,
     onSearchQueryChanged: (String) -> Unit,
     onOpenSeeAll: (String) -> Unit,
-    onLoadMoreShows: (String?) -> Unit,
+    onLoadMoreShows: (String) -> Unit,
     onToggleShow: (OnboardingShow) -> Unit,
     onToggleDirectoryPodcast: (DirectoryPodcast) -> Unit,
 ) {
@@ -407,7 +407,8 @@ private fun PickShowsStepContent(
             shows = single.shows,
             isLoadingMore = single.isLoading,
             hasMore = single.hasMore,
-            similarShowKeys = uiState.similarSourceByShowKey.keys,
+            enrichedNote = uiState.enrichedTopicNotes[expandedTopic.id],
+            similarShowKeys = uiState.similarShowKeys,
             selectedShowKeys = uiState.selectedShowKeys,
             expandedSearchQuery = uiState.expandedSearchQuery,
             expandedSearchResults = uiState.expandedSearchResults,
@@ -436,6 +437,7 @@ private fun PickShowsSeeAllList(
     shows: List<OnboardingShow>,
     isLoadingMore: Boolean,
     hasMore: Boolean,
+    enrichedNote: String?,
     similarShowKeys: Set<String>,
     selectedShowKeys: Set<String>,
     expandedSearchQuery: String,
@@ -512,7 +514,10 @@ private fun PickShowsSeeAllList(
             }
         } else {
             item(key = "see_all_header") {
-                PickShowsSeeAllHeader(topicTitle = topic.title)
+                PickShowsSeeAllHeader(
+                    topicTitle = topic.title,
+                    enrichedNote = enrichedNote,
+                )
             }
             if (featuredShows.isNotEmpty()) {
                 item(key = "see_all_featured_ribbon") {
@@ -539,15 +544,19 @@ private fun PickShowsSeeAllList(
                 }
             }
         }
-        itemsIndexed(
+        items(
             items = rows,
-            key = { rowIndex, row -> "grid_${topic.id}_${rowIndex}_${row.first().selectionKey}" },
-        ) { _, row ->
+            key = { row -> "grid_${topic.id}_${row.joinToString("_") { it.selectionKey }}" },
+        ) { row ->
             PickShowsSeeAllRow(
                 row = row,
                 similarShowKeys = similarShowKeys,
                 selectedShowKeys = selectedShowKeys,
                 onToggleShow = onToggleShow,
+                modifier = Modifier.animateItem(
+                    fadeInSpec = tween(220),
+                    placementSpec = spring(dampingRatio = 0.85f, stiffness = 360f),
+                ),
             )
         }
         if (!isSearchActive && isLoadingMore) {
@@ -575,13 +584,9 @@ private fun mergeExpandedGenreSearchShows(
     remoteResults.forEach { podcast ->
         val key = podcast.feedUrl.ifBlank { podcast.title.lowercase() }
         if (key !in merged) {
-            merged[key] = OnboardingShow(
-                id = "search_${topicId}_${podcast.feedUrl.hashCode()}",
-                title = podcast.title,
-                author = podcast.author,
-                artworkUrl = podcast.artworkUrl,
-                feedUrl = podcast.feedUrl,
+            merged[key] = podcast.toOnboardingShow(
                 topicId = topicId,
+                id = "search_${topicId}_${podcast.feedUrl.hashCode()}",
             )
         }
     }
@@ -589,24 +594,27 @@ private fun mergeExpandedGenreSearchShows(
 }
 
 @Composable
-private fun PickShowsSeeAllHeader(topicTitle: String) {
+private fun PickShowsSeeAllHeader(
+    topicTitle: String,
+    enrichedNote: String?,
+) {
     val colors = LocalBrinkColors.current
     Column(modifier = Modifier.padding(horizontal = 20.dp)) {
         Text(
             text = "Top in $topicTitle",
-            style = TextStyle(
-                fontSize = 29.sp,
-                lineHeight = 34.sp,
-                fontWeight = FontWeight.Bold,
-                letterSpacing = (-0.6).sp,
-            ),
+            style = OnboardingPageTitleStyle,
             color = colors.textPrimary,
         )
         Spacer(Modifier.height(6.dp))
         Text(
-            text = "Popular in your region and worldwide.",
-            style = TextStyle(fontSize = 15.sp),
-            color = colors.textSecondary,
+            text = enrichedNote ?: "Popular in your region and worldwide.",
+            style = TextStyle(
+                fontSize = 15.sp,
+                fontWeight = if (enrichedNote != null) FontWeight.Medium else FontWeight.Normal,
+            ),
+            color = if (enrichedNote != null) colors.accentBrink else colors.textSecondary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
         )
     }
 }
@@ -615,11 +623,12 @@ private fun PickShowsSeeAllHeader(topicTitle: String) {
 internal fun PickShowsSeeAllRow(
     row: List<OnboardingShow>,
     selectedShowKeys: Set<String>,
-    similarShowKeys: Set<String> = emptySet(),
     onToggleShow: (OnboardingShow) -> Unit,
+    modifier: Modifier = Modifier,
+    similarShowKeys: Set<String> = emptySet(),
 ) {
     Row(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = 20.dp),
         horizontalArrangement = Arrangement.spacedBy(14.dp),
@@ -683,7 +692,7 @@ private fun PickShowsCatalogList(
                     topic = topic,
                     shows = buildCarouselShows(topic, uiState.genreShowFeeds),
                     enrichedNote = uiState.enrichedTopicNotes[topic.id],
-                    similarShowKeys = uiState.similarSourceByShowKey.keys,
+                    similarShowKeys = uiState.similarShowKeys,
                     selectedShowKeys = uiState.selectedShowKeys,
                     onOpenSeeAll = onOpenSeeAll,
                     onToggleShow = onToggleShow,
@@ -704,12 +713,7 @@ internal fun PickShowsHeader(
     Column(modifier = Modifier.padding(horizontal = 20.dp)) {
         Text(
             text = "Pick podcasts to follow",
-            style = TextStyle(
-                fontSize = 29.sp,
-                lineHeight = 34.sp,
-                fontWeight = FontWeight.Bold,
-                letterSpacing = (-0.6).sp,
-            ),
+            style = OnboardingPageTitleStyle,
             color = colors.textPrimary,
         )
         Spacer(Modifier.height(6.dp))
