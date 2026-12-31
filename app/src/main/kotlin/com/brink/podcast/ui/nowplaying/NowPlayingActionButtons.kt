@@ -2,7 +2,6 @@ package com.brink.podcast.ui.nowplaying
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -16,14 +15,10 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.Bookmark
@@ -31,7 +26,6 @@ import androidx.compose.material.icons.rounded.BookmarkBorder
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -49,10 +43,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.brink.podcast.ui.designsystem.liquid.LiquidGlassTokens
 import com.brink.podcast.ui.designsystem.liquid.brinkPressScale
 import com.brink.podcast.ui.designsystem.theme.BrinkLightCanvasInk
@@ -87,7 +78,7 @@ internal fun NowPlayingBottomActionRow(
             onClick = onFavorite,
         )
 
-        BookmarkActionPill(
+        BookmarkActionButton(
             isBookmarked = isBookmarked,
             isLightCanvas = isLightCanvas,
             pillFill = pillFill,
@@ -151,7 +142,7 @@ private fun FavoriteActionButton(
 }
 
 @Composable
-private fun BookmarkActionPill(
+private fun BookmarkActionButton(
     isBookmarked: Boolean,
     isLightCanvas: Boolean,
     pillFill: Color,
@@ -163,47 +154,26 @@ private fun BookmarkActionPill(
         isLightCanvas = isLightCanvas,
         pillFill = pillFill,
         inkColor = inkColor,
-        shape = RoundedCornerShape(21.dp),
-        pressedScale = 0.90f,
-        containerPeakScale = 1.06f,
+        shape = CircleShape,
+        pressedScale = 0.88f,
+        containerPeakScale = 1.08f,
         animationLabelPrefix = "bookmark",
         onClick = onClick,
-        modifier = Modifier.height(42.dp),
+        modifier = Modifier.size(42.dp),
+        invertSurfaceWhenActive = false,
     ) { contentTint, iconScale ->
-        Row(
-            modifier = Modifier
-                .animateContentSize(
-                    animationSpec = spring(dampingRatio = 0.80f, stiffness = 440f),
-                )
-                .padding(horizontal = 18.dp),
-            horizontalArrangement = Arrangement.Center,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
+        AnimatedContent(
+            targetState = isBookmarked,
+            transitionSpec = { fadeIn(tween(150)) togetherWith fadeOut(tween(100)) },
+            label = "bookmarkIconMorph",
+            modifier = iconScale,
+        ) { saved ->
             Icon(
-                imageVector = if (isBookmarked) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder,
-                contentDescription = null,
+                imageVector = if (saved) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder,
+                contentDescription = if (saved) "Remove bookmark" else "Bookmark episode",
                 tint = contentTint,
-                modifier = Modifier
-                    .size(18.dp)
-                    .then(iconScale),
+                modifier = Modifier.size(20.dp),
             )
-            Spacer(modifier = Modifier.width(6.dp))
-            AnimatedContent(
-                targetState = isBookmarked,
-                transitionSpec = { fadeIn(tween(150)) togetherWith fadeOut(tween(100)) },
-                label = "bookmarkLabelMorph",
-            ) { saved ->
-                Text(
-                    text = if (saved) "Saved" else "Bookmark",
-                    style = TextStyle(
-                        fontSize = 14.sp,
-                        lineHeight = 17.sp,
-                        fontWeight = FontWeight.SemiBold,
-                    ),
-                    color = contentTint,
-                    maxLines = 1,
-                )
-            }
         }
     }
 }
