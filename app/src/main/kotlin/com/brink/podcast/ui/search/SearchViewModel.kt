@@ -14,6 +14,7 @@ import com.brink.podcast.model.Episode
 import com.brink.podcast.model.Podcast
 import com.brink.podcast.model.normalizeFeedUrl
 import com.brink.podcast.playback.PodcastPlaybackController
+import com.brink.podcast.ui.NotificationPermissionRequester
 import dev.zacsweers.metro.ContributesIntoMap
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metrox.viewmodel.ViewModelKey
@@ -73,6 +74,7 @@ class SearchViewModel(
     private val episodeRepository: EpisodeRepository,
     private val settingsRepository: SettingsRepository,
     private val playbackController: PodcastPlaybackController,
+    private val notificationPermissionRequester: NotificationPermissionRequester,
     @DefaultDispatcher defaultDispatcher: CoroutineDispatcher,
 ) : ViewModel() {
 
@@ -308,6 +310,7 @@ class SearchViewModel(
             podcastRepository.subscribeByFeedUrl(cleaned)
                 .onSuccess { podcast ->
                     statusMessage.value = "Subscribed to ${podcast.title}"
+                    notificationPermissionRequester.requestIfNeeded()
                     if (query.value.trim() == cleaned) {
                         query.value = ""
                     }

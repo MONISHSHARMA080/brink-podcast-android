@@ -42,7 +42,6 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        requestNotificationPermissionIfNeeded()
 
         val appGraph = (application as BrinkPodcastApplication).appGraph
 
@@ -93,6 +92,11 @@ class MainActivity : ComponentActivity() {
                             label = "onboardingGate",
                         ) { completed ->
                             if (completed) {
+                                LaunchedEffect(appGraph.notificationPermissionRequester) {
+                                    appGraph.notificationPermissionRequester.requests.collect {
+                                        requestNotificationPermissionIfNeeded()
+                                    }
+                                }
                                 BrinkAppShell(
                                     playbackController = appGraph.playbackController,
                                     skipBackwardSeconds = settings.skipBackwardSeconds,
