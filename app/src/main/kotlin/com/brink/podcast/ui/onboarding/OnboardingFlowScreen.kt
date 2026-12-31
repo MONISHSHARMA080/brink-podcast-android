@@ -5,6 +5,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -37,13 +38,16 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -119,6 +123,7 @@ fun OnboardingFlowScreen(
                     onSkip = viewModel::onSkipAll,
                     onImportOpml = { opmlLauncher.launch(arrayOf("*/*")) },
                     onSearchQueryChanged = viewModel::onSearchQueryChanged,
+                    onExpandedSearchQueryChanged = viewModel::onExpandedSearchQueryChanged,
                     onOpenSeeAll = viewModel::onOpenSeeAll,
                     onLoadMoreShows = viewModel::onLoadMoreShows,
                     onToggleShow = viewModel::onToggleShow,
@@ -207,56 +212,61 @@ private fun OnboardingTopicsStep(
     onSkip: () -> Unit,
     onContinue: () -> Unit,
 ) {
-    Box(modifier = Modifier.fillMaxSize()) {
-        LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .layerBackdrop(backdrop),
-            contentPadding = PaddingValues(top = 108.dp, bottom = 132.dp),
-        ) {
-            item(key = "topics_header") {
-                TopicsStepHeader()
-            }
-            itemsIndexed(topics, key = { _, topic -> topic.id }) { index, topic ->
-                val isSelected = topic.id in selectedTopicIds
-                when (topicsVariant) {
-                    OnboardingTopicsVariant.SHINGLE_RIBBON -> ShingleRibbonTopicRow(
-                        topic = topic,
-                        rowIndex = index,
-                        selected = isSelected,
-                        showTopDivider = index > 0,
-                        onToggle = { onToggleTopic(topic.id) },
-                    )
-
-                    OnboardingTopicsVariant.RIGHT_STACK_FILMSTRIP -> RightStackFilmstripTopicRow(
-                        topic = topic,
-                        rowIndex = index,
-                        selected = isSelected,
-                        showTopDivider = index > 0,
-                        onToggle = { onToggleTopic(topic.id) },
-                    )
-                }
-            }
-        }
-
+    Column(modifier = Modifier.fillMaxSize()) {
         OnboardingFloatingTopBar(
             backdrop = backdrop,
             onBack = onBack,
             onSkip = onSkip,
         )
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f),
+        ) {
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .layerBackdrop(backdrop),
+                contentPadding = PaddingValues(top = 8.dp, bottom = 120.dp),
+            ) {
+                item(key = "topics_header") {
+                    TopicsStepHeader()
+                }
+                itemsIndexed(topics, key = { _, topic -> topic.id }) { index, topic ->
+                    val isSelected = topic.id in selectedTopicIds
+                    when (topicsVariant) {
+                        OnboardingTopicsVariant.SHINGLE_RIBBON -> ShingleRibbonTopicRow(
+                            topic = topic,
+                            rowIndex = index,
+                            selected = isSelected,
+                            showTopDivider = index > 0,
+                            onToggle = { onToggleTopic(topic.id) },
+                        )
 
-        val count = selectedTopicIds.size
-        val ctaLabel = when {
-            count == 0 -> "Pick at least 1 genre"
-            count == 1 -> "Continue (1 genre)"
-            else -> "Continue ($count genres)"
+                        OnboardingTopicsVariant.RIGHT_STACK_FILMSTRIP -> RightStackFilmstripTopicRow(
+                            topic = topic,
+                            rowIndex = index,
+                            selected = isSelected,
+                            showTopDivider = index > 0,
+                            onToggle = { onToggleTopic(topic.id) },
+                        )
+                    }
+                }
+            }
+
+            val count = selectedTopicIds.size
+            val ctaLabel = when {
+                count == 0 -> "Pick at least 1 genre"
+                count == 1 -> "Continue (1 genre)"
+                else -> "Continue ($count genres)"
+            }
+            OnboardingBottomContinueOverlay(
+                label = ctaLabel,
+                enabled = count > 0,
+                onClick = onContinue,
+                modifier = Modifier.align(Alignment.BottomCenter),
+            )
         }
-        OnboardingBottomContinueOverlay(
-            label = ctaLabel,
-            enabled = count > 0,
-            onClick = onContinue,
-            modifier = Modifier.align(Alignment.BottomCenter),
-        )
     }
 }
 
@@ -291,47 +301,83 @@ private fun OnboardingPickShowsStep(
     onSkip: () -> Unit,
     onImportOpml: () -> Unit,
     onSearchQueryChanged: (String) -> Unit,
+    onExpandedSearchQueryChanged: (String) -> Unit,
     onOpenSeeAll: (String) -> Unit,
     onLoadMoreShows: (String?) -> Unit,
     onToggleShow: (OnboardingShow) -> Unit,
     onToggleDirectoryPodcast: (DirectoryPodcast) -> Unit,
     onContinue: () -> Unit,
 ) {
-    Box(modifier = Modifier.fillMaxSize()) {
-        PickShowsStepContent(
-            backdrop = backdrop,
-            uiState = uiState,
-            onImportOpml = onImportOpml,
-            onSearchQueryChanged = onSearchQueryChanged,
-            onOpenSeeAll = onOpenSeeAll,
-            onLoadMoreShows = onLoadMoreShows,
-            onToggleShow = onToggleShow,
-            onToggleDirectoryPodcast = onToggleDirectoryPodcast,
-        )
+    val expandedTopic = uiState.topics.firstOrNull { it.id == uiState.expandedTopicId }
+    val isExpanded = expandedTopic != null
+    var expandedSearchOpen by remember(uiState.expandedTopicId) { mutableStateOf(false) }
 
-        val expandedTopic = uiState.topics.firstOrNull { it.id == uiState.expandedTopicId }
-        val isExpanded = expandedTopic != null
+    val handleBack = {
+        if (expandedSearchOpen) {
+            expandedSearchOpen = false
+            onExpandedSearchQueryChanged("")
+        } else {
+            onBack()
+        }
+    }
+
+    Column(modifier = Modifier.fillMaxSize()) {
         OnboardingFloatingTopBar(
             backdrop = backdrop,
-            onBack = onBack,
+            onBack = handleBack,
             onSkip = onSkip,
             showSkip = !isExpanded,
-            title = expandedTopic?.title,
+            title = if (expandedSearchOpen) null else expandedTopic?.title,
+            trailingContent = if (expandedTopic != null) {
+                {
+                    MorphingGenreSearchBar(
+                        backdrop = backdrop,
+                        topicTitle = expandedTopic.title,
+                        expanded = expandedSearchOpen,
+                        query = uiState.expandedSearchQuery,
+                        onExpand = { expandedSearchOpen = true },
+                        onCollapse = {
+                            expandedSearchOpen = false
+                            onExpandedSearchQueryChanged("")
+                        },
+                        onQueryChanged = onExpandedSearchQueryChanged,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            } else {
+                null
+            },
         )
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f),
+        ) {
+            PickShowsStepContent(
+                backdrop = backdrop,
+                uiState = uiState,
+                onImportOpml = onImportOpml,
+                onSearchQueryChanged = onSearchQueryChanged,
+                onOpenSeeAll = onOpenSeeAll,
+                onLoadMoreShows = onLoadMoreShows,
+                onToggleShow = onToggleShow,
+                onToggleDirectoryPodcast = onToggleDirectoryPodcast,
+            )
 
-        val count = uiState.selectedShows.size
-        val ctaLabel = when {
-            isExpanded && count > 0 -> "Done ($count)"
-            isExpanded -> "Done"
-            count == 0 -> "Pick at least 1 show"
-            else -> "Continue ($count)"
+            val count = uiState.selectedShows.size
+            val ctaLabel = when {
+                isExpanded && count > 0 -> "Done ($count)"
+                isExpanded -> "Done"
+                count == 0 -> "Pick at least 1 show"
+                else -> "Continue ($count)"
+            }
+            OnboardingBottomContinueOverlay(
+                label = ctaLabel,
+                enabled = isExpanded || count > 0,
+                onClick = if (isExpanded) onBack else onContinue,
+                modifier = Modifier.align(Alignment.BottomCenter),
+            )
         }
-        OnboardingBottomContinueOverlay(
-            label = ctaLabel,
-            enabled = isExpanded || count > 0,
-            onClick = if (isExpanded) onBack else onContinue,
-            modifier = Modifier.align(Alignment.BottomCenter),
-        )
     }
 }
 
@@ -361,7 +407,11 @@ private fun PickShowsStepContent(
             shows = single.shows,
             isLoadingMore = single.isLoading,
             hasMore = single.hasMore,
+            similarShowKeys = uiState.similarSourceByShowKey.keys,
             selectedShowKeys = uiState.selectedShowKeys,
+            expandedSearchQuery = uiState.expandedSearchQuery,
+            expandedSearchResults = uiState.expandedSearchResults,
+            isExpandedSearching = uiState.isExpandedSearching,
             onLoadMore = { onLoadMoreShows(expandedTopic.id) },
             onToggleShow = onToggleShow,
         )
@@ -386,28 +436,41 @@ private fun PickShowsSeeAllList(
     shows: List<OnboardingShow>,
     isLoadingMore: Boolean,
     hasMore: Boolean,
+    similarShowKeys: Set<String>,
     selectedShowKeys: Set<String>,
+    expandedSearchQuery: String,
+    expandedSearchResults: List<DirectoryPodcast>,
+    isExpandedSearching: Boolean,
     onLoadMore: () -> Unit,
     onToggleShow: (OnboardingShow) -> Unit,
 ) {
     val listState = rememberLazyListState()
     val colors = LocalBrinkColors.current
+    val trimmedQuery = expandedSearchQuery.trim()
+    val isSearchActive = trimmedQuery.isNotEmpty()
 
     PickShowsInfiniteScrollTrigger(
         listState = listState,
         key = topic.id,
-        enabled = true,
+        enabled = !isSearchActive,
         hasMore = hasMore,
         isLoading = isLoadingMore,
         onLoadMore = onLoadMore,
     )
 
-    val hasRibbon = shows.size > EXPANDED_RIBBON_THRESHOLD
+    val filteredShows = remember(shows, expandedSearchResults, trimmedQuery, topic.id) {
+        if (trimmedQuery.isEmpty()) {
+            shows
+        } else {
+            mergeExpandedGenreSearchShows(topic.id, shows, expandedSearchResults, trimmedQuery)
+        }
+    }
+    val hasRibbon = !isSearchActive && shows.size > EXPANDED_RIBBON_THRESHOLD
     val featuredShows = remember(shows, hasRibbon) {
         if (hasRibbon) shows.take(EXPANDED_RIBBON_COUNT) else emptyList()
     }
-    val gridShows = remember(shows, hasRibbon) {
-        if (hasRibbon) shows.drop(EXPANDED_RIBBON_COUNT) else shows
+    val gridShows = remember(filteredShows, hasRibbon) {
+        if (hasRibbon) filteredShows.drop(EXPANDED_RIBBON_COUNT) else filteredShows
     }
     val rows = remember(gridShows) { gridShows.chunked(2) }
 
@@ -416,33 +479,64 @@ private fun PickShowsSeeAllList(
         modifier = Modifier
             .fillMaxSize()
             .layerBackdrop(backdrop),
-        contentPadding = PaddingValues(top = 108.dp, bottom = 132.dp),
+        contentPadding = PaddingValues(top = 8.dp, bottom = 120.dp),
         verticalArrangement = Arrangement.spacedBy(22.dp),
     ) {
-        item(key = "see_all_header") {
-            PickShowsSeeAllHeader(topicTitle = topic.title)
-        }
-        if (featuredShows.isNotEmpty()) {
-            item(key = "see_all_featured_ribbon") {
-                ExpandedGenreRibbonSection(
-                    topicId = topic.id,
-                    shows = featuredShows,
-                    selectedShowKeys = selectedShowKeys,
-                    onToggleShow = onToggleShow,
-                )
-            }
-            item(key = "see_all_more_heading") {
+        if (isSearchActive) {
+            item(key = "see_all_search_heading") {
                 Text(
-                    text = "More in ${topic.title}",
+                    text = "Results in ${topic.title}",
                     style = TextStyle(
-                        fontSize = 17.sp,
-                        lineHeight = 22.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        letterSpacing = (-0.2).sp,
+                        fontSize = 20.sp,
+                        lineHeight = 24.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = (-0.3).sp,
                     ),
                     color = colors.textPrimary,
                     modifier = Modifier.padding(horizontal = 20.dp),
                 )
+            }
+            if (isExpandedSearching && rows.isEmpty()) {
+                item(key = "see_all_search_loading") {
+                    PickShowsLoadingFooter()
+                }
+            } else if (!isExpandedSearching && rows.isEmpty()) {
+                item(key = "see_all_search_empty") {
+                    Text(
+                        text = "No shows matching \"$trimmedQuery\" in ${topic.title}.",
+                        style = TextStyle(fontSize = 14.5.sp),
+                        color = colors.textSecondary,
+                        modifier = Modifier.padding(horizontal = 20.dp),
+                    )
+                }
+            }
+        } else {
+            item(key = "see_all_header") {
+                PickShowsSeeAllHeader(topicTitle = topic.title)
+            }
+            if (featuredShows.isNotEmpty()) {
+                item(key = "see_all_featured_ribbon") {
+                    ExpandedGenreRibbonSection(
+                        topicId = topic.id,
+                        shows = featuredShows,
+                        similarShowKeys = similarShowKeys,
+                        selectedShowKeys = selectedShowKeys,
+                        onToggleShow = onToggleShow,
+                    )
+                }
+                item(key = "see_all_more_heading") {
+                    Text(
+                        text = "More in ${topic.title}",
+                        style = TextStyle(
+                            fontSize = 17.sp,
+                            lineHeight = 22.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            letterSpacing = (-0.2).sp,
+                        ),
+                        color = colors.textPrimary,
+                        modifier = Modifier.padding(horizontal = 20.dp),
+                    )
+                }
             }
         }
         itemsIndexed(
@@ -451,16 +545,47 @@ private fun PickShowsSeeAllList(
         ) { _, row ->
             PickShowsSeeAllRow(
                 row = row,
+                similarShowKeys = similarShowKeys,
                 selectedShowKeys = selectedShowKeys,
                 onToggleShow = onToggleShow,
             )
         }
-        if (isLoadingMore) {
+        if (!isSearchActive && isLoadingMore) {
             item(key = "see_all_loading_more") {
                 PickShowsLoadingFooter()
             }
         }
     }
+}
+
+private fun mergeExpandedGenreSearchShows(
+    topicId: String,
+    loadedShows: List<OnboardingShow>,
+    remoteResults: List<DirectoryPodcast>,
+    query: String,
+): List<OnboardingShow> {
+    val needle = query.lowercase()
+    val merged = LinkedHashMap<String, OnboardingShow>()
+    loadedShows.forEach { show ->
+        val matches = show.title.lowercase().contains(needle) || show.author.lowercase().contains(needle)
+        if (matches) {
+            merged[show.selectionKey] = show
+        }
+    }
+    remoteResults.forEach { podcast ->
+        val key = podcast.feedUrl.ifBlank { podcast.title.lowercase() }
+        if (key !in merged) {
+            merged[key] = OnboardingShow(
+                id = "search_${topicId}_${podcast.feedUrl.hashCode()}",
+                title = podcast.title,
+                author = podcast.author,
+                artworkUrl = podcast.artworkUrl,
+                feedUrl = podcast.feedUrl,
+                topicId = topicId,
+            )
+        }
+    }
+    return merged.values.toList()
 }
 
 @Composable
@@ -490,6 +615,7 @@ private fun PickShowsSeeAllHeader(topicTitle: String) {
 internal fun PickShowsSeeAllRow(
     row: List<OnboardingShow>,
     selectedShowKeys: Set<String>,
+    similarShowKeys: Set<String> = emptySet(),
     onToggleShow: (OnboardingShow) -> Unit,
 ) {
     Row(
@@ -505,6 +631,7 @@ internal fun PickShowsSeeAllRow(
                 artworkUrl = show.artworkUrl,
                 seedId = show.id,
                 selected = show.selectionKey in selectedShowKeys,
+                badgeLabel = if (show.selectionKey in similarShowKeys) "Similar" else null,
                 onClick = { onToggleShow(show) },
                 modifier = Modifier.weight(1f),
             )
@@ -530,7 +657,7 @@ private fun PickShowsCatalogList(
         modifier = Modifier
             .fillMaxSize()
             .layerBackdrop(backdrop),
-        contentPadding = PaddingValues(top = 108.dp, bottom = 132.dp),
+        contentPadding = PaddingValues(top = 8.dp, bottom = 120.dp),
         verticalArrangement = Arrangement.spacedBy(24.dp),
     ) {
         item(key = "pick_header") {
@@ -556,6 +683,7 @@ private fun PickShowsCatalogList(
                     topic = topic,
                     shows = buildCarouselShows(topic, uiState.genreShowFeeds),
                     enrichedNote = uiState.enrichedTopicNotes[topic.id],
+                    similarShowKeys = uiState.similarSourceByShowKey.keys,
                     selectedShowKeys = uiState.selectedShowKeys,
                     onOpenSeeAll = onOpenSeeAll,
                     onToggleShow = onToggleShow,
@@ -654,6 +782,7 @@ private fun PickShowsTopicCarousel(
     topic: OnboardingTopic,
     shows: List<OnboardingShow>,
     enrichedNote: String?,
+    similarShowKeys: Set<String>,
     selectedShowKeys: Set<String>,
     onOpenSeeAll: (String) -> Unit,
     onToggleShow: (OnboardingShow) -> Unit,
@@ -681,9 +810,10 @@ private fun PickShowsTopicCarousel(
                 if (!enrichedNote.isNullOrBlank()) {
                     Text(
                         text = enrichedNote,
-                        style = TextStyle(fontSize = 12.sp, lineHeight = 16.sp),
-                        color = colors.textSecondary,
+                        style = TextStyle(fontSize = 12.5.sp, lineHeight = 16.sp, fontWeight = FontWeight.Medium),
+                        color = colors.textPrimary.copy(alpha = 0.72f),
                         maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
             }
@@ -702,8 +832,14 @@ private fun PickShowsTopicCarousel(
                     artworkUrl = show.artworkUrl,
                     seedId = show.id,
                     selected = show.selectionKey in selectedShowKeys,
+                    badgeLabel = if (show.selectionKey in similarShowKeys) "Similar" else null,
                     onClick = { onToggleShow(show) },
-                    modifier = Modifier.width(142.dp),
+                    modifier = Modifier
+                        .width(142.dp)
+                        .animateItem(
+                            fadeInSpec = tween(260),
+                            placementSpec = spring(dampingRatio = 0.82f, stiffness = 360f),
+                        ),
                 )
             }
         }

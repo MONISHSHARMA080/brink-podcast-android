@@ -29,11 +29,9 @@ import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.TextStyle
@@ -43,7 +41,6 @@ import androidx.compose.ui.unit.sp
 import com.brink.podcast.model.PlaybackSnapshot
 import com.brink.podcast.ui.designsystem.theme.LocalBrinkColors
 import com.brink.podcast.ui.designsystem.theme.LocalIsDarkTheme
-import com.brink.podcast.ui.designsystem.theme.LocalLiquidGlassLevel
 import com.kyant.backdrop.Backdrop
 
 @Composable
@@ -51,25 +48,10 @@ fun LiquidBottomChromeScrim(
     modifier: Modifier = Modifier,
     color: Color = LocalBrinkColors.current.bgCanvas,
 ) {
-    val glassiness = LocalLiquidGlassLevel.current.coerceIn(0f, 1f)
-    val scrimScale = 1f - (glassiness * 0.08f)
-    val scrimBrush = remember(color, scrimScale) {
-        Brush.verticalGradient(
-            colorStops = arrayOf(
-                0.0f to Color.Transparent,
-                0.24f to color.copy(alpha = 0.54f * scrimScale),
-                0.52f to color.copy(alpha = 0.88f * scrimScale),
-                0.80f to color.copy(alpha = 0.98f * scrimScale),
-                1.0f to color,
-            ),
-        )
-    }
-
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .height(168.dp)
-            .background(scrimBrush),
+            .background(color.copy(alpha = 0f)),
     )
 }
 
