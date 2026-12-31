@@ -283,7 +283,7 @@ fun LiquidGlassModalSheet(
         createModalSheetNestedScrollConnection(dragState)
     }
     val sheetShape = if (floatingInset) FloatingModalSheetShape else ModalSheetShape
-    val sheetBoundsModifier = resolveSheetBoundsModifier(
+    val sheetBoundsModifier = Modifier.sheetBounds(
         floatingInset = floatingInset,
         heightFraction = heightFraction,
         topPadding = topPadding,
@@ -818,25 +818,25 @@ private fun rememberModalSheetVisuals(
     )
 }
 
-private fun resolveSheetBoundsModifier(
+private fun Modifier.sheetBounds(
     floatingInset: Boolean,
     heightFraction: Float?,
     topPadding: Dp,
 ): Modifier = when {
     floatingInset -> {
-        Modifier
+        this
             .fillMaxWidth()
             .wrapContentHeight()
             .navigationBarsPadding()
             .padding(horizontal = 12.dp, vertical = 12.dp)
     }
     heightFraction != null -> {
-        Modifier
+        this
             .fillMaxWidth()
             .fillMaxHeight(heightFraction.coerceIn(0.1f, 1f))
     }
     else -> {
-        Modifier
+        this
             .fillMaxSize()
             .statusBarsPadding()
             .padding(top = topPadding)
