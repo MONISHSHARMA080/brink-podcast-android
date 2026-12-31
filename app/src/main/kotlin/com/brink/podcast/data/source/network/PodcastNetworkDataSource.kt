@@ -23,6 +23,12 @@ import io.ktor.utils.io.readAvailable
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import java.io.File
 import java.io.IOException
 import java.nio.file.Files
@@ -58,6 +64,103 @@ class PodcastNetworkDataSource(
         val response = NetworkJson.decodeFromString<ItunesSearchResponse>(rawJson)
         return response.results.mapNotNull { it.toDirectoryPodcast() }
     }
+
+    suspend fun searchDirectoryByGenre(
+        query: String,
+        genreId: Int,
+        countryCode: String = resolveDeviceCountryCode(),
+        limit: Int = 50,
+        offset: Int = 0,
+    ): List<DirectoryPodcast> {
+        val trimmed = query.trim()
+        if (trimmed.isBlank() || genreId <= 0) return emptyList()
+
+        val rawJson = fetchText(url = ITUNES_SEARCH_URL, errorPrefix = "Genre search failed") {
+            parameter("media", "podcast")
+            parameter("country", resolveDeviceCountryCode(countryCode))
+            parameter("genreId", genreId)
+            parameter("term", trimmed)
+            parameter("limit", limit.coerceIn(1, 200))
+            if (offset > 0) {
+                parameter("offset", offset)
+            }
+        }
+        val response = NetworkJson.decodeFromString<ItunesSearchResponse>(rawJson)
+        return response.results.mapNotNull { it.toDirectoryPodcast() }
+    }
+
+    suspend fun fetchTopPodcastsByGenre(
+        countryCode: String,
+        genreId: Int,
+        limit: Int = 200,
+    ): List<ChartPodcast> {
+        if (genreId <= 0) return emptyList()
+        val code = resolveDeviceCountryCode(countryCode)
+        val coercedLimit = limit.coerceIn(1, 200)
+        val primary = try {
+            fetchGenreTopPodcastsForStorefront(code, genreId, coercedLimit)
+        } catch (error: IOException) {
+            if (code == "us") throw error
+            emptyList()
+        }
+        if (primary.isNotEmpty() || code == "us") return primary
+        return fetchGenreTopPodcastsForStorefront("us", genreId, coercedLimit)
+    }
+
+    private suspend fun fetchGenreTopPodcastsForStorefront(
+        storefrontCode: String,
+        genreId: Int,
+        limit: Int,
+    ): List<ChartPodcast> {
+        val url = ITUNES_GENRE_TOP_PODCASTS_URL.format(Locale.ROOT, storefrontCode, limit, genreId)
+        val rawJson = fetchText(url = url, errorPrefix = "Genre charts unavailable")
+        val root = NetworkJson.parseToJsonElement(rawJson).jsonObject
+        val entryElement = root["feed"]?.jsonObject?.get("entry") ?: return emptyList()
+        val entries: List<JsonElement> = when (entryElement) {
+            is JsonArray -> entryElement
+            is JsonObject -> listOf(entryElement)
+            else -> emptyList()
+        }
+        return entries.mapIndexedNotNull { index, element ->
+            parseGenreChartEntry(index = index, entry = element.jsonObject)
+        }
+    }
+
+    private fun parseGenreChartEntry(index: Int, entry: JsonObject): ChartPodcast? {
+        val id = entry["id"]?.jsonObject
+            ?.get("attributes")?.jsonObject
+            ?.get("im:id")?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
+        val title = entry["im:name"]?.jsonObject
+            ?.get("label")?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
+        if (id.isBlank() || title.isBlank()) return null
+        val author = entry["im:artist"]?.jsonObject
+            ?.get("label")?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
+        val category = entry["category"]?.jsonObject
+            ?.get("attributes")?.jsonObject
+            ?.get("label")?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
+        val rawArtwork = extractLargestRssArtwork(entry["im:image"])
+        val upgradedArtwork = rawArtwork.replace(ARTWORK_SIZE_REGEX, "/300x300bb.jpg")
+        val contentType = entry["im:contentType"]?.jsonObject
+            ?.get("attributes")?.jsonObject
+            ?.get("label")?.jsonPrimitive?.contentOrNull.orEmpty()
+        return ChartPodcast(
+            rank = index + 1,
+            appleId = id,
+            title = title,
+            author = author,
+            artworkUrl = upgradedArtwork,
+            category = category,
+            isExplicit = contentType.contains("expl", ignoreCase = true),
+        )
+    }
+
+    private fun extractLargestRssArtwork(imageElement: JsonElement?): String =
+        when (imageElement) {
+            is JsonArray -> imageElement.lastOrNull()?.jsonObject
+                ?.get("label")?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
+            is JsonObject -> imageElement["label"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
+            else -> ""
+        }
 
     suspend fun fetchTopPodcasts(countryCode: String, limit: Int = 25): List<ChartPodcast> {
         val code = resolveDeviceCountryCode(countryCode)
@@ -227,6 +330,9 @@ class PodcastNetworkDataSource(
         private const val ITUNES_LOOKUP_URL = "https://itunes.apple.com/lookup"
         private const val APPLE_TOP_PODCASTS_URL =
             "https://rss.marketingtools.apple.com/api/v2/%s/podcasts/top/%d/podcasts.json"
+        private const val ITUNES_GENRE_TOP_PODCASTS_URL =
+            "https://itunes.apple.com/%s/rss/toppodcasts/limit=%d/genre=%d/json"
+        private val ARTWORK_SIZE_REGEX = Regex("/\\d+x\\d+bb\\.(png|jpg)", RegexOption.IGNORE_CASE)
         private const val DEFAULT_BUFFER_SIZE = 16 * 1024
         private val REJECTED_DOWNLOAD_MIME_TYPES = setOf(
             "text/html",

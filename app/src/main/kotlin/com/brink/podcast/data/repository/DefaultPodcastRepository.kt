@@ -36,6 +36,7 @@ class DefaultPodcastRepository(
 ) : PodcastRepository {
 
     private val topChartsCache = ConcurrentHashMap<String, List<ChartPodcast>>()
+    private val genreChartsCache = ConcurrentHashMap<String, List<ChartPodcast>>()
     private val lookupCache = ConcurrentHashMap<String, DirectoryPodcast>()
 
     override fun observePodcasts(): Flow<List<Podcast>> =
@@ -188,6 +189,44 @@ class DefaultPodcastRepository(
                     topChartsCache[key] = fetched
                 }
                 fetched
+            }
+        }
+
+    override suspend fun fetchTopPodcastsByGenre(
+        countryCode: String,
+        genreId: Int,
+        limit: Int,
+    ): Result<List<ChartPodcast>> =
+        withContext(ioDispatcher) {
+            runSuspendCatching {
+                val key = "${countryCode.trim().lowercase()}_${genreId}_$limit"
+                genreChartsCache[key]?.let { return@runSuspendCatching it }
+                val fetched = networkDataSource.fetchTopPodcastsByGenre(
+                    countryCode = countryCode,
+                    genreId = genreId,
+                    limit = limit,
+                )
+                if (fetched.isNotEmpty()) {
+                    genreChartsCache[key] = fetched
+                }
+                fetched
+            }
+        }
+
+    override suspend fun searchDirectoryByGenre(
+        query: String,
+        genreId: Int,
+        limit: Int,
+        offset: Int,
+    ): Result<List<DirectoryPodcast>> =
+        withContext(ioDispatcher) {
+            runSuspendCatching {
+                networkDataSource.searchDirectoryByGenre(
+                    query = query,
+                    genreId = genreId,
+                    limit = limit,
+                    offset = offset,
+                )
             }
         }
 
