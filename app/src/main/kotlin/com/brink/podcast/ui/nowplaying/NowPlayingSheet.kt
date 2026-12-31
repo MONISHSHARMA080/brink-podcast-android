@@ -110,7 +110,6 @@ import kotlin.math.roundToInt
 
 private enum class ActiveNowPlayingPopover {
     None,
-    SpeedAndEffects,
     SleepTimer,
 }
 
@@ -193,7 +192,10 @@ internal fun NowPlayingSheetContent(
 
     val glassiness = LocalLiquidGlassLevel.current.coerceIn(0f, 1f)
     val isStageModalOpen = uiState.stageMode != NowPlayingStageMode.Artwork
-    val stageBackdrop = stageBackdropSpec(uiState.stageMode == NowPlayingStageMode.UpNext)
+    val stageBackdrop = stageBackdropSpec(
+        uiState.stageMode == NowPlayingStageMode.UpNext ||
+            uiState.stageMode == NowPlayingStageMode.PlaybackEffects,
+    )
     val sheetShaderActive = isSheetBackdropShaderActive(glassiness)
     val backdropMotion = rememberLiquidSheetBackdropMotion(
         visible = isStageModalOpen,
@@ -342,6 +344,10 @@ internal fun NowPlayingSheetContent(
                         activePopover = ActiveNowPlayingPopover.None
                         onSetStageMode(NowPlayingStageMode.UpNext)
                     },
+                    onOpenPlaybackEffects = {
+                        activePopover = ActiveNowPlayingPopover.None
+                        onSetStageMode(NowPlayingStageMode.PlaybackEffects)
+                    },
                     onOpenAudioOutput = {
                         SystemPlatformActions.openAudioOutputSwitcher(context)
                     },
@@ -366,13 +372,7 @@ internal fun NowPlayingSheetContent(
         NowPlayingPopoverOverlay(
             backdrop = backdrop,
             activePopover = activePopover,
-            playbackSpeed = snapshot.playbackSpeed,
-            trimSilenceEnabled = snapshot.trimSilenceEnabled,
-            voiceBoostEnabled = snapshot.voiceBoostEnabled,
             sleepTimerRemainingMs = snapshot.sleepTimerRemainingMs,
-            onSelectSpeed = onSelectSpeed,
-            onToggleTrimSilence = onToggleTrimSilence,
-            onToggleVoiceBoost = onToggleVoiceBoost,
             onSelectSleepTimer = { minutes ->
                 onSelectSleepTimer(minutes)
                 activePopover = ActiveNowPlayingPopover.None
@@ -400,11 +400,17 @@ internal fun NowPlayingSheetContent(
             upNext = uiState.upNext,
             positionMsProvider = positionMsProvider,
             durationMs = snapshot.durationMs,
+            playbackSpeed = snapshot.playbackSpeed,
+            trimSilenceEnabled = snapshot.trimSilenceEnabled,
+            voiceBoostEnabled = snapshot.voiceBoostEnabled,
             onSeekTo = onSeekTo,
             onAddBookmark = onAddBookmark,
             onPlayQueueEpisode = onPlayQueueEpisode,
             onRemoveQueueEpisode = onRemoveQueueEpisode,
             onClearUpNext = onClearUpNext,
+            onSelectSpeed = onSelectSpeed,
+            onToggleTrimSilence = onToggleTrimSilence,
+            onToggleVoiceBoost = onToggleVoiceBoost,
             onClose = { onSetStageMode(NowPlayingStageMode.Artwork) },
         )
         }
@@ -482,11 +488,17 @@ private fun NowPlayingStageModals(
     upNext: List<com.brink.podcast.model.QueueEntry>,
     positionMsProvider: () -> Long,
     durationMs: Long,
+    playbackSpeed: Float,
+    trimSilenceEnabled: Boolean,
+    voiceBoostEnabled: Boolean,
     onSeekTo: (Long) -> Unit,
     onAddBookmark: () -> Unit,
     onPlayQueueEpisode: (Episode) -> Unit,
     onRemoveQueueEpisode: (String) -> Unit,
     onClearUpNext: () -> Unit,
+    onSelectSpeed: (Float) -> Unit,
+    onToggleTrimSilence: () -> Unit,
+    onToggleVoiceBoost: () -> Unit,
     onClose: () -> Unit,
 ) {
     Box(modifier = Modifier.fillMaxSize()) {
@@ -529,6 +541,26 @@ private fun NowPlayingStageModals(
                 visible = stageMode == NowPlayingStageMode.UpNext,
             )
         }
+
+        AnimatedVisibility(
+            visible = stageMode == NowPlayingStageMode.PlaybackEffects,
+            enter = LiquidSheetEnter,
+            exit = LiquidSheetExit,
+            modifier = Modifier.fillMaxSize(),
+        ) {
+            PlaybackEffectsModalView(
+                backdrop = backdrop,
+                palette = palette,
+                speed = playbackSpeed,
+                trimSilence = trimSilenceEnabled,
+                voiceBoost = voiceBoostEnabled,
+                onSelectSpeed = onSelectSpeed,
+                onToggleTrimSilence = onToggleTrimSilence,
+                onToggleVoiceBoost = onToggleVoiceBoost,
+                onClose = onClose,
+                visible = stageMode == NowPlayingStageMode.PlaybackEffects,
+            )
+        }
     }
 }
 
@@ -562,6 +594,7 @@ private fun NowPlayingArtworkStage(
     onToggleBookmark: () -> Unit,
     onOpenChapters: () -> Unit,
     onOpenQueue: () -> Unit,
+    onOpenPlaybackEffects: () -> Unit,
     onOpenAudioOutput: () -> Unit,
     onShareEpisode: () -> Unit,
     onTogglePopover: (ActiveNowPlayingPopover) -> Unit,
@@ -780,7 +813,7 @@ private fun NowPlayingArtworkStage(
             onOpenChapters = onOpenChapters,
             onOpenAudioOutput = onOpenAudioOutput,
             onOpenSleepTimer = { onTogglePopover(ActiveNowPlayingPopover.SleepTimer) },
-            onOpenOptions = { onTogglePopover(ActiveNowPlayingPopover.SpeedAndEffects) },
+            onOpenOptions = onOpenPlaybackEffects,
             onShareEpisode = onShareEpisode,
             isDownloaded = isDownloaded,
             isDownloading = isDownloading,
@@ -901,13 +934,7 @@ private fun PlayPausePrimaryCircle(
 private fun NowPlayingPopoverOverlay(
     backdrop: Backdrop,
     activePopover: ActiveNowPlayingPopover,
-    playbackSpeed: Float,
-    trimSilenceEnabled: Boolean,
-    voiceBoostEnabled: Boolean,
     sleepTimerRemainingMs: Long?,
-    onSelectSpeed: (Float) -> Unit,
-    onToggleTrimSilence: () -> Unit,
-    onToggleVoiceBoost: () -> Unit,
     onSelectSleepTimer: (Int?) -> Unit,
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
@@ -919,19 +946,6 @@ private fun NowPlayingPopoverOverlay(
         modifier = modifier,
     ) {
         when (activePopover) {
-            ActiveNowPlayingPopover.SpeedAndEffects -> {
-                SpeedAndEffectsPopover(
-                    backdrop = backdrop,
-                    speed = playbackSpeed,
-                    trimSilence = trimSilenceEnabled,
-                    voiceBoost = voiceBoostEnabled,
-                    onSelectSpeed = onSelectSpeed,
-                    onToggleTrimSilence = onToggleTrimSilence,
-                    onToggleVoiceBoost = onToggleVoiceBoost,
-                    onClose = onClose,
-                )
-            }
-
             ActiveNowPlayingPopover.SleepTimer -> {
                 SleepTimerPopover(
                     backdrop = backdrop,
