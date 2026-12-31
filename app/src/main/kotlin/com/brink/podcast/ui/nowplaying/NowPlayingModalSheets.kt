@@ -68,7 +68,6 @@ internal fun UpNextModalView(
     onClose: () -> Unit,
     visible: Boolean = true,
 ) {
-    val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val queueSubtitle = remember(upNext) {
         if (upNext.isEmpty()) {
             null
@@ -89,6 +88,9 @@ internal fun UpNextModalView(
         onDismiss = onClose,
         visible = visible,
         heightFraction = 0.56f,
+        floatingInset = true,
+        frostedLightSurface = true,
+        contentHorizontalPadding = 18.dp,
         headerTrailing = {
             LiquidSheetCloseButton(
                 contentDescription = "Close queue",
@@ -104,7 +106,6 @@ internal fun UpNextModalView(
             onPlayEpisode = onPlayEpisode,
             onRemoveEpisode = onRemoveEpisode,
             onClearUpNext = onClearUpNext,
-            bottomInsetPadding = navBarBottom,
         )
     }
 }

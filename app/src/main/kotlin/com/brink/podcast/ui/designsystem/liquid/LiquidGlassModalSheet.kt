@@ -288,10 +288,11 @@ fun LiquidGlassModalSheet(
         heightFraction = heightFraction,
         topPadding = topPadding,
     )
-    val surfaceSizeModifier = if (floatingInset) {
-        Modifier.fillMaxWidth().wrapContentHeight()
-    } else {
+    val useBoundedHeight = !floatingInset || heightFraction != null
+    val surfaceSizeModifier = if (useBoundedHeight) {
         Modifier.fillMaxSize()
+    } else {
+        Modifier.fillMaxWidth().wrapContentHeight()
     }
 
     Box(
@@ -333,7 +334,7 @@ fun LiquidGlassModalSheet(
 
                         Column(
                             modifier = Modifier
-                                .then(if (floatingInset) Modifier.wrapContentHeight() else Modifier.weight(1f))
+                                .then(if (useBoundedHeight) Modifier.weight(1f) else Modifier.wrapContentHeight())
                                 .fillMaxWidth()
                                 .nestedScroll(nestedScrollConnection)
                                 .padding(horizontal = contentHorizontalPadding),
@@ -823,6 +824,13 @@ private fun Modifier.sheetBounds(
     heightFraction: Float?,
     topPadding: Dp,
 ): Modifier = when {
+    floatingInset && heightFraction != null -> {
+        this
+            .fillMaxWidth()
+            .fillMaxHeight(heightFraction.coerceIn(0.1f, 1f))
+            .navigationBarsPadding()
+            .padding(horizontal = 12.dp, vertical = 12.dp)
+    }
     floatingInset -> {
         this
             .fillMaxWidth()
