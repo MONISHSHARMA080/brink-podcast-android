@@ -1,20 +1,33 @@
 package com.brink.podcast.ui.onboarding
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -33,26 +46,32 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Download
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -62,6 +81,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.brink.podcast.ui.designsystem.components.ArtworkImage
 import com.brink.podcast.ui.designsystem.liquid.LiquidGlassCanvasCircleButton
+import com.brink.podcast.ui.designsystem.liquid.LiquidGlassSurface
 import com.brink.podcast.ui.designsystem.theme.LocalBrinkColors
 import com.brink.podcast.ui.designsystem.theme.LocalIsDarkTheme
 import com.kyant.backdrop.Backdrop
@@ -119,13 +139,24 @@ internal fun OpmlImportBanner(onClick: () -> Unit) {
     }
 }
 
+internal val OnboardingPageTitleStyle = TextStyle(
+    fontSize = 29.sp,
+    lineHeight = 34.sp,
+    fontWeight = FontWeight.Bold,
+    letterSpacing = (-0.6).sp,
+)
+
+private val OrbitTileShape = RoundedCornerShape(12.dp)
+
 @Composable
-internal fun OnboardingSearchField(
+internal fun SyncedSearchInput(
     query: String,
+    placeholder: String,
     onQueryChanged: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    fieldModifier: Modifier = Modifier,
 ) {
     val colors = LocalBrinkColors.current
-    val shape = RoundedCornerShape(22.dp)
     val textFieldState = rememberTextFieldState(initialText = query)
     val latestQuery by rememberUpdatedState(query)
     val latestOnQueryChanged by rememberUpdatedState(onQueryChanged)
@@ -142,6 +173,33 @@ internal fun OnboardingSearchField(
             }
         }
     }
+
+    Box(modifier = modifier) {
+        if (textFieldState.text.isEmpty()) {
+            Text(
+                text = placeholder,
+                style = TextStyle(fontSize = 14.5.sp),
+                color = colors.textSecondary,
+                maxLines = 1,
+            )
+        }
+        BasicTextField(
+            state = textFieldState,
+            lineLimits = TextFieldLineLimits.SingleLine,
+            textStyle = TextStyle(fontSize = 14.5.sp, color = colors.textPrimary),
+            cursorBrush = SolidColor(colors.textPrimary),
+            modifier = fieldModifier.fillMaxWidth(),
+        )
+    }
+}
+
+@Composable
+internal fun OnboardingSearchField(
+    query: String,
+    onQueryChanged: (String) -> Unit,
+) {
+    val colors = LocalBrinkColors.current
+    val shape = RoundedCornerShape(22.dp)
 
     Row(
         modifier = Modifier
@@ -160,22 +218,12 @@ internal fun OnboardingSearchField(
             tint = colors.textSecondary,
             modifier = Modifier.size(18.dp),
         )
-        Box(modifier = Modifier.weight(1f)) {
-            if (textFieldState.text.isEmpty()) {
-                Text(
-                    text = "Search podcasts",
-                    style = TextStyle(fontSize = 14.5.sp),
-                    color = colors.textSecondary,
-                )
-            }
-            BasicTextField(
-                state = textFieldState,
-                lineLimits = TextFieldLineLimits.SingleLine,
-                textStyle = TextStyle(fontSize = 14.5.sp, color = colors.textPrimary),
-                cursorBrush = SolidColor(colors.textPrimary),
-                modifier = Modifier.fillMaxWidth(),
-            )
-        }
+        SyncedSearchInput(
+            query = query,
+            placeholder = "Search podcasts",
+            onQueryChanged = onQueryChanged,
+            modifier = Modifier.weight(1f),
+        )
     }
 }
 
@@ -188,12 +236,25 @@ internal fun ShowGridCard(
     selected: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    badgeLabel: String? = null,
 ) {
     val colors = LocalBrinkColors.current
+    val haptic = LocalHapticFeedback.current
     val artShape = RoundedCornerShape(20.dp)
+    val cardScale by animateFloatAsState(
+        targetValue = if (selected) 0.96f else 1f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessMedium,
+        ),
+        label = "showCardScale",
+    )
 
     Column(
-        modifier = modifier.clickable(onClick = onClick),
+        modifier = modifier.clickable {
+            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            onClick()
+        },
     ) {
         val borderWidth = if (selected) 2.dp else 0.75.dp
         val borderColor = if (selected) colors.textPrimary else colors.hairline
@@ -201,6 +262,10 @@ internal fun ShowGridCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(1f)
+                .graphicsLayer {
+                    scaleX = cardScale
+                    scaleY = cardScale
+                }
                 .clip(artShape)
                 .border(borderWidth, borderColor, artShape),
         ) {
@@ -212,6 +277,14 @@ internal fun ShowGridCard(
                 modifier = Modifier.fillMaxSize(),
                 extractPalette = false,
             )
+            if (!badgeLabel.isNullOrBlank()) {
+                SimilarShowPillBadge(
+                    label = badgeLabel,
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .padding(8.dp),
+                )
+            }
             ShowSelectionBadge(
                 selected = selected,
                 title = title,
@@ -239,13 +312,50 @@ internal fun ShowGridCard(
 }
 
 @Composable
+private fun SimilarShowPillBadge(
+    label: String,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier
+            .clip(RoundedCornerShape(10.dp))
+            .background(Color.Black.copy(alpha = 0.78f))
+            .border(0.75.dp, Color.White.copy(alpha = 0.28f), RoundedCornerShape(10.dp))
+            .padding(horizontal = 7.dp, vertical = 3.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(3.dp),
+    ) {
+        Icon(
+            imageVector = Icons.Rounded.AutoAwesome,
+            contentDescription = null,
+            tint = Color.White,
+            modifier = Modifier.size(11.dp),
+        )
+        Text(
+            text = label,
+            style = TextStyle(fontSize = 10.5.sp, fontWeight = FontWeight.SemiBold),
+            color = Color.White,
+            maxLines = 1,
+        )
+    }
+}
+
+@Composable
 private fun ShowSelectionBadge(
     selected: Boolean,
     title: String,
     modifier: Modifier = Modifier,
 ) {
-    Box(modifier = modifier) {
-        if (selected) {
+    AnimatedContent(
+        targetState = selected,
+        transitionSpec = {
+            (scaleIn(tween(180), initialScale = 0.72f) + fadeIn(tween(130))) togetherWith
+                (scaleOut(tween(120), targetScale = 0.72f) + fadeOut(tween(100)))
+        },
+        label = "showSelectBadge",
+        modifier = modifier,
+    ) { isSelected ->
+        if (isSelected) {
             FrostedGlassCheckBadge(size = 34.dp)
         } else {
             Box(
@@ -270,27 +380,57 @@ private fun ShowSelectionBadge(
 @Composable
 internal fun OnboardingSetupStep(shows: List<OnboardingShow>) {
     val colors = LocalBrinkColors.current
+    var entered by remember { mutableStateOf(false) }
+    SideEffect { if (!entered) entered = true }
     val infinite = rememberInfiniteTransition(label = "setupRings")
-    val pulse by infinite.animateFloat(
-        initialValue = 0.96f,
-        targetValue = 1.04f,
+    val outerPulseState = infinite.animateFloat(
+        initialValue = 0.95f,
+        targetValue = 1.05f,
         animationSpec = infiniteRepeatable(
-            animation = tween(1600, easing = LinearEasing),
+            animation = tween(1700, easing = FastOutSlowInEasing),
             repeatMode = RepeatMode.Reverse,
         ),
-        label = "pulse",
+        label = "outerPulse",
     )
-    val orbitDeg by infinite.animateFloat(
+    val innerPulseState = infinite.animateFloat(
+        initialValue = 1.04f,
+        targetValue = 0.96f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(1400, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse,
+        ),
+        label = "innerPulse",
+    )
+    val rippleProgressState = infinite.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(2400, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Restart,
+        ),
+        label = "rippleProgress",
+    )
+    val orbitDegState = infinite.animateFloat(
         initialValue = 0f,
         targetValue = 360f,
         animationSpec = infiniteRepeatable(
-            animation = tween(18000, easing = LinearEasing),
+            animation = tween(16000, easing = LinearEasing),
             repeatMode = RepeatMode.Restart,
         ),
         label = "orbit",
     )
+    val bobPhaseState = infinite.animateFloat(
+        initialValue = 0f,
+        targetValue = (Math.PI * 2.0).toFloat(),
+        animationSpec = infiniteRepeatable(
+            animation = tween(2600, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart,
+        ),
+        label = "bobPhase",
+    )
     val density = LocalDensity.current
     val orbiting = shows.take(5)
+    val tileBorderColor = colors.textPrimary.copy(alpha = 0.28f)
 
     Column(
         modifier = Modifier
@@ -302,40 +442,92 @@ internal fun OnboardingSetupStep(shows: List<OnboardingShow>) {
         verticalArrangement = Arrangement.Center,
     ) {
         Box(
-            modifier = Modifier.size(290.dp),
+            modifier = Modifier.size(300.dp),
             contentAlignment = Alignment.Center,
         ) {
             Box(
                 modifier = Modifier
-                    .size(256.dp * pulse)
-                    .clip(CircleShape)
-                    .background(colors.textPrimary.copy(alpha = 0.05f))
-                    .border(1.dp, colors.textPrimary.copy(alpha = 0.14f), CircleShape),
+                    .size(256.dp)
+                    .graphicsLayer {
+                        val p = rippleProgressState.value
+                        val s = 0.52f + p * 0.64f
+                        scaleX = s
+                        scaleY = s
+                        alpha = (1f - p) * 0.32f
+                    }
+                    .border(1.5.dp, colors.accentBrink, CircleShape),
             )
             Box(
                 modifier = Modifier
-                    .size(186.dp * pulse)
+                    .size(256.dp)
+                    .graphicsLayer {
+                        val p = outerPulseState.value
+                        scaleX = p
+                        scaleY = p
+                    }
+                    .clip(CircleShape)
+                    .background(colors.textPrimary.copy(alpha = 0.05f))
+                    .border(1.dp, colors.textPrimary.copy(alpha = 0.16f), CircleShape),
+            )
+            Canvas(
+                modifier = Modifier
+                    .size(256.dp)
+                    .graphicsLayer {
+                        val p = outerPulseState.value
+                        scaleX = p
+                        scaleY = p
+                    },
+            ) {
+                drawArc(
+                    color = colors.accentBrink.copy(alpha = 0.58f),
+                    startAngle = orbitDegState.value * 1.4f - 90f,
+                    sweepAngle = 72f,
+                    useCenter = false,
+                    style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round),
+                )
+            }
+            Box(
+                modifier = Modifier
+                    .size(186.dp)
+                    .graphicsLayer {
+                        val p = innerPulseState.value
+                        scaleX = p
+                        scaleY = p
+                    }
                     .clip(CircleShape)
                     .background(colors.textPrimary.copy(alpha = 0.08f))
-                    .border(1.dp, colors.textPrimary.copy(alpha = 0.18f), CircleShape),
+                    .border(1.dp, colors.textPrimary.copy(alpha = 0.22f), CircleShape),
             )
-            BrinkMarkBadge(size = 86.dp)
+            BrinkMarkBadge(size = 86.dp, animated = true)
 
             val radiusPx = with(density) { 108.dp.toPx() }
             orbiting.forEachIndexed { index, show ->
+                val entranceScaleState = animateFloatAsState(
+                    targetValue = if (entered) 1f else 0.35f,
+                    animationSpec = spring(
+                        dampingRatio = Spring.DampingRatioMediumBouncy,
+                        stiffness = Spring.StiffnessLow,
+                    ),
+                    label = "orbitEnter_$index",
+                )
                 val baseAngle = (360f / orbiting.size.coerceAtLeast(1)) * index - 70f
-                val rad = Math.toRadians((baseAngle + orbitDeg).toDouble())
-                val tileShape = RoundedCornerShape(10.dp)
                 Box(
                     modifier = Modifier
                         .graphicsLayer {
+                            val rad = Math.toRadians((baseAngle + orbitDegState.value).toDouble())
+                            val phase = bobPhaseState.value + index * 1.25f
+                            val bobWave = sin(phase.toDouble()).toFloat()
+                            val combined = entranceScaleState.value * (1f + 0.07f * bobWave)
                             translationX = (radiusPx * cos(rad)).toFloat()
                             translationY = (radiusPx * sin(rad)).toFloat()
+                            scaleX = combined
+                            scaleY = combined
+                            rotationZ = bobWave * 4.5f
                         }
-                        .size(44.dp)
-                        .shadow(6.dp, tileShape)
-                        .clip(tileShape)
-                        .border(1.5.dp, colors.surfaceGrouped, tileShape),
+                        .size(48.dp)
+                        .shadow(8.dp, OrbitTileShape)
+                        .clip(OrbitTileShape)
+                        .border(1.5.dp, tileBorderColor, OrbitTileShape),
                 ) {
                     ArtworkImage(
                         url = show.artworkUrl,
@@ -358,12 +550,11 @@ internal fun OnboardingSetupStep(shows: List<OnboardingShow>) {
             ),
             color = colors.textPrimary,
         )
-        Spacer(Modifier.height(22.dp))
-        CircularProgressIndicator(
-            modifier = Modifier.size(26.dp),
-            strokeWidth = 2.5.dp,
-            color = colors.textPrimary,
-            trackColor = colors.hairline,
+        Spacer(Modifier.height(8.dp))
+        Text(
+            text = "Building your feed...",
+            style = TextStyle(fontSize = 15.sp),
+            color = colors.textSecondary,
         )
     }
 }
@@ -375,22 +566,15 @@ internal fun OnboardingFloatingTopBar(
     onSkip: () -> Unit,
     showSkip: Boolean = true,
     title: String? = null,
+    trailingContent: (@Composable BoxScope.() -> Unit)? = null,
 ) {
     val colors = LocalBrinkColors.current
     val isDark = LocalIsDarkTheme.current
-    val fade = remember(colors.bgCanvas) {
-        Brush.verticalGradient(
-            0.0f to colors.bgCanvas,
-            0.78f to colors.bgCanvas,
-            1.0f to Color.Transparent,
-        )
-    }
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .background(fade)
             .statusBarsPadding()
-            .padding(start = 18.dp, end = 18.dp, top = 10.dp, bottom = 24.dp),
+            .padding(start = 18.dp, end = 18.dp, top = 10.dp, bottom = 10.dp),
     ) {
         LiquidGlassCanvasCircleButton(
             backdrop = backdrop,
@@ -412,17 +596,41 @@ internal fun OnboardingFloatingTopBar(
                 modifier = Modifier.align(Alignment.Center),
             )
         }
-        if (showSkip) {
-            Text(
-                text = "Skip",
-                style = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.Medium),
-                color = colors.textPrimary.copy(alpha = 0.72f),
+        if (trailingContent != null) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 52.dp)
+                    .align(Alignment.CenterEnd),
+                contentAlignment = Alignment.CenterEnd,
+                content = trailingContent,
+            )
+        } else if (showSkip) {
+            LiquidGlassSurface(
+                backdrop = backdrop,
+                shape = CircleShape,
+                isDarkOverride = isDark,
+                contentColor = colors.textPrimary,
+                includeShadow = !isDark,
                 modifier = Modifier
                     .align(Alignment.CenterEnd)
-                    .clip(RoundedCornerShape(12.dp))
-                    .clickable(onClick = onSkip)
-                    .padding(horizontal = 10.dp, vertical = 8.dp),
-            )
+                    .height(38.dp),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxHeight()
+                        .clip(CircleShape)
+                        .clickable(onClick = onSkip)
+                        .padding(horizontal = 14.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = "Skip",
+                        style = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.SemiBold),
+                        color = colors.textPrimary,
+                    )
+                }
+            }
         }
     }
 }
@@ -434,21 +642,11 @@ internal fun OnboardingBottomContinueOverlay(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val colors = LocalBrinkColors.current
-    val scrim = remember(colors.bgCanvas) {
-        Brush.verticalGradient(
-            0.0f to Color.Transparent,
-            0.35f to colors.bgCanvas.copy(alpha = 0.94f),
-            0.72f to colors.bgCanvas,
-            1.0f to colors.bgCanvas,
-        )
-    }
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .background(scrim)
             .navigationBarsPadding()
-            .padding(start = 24.dp, end = 24.dp, top = 30.dp, bottom = 18.dp),
+            .padding(start = 24.dp, end = 24.dp, bottom = 18.dp),
     ) {
         StandaloneContinueButton(
             label = label,
@@ -475,7 +673,6 @@ internal fun StandaloneContinueButton(
             .height(54.dp)
             .then(if (enabled) Modifier.shadow(10.dp, shape, clip = false) else Modifier)
             .clip(shape)
-            .background(colors.bgCanvas)
             .background(bg)
             .then(if (!enabled) Modifier.border(0.75.dp, colors.hairline, shape) else Modifier)
             .clickable(enabled = enabled, onClick = onClick),
@@ -524,9 +721,36 @@ private fun FrostedGlassCheckBadge(
 }
 
 @Composable
-internal fun BrinkMarkBadge(size: Dp) {
+internal fun BrinkMarkBadge(
+    size: Dp,
+    animated: Boolean = false,
+) {
     val colors = LocalBrinkColors.current
     val shape = RoundedCornerShape(size * 0.24f)
+    val barFactors = if (animated) {
+        val infinite = rememberInfiniteTransition(label = "brinkMarkBars")
+        val f1 by infinite.animateFloat(
+            initialValue = 0.22f,
+            targetValue = 0.36f,
+            animationSpec = infiniteRepeatable(tween(720, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+            label = "bar1",
+        )
+        val f2 by infinite.animateFloat(
+            initialValue = 0.46f,
+            targetValue = 0.30f,
+            animationSpec = infiniteRepeatable(tween(640, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+            label = "bar2",
+        )
+        val f3 by infinite.animateFloat(
+            initialValue = 0.20f,
+            targetValue = 0.38f,
+            animationSpec = infiniteRepeatable(tween(800, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+            label = "bar3",
+        )
+        Triple(f1, f2, f3)
+    } else {
+        Triple(0.28f, 0.44f, 0.24f)
+    }
     Box(
         modifier = Modifier
             .size(size)
@@ -542,21 +766,21 @@ internal fun BrinkMarkBadge(size: Dp) {
             Box(
                 modifier = Modifier
                     .width(size * 0.08f)
-                    .height(size * 0.28f)
+                    .height(size * barFactors.first)
                     .clip(CircleShape)
                     .background(colors.textPrimary),
             )
             Box(
                 modifier = Modifier
                     .width(size * 0.08f)
-                    .height(size * 0.44f)
+                    .height(size * barFactors.second)
                     .clip(CircleShape)
                     .background(colors.textPrimary),
             )
             Box(
                 modifier = Modifier
                     .width(size * 0.08f)
-                    .height(size * 0.24f)
+                    .height(size * barFactors.third)
                     .clip(CircleShape)
                     .background(colors.accentBrink),
             )

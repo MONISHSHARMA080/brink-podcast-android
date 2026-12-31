@@ -1,38 +1,175 @@
 package com.brink.podcast.ui.onboarding
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.brink.podcast.ui.designsystem.liquid.LiquidGlassSurface
 import com.brink.podcast.ui.designsystem.theme.LocalBrinkColors
+import com.brink.podcast.ui.designsystem.theme.LocalIsDarkTheme
+import com.kyant.backdrop.Backdrop
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlin.math.roundToInt
+
+private val GenreSearchPillShape = RoundedCornerShape(21.dp)
+
+@Composable
+internal fun MorphingGenreSearchBar(
+    backdrop: Backdrop,
+    topicTitle: String,
+    expanded: Boolean,
+    query: String,
+    onExpand: () -> Unit,
+    onCollapse: () -> Unit,
+    onQueryChanged: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = LocalBrinkColors.current
+    val isDark = LocalIsDarkTheme.current
+    val focusRequester = remember { FocusRequester() }
+
+    LaunchedEffect(expanded) {
+        if (expanded) {
+            focusRequester.requestFocus()
+        }
+    }
+
+    val morphFraction by animateFloatAsState(
+        targetValue = if (expanded) 1f else 0f,
+        animationSpec = spring(dampingRatio = 0.80f, stiffness = 380f),
+        label = "genreSearchMorph",
+    )
+    val contentAlpha = ((morphFraction - 0.25f) / 0.75f).coerceIn(0f, 1f)
+
+    Box(
+        modifier = modifier.height(42.dp),
+        contentAlignment = Alignment.CenterEnd,
+    ) {
+        LiquidGlassSurface(
+            backdrop = backdrop,
+            shape = GenreSearchPillShape,
+            isDarkOverride = isDark,
+            contentColor = colors.textPrimary,
+            includeShadow = !isDark,
+            modifier = Modifier
+                .height(42.dp)
+                .layout { measurable, constraints ->
+                    val collapsedPx = 42.dp.roundToPx()
+                    val maxPx = constraints.maxWidth.coerceAtLeast(collapsedPx)
+                    val targetWidthPx = (collapsedPx + (maxPx - collapsedPx) * morphFraction).roundToInt()
+                    val placeable = measurable.measure(
+                        constraints.copy(minWidth = targetWidthPx, maxWidth = targetWidthPx),
+                    )
+                    layout(placeable.width, placeable.height) {
+                        placeable.placeRelative(0, 0)
+                    }
+                },
+        ) {
+            if (!expanded && morphFraction < 0.12f) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .clip(CircleShape)
+                        .clickable(onClick = onExpand),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Search,
+                        contentDescription = "Search $topicTitle",
+                        tint = colors.textPrimary,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+            } else {
+                Row(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Search,
+                        contentDescription = null,
+                        tint = colors.textSecondary,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    SyncedSearchInput(
+                        query = query,
+                        placeholder = "Search $topicTitle",
+                        onQueryChanged = onQueryChanged,
+                        modifier = Modifier
+                            .weight(1f)
+                            .graphicsLayer { alpha = contentAlpha },
+                        fieldModifier = Modifier.focusRequester(focusRequester),
+                    )
+                    Box(
+                        modifier = Modifier
+                            .size(26.dp)
+                            .graphicsLayer { alpha = contentAlpha }
+                            .clip(CircleShape)
+                            .clickable(
+                                onClick = {
+                                    if (query.isNotEmpty()) {
+                                        onQueryChanged("")
+                                    } else {
+                                        onCollapse()
+                                    }
+                                },
+                            ),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Close,
+                            contentDescription = "Close search",
+                            tint = colors.textSecondary,
+                            modifier = Modifier.size(17.dp),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
 
 @Composable
 internal fun ExpandGenreButton(
@@ -70,6 +207,7 @@ internal fun ExpandGenreButton(
 internal fun ExpandedGenreRibbonSection(
     topicId: String,
     shows: List<OnboardingShow>,
+    similarShowKeys: Set<String>,
     selectedShowKeys: Set<String>,
     onToggleShow: (OnboardingShow) -> Unit,
 ) {
@@ -100,6 +238,7 @@ internal fun ExpandedGenreRibbonSection(
                     artworkUrl = show.artworkUrl,
                     seedId = show.id,
                     selected = show.selectionKey in selectedShowKeys,
+                    badgeLabel = if (show.selectionKey in similarShowKeys) "Similar" else null,
                     onClick = { onToggleShow(show) },
                     modifier = Modifier.width(136.dp),
                 )
@@ -174,8 +313,6 @@ internal fun buildSingleGenreDisplayState(
     val feed = genreShowFeeds[topic.id]
     val shows = feed?.visibleShows?.ifEmpty { topic.shows } ?: topic.shows
     return GenreFeedDisplayState(
-        activeTopicId = topic.id,
-        activeTopic = topic,
         shows = shows,
         isLoading = feed?.isLoading == true,
         hasMore = feed?.hasMoreToReveal ?: true,
