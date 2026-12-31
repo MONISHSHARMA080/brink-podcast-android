@@ -1,7 +1,5 @@
 package com.brink.podcast.ui.nowplaying
 
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
@@ -11,11 +9,6 @@ import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -36,6 +29,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -44,14 +38,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
@@ -86,11 +78,6 @@ private val PlaybackSpeedPresets = listOf(0.75f, 1.0f, 1.25f, 1.5f, 1.75f, 2.0f)
 private val InteriorTickFractions = listOf(0.20f, 0.40f, 0.60f, 0.80f)
 private val PresetGap = 6.dp
 private val SpeedDigitRollEasing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
-
-private data class SpeedReadoutState(
-    val formatted: String,
-    val speedCenti: Int,
-)
 
 @Composable
 internal fun PlaybackEffectsStage(
@@ -171,77 +158,115 @@ private fun AnimatedSpeedReadout(
     val clampedSpeed = speed.coerceIn(MIN_PLAYBACK_SPEED, MAX_PLAYBACK_SPEED)
     val speedCenti = (clampedSpeed * 100f).roundToInt()
     val formatted = remember(clampedSpeed) { formatFixedSpeedReadout(clampedSpeed) }
+    var lastCenti by remember { mutableIntStateOf(speedCenti) }
+    val rollDirection = remember(speedCenti) {
+        val direction = if (speedCenti >= lastCenti) 1 else -1
+        lastCenti = speedCenti
+        direction
+    }
     val readoutStyle = remember {
         tabularTextStyle(
             TextStyle(
                 fontSize = 28.sp,
-                lineHeight = 32.sp,
+                lineHeight = 34.sp,
                 fontWeight = FontWeight.Bold,
                 letterSpacing = (-0.4).sp,
             ),
         )
     }
 
-    Box(
+    Row(
         modifier = modifier
-            .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
-            .drawWithContent {
-                drawContent()
-                drawRect(
-                    brush = Brush.verticalGradient(
-                        0.0f to Color.Transparent,
-                        0.14f to Color.Black,
-                        0.86f to Color.Black,
-                        1.0f to Color.Transparent,
-                    ),
-                    blendMode = BlendMode.DstIn,
-                )
-            }
+            .padding(vertical = 6.dp)
             .semantics(mergeDescendants = true) {
                 contentDescription = formatted
             },
-        contentAlignment = Alignment.Center,
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.Center,
     ) {
-        AnimatedContent(
-            targetState = SpeedReadoutState(formatted = formatted, speedCenti = speedCenti),
-            contentKey = { it.formatted },
-            transitionSpec = {
-                val rollingUp = targetState.speedCenti >= initialState.speedCenti
-                val slideDuration = if (isScrubbing) 85 else 180
-                val fadeInDuration = if (isScrubbing) 65 else 140
-                val fadeOutDuration = if (isScrubbing) 55 else 120
-                val slideEasing = if (isScrubbing) FastOutSlowInEasing else SpeedDigitRollEasing
+        formatted.forEach { character ->
+            if (character.isDigit()) {
+                RollingDigitSlot(
+                    digit = character,
+                    rollDirection = rollDirection,
+                    isScrubbing = isScrubbing,
+                    style = readoutStyle,
+                    color = colors.textPrimary,
+                )
+            } else {
+                Text(
+                    text = character.toString(),
+                    style = readoutStyle,
+                    color = colors.textPrimary,
+                    maxLines = 1,
+                )
+            }
+        }
+    }
+}
 
-                val slideIn = slideInVertically(
-                    animationSpec = tween(durationMillis = slideDuration, easing = slideEasing),
-                    initialOffsetY = { fullHeight ->
-                        val travel = (fullHeight * 0.50f).roundToInt()
-                        if (rollingUp) travel else -travel
-                    },
-                ) + fadeIn(
-                    animationSpec = tween(durationMillis = fadeInDuration, easing = FastOutSlowInEasing),
-                )
-                val slideOut = slideOutVertically(
-                    animationSpec = tween(durationMillis = slideDuration, easing = slideEasing),
-                    targetOffsetY = { fullHeight ->
-                        val travel = (fullHeight * 0.50f).roundToInt()
-                        if (rollingUp) -travel else travel
-                    },
-                ) + fadeOut(
-                    animationSpec = tween(durationMillis = fadeOutDuration, easing = FastOutSlowInEasing),
-                )
-                (slideIn togetherWith slideOut).using(SizeTransform(clip = false))
-            },
-            label = "speedReadoutRoll",
-        ) { state ->
-            Text(
-                text = state.formatted,
-                style = readoutStyle,
-                color = colors.textPrimary,
-                maxLines = 1,
-                modifier = Modifier.padding(vertical = 8.dp),
+@Composable
+private fun RollingDigitSlot(
+    digit: Char,
+    rollDirection: Int,
+    isScrubbing: Boolean,
+    style: TextStyle,
+    color: Color,
+) {
+    var fromDigit by remember { mutableStateOf(digit) }
+    var toDigit by remember { mutableStateOf(digit) }
+    var activeDirection by remember { mutableIntStateOf(1) }
+    var slotHeightPx by remember { mutableIntStateOf(0) }
+    val progress = remember { Animatable(1f) }
+
+    LaunchedEffect(digit) {
+        if (digit != toDigit) {
+            fromDigit = toDigit
+            toDigit = digit
+            activeDirection = rollDirection
+            progress.snapTo(0f)
+            progress.animateTo(
+                targetValue = 1f,
+                animationSpec = tween(
+                    durationMillis = if (isScrubbing) 85 else 190,
+                    easing = SpeedDigitRollEasing,
+                ),
             )
         }
+    }
+
+    Box(
+        modifier = Modifier
+            .clipToBounds()
+            .onSizeChanged { slotHeightPx = it.height },
+        contentAlignment = Alignment.Center,
+    ) {
+        if (fromDigit != toDigit && progress.value < 0.999f) {
+            Text(
+                text = fromDigit.toString(),
+                style = style,
+                color = color,
+                maxLines = 1,
+                modifier = Modifier.graphicsLayer {
+                    val p = progress.value
+                    val travel = (slotHeightPx.takeIf { it > 0 }?.toFloat() ?: size.height) * 1.05f
+                    translationY = -activeDirection * travel * p
+                    alpha = (1f - p * 1.3f).coerceIn(0f, 1f)
+                },
+            )
+        }
+        Text(
+            text = toDigit.toString(),
+            style = style,
+            color = color,
+            maxLines = 1,
+            modifier = Modifier.graphicsLayer {
+                val p = progress.value
+                val travel = (slotHeightPx.takeIf { it > 0 }?.toFloat() ?: size.height) * 1.05f
+                translationY = activeDirection * travel * (1f - p)
+                alpha = if (p >= 0.999f) 1f else ((p - 0.10f) / 0.90f).coerceIn(0f, 1f)
+            },
+        )
     }
 }
 

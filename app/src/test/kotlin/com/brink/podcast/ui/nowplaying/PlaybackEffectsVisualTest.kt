@@ -236,6 +236,71 @@ class PlaybackEffectsVisualTest {
         }
     }
 
+    @Test
+    fun speedReadoutVideoSequenceCapturesSmoothPerDigitRoll() {
+        var currentSpeed by mutableFloatStateOf(1.10f)
+        composeRule.setContent {
+            BrinkTheme(themeMode = ThemeMode.Dark, glassiness = 0.85f) {
+                PlaybackEffectsModalPreviewHost(
+                    speed = currentSpeed,
+                    lightArtwork = false,
+                    frostedLightSurface = true,
+                    trimSilence = false,
+                    voiceBoost = false,
+                    onSelectSpeed = { currentSpeed = it },
+                    onToggleTrimSilence = {},
+                    onToggleVoiceBoost = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("playback_effects_speed_readout")
+            .assertContentDescriptionEquals("1.10×")
+
+        if (!shouldRecordReviewSnapshots()) {
+            composeRule.onNodeWithText("1.25×").performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("playback_effects_speed_readout")
+                .assertContentDescriptionEquals("1.25×")
+            composeRule.onNodeWithText("1.75×").performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("playback_effects_speed_readout")
+                .assertContentDescriptionEquals("1.75×")
+            return
+        }
+
+        val framesDir = File("$REVIEW_SNAPSHOT_DIR/video_frames")
+        framesDir.mkdirs()
+        var frameIdx = 0
+        fun recordFrames(count: Int, stepMs: Long = 33L) {
+            repeat(count) {
+                val name = "video_frames/frame_%03d.png".format(frameIdx++)
+                captureReviewFrame(name)
+                composeRule.mainClock.advanceTimeBy(stepMs)
+            }
+        }
+
+        composeRule.mainClock.autoAdvance = false
+        recordFrames(10)
+
+        val transitions = listOf(
+            1.40f to 16,
+            1.25f to 16,
+            1.75f to 16,
+            1.50f to 10,
+            1.55f to 10,
+            1.60f to 10,
+            1.80f to 18,
+        )
+        transitions.forEach { (target, frames) ->
+            composeRule.runOnIdle { currentSpeed = target }
+            composeRule.mainClock.advanceTimeByFrame()
+            recordFrames(frames)
+        }
+        composeRule.mainClock.autoAdvance = true
+        composeRule.waitForIdle()
+    }
+
     private fun captureReviewFrame(fileName: String) {
         composeRule.activity.window.decorView.captureRoboImage(
             filePath = "$REVIEW_SNAPSHOT_DIR/$fileName",
