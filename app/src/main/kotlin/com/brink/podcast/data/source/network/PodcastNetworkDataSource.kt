@@ -330,7 +330,7 @@ class PodcastNetworkDataSource(
             "https://rss.marketingtools.apple.com/api/v2/%s/podcasts/top/%d/podcasts.json"
         private const val ITUNES_GENRE_TOP_PODCASTS_URL =
             "https://itunes.apple.com/%s/rss/toppodcasts/limit=%d/genre=%d/json"
-        private val ARTWORK_SIZE_REGEX = Regex("/\\d+x\\d+bb\\.(png|jpg)", RegexOption.IGNORE_CASE)
+        private val ARTWORK_SIZE_REGEX = Regex("""/\d+x\d+bb\.(png|jpg)""", RegexOption.IGNORE_CASE)
         private const val DEFAULT_BUFFER_SIZE = 16 * 1024
         private val REJECTED_DOWNLOAD_MIME_TYPES = setOf(
             "text/html",

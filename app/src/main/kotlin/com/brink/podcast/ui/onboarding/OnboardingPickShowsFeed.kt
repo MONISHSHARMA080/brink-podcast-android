@@ -38,14 +38,6 @@ import com.kyant.backdrop.backdrops.LayerBackdrop
 import com.kyant.backdrop.backdrops.layerBackdrop
 import kotlinx.coroutines.flow.distinctUntilChanged
 
-internal data class GenreFeedDisplayState(
-    val activeTopicId: String?,
-    val activeTopic: OnboardingTopic?,
-    val shows: List<OnboardingShow>,
-    val isLoading: Boolean,
-    val hasMore: Boolean,
-)
-
 @Composable
 internal fun PickShowsInfiniteFeed(
     backdrop: LayerBackdrop,

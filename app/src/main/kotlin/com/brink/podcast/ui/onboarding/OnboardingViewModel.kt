@@ -60,6 +60,14 @@ data class GenreShowFeedState(
         get() = visibleCount < allLoadedShows.size || hasMoreRemote
 }
 
+internal data class GenreFeedDisplayState(
+    val activeTopicId: String?,
+    val activeTopic: OnboardingTopic?,
+    val shows: List<OnboardingShow>,
+    val isLoading: Boolean,
+    val hasMore: Boolean,
+)
+
 data class OnboardingUiState(
     val step: OnboardingStep = OnboardingStep.Welcome,
     val topics: List<OnboardingTopic> = OnboardingCatalog.baseTopics,

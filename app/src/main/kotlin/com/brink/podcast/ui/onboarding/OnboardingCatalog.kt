@@ -117,7 +117,7 @@ object OnboardingCatalog {
     }
 }
 
-private val OnboardingArtworkSizeRegex = Regex("/\\d+x\\d+bb\\.(png|jpg)", RegexOption.IGNORE_CASE)
+private val OnboardingArtworkSizeRegex = Regex("""/\d+x\d+bb\.(png|jpg)""", RegexOption.IGNORE_CASE)
 
 private val OpmlXmlUrlRegex = Regex("""xmlUrl\s*=\s*["']([^"']+)["']""", RegexOption.IGNORE_CASE)
 
