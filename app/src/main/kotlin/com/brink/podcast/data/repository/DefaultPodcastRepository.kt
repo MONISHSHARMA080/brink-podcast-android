@@ -17,13 +17,18 @@ import dev.zacsweers.metro.ContributesBinding
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 
@@ -38,6 +43,7 @@ class DefaultPodcastRepository(
     @IoDispatcher private val ioDispatcher: CoroutineDispatcher,
 ) : PodcastRepository {
 
+    private val backgroundScope = CoroutineScope(SupervisorJob() + ioDispatcher)
     private val topChartsCache = ConcurrentHashMap<String, List<ChartPodcast>>()
     private val genreChartsCache = ConcurrentHashMap<String, List<ChartPodcast>>()
     private val lookupCache = ConcurrentHashMap<String, DirectoryPodcast>()
@@ -110,6 +116,17 @@ class DefaultPodcastRepository(
                 mergedPodcast.copy(unplayedCount = mergedEpisodes.count { !it.isPlayed })
             }
         }
+
+    override suspend fun subscribeFeedsForOnboarding(
+        feedUrls: List<String>,
+        maxWaitMs: Long,
+    ): Boolean = subscribeFeedsBatch(
+        feedUrls = feedUrls,
+        maxWaitMs = maxWaitMs,
+        graceWindowMs = ONBOARDING_FAST_GRACE_MS,
+        backgroundScope = backgroundScope,
+        subscribeSingle = { url -> subscribeByFeedUrl(url) },
+    )
 
     override suspend fun refreshPodcast(podcastId: String): Result<Unit> =
         withContext(ioDispatcher) {
@@ -340,4 +357,60 @@ class DefaultPodcastRepository(
                 resolved
             }
         }
+}
+
+private const val ONBOARDING_FAST_GRACE_MS: Long = 250L
+
+internal suspend fun subscribeFeedsBatch(
+    feedUrls: List<String>,
+    maxWaitMs: Long,
+    graceWindowMs: Long,
+    backgroundScope: CoroutineScope,
+    subscribeSingle: suspend (String) -> Result<Podcast>,
+): Boolean {
+    val uniqueUrls = feedUrls.filter { it.isNotBlank() }.distinct()
+    if (uniqueUrls.isEmpty()) return false
+    val results = Channel<Boolean>(Channel.UNLIMITED)
+    uniqueUrls.forEach { url ->
+        backgroundScope.launch {
+            val success = subscribeSingle(url).isSuccess
+            results.trySend(success)
+        }
+    }
+    return awaitOnboardingSubscriptions(
+        results = results,
+        totalCount = uniqueUrls.size,
+        maxWaitMs = maxWaitMs,
+        graceWindowMs = graceWindowMs,
+    )
+}
+
+private suspend fun awaitOnboardingSubscriptions(
+    results: Channel<Boolean>,
+    totalCount: Int,
+    maxWaitMs: Long,
+    graceWindowMs: Long,
+): Boolean {
+    var completed = 0
+    var succeeded = 0
+    val completedWithinLimit = withTimeoutOrNull(maxWaitMs.coerceAtLeast(1L)) {
+        while (completed < totalCount) {
+            val isSuccess = results.receive()
+            completed += 1
+            if (isSuccess) {
+                succeeded += 1
+                break
+            }
+        }
+        if (succeeded > 0 && completed < totalCount) {
+            withTimeoutOrNull(graceWindowMs.coerceAtLeast(1L)) {
+                while (completed < totalCount) {
+                    if (results.receive()) succeeded += 1
+                    completed += 1
+                }
+            }
+        }
+        true
+    }
+    return succeeded > 0 || completedWithinLimit == null
 }
