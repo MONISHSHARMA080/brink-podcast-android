@@ -32,6 +32,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.util.concurrent.ConcurrentHashMap
 
 enum class OnboardingStep {
     Welcome,
@@ -74,6 +75,7 @@ class OnboardingViewModel(
     )
     val uiState: StateFlow<OnboardingUiState> = _uiState.asStateFlow()
 
+    private val prewarmedUrls = ConcurrentHashMap.newKeySet<String>()
     private var searchJob: Job? = null
     private var topicsVariantLocked = false
     private var topicsOutcomeRecorded = false
@@ -105,26 +107,38 @@ class OnboardingViewModel(
     }
 
     private fun prewarmTopicArtwork(topics: List<OnboardingTopic>) {
-        val urls = topics
-            .flatMap { topic -> topic.shows.take(PREWARM_SHOWS_PER_TOPIC) }
-            .map { it.artworkUrl.trim() }
-            .filter { it.isNotBlank() }
-            .distinct()
-        if (urls.isEmpty()) return
+        val priorityUrls = extractUnseenArtworkUrls(topics.take(PRIORITY_TOPIC_COUNT))
+        val backgroundUrls = extractUnseenArtworkUrls(topics.drop(PRIORITY_TOPIC_COUNT))
+        if (priorityUrls.isEmpty() && backgroundUrls.isEmpty()) return
         viewModelScope.launch(ioDispatcher) {
             runSuspendCatching {
                 val loader = SingletonImageLoader.get(application)
-                urls.forEach { url ->
-                    val request = ImageRequest.Builder(application)
-                        .data(url)
-                        .memoryCacheKey(url)
-                        .size(Size(PREWARM_ARTWORK_PX, PREWARM_ARTWORK_PX))
-                        .build()
-                    loader.enqueue(request)
+                if (priorityUrls.isNotEmpty()) {
+                    coroutineScope {
+                        priorityUrls.map { url ->
+                            async { loader.execute(buildPrewarmRequest(url)) }
+                        }.awaitAll()
+                    }
+                }
+                backgroundUrls.forEach { url ->
+                    loader.enqueue(buildPrewarmRequest(url))
                 }
             }
         }
     }
+
+    private fun extractUnseenArtworkUrls(topics: List<OnboardingTopic>): List<String> =
+        topics
+            .flatMap { topic -> topic.shows }
+            .map { it.artworkUrl.trim() }
+            .filter { it.isNotBlank() && prewarmedUrls.add(it) }
+
+    private fun buildPrewarmRequest(url: String): ImageRequest =
+        ImageRequest.Builder(application)
+            .data(url)
+            .memoryCacheKey(url)
+            .size(Size(PREWARM_ARTWORK_PX, PREWARM_ARTWORK_PX))
+            .build()
 
     private suspend fun fetchRegionalAndGlobalCharts(
         deviceCountry: String,
@@ -347,7 +361,7 @@ class OnboardingViewModel(
         const val OUTCOME_CONTINUE = "continue"
         const val OUTCOME_SKIP = "skip"
         const val CHART_FETCH_LIMIT = 100
-        const val PREWARM_SHOWS_PER_TOPIC = 5
+        const val PRIORITY_TOPIC_COUNT = 6
         const val PREWARM_ARTWORK_PX = 300
     }
 }
