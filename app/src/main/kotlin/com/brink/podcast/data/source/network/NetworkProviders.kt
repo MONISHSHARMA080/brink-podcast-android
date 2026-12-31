@@ -12,6 +12,7 @@ import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.request.header
 import io.ktor.http.HttpHeaders
 import kotlinx.serialization.json.Json
+import okhttp3.Dispatcher
 
 internal val NetworkJson: Json = Json {
     ignoreUnknownKeys = true
@@ -20,6 +21,8 @@ internal val NetworkJson: Json = Json {
 }
 
 private const val DEFAULT_USER_AGENT = "BrinkPodcast/1.0 (Android)"
+private const val MAX_CONCURRENT_REQUESTS = 64
+private const val MAX_CONCURRENT_REQUESTS_PER_HOST = 16
 
 @BindingContainer
 @ContributesTo(AppScope::class)
@@ -28,6 +31,16 @@ object NetworkProviders {
     @SingleIn(AppScope::class)
     @Provides
     fun provideHttpClient(): HttpClient = HttpClient(OkHttp) {
+        engine {
+            config {
+                dispatcher(
+                    Dispatcher().apply {
+                        maxRequests = MAX_CONCURRENT_REQUESTS
+                        maxRequestsPerHost = MAX_CONCURRENT_REQUESTS_PER_HOST
+                    },
+                )
+            }
+        }
         install(DefaultRequest) {
             header(HttpHeaders.UserAgent, DEFAULT_USER_AGENT)
         }
