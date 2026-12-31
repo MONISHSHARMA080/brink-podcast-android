@@ -63,7 +63,6 @@ import com.brink.podcast.playback.PodcastPlaybackController
 import com.brink.podcast.ui.designsystem.components.prefetchArtworkCanvasPalette
 import com.brink.podcast.ui.designsystem.liquid.DockEnterTransition
 import com.brink.podcast.ui.designsystem.liquid.DockExitTransition
-import com.brink.podcast.ui.designsystem.liquid.LiquidBottomChromeScrim
 import com.brink.podcast.ui.designsystem.liquid.LiquidBottomDock
 import com.brink.podcast.ui.designsystem.liquid.LiquidGlassTokens
 import com.brink.podcast.ui.designsystem.liquid.LiquidTabItem
@@ -217,7 +216,6 @@ fun BrinkAppShell(
         },
     )
     val bottomPadding = rememberBottomDockPadding(hasNowPlaying = hasNowPlaying)
-    val showBottomScrim = shouldShowBottomScrim(activeBackStack.lastOrNull())
     val playerTransition = updateTransition(
         targetState = nowPlayingExpanded,
         label = "nowPlayingSharedTransition",
@@ -268,8 +266,6 @@ fun BrinkAppShell(
                 BrinkBottomChromeAndPlayerOverlay(
                     sharedTransitionScope = this@SharedTransitionLayout,
                     contentBackdrop = contentBackdrop,
-                    bottomScrimColor = colors.bgCanvas,
-                    showBottomScrim = showBottomScrim,
                     playerTransition = playerTransition,
                     dockMinimized = dockMinimized,
                     selectedTab = selectedTab,
@@ -501,8 +497,6 @@ private fun BackdropCaptureHost(
 private fun BrinkBottomChromeAndPlayerOverlay(
     sharedTransitionScope: SharedTransitionScope,
     contentBackdrop: LayerBackdrop,
-    bottomScrimColor: Color,
-    showBottomScrim: Boolean,
     playerTransition: Transition<Boolean>,
     dockMinimized: Boolean,
     selectedTab: BrinkRoute,
@@ -544,13 +538,6 @@ private fun BrinkBottomChromeAndPlayerOverlay(
                 modifier = Modifier.fillMaxSize(),
                 contentAlignment = Alignment.BottomCenter,
             ) {
-                AnimatedVisibility(
-                    visible = showBottomScrim,
-                    enter = BrinkNavTransitions.BottomScrimEnter,
-                    exit = BrinkNavTransitions.BottomScrimExit,
-                ) {
-                    LiquidBottomChromeScrim(color = bottomScrimColor)
-                }
                 BrinkBottomDockSlot(
                     contentBackdrop = contentBackdrop,
                     dockMinimized = dockMinimized,
@@ -703,9 +690,6 @@ private fun rememberBottomDockPadding(hasNowPlaying: Boolean): PaddingValues {
         )
     }
 }
-
-private fun shouldShowBottomScrim(route: NavKey?): Boolean =
-    route !is BrinkRoute.PodcastDetail && route !is BrinkRoute.EpisodeDetail
 
 private data class TabTransitionResult(
     val selectedTab: TopLevelTab,

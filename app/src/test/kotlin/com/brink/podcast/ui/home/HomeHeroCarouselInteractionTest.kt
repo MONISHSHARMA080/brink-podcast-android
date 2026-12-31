@@ -32,7 +32,6 @@ import com.brink.podcast.model.PlaybackSnapshot
 import com.brink.podcast.model.PlaybackStatus
 import com.brink.podcast.model.ThemeMode
 import com.brink.podcast.navigation.BrinkRoute
-import com.brink.podcast.ui.designsystem.liquid.LiquidBottomChromeScrim
 import com.brink.podcast.ui.designsystem.liquid.LiquidBottomDock
 import com.brink.podcast.ui.designsystem.liquid.LiquidTabItem
 import com.brink.podcast.ui.designsystem.theme.BrinkTheme
@@ -230,7 +229,6 @@ private fun PopulatedHomePreview(uiState: HomeUiState) {
                     .fillMaxSize()
                     .layerBackdrop(backdrop),
             )
-            LiquidBottomChromeScrim(modifier = Modifier.align(Alignment.BottomCenter))
             AnimatedVisibility(
                 visible = true,
                 modifier = Modifier

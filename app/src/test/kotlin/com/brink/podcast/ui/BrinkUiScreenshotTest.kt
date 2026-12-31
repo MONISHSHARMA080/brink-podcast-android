@@ -35,7 +35,6 @@ import com.brink.podcast.model.QueueEntry
 import com.brink.podcast.model.ThemeMode
 import com.brink.podcast.model.UserSettings
 import com.brink.podcast.navigation.BrinkRoute
-import com.brink.podcast.ui.designsystem.liquid.LiquidBottomChromeScrim
 import com.brink.podcast.ui.designsystem.liquid.LiquidBottomDock
 import com.brink.podcast.ui.designsystem.liquid.LiquidTabItem
 import com.brink.podcast.ui.designsystem.theme.BrinkTheme
@@ -611,10 +610,6 @@ private fun LibraryWithFloatingDockPreview(
                     .layerBackdrop(backdrop),
             )
 
-            LiquidBottomChromeScrim(
-                modifier = Modifier.align(Alignment.BottomCenter),
-            )
-
             AnimatedVisibility(
                 visible = true,
                 modifier = Modifier
@@ -1006,10 +1001,6 @@ private fun SearchDirectoryWithFloatingDockPreview(
                     .layerBackdrop(backdrop),
             )
 
-            LiquidBottomChromeScrim(
-                modifier = Modifier.align(Alignment.BottomCenter),
-            )
-
             AnimatedVisibility(
                 visible = true,
                 modifier = Modifier
@@ -1074,7 +1065,6 @@ private fun HomeWithFloatingDockPreview(
                     .fillMaxSize()
                     .layerBackdrop(backdrop),
             )
-            LiquidBottomChromeScrim(modifier = Modifier.align(Alignment.BottomCenter))
             AnimatedVisibility(
                 visible = true,
                 modifier = Modifier

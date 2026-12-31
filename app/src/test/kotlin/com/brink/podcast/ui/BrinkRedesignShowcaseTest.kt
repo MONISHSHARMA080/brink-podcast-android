@@ -38,7 +38,6 @@ import com.brink.podcast.model.Podcast
 import com.brink.podcast.model.ThemeMode
 import com.brink.podcast.model.UserSettings
 import com.brink.podcast.navigation.BrinkRoute
-import com.brink.podcast.ui.designsystem.liquid.LiquidBottomChromeScrim
 import com.brink.podcast.ui.designsystem.liquid.LiquidBottomDock
 import com.brink.podcast.ui.designsystem.liquid.LiquidTabItem
 import com.brink.podcast.ui.designsystem.theme.BrinkTheme
@@ -461,7 +460,6 @@ private fun SettingsFlowPreview(
                 }
             }
 
-            LiquidBottomChromeScrim(modifier = Modifier.align(Alignment.BottomCenter))
             AnimatedVisibility(
                 visible = true,
                 modifier = Modifier
@@ -530,7 +528,6 @@ private fun HomeWithDockShowcase(
                     .fillMaxSize()
                     .layerBackdrop(backdrop),
             )
-            LiquidBottomChromeScrim(modifier = Modifier.align(Alignment.BottomCenter))
             AnimatedVisibility(
                 visible = true,
                 modifier = Modifier

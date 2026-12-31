@@ -43,18 +43,6 @@ import com.brink.podcast.ui.designsystem.theme.LocalBrinkColors
 import com.brink.podcast.ui.designsystem.theme.LocalIsDarkTheme
 import com.kyant.backdrop.Backdrop
 
-@Composable
-fun LiquidBottomChromeScrim(
-    modifier: Modifier = Modifier,
-    color: Color = LocalBrinkColors.current.bgCanvas,
-) {
-    Box(
-        modifier = modifier
-            .fillMaxWidth()
-            .background(color.copy(alpha = 0f)),
-    )
-}
-
 @OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
 fun <T> LiquidBottomDock(
