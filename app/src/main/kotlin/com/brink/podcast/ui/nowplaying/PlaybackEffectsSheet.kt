@@ -3,14 +3,16 @@ package com.brink.podcast.ui.nowplaying
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
@@ -31,23 +33,28 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
@@ -63,9 +70,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.brink.podcast.ui.designsystem.components.BrinkIosSwitch
 import com.brink.podcast.ui.designsystem.liquid.brinkPressScale
+import com.brink.podcast.ui.designsystem.theme.BrinkAccentLight
 import com.brink.podcast.ui.designsystem.theme.LocalBrinkColors
 import com.brink.podcast.ui.designsystem.theme.LocalIsDarkTheme
 import com.brink.podcast.ui.designsystem.theme.tabularTextStyle
+import kotlinx.coroutines.launch
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -76,6 +85,12 @@ private const val SPEED_STEP = 0.05f
 private val PlaybackSpeedPresets = listOf(0.75f, 1.0f, 1.25f, 1.5f, 1.75f, 2.0f)
 private val InteriorTickFractions = listOf(0.20f, 0.40f, 0.60f, 0.80f)
 private val PresetGap = 6.dp
+private val SpeedDigitRollEasing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
+
+private data class SpeedReadoutState(
+    val formatted: String,
+    val speedCenti: Int,
+)
 
 @Composable
 internal fun PlaybackEffectsStage(
@@ -88,6 +103,7 @@ internal fun PlaybackEffectsStage(
     modifier: Modifier = Modifier,
 ) {
     var dragSpeed by remember { mutableStateOf<Float?>(null) }
+    var isScrubbing by remember { mutableStateOf(false) }
     val displayedSpeed = (dragSpeed ?: speed).coerceIn(MIN_PLAYBACK_SPEED, MAX_PLAYBACK_SPEED)
 
     Column(
@@ -98,16 +114,19 @@ internal fun PlaybackEffectsStage(
     ) {
         AnimatedSpeedReadout(
             speed = displayedSpeed,
+            isScrubbing = isScrubbing,
             modifier = Modifier
-                .padding(top = 2.dp, bottom = 10.dp)
+                .padding(bottom = 4.dp)
                 .testTag("playback_effects_speed_readout"),
         )
 
         LiquidGlassSpeedSlider(
             speed = displayedSpeed,
             onDragSpeedChange = { dragSpeed = it },
+            onDragStateChange = { isScrubbing = it },
             onCommitSpeed = { committed ->
                 dragSpeed = null
+                isScrubbing = false
                 onSelectSpeed(committed)
             },
             modifier = Modifier.fillMaxWidth(),
@@ -119,6 +138,7 @@ internal fun PlaybackEffectsStage(
             selectedSpeed = displayedSpeed,
             onSelectPreset = { preset ->
                 dragSpeed = null
+                isScrubbing = false
                 onSelectSpeed(preset)
             },
         )
@@ -144,17 +164,13 @@ internal fun PlaybackEffectsStage(
 @Composable
 private fun AnimatedSpeedReadout(
     speed: Float,
+    isScrubbing: Boolean,
     modifier: Modifier = Modifier,
 ) {
     val colors = LocalBrinkColors.current
-    val lastSpeed = remember { mutableFloatStateOf(speed) }
-    val direction = remember { mutableIntStateOf(1) }
-    if (abs(speed - lastSpeed.floatValue) > 0.0001f) {
-        direction.intValue = if (speed > lastSpeed.floatValue) 1 else -1
-        lastSpeed.floatValue = speed
-    }
-
-    val formatted = remember(speed) { formatFixedSpeedReadout(speed) }
+    val clampedSpeed = speed.coerceIn(MIN_PLAYBACK_SPEED, MAX_PLAYBACK_SPEED)
+    val speedCenti = (clampedSpeed * 100f).roundToInt()
+    val formatted = remember(clampedSpeed) { formatFixedSpeedReadout(clampedSpeed) }
     val readoutStyle = remember {
         tabularTextStyle(
             TextStyle(
@@ -166,58 +182,65 @@ private fun AnimatedSpeedReadout(
         )
     }
 
-    Row(
+    Box(
         modifier = modifier
-            .clipToBounds()
+            .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
+            .drawWithContent {
+                drawContent()
+                drawRect(
+                    brush = Brush.verticalGradient(
+                        0.0f to Color.Transparent,
+                        0.14f to Color.Black,
+                        0.86f to Color.Black,
+                        1.0f to Color.Transparent,
+                    ),
+                    blendMode = BlendMode.DstIn,
+                )
+            }
             .semantics(mergeDescendants = true) {
                 contentDescription = formatted
             },
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.Center,
+        contentAlignment = Alignment.Center,
     ) {
-        formatted.forEachIndexed { index, ch ->
-            if (ch.isDigit()) {
-                val rollDir = direction.intValue
-                AnimatedContent(
-                    targetState = ch,
-                    transitionSpec = {
-                        val slideIn = slideInVertically(
-                            animationSpec = spring(dampingRatio = 0.80f, stiffness = 520f),
-                            initialOffsetY = { fullHeight ->
-                                if (rollDir >= 0) (fullHeight * 0.72f).roundToInt() else -(fullHeight * 0.72f).roundToInt()
-                            },
-                        ) + fadeIn(tween(durationMillis = 130)) + scaleIn(
-                            initialScale = 0.86f,
-                            animationSpec = tween(durationMillis = 150),
-                        )
-                        val slideOut = slideOutVertically(
-                            animationSpec = spring(dampingRatio = 0.86f, stiffness = 520f),
-                            targetOffsetY = { fullHeight ->
-                                if (rollDir >= 0) -(fullHeight * 0.72f).roundToInt() else (fullHeight * 0.72f).roundToInt()
-                            },
-                        ) + fadeOut(tween(durationMillis = 95)) + scaleOut(
-                            targetScale = 0.86f,
-                            animationSpec = tween(durationMillis = 105),
-                        )
-                        (slideIn togetherWith slideOut).using(SizeTransform(clip = true))
+        AnimatedContent(
+            targetState = SpeedReadoutState(formatted = formatted, speedCenti = speedCenti),
+            contentKey = { it.formatted },
+            transitionSpec = {
+                val rollingUp = targetState.speedCenti >= initialState.speedCenti
+                val slideDuration = if (isScrubbing) 85 else 180
+                val fadeInDuration = if (isScrubbing) 65 else 140
+                val fadeOutDuration = if (isScrubbing) 55 else 120
+                val slideEasing = if (isScrubbing) FastOutSlowInEasing else SpeedDigitRollEasing
+
+                val slideIn = slideInVertically(
+                    animationSpec = tween(durationMillis = slideDuration, easing = slideEasing),
+                    initialOffsetY = { fullHeight ->
+                        val travel = (fullHeight * 0.50f).roundToInt()
+                        if (rollingUp) travel else -travel
                     },
-                    label = "speedDigitSlot_$index",
-                ) { digit ->
-                    Text(
-                        text = digit.toString(),
-                        style = readoutStyle,
-                        color = colors.textPrimary,
-                        maxLines = 1,
-                    )
-                }
-            } else {
-                Text(
-                    text = ch.toString(),
-                    style = readoutStyle,
-                    color = colors.textPrimary,
-                    maxLines = 1,
+                ) + fadeIn(
+                    animationSpec = tween(durationMillis = fadeInDuration, easing = FastOutSlowInEasing),
                 )
-            }
+                val slideOut = slideOutVertically(
+                    animationSpec = tween(durationMillis = slideDuration, easing = slideEasing),
+                    targetOffsetY = { fullHeight ->
+                        val travel = (fullHeight * 0.50f).roundToInt()
+                        if (rollingUp) -travel else travel
+                    },
+                ) + fadeOut(
+                    animationSpec = tween(durationMillis = fadeOutDuration, easing = FastOutSlowInEasing),
+                )
+                (slideIn togetherWith slideOut).using(SizeTransform(clip = false))
+            },
+            label = "speedReadoutRoll",
+        ) { state ->
+            Text(
+                text = state.formatted,
+                style = readoutStyle,
+                color = colors.textPrimary,
+                maxLines = 1,
+                modifier = Modifier.padding(vertical = 8.dp),
+            )
         }
     }
 }
@@ -229,13 +252,16 @@ internal fun formatFixedSpeedReadout(speed: Float): String =
 private fun LiquidGlassSpeedSlider(
     speed: Float,
     onDragSpeedChange: (Float) -> Unit,
+    onDragStateChange: (Boolean) -> Unit,
     onCommitSpeed: (Float) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val colors = LocalBrinkColors.current
     val isDark = LocalIsDarkTheme.current
     val haptic = LocalHapticFeedback.current
+    val scope = rememberCoroutineScope()
     val latestOnDrag by rememberUpdatedState(onDragSpeedChange)
+    val latestOnDragState by rememberUpdatedState(onDragStateChange)
     val latestOnCommit by rememberUpdatedState(onCommitSpeed)
 
     var widthPx by remember { mutableFloatStateOf(0f) }
@@ -243,32 +269,44 @@ private fun LiquidGlassSpeedSlider(
     var lastSnappedStep by remember { mutableStateOf(snapSpeed(speed)) }
 
     val targetFraction = speedToFraction(speed)
-    val animatedFraction by animateFloatAsState(
-        targetValue = targetFraction,
-        animationSpec = spring(dampingRatio = 0.86f, stiffness = 460f),
-        label = "speedSliderFraction",
-    )
-    val displayedFraction = if (isDragging) targetFraction else animatedFraction
+    val fractionAnim = remember { Animatable(targetFraction) }
+    LaunchedEffect(targetFraction, isDragging) {
+        if (!isDragging && abs(fractionAnim.value - targetFraction) > 0.0005f) {
+            fractionAnim.animateTo(
+                targetValue = targetFraction,
+                animationSpec = spring(
+                    dampingRatio = Spring.DampingRatioNoBouncy,
+                    stiffness = 520f,
+                ),
+            )
+        }
+    }
+    val displayedFraction = fractionAnim.value
 
     val glassProgress by animateFloatAsState(
         targetValue = if (isDragging) 1f else 0f,
-        animationSpec = spring(dampingRatio = 0.82f, stiffness = 420f),
+        animationSpec = spring(dampingRatio = 0.88f, stiffness = 460f),
         label = "speedThumbGlass",
     )
     val thumbWidth by animateDpAsState(
         targetValue = if (isDragging) 44.dp else 34.dp,
-        animationSpec = spring(dampingRatio = 0.78f, stiffness = 440f),
+        animationSpec = spring(dampingRatio = 0.88f, stiffness = 460f),
         label = "speedThumbWidth",
     )
     val thumbHeight by animateDpAsState(
         targetValue = if (isDragging) 28.dp else 22.dp,
-        animationSpec = spring(dampingRatio = 0.78f, stiffness = 440f),
+        animationSpec = spring(dampingRatio = 0.88f, stiffness = 460f),
         label = "speedThumbHeight",
     )
 
     val inactiveTrackColor = colors.textPrimary.copy(alpha = if (isDark) 0.20f else 0.14f)
-    val activeTrackColor = colors.textPrimary
-    val tickColor = colors.textPrimary.copy(alpha = if (isDark) 0.42f else 0.30f)
+    val activeTrackColor = colors.accentBrink
+    val baseTickAlpha = if (isDark) 0.44f else 0.22f
+    val outerRimColor = if (isDark) {
+        Color.White.copy(alpha = 0.30f)
+    } else {
+        colors.textPrimary.copy(alpha = 0.12f)
+    }
 
     Box(
         modifier = modifier
@@ -289,8 +327,10 @@ private fun LiquidGlassSpeedSlider(
                 detectHorizontalDragGestures(
                     onDragStart = { startOffset ->
                         isDragging = true
+                        latestOnDragState(true)
                         currentDragSpeed = xToSpeed(startOffset.x, widthPx, PresetGap.toPx())
                         lastSnappedStep = currentDragSpeed
+                        scope.launch { fractionAnim.snapTo(speedToFraction(currentDragSpeed)) }
                         latestOnDrag(currentDragSpeed)
                     },
                     onHorizontalDrag = { change, _ ->
@@ -303,14 +343,17 @@ private fun LiquidGlassSpeedSlider(
                             }
                         }
                         currentDragSpeed = nextSpeed
+                        scope.launch { fractionAnim.snapTo(speedToFraction(nextSpeed)) }
                         latestOnDrag(nextSpeed)
                     },
                     onDragEnd = {
                         isDragging = false
+                        latestOnDragState(false)
                         latestOnCommit(currentDragSpeed)
                     },
                     onDragCancel = {
                         isDragging = false
+                        latestOnDragState(false)
                         latestOnCommit(currentDragSpeed)
                     },
                 )
@@ -333,13 +376,6 @@ private fun LiquidGlassSpeedSlider(
             val thumbCorner = CornerRadius(thumbH / 2f, thumbH / 2f)
 
             drawRoundRect(
-                color = Color.Black.copy(alpha = 0.22f * (1f - 0.55f * glassProgress)),
-                topLeft = Offset(thumbTopLeft.x, thumbTopLeft.y + 2.dp.toPx()),
-                size = thumbSize,
-                cornerRadius = thumbCorner,
-            )
-
-            drawRoundRect(
                 color = inactiveTrackColor,
                 topLeft = Offset(trackInset, centerY - trackHeight / 2f),
                 size = Size(trackWidth, trackHeight),
@@ -354,22 +390,23 @@ private fun LiquidGlassSpeedSlider(
                 cornerRadius = trackRadius,
             )
 
-            val tickW = 2.dp.toPx()
-            val tickH = 10.dp.toPx()
-            val tickRadius = CornerRadius(tickW / 2f, tickW / 2f)
-            InteriorTickFractions.forEach { stop ->
-                val tickX = trackInset + trackWidth * stop
-                if (stop > displayedFraction + 0.02f) {
-                    drawRoundRect(
-                        color = tickColor,
-                        topLeft = Offset(tickX - tickW / 2f, centerY - tickH / 2f),
-                        size = Size(tickW, tickH),
-                        cornerRadius = tickRadius,
-                    )
-                }
-            }
+            drawRecessedTrackTicks(
+                trackInset = trackInset,
+                trackWidth = trackWidth,
+                centerY = centerY,
+                displayedFraction = displayedFraction,
+                tickBaseColor = colors.textPrimary,
+                baseTickAlpha = baseTickAlpha,
+            )
 
-            val fillAlpha = 1f - 0.84f * glassProgress
+            drawSoftThumbShadow(
+                thumbTopLeft = thumbTopLeft,
+                thumbSize = thumbSize,
+                glassProgress = glassProgress,
+                isDark = isDark,
+            )
+
+            val fillAlpha = 0.98f - 0.70f * glassProgress
             drawRoundRect(
                 color = Color.White.copy(alpha = fillAlpha),
                 topLeft = thumbTopLeft,
@@ -381,9 +418,9 @@ private fun LiquidGlassSpeedSlider(
                 drawRoundRect(
                     brush = Brush.verticalGradient(
                         colors = listOf(
-                            Color.White.copy(alpha = 0.44f * glassProgress),
-                            Color.White.copy(alpha = 0.05f * glassProgress),
-                            Color.White.copy(alpha = 0.24f * glassProgress),
+                            Color.White.copy(alpha = 0.52f * glassProgress),
+                            Color.White.copy(alpha = 0.06f * glassProgress),
+                            Color.White.copy(alpha = 0.26f * glassProgress),
                         ),
                         startY = thumbTopLeft.y,
                         endY = thumbTopLeft.y + thumbH,
@@ -395,14 +432,79 @@ private fun LiquidGlassSpeedSlider(
             }
 
             drawRoundRect(
-                color = Color.White.copy(alpha = if (isDark) 0.92f else 0.96f),
+                color = Color.White.copy(alpha = if (isDark) 0.90f else 0.94f),
                 topLeft = thumbTopLeft,
                 size = thumbSize,
                 cornerRadius = thumbCorner,
-                style = Stroke(width = (1.dp + 0.25.dp * glassProgress).toPx()),
+                style = Stroke(width = (0.75.dp + 0.25.dp * glassProgress).toPx()),
+            )
+
+            drawRoundRect(
+                color = outerRimColor,
+                topLeft = thumbTopLeft,
+                size = thumbSize,
+                cornerRadius = thumbCorner,
+                style = Stroke(width = 0.5.dp.toPx()),
             )
         }
     }
+}
+
+private fun DrawScope.drawRecessedTrackTicks(
+    trackInset: Float,
+    trackWidth: Float,
+    centerY: Float,
+    displayedFraction: Float,
+    tickBaseColor: Color,
+    baseTickAlpha: Float,
+) {
+    val dotRadius = 1.5.dp.toPx()
+    InteriorTickFractions.forEach { stop ->
+        val fade = ((stop - displayedFraction - 0.02f) / 0.06f).coerceIn(0f, 1f)
+        if (fade > 0.01f) {
+            val tickX = trackInset + trackWidth * stop
+            drawCircle(
+                color = tickBaseColor.copy(alpha = baseTickAlpha * fade),
+                radius = dotRadius,
+                center = Offset(tickX, centerY),
+            )
+        }
+    }
+}
+
+private fun DrawScope.drawSoftThumbShadow(
+    thumbTopLeft: Offset,
+    thumbSize: Size,
+    glassProgress: Float,
+    isDark: Boolean,
+) {
+    val attenuation = 1f - 0.50f * glassProgress
+    val outerAlpha = (if (isDark) 0.04f else 0.03f) * attenuation
+    val midAlpha = (if (isDark) 0.08f else 0.05f) * attenuation
+    val innerAlpha = (if (isDark) 0.14f else 0.09f) * attenuation
+
+    drawShadowLayer(thumbTopLeft, thumbSize, expandX = 4.dp.toPx(), expandY = 3.dp.toPx(), offsetY = 2.5.dp.toPx(), alpha = outerAlpha)
+    drawShadowLayer(thumbTopLeft, thumbSize, expandX = 2.dp.toPx(), expandY = 2.dp.toPx(), offsetY = 1.5.dp.toPx(), alpha = midAlpha)
+    drawShadowLayer(thumbTopLeft, thumbSize, expandX = 0f, expandY = 1.dp.toPx(), offsetY = 0.5.dp.toPx(), alpha = innerAlpha)
+}
+
+private fun DrawScope.drawShadowLayer(
+    thumbTopLeft: Offset,
+    thumbSize: Size,
+    expandX: Float,
+    expandY: Float,
+    offsetY: Float,
+    alpha: Float,
+) {
+    val layerWidth = thumbSize.width + expandX
+    val layerHeight = thumbSize.height + expandY
+    val radius = layerHeight / 2f
+    drawRoundRect(
+        color = Color.Black.copy(alpha = alpha),
+        topLeft = Offset(thumbTopLeft.x - expandX / 2f, thumbTopLeft.y - expandY / 2f + offsetY),
+        size = Size(layerWidth, layerHeight),
+        cornerRadius = CornerRadius(radius, radius),
+    )
 }
 
 @Composable
@@ -413,6 +515,7 @@ private fun SpeedPresetRow(
     val colors = LocalBrinkColors.current
     val isDark = LocalIsDarkTheme.current
     val unselectedFill = colors.textPrimary.copy(alpha = if (isDark) 0.11f else 0.08f)
+    val selectedFill = BrinkAccentLight
 
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -421,14 +524,14 @@ private fun SpeedPresetRow(
     ) {
         PlaybackSpeedPresets.forEach { preset ->
             val selected = abs(selectedSpeed - preset) < 0.03f
-            val bgColor by animateColorAsState(
-                targetValue = if (selected) colors.textPrimary else unselectedFill,
-                animationSpec = spring(dampingRatio = 0.90f, stiffness = 900f),
-                label = "speedPresetBg",
+            val selectedAlpha by animateFloatAsState(
+                targetValue = if (selected) 1f else 0f,
+                animationSpec = tween(durationMillis = 140, easing = FastOutSlowInEasing),
+                label = "speedPresetBgAlpha",
             )
             val textColor by animateColorAsState(
-                targetValue = if (selected) colors.bgCanvas else colors.textPrimary.copy(alpha = 0.90f),
-                animationSpec = spring(dampingRatio = 0.90f, stiffness = 900f),
+                targetValue = if (selected) Color.White else colors.textPrimary.copy(alpha = 0.88f),
+                animationSpec = tween(durationMillis = 110, easing = FastOutSlowInEasing),
                 label = "speedPresetText",
             )
             val interactionSource = remember { MutableInteractionSource() }
@@ -439,7 +542,8 @@ private fun SpeedPresetRow(
                     .height(32.dp)
                     .brinkPressScale(pressedScale = 0.92f, interactionSource = interactionSource)
                     .clip(CircleShape)
-                    .background(bgColor)
+                    .background(unselectedFill)
+                    .background(selectedFill.copy(alpha = selectedAlpha))
                     .clickable(
                         interactionSource = interactionSource,
                         indication = null,
