@@ -197,6 +197,7 @@ fun ArtworkImage(
     contentDescription: String?,
     modifier: Modifier = Modifier,
     podcastTitle: String = "",
+    extractPalette: Boolean = true,
 ) {
     val showLabel = podcastTitle.ifBlank { contentDescription.orEmpty() }
     val showKind = resolveEditorialShowKind(seedId = seedId, title = showLabel)
@@ -226,9 +227,10 @@ fun ArtworkImage(
             RemoteArtworkOverlay(
                 url = cleanedUrl,
                 contentDescription = contentDescription,
+                modifier = Modifier.fillMaxSize(),
+                extractPalette = extractPalette,
                 onLoadSuccess = { remoteLoaded = true },
                 onLoadError = { remoteLoaded = false },
-                modifier = Modifier.fillMaxSize(),
             )
         }
     }
@@ -239,6 +241,7 @@ private fun RemoteArtworkOverlay(
     url: String,
     contentDescription: String?,
     modifier: Modifier = Modifier,
+    extractPalette: Boolean = true,
     onLoadSuccess: () -> Unit = {},
     onLoadError: () -> Unit = {},
 ) {
@@ -272,8 +275,8 @@ private fun RemoteArtworkOverlay(
         contentScale = ContentScale.Crop,
         onSuccess = { state ->
             onLoadSuccess()
-            val loadedImage = state.result.image
-            if (!hasCachedArtworkPalette(cleanedUrl)) {
+            if (extractPalette && !hasCachedArtworkPalette(cleanedUrl)) {
+                val loadedImage = state.result.image
                 scope.launch {
                     cacheArtworkPaletteFromImage(
                         artworkUrl = cleanedUrl,

@@ -269,6 +269,7 @@ private fun ShingleCoverTile(
                 podcastTitle = show.title,
                 contentDescription = null,
                 modifier = Modifier.fillMaxSize(),
+                extractPalette = false,
             )
         }
     }
@@ -505,6 +506,7 @@ private fun DominoFilmstrip(
                     podcastTitle = show.title,
                     contentDescription = null,
                     modifier = Modifier.fillMaxSize(),
+                    extractPalette = false,
                 )
             }
         }
