@@ -1,6 +1,5 @@
 package com.brink.podcast.ui.onboarding
 
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloatAsState
@@ -100,12 +99,6 @@ internal fun ShingleRibbonTopicRow(
         }
     }
 
-    val titleColor by animateColorAsState(
-        targetValue = if (selected) colors.textPrimary else colors.textSecondary,
-        animationSpec = tween(220),
-        label = "shingleTitleColor",
-    )
-
     Column(
         modifier = modifier
             .fillMaxWidth()
@@ -142,7 +135,7 @@ internal fun ShingleRibbonTopicRow(
                     fontWeight = FontWeight.Bold,
                     letterSpacing = (-0.4).sp,
                 ),
-                color = titleColor,
+                color = colors.textPrimary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -194,11 +187,6 @@ private fun GlidingShingleStrip(
         selectedSpeedDpPerSec = 26.dp,
         unselectedSpeedDpPerSec = 11.dp,
     )
-    val brightnessState = animateFloatAsState(
-        targetValue = if (selected) 1f else 0.52f,
-        animationSpec = tween(260),
-        label = "shingleBrightness",
-    )
 
     Box(
         modifier = modifier
@@ -215,7 +203,6 @@ private fun GlidingShingleStrip(
                 size = coverSize,
                 rimWidth = rimWidth,
                 rimColor = colors.bgCanvas,
-                brightnessProvider = { brightnessState.value },
                 gleamAlphaProvider = {
                     val wave = computeStaggerWave(pulseProvider(), index, selected)
                     if (wave > 0.1f) wave * 0.55f else 0f
@@ -246,7 +233,6 @@ private fun ShingleCoverTile(
     size: Dp,
     rimWidth: Dp,
     rimColor: Color,
-    brightnessProvider: () -> Float,
     gleamAlphaProvider: () -> Float,
     modifier: Modifier = Modifier,
 ) {
@@ -264,7 +250,6 @@ private fun ShingleCoverTile(
             modifier = Modifier
                 .fillMaxSize()
                 .clip(innerShape)
-                .graphicsLayer { alpha = brightnessProvider() }
                 .drawWithContent {
                     drawContent()
                     val gleamAlpha = gleamAlphaProvider()
@@ -392,12 +377,6 @@ internal fun RightStackFilmstripTopicRow(
         }
     }
 
-    val titleColor by animateColorAsState(
-        targetValue = if (selected) colors.textPrimary else colors.textSecondary,
-        animationSpec = tween(220),
-        label = "rightStackTitleColor",
-    )
-
     Column(
         modifier = modifier
             .fillMaxWidth()
@@ -450,7 +429,7 @@ internal fun RightStackFilmstripTopicRow(
                         fontWeight = FontWeight.Bold,
                         letterSpacing = (-0.3).sp,
                     ),
-                    color = titleColor,
+                    color = colors.textPrimary,
                     textAlign = TextAlign.End,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -494,11 +473,6 @@ private fun DominoFilmstrip(
         selectedSpeedDpPerSec = 28.dp,
         unselectedSpeedDpPerSec = 12.dp,
     )
-    val brightnessState = animateFloatAsState(
-        targetValue = if (selected) 1f else 0.52f,
-        animationSpec = tween(260),
-        label = "dominoBrightness",
-    )
     val shape = RoundedCornerShape(11.dp)
 
     Box(
@@ -521,7 +495,6 @@ private fun DominoFilmstrip(
                         val sc = 1f + 0.08f * wave
                         scaleX = sc
                         scaleY = sc
-                        alpha = brightnessState.value
                     }
                     .size(coverSize)
                     .clip(shape),
