@@ -10,12 +10,15 @@ import com.brink.podcast.model.DirectoryPodcast
 import com.brink.podcast.model.Podcast
 import com.brink.podcast.model.PodcastPreview
 import com.brink.podcast.model.normalizeFeedUrl
+import com.brink.podcast.model.resolveDeviceCountryCode
 import com.brink.podcast.model.runSuspendCatching
 import com.brink.podcast.data.source.network.PodcastNetworkDataSource
 import dev.zacsweers.metro.ContributesBinding
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
@@ -199,19 +202,46 @@ class DefaultPodcastRepository(
     ): Result<List<ChartPodcast>> =
         withContext(ioDispatcher) {
             runSuspendCatching {
-                val key = "${countryCode.trim().lowercase()}_${genreId}_$limit"
+                val localCountry = resolveDeviceCountryCode(countryCode)
+                val key = "merged_${localCountry}_${genreId}_$limit"
                 genreChartsCache[key]?.let { return@runSuspendCatching it }
-                val fetched = networkDataSource.fetchTopPodcastsByGenre(
-                    countryCode = countryCode,
+                val merged = fetchMergedGenreCharts(localCountry, genreId, limit)
+                if (merged.isNotEmpty()) {
+                    genreChartsCache[key] = merged
+                }
+                merged
+            }
+        }
+
+    private suspend fun fetchMergedGenreCharts(
+        localCountry: String,
+        genreId: Int,
+        limit: Int,
+    ): List<ChartPodcast> = coroutineScope {
+        val localDeferred = async {
+            runSuspendCatching {
+                networkDataSource.fetchTopPodcastsByGenre(
+                    countryCode = localCountry,
                     genreId = genreId,
                     limit = limit,
                 )
-                if (fetched.isNotEmpty()) {
-                    genreChartsCache[key] = fetched
-                }
-                fetched
+            }.getOrDefault(emptyList())
+        }
+        val globalDeferred = if (localCountry == "us") {
+            null
+        } else {
+            async {
+                runSuspendCatching {
+                    networkDataSource.fetchTopPodcastsByGenre(
+                        countryCode = "us",
+                        genreId = genreId,
+                        limit = limit,
+                    )
+                }.getOrDefault(emptyList())
             }
         }
+        interleaveChartPodcasts(localDeferred.await(), globalDeferred?.await().orEmpty())
+    }
 
     override suspend fun searchDirectoryByGenre(
         query: String,
@@ -221,14 +251,84 @@ class DefaultPodcastRepository(
     ): Result<List<DirectoryPodcast>> =
         withContext(ioDispatcher) {
             runSuspendCatching {
-                networkDataSource.searchDirectoryByGenre(
-                    query = query,
-                    genreId = genreId,
-                    limit = limit,
-                    offset = offset,
-                )
+                val localCountry = resolveDeviceCountryCode()
+                coroutineScope {
+                    val localDeferred = async {
+                        runSuspendCatching {
+                            networkDataSource.searchDirectoryByGenre(
+                                query = query,
+                                genreId = genreId,
+                                countryCode = localCountry,
+                                limit = limit,
+                                offset = offset,
+                            )
+                        }.getOrDefault(emptyList())
+                    }
+                    val globalDeferred = if (localCountry == "us") {
+                        null
+                    } else {
+                        async {
+                            runSuspendCatching {
+                                networkDataSource.searchDirectoryByGenre(
+                                    query = query,
+                                    genreId = genreId,
+                                    countryCode = "us",
+                                    limit = limit,
+                                    offset = offset,
+                                )
+                            }.getOrDefault(emptyList())
+                        }
+                    }
+                    interleaveDirectoryPodcasts(localDeferred.await(), globalDeferred?.await().orEmpty())
+                }
             }
         }
+
+    private fun interleaveChartPodcasts(
+        localCharts: List<ChartPodcast>,
+        globalCharts: List<ChartPodcast>,
+    ): List<ChartPodcast> {
+        val result = ArrayList<ChartPodcast>(localCharts.size + globalCharts.size)
+        val seenIds = HashSet<String>()
+        val seenTitles = HashSet<String>()
+        val maxLen = maxOf(localCharts.size, globalCharts.size)
+        for (index in 0 until maxLen) {
+            localCharts.getOrNull(index)?.let { chart ->
+                if (seenIds.add(chart.appleId) && seenTitles.add(chart.title.trim().lowercase())) {
+                    result.add(chart)
+                }
+            }
+            globalCharts.getOrNull(index)?.let { chart ->
+                if (seenIds.add(chart.appleId) && seenTitles.add(chart.title.trim().lowercase())) {
+                    result.add(chart)
+                }
+            }
+        }
+        return result
+    }
+
+    private fun interleaveDirectoryPodcasts(
+        localResults: List<DirectoryPodcast>,
+        globalResults: List<DirectoryPodcast>,
+    ): List<DirectoryPodcast> {
+        val result = ArrayList<DirectoryPodcast>(localResults.size + globalResults.size)
+        val seenFeeds = HashSet<String>()
+        val seenTitles = HashSet<String>()
+        val maxLen = maxOf(localResults.size, globalResults.size)
+        for (index in 0 until maxLen) {
+            localResults.getOrNull(index)?.let { show ->
+                if (seenFeeds.add(show.feedUrl) && seenTitles.add(show.title.trim().lowercase())) {
+                    result.add(show)
+                }
+            }
+            globalResults.getOrNull(index)?.let { show ->
+                if (seenFeeds.add(show.feedUrl) && seenTitles.add(show.title.trim().lowercase())) {
+                    result.add(show)
+                }
+            }
+        }
+        return result
+    }
 
     override suspend fun lookupPodcastById(appleId: String): Result<DirectoryPodcast> =
         withContext(ioDispatcher) {

@@ -35,7 +35,7 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material.icons.rounded.SwapVert
+import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -92,7 +92,7 @@ internal fun OpmlImportBanner(onClick: () -> Unit) {
             contentAlignment = Alignment.Center,
         ) {
             Icon(
-                imageVector = Icons.Rounded.SwapVert,
+                imageVector = Icons.Rounded.Download,
                 contentDescription = null,
                 tint = colors.textPrimary,
                 modifier = Modifier.size(22.dp),
@@ -105,7 +105,7 @@ internal fun OpmlImportBanner(onClick: () -> Unit) {
                 color = colors.textPrimary,
             )
             Text(
-                text = "Import from Pocket Casts, Apple Podcasts, or OPML.",
+                text = "Pocket Casts, Apple Podcasts, or OPML",
                 style = TextStyle(fontSize = 13.sp, lineHeight = 17.sp),
                 color = colors.textSecondary,
             )
@@ -195,12 +195,14 @@ internal fun ShowGridCard(
     Column(
         modifier = modifier.clickable(onClick = onClick),
     ) {
+        val borderWidth = if (selected) 2.dp else 0.75.dp
+        val borderColor = if (selected) colors.textPrimary else colors.hairline
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(1f)
                 .clip(artShape)
-                .border(0.75.dp, colors.hairline, artShape),
+                .border(borderWidth, borderColor, artShape),
         ) {
             ArtworkImage(
                 url = artworkUrl,
@@ -250,7 +252,7 @@ private fun ShowSelectionBadge(
                 modifier = Modifier
                     .size(34.dp)
                     .clip(CircleShape)
-                    .background(Color.Black.copy(alpha = 0.54f))
+                    .background(Color.Black.copy(alpha = 0.84f))
                     .border(1.dp, Color.White.copy(alpha = 0.32f), CircleShape),
                 contentAlignment = Alignment.Center,
             ) {
@@ -371,24 +373,24 @@ internal fun OnboardingFloatingTopBar(
     backdrop: Backdrop,
     onBack: () -> Unit,
     onSkip: () -> Unit,
+    showSkip: Boolean = true,
+    title: String? = null,
 ) {
     val colors = LocalBrinkColors.current
     val isDark = LocalIsDarkTheme.current
     val fade = remember(colors.bgCanvas) {
         Brush.verticalGradient(
             0.0f to colors.bgCanvas,
-            0.74f to colors.bgCanvas,
+            0.78f to colors.bgCanvas,
             1.0f to Color.Transparent,
         )
     }
-    Row(
+    Box(
         modifier = Modifier
             .fillMaxWidth()
             .background(fade)
             .statusBarsPadding()
-            .padding(start = 18.dp, end = 18.dp, top = 10.dp, bottom = 20.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
+            .padding(start = 18.dp, end = 18.dp, top = 10.dp, bottom = 24.dp),
     ) {
         LiquidGlassCanvasCircleButton(
             backdrop = backdrop,
@@ -398,16 +400,30 @@ internal fun OnboardingFloatingTopBar(
             onClick = onBack,
             size = 42.dp,
             iconSize = 20.dp,
+            modifier = Modifier.align(Alignment.CenterStart),
         )
-        Text(
-            text = "Skip",
-            style = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.Medium),
-            color = colors.textSecondary,
-            modifier = Modifier
-                .clip(RoundedCornerShape(12.dp))
-                .clickable(onClick = onSkip)
-                .padding(horizontal = 10.dp, vertical = 8.dp),
-        )
+        if (!title.isNullOrBlank()) {
+            Text(
+                text = title,
+                style = TextStyle(fontSize = 16.sp, fontWeight = FontWeight.SemiBold),
+                color = colors.textPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.align(Alignment.Center),
+            )
+        }
+        if (showSkip) {
+            Text(
+                text = "Skip",
+                style = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.Medium),
+                color = colors.textPrimary.copy(alpha = 0.72f),
+                modifier = Modifier
+                    .align(Alignment.CenterEnd)
+                    .clip(RoundedCornerShape(12.dp))
+                    .clickable(onClick = onSkip)
+                    .padding(horizontal = 10.dp, vertical = 8.dp),
+            )
+        }
     }
 }
 
@@ -422,7 +438,8 @@ internal fun OnboardingBottomContinueOverlay(
     val scrim = remember(colors.bgCanvas) {
         Brush.verticalGradient(
             0.0f to Color.Transparent,
-            0.45f to colors.bgCanvas.copy(alpha = 0.88f),
+            0.35f to colors.bgCanvas.copy(alpha = 0.94f),
+            0.72f to colors.bgCanvas,
             1.0f to colors.bgCanvas,
         )
     }
@@ -431,7 +448,7 @@ internal fun OnboardingBottomContinueOverlay(
             .fillMaxWidth()
             .background(scrim)
             .navigationBarsPadding()
-            .padding(start = 24.dp, end = 24.dp, top = 24.dp, bottom = 18.dp),
+            .padding(start = 24.dp, end = 24.dp, top = 30.dp, bottom = 18.dp),
     ) {
         StandaloneContinueButton(
             label = label,
@@ -448,8 +465,8 @@ internal fun StandaloneContinueButton(
     onClick: () -> Unit,
 ) {
     val colors = LocalBrinkColors.current
-    val bg = if (enabled) colors.textPrimary else colors.surfacePill
-    val fg = if (enabled) colors.bgCanvas else colors.textTertiary
+    val bg = if (enabled) colors.textPrimary else colors.surfaceGrouped
+    val fg = if (enabled) colors.bgCanvas else colors.textSecondary
     val shape = RoundedCornerShape(28.dp)
 
     Row(
@@ -458,7 +475,9 @@ internal fun StandaloneContinueButton(
             .height(54.dp)
             .then(if (enabled) Modifier.shadow(10.dp, shape, clip = false) else Modifier)
             .clip(shape)
+            .background(colors.bgCanvas)
             .background(bg)
+            .then(if (!enabled) Modifier.border(0.75.dp, colors.hairline, shape) else Modifier)
             .clickable(enabled = enabled, onClick = onClick),
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically,
@@ -485,20 +504,20 @@ private fun FrostedGlassCheckBadge(
     size: Dp,
     modifier: Modifier = Modifier,
 ) {
+    val colors = LocalBrinkColors.current
     Box(
         modifier = modifier
             .size(size)
             .shadow(elevation = 6.dp, shape = CircleShape, clip = false)
             .clip(CircleShape)
-            .background(Color.Black.copy(alpha = 0.56f))
-            .background(Color.White.copy(alpha = 0.16f))
-            .border(1.dp, Color.White.copy(alpha = 0.42f), CircleShape),
+            .background(colors.textPrimary)
+            .border(1.5.dp, colors.bgCanvas, CircleShape),
         contentAlignment = Alignment.Center,
     ) {
         Icon(
             imageVector = Icons.Rounded.Check,
             contentDescription = "Selected",
-            tint = Color.White,
+            tint = colors.bgCanvas,
             modifier = Modifier.size(size * 0.58f),
         )
     }

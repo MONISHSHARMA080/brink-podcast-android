@@ -47,7 +47,6 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -193,8 +192,7 @@ private fun GlidingShingleStrip(
             .fillMaxWidth()
             .height(84.dp)
             .clipToBounds()
-            .onSizeChanged { stripWidthPx = it.width }
-            .horizontalEdgeFade(colors.bgCanvas, fadeWidth = 28.dp),
+            .onSizeChanged { stripWidthPx = it.width },
         contentAlignment = Alignment.CenterStart,
     ) {
         repeatedShows.forEachIndexed { index, show ->
@@ -455,7 +453,6 @@ private fun DominoFilmstrip(
     pulseProvider: () -> Float,
     modifier: Modifier = Modifier,
 ) {
-    val colors = LocalBrinkColors.current
     val density = LocalDensity.current
     val coverSize = 70.dp
     val step = 77.dp
@@ -479,8 +476,7 @@ private fun DominoFilmstrip(
     Box(
         modifier = modifier
             .clipToBounds()
-            .onSizeChanged { stripWidthPx = it.width }
-            .horizontalEdgeFade(colors.bgCanvas, fadeWidth = 20.dp),
+            .onSizeChanged { stripWidthPx = it.width },
         contentAlignment = Alignment.CenterStart,
     ) {
         repeatedShows.forEachIndexed { index, show ->
@@ -622,32 +618,6 @@ private fun rememberContinuousScrollPx(
     }
 
     return scrollState
-}
-
-private fun Modifier.horizontalEdgeFade(
-    edgeColor: Color,
-    fadeWidth: Dp,
-): Modifier = drawWithContent {
-    drawContent()
-    val fadePx = fadeWidth.toPx().coerceAtMost(size.width / 2f)
-    drawRect(
-        brush = Brush.horizontalGradient(
-            colors = listOf(edgeColor, Color.Transparent),
-            startX = 0f,
-            endX = fadePx,
-        ),
-        topLeft = Offset.Zero,
-        size = Size(fadePx, size.height),
-    )
-    drawRect(
-        brush = Brush.horizontalGradient(
-            colors = listOf(Color.Transparent, edgeColor),
-            startX = size.width - fadePx,
-            endX = size.width,
-        ),
-        topLeft = Offset(size.width - fadePx, 0f),
-        size = Size(fadePx, size.height),
-    )
 }
 
 private fun buildLoopingShowList(shows: List<OnboardingShow>): List<OnboardingShow> {
