@@ -127,40 +127,38 @@ class PodcastNetworkDataSource(
     }
 
     private fun parseGenreChartEntry(index: Int, entry: JsonObject): ChartPodcast? {
-        val id = entry["id"]?.jsonObject
-            ?.get("attributes")?.jsonObject
-            ?.get("im:id")?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
-        val title = entry["im:name"]?.jsonObject
-            ?.get("label")?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
+        val id = entry.rssAttribute("id", "im:id")
+        val title = entry.rssLabel("im:name")
         if (id.isBlank() || title.isBlank()) return null
-        val author = entry["im:artist"]?.jsonObject
-            ?.get("label")?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
-        val category = entry["category"]?.jsonObject
-            ?.get("attributes")?.jsonObject
-            ?.get("label")?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
         val rawArtwork = extractLargestRssArtwork(entry["im:image"])
-        val upgradedArtwork = rawArtwork.replace(ARTWORK_SIZE_REGEX, "/300x300bb.jpg")
-        val contentType = entry["im:contentType"]?.jsonObject
-            ?.get("attributes")?.jsonObject
-            ?.get("label")?.jsonPrimitive?.contentOrNull.orEmpty()
+        val contentType = entry.rssAttribute("im:contentType", "label")
         return ChartPodcast(
             rank = index + 1,
             appleId = id,
             title = title,
-            author = author,
-            artworkUrl = upgradedArtwork,
-            category = category,
+            author = entry.rssLabel("im:artist"),
+            artworkUrl = rawArtwork.replace(ARTWORK_SIZE_REGEX, "/300x300bb.jpg"),
+            category = entry.rssAttribute("category", "label"),
             isExplicit = contentType.contains("expl", ignoreCase = true),
         )
     }
 
     private fun extractLargestRssArtwork(imageElement: JsonElement?): String =
         when (imageElement) {
-            is JsonArray -> imageElement.lastOrNull()?.jsonObject
-                ?.get("label")?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
-            is JsonObject -> imageElement["label"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
+            is JsonArray -> imageElement.lastOrNull().asStringLabel()
+            is JsonObject -> imageElement.asStringLabel()
             else -> ""
         }
+
+    private fun JsonElement?.asStringLabel(): String =
+        (this as? JsonObject)?.get("label")?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
+
+    private fun JsonObject.rssLabel(key: String): String = this[key].asStringLabel()
+
+    private fun JsonObject.rssAttribute(key: String, attribute: String): String {
+        val attrs = (this[key] as? JsonObject)?.get("attributes") as? JsonObject ?: return ""
+        return attrs[attribute]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
+    }
 
     suspend fun fetchTopPodcasts(countryCode: String, limit: Int = 25): List<ChartPodcast> {
         val code = resolveDeviceCountryCode(countryCode)
