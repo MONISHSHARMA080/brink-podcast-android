@@ -25,7 +25,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
-import com.brink.podcast.ui.designsystem.components.BrinkIosSwitch
 import com.brink.podcast.ui.designsystem.components.formatDuration
 import com.brink.podcast.ui.designsystem.liquid.LiquidGlassSurface
 import com.brink.podcast.ui.designsystem.liquid.LiquidGlassTokens
@@ -35,67 +34,8 @@ import com.brink.podcast.ui.designsystem.theme.LocalLiquidGlassLevel
 import com.brink.podcast.ui.designsystem.theme.tabularTextStyle
 import com.kyant.backdrop.Backdrop
 import java.util.Locale
-import kotlin.math.abs
 
-private val SpeedPresets = listOf(0.75f, 1.0f, 1.25f, 1.5f, 1.75f, 2.0f)
 private val SleepTimerPresets = listOf<Int?>(null, 15, 30, 45, 60)
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-internal fun SpeedAndEffectsPopover(
-    backdrop: Backdrop,
-    speed: Float,
-    trimSilence: Boolean,
-    voiceBoost: Boolean,
-    onSelectSpeed: (Float) -> Unit,
-    onToggleTrimSilence: () -> Unit,
-    onToggleVoiceBoost: () -> Unit,
-    onClose: () -> Unit,
-) {
-    val colors = LocalBrinkColors.current
-    val unselectedPillColor = rememberPopoverPillColor()
-
-    NowPlayingPopoverContainer(
-        backdrop = backdrop,
-        title = "Speed & Audio Effects",
-        onClose = onClose,
-    ) {
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            SpeedPresets.forEach { preset ->
-                val selected = abs(speed - preset) < 0.05f
-                Surface(
-                    shape = CircleShape,
-                    color = if (selected) colors.textPrimary else unselectedPillColor,
-                    modifier = Modifier
-                        .clip(CircleShape)
-                        .clickable { onSelectSpeed(preset) },
-                ) {
-                    Text(
-                        text = formatSpeedLabel(preset),
-                        style = tabularTextStyle(MaterialTheme.typography.labelMedium),
-                        color = if (selected) colors.bgCanvas else colors.textPrimary,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
-                    )
-                }
-            }
-        }
-
-        PopoverSwitchRow(
-            label = "Trim Silence",
-            checked = trimSilence,
-            onToggle = onToggleTrimSilence,
-        )
-
-        PopoverSwitchRow(
-            label = "Voice Boost",
-            checked = voiceBoost,
-            onToggle = onToggleVoiceBoost,
-        )
-    }
-}
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -199,30 +139,6 @@ private fun NowPlayingPopoverContainer(
             }
             content()
         }
-    }
-}
-
-@Composable
-private fun PopoverSwitchRow(
-    label: String,
-    checked: Boolean,
-    onToggle: () -> Unit,
-) {
-    val colors = LocalBrinkColors.current
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.bodyMedium,
-            color = colors.textPrimary,
-        )
-        BrinkIosSwitch(
-            checked = checked,
-            onCheckedChange = { onToggle() },
-        )
     }
 }
 

@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.ui.unit.dp
 import com.brink.podcast.model.Bookmark
 import com.brink.podcast.model.Episode
 import com.brink.podcast.model.QueueEntry
@@ -104,6 +105,46 @@ internal fun UpNextModalView(
             onRemoveEpisode = onRemoveEpisode,
             onClearUpNext = onClearUpNext,
             bottomInsetPadding = navBarBottom,
+        )
+    }
+}
+
+@Composable
+internal fun PlaybackEffectsModalView(
+    backdrop: Backdrop,
+    palette: ArtworkCanvasPalette,
+    speed: Float,
+    trimSilence: Boolean,
+    voiceBoost: Boolean,
+    onSelectSpeed: (Float) -> Unit,
+    onToggleTrimSilence: () -> Unit,
+    onToggleVoiceBoost: () -> Unit,
+    onClose: () -> Unit,
+    visible: Boolean = true,
+) {
+    LiquidGlassModalSheet(
+        backdrop = backdrop,
+        tintColor = palette.topColor,
+        isLightArtwork = palette.isLightCanvas,
+        title = "Playback Effects",
+        onDismiss = onClose,
+        visible = visible,
+        floatingInset = true,
+        contentHorizontalPadding = 18.dp,
+        headerTrailing = {
+            LiquidSheetCloseButton(
+                contentDescription = "Close playback effects",
+                onClick = onClose,
+            )
+        },
+    ) {
+        PlaybackEffectsStage(
+            speed = speed,
+            trimSilence = trimSilence,
+            voiceBoost = voiceBoost,
+            onSelectSpeed = onSelectSpeed,
+            onToggleTrimSilence = onToggleTrimSilence,
+            onToggleVoiceBoost = onToggleVoiceBoost,
         )
     }
 }

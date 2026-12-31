@@ -27,10 +27,12 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -85,6 +87,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
 private val ModalSheetShape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp)
+private val FloatingModalSheetShape = RoundedCornerShape(34.dp)
 
 val LiquidSheetEnter: EnterTransition = slideInVertically(
     animationSpec = spring(dampingRatio = 0.84f, stiffness = 360f),
@@ -236,6 +239,7 @@ fun LiquidGlassModalSheet(
     topPadding: Dp = 18.dp,
     contentHorizontalPadding: Dp = 16.dp,
     heightFraction: Float? = null,
+    floatingInset: Boolean = false,
     headerTrailing: @Composable () -> Unit = {},
     content: @Composable ColumnScope.() -> Unit,
 ) {
@@ -292,15 +296,31 @@ fun LiquidGlassModalSheet(
     val nestedScrollConnection = remember(dragState) {
         createModalSheetNestedScrollConnection(dragState)
     }
-    val sheetBoundsModifier = if (heightFraction != null) {
-        Modifier
-            .fillMaxWidth()
-            .fillMaxHeight(heightFraction.coerceIn(0.1f, 1f))
+    val sheetShape = if (floatingInset) FloatingModalSheetShape else ModalSheetShape
+    val sheetBoundsModifier = when {
+        floatingInset -> {
+            Modifier
+                .fillMaxWidth()
+                .wrapContentHeight()
+                .navigationBarsPadding()
+                .padding(horizontal = 12.dp, vertical = 12.dp)
+        }
+        heightFraction != null -> {
+            Modifier
+                .fillMaxWidth()
+                .fillMaxHeight(heightFraction.coerceIn(0.1f, 1f))
+        }
+        else -> {
+            Modifier
+                .fillMaxSize()
+                .statusBarsPadding()
+                .padding(top = topPadding)
+        }
+    }
+    val surfaceSizeModifier = if (floatingInset) {
+        Modifier.fillMaxWidth().wrapContentHeight()
     } else {
-        Modifier
-            .fillMaxSize()
-            .statusBarsPadding()
-            .padding(top = topPadding)
+        Modifier.fillMaxSize()
     }
 
     Box(
@@ -313,17 +333,16 @@ fun LiquidGlassModalSheet(
         ) {
             LiquidGlassSurface(
                 backdrop = backdrop,
-                shape = ModalSheetShape,
+                shape = sheetShape,
                 tintOverride = sheetTint,
                 contentColor = colors.textPrimary,
-                includeShadow = false,
+                includeShadow = floatingInset,
                 blurRadiusOverride = blurRadius,
-                modifier = Modifier.fillMaxSize(),
+                modifier = surfaceSizeModifier,
             ) {
                 Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .clip(ModalSheetShape)
+                    modifier = surfaceSizeModifier
+                        .clip(sheetShape)
                         .background(topSheenBrush)
                         .pointerInput(Unit) { detectTapGestures {} },
                     horizontalAlignment = Alignment.CenterHorizontally,
@@ -338,7 +357,7 @@ fun LiquidGlassModalSheet(
 
                     Column(
                         modifier = Modifier
-                            .weight(1f)
+                            .then(if (floatingInset) Modifier.wrapContentHeight() else Modifier.weight(1f))
                             .fillMaxWidth()
                             .nestedScroll(nestedScrollConnection)
                             .padding(horizontal = contentHorizontalPadding),

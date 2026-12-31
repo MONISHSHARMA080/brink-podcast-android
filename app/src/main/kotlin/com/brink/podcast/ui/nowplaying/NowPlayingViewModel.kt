@@ -40,6 +40,7 @@ enum class NowPlayingStageMode {
     Artwork,
     Chapters,
     UpNext,
+    PlaybackEffects,
 }
 
 data class NowPlayingUiState(
