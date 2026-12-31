@@ -21,6 +21,31 @@ data class OnboardingTopic(
     val subtitle: String,
     val genreKeywords: List<String>,
     val shows: List<OnboardingShow>,
+) {
+    val appleGenreId: Int
+        get() = AppleGenreIdsByTopicId[id] ?: 0
+}
+
+private val AppleGenreIdsByTopicId: Map<String, Int> = mapOf(
+    "tech" to 1318,
+    "business" to 1321,
+    "news" to 1489,
+    "culture" to 1301,
+    "design" to 1402,
+    "science" to 1533,
+    "comedy" to 1303,
+    "sports" to 1545,
+    "history" to 1487,
+    "health" to 1512,
+    "truecrime" to 1488,
+    "society" to 1324,
+    "tvfilm" to 1309,
+    "music" to 1310,
+    "education" to 1304,
+    "fiction" to 1483,
+    "leisure" to 1502,
+    "spirituality" to 1314,
+    "kidsfamily" to 1305,
 )
 
 object OnboardingCatalog {
@@ -65,11 +90,7 @@ object OnboardingCatalog {
     }
 
     internal fun toOnboardingArtworkUrl(url: String): String =
-        url.trim()
-            .replace("/600x600bb.jpg", "/300x300bb.jpg")
-            .replace("/600x600bb.png", "/300x300bb.jpg")
-            .replace("/100x100bb.jpg", "/300x300bb.jpg")
-            .replace("/100x100bb.png", "/300x300bb.jpg")
+        url.trim().replace(OnboardingArtworkSizeRegex, "/300x300bb.jpg")
 
     private fun interleaveCharts(
         localCharts: List<ChartPodcast>,
@@ -95,6 +116,8 @@ object OnboardingCatalog {
         return keywords.any { keyword -> normalized.contains(keyword) }
     }
 }
+
+private val OnboardingArtworkSizeRegex = Regex("""/\d+x\d+bb\.(png|jpg)""", RegexOption.IGNORE_CASE)
 
 private val OpmlXmlUrlRegex = Regex("""xmlUrl\s*=\s*["']([^"']+)["']""", RegexOption.IGNORE_CASE)
 

@@ -31,6 +31,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
@@ -118,7 +119,9 @@ fun OnboardingFlowScreen(
                     onSkip = viewModel::onSkipAll,
                     onImportOpml = { opmlLauncher.launch(arrayOf("*/*")) },
                     onSearchQueryChanged = viewModel::onSearchQueryChanged,
+                    onSelectPickTopicFilter = viewModel::onSelectPickTopicFilter,
                     onOpenSeeAll = viewModel::onOpenSeeAll,
+                    onLoadMoreShows = viewModel::onLoadMoreShows,
                     onToggleShow = viewModel::onToggleShow,
                     onToggleDirectoryPodcast = viewModel::onToggleDirectoryPodcast,
                     onContinue = viewModel::onFinishWithSelectedShows,
@@ -289,44 +292,25 @@ private fun OnboardingPickShowsStep(
     onSkip: () -> Unit,
     onImportOpml: () -> Unit,
     onSearchQueryChanged: (String) -> Unit,
+    onSelectPickTopicFilter: (String?) -> Unit,
     onOpenSeeAll: (String) -> Unit,
+    onLoadMoreShows: (String?) -> Unit,
     onToggleShow: (OnboardingShow) -> Unit,
     onToggleDirectoryPodcast: (DirectoryPodcast) -> Unit,
     onContinue: () -> Unit,
 ) {
-    val expandedTopic = remember(uiState.topics, uiState.expandedTopicId) {
-        uiState.topics.firstOrNull { it.id == uiState.expandedTopicId }
-    }
-    val orderedTopics = remember(uiState.topics, uiState.selectedTopicIds) {
-        if (uiState.selectedTopicIds.isEmpty()) {
-            uiState.topics
-        } else {
-            val chosen = uiState.topics.filter { it.id in uiState.selectedTopicIds }
-            val rest = uiState.topics.filterNot { it.id in uiState.selectedTopicIds }
-            chosen + rest
-        }
-    }
-
     Box(modifier = Modifier.fillMaxSize()) {
-        if (expandedTopic != null) {
-            PickShowsSeeAllList(
-                backdrop = backdrop,
-                topic = expandedTopic,
-                selectedShowKeys = uiState.selectedShowKeys,
-                onToggleShow = onToggleShow,
-            )
-        } else {
-            PickShowsCatalogList(
-                backdrop = backdrop,
-                uiState = uiState,
-                orderedTopics = orderedTopics,
-                onImportOpml = onImportOpml,
-                onSearchQueryChanged = onSearchQueryChanged,
-                onOpenSeeAll = onOpenSeeAll,
-                onToggleShow = onToggleShow,
-                onToggleDirectoryPodcast = onToggleDirectoryPodcast,
-            )
-        }
+        PickShowsStepContent(
+            backdrop = backdrop,
+            uiState = uiState,
+            onImportOpml = onImportOpml,
+            onSearchQueryChanged = onSearchQueryChanged,
+            onSelectPickTopicFilter = onSelectPickTopicFilter,
+            onOpenSeeAll = onOpenSeeAll,
+            onLoadMoreShows = onLoadMoreShows,
+            onToggleShow = onToggleShow,
+            onToggleDirectoryPodcast = onToggleDirectoryPodcast,
+        )
 
         OnboardingFloatingTopBar(
             backdrop = backdrop,
@@ -345,13 +329,93 @@ private fun OnboardingPickShowsStep(
 }
 
 @Composable
+private fun PickShowsStepContent(
+    backdrop: LayerBackdrop,
+    uiState: OnboardingUiState,
+    onImportOpml: () -> Unit,
+    onSearchQueryChanged: (String) -> Unit,
+    onSelectPickTopicFilter: (String?) -> Unit,
+    onOpenSeeAll: (String) -> Unit,
+    onLoadMoreShows: (String?) -> Unit,
+    onToggleShow: (OnboardingShow) -> Unit,
+    onToggleDirectoryPodcast: (DirectoryPodcast) -> Unit,
+) {
+    val expandedTopic = remember(uiState.topics, uiState.expandedTopicId) {
+        uiState.topics.firstOrNull { it.id == uiState.expandedTopicId }
+    }
+    val selectedTopics = remember(uiState.topics, uiState.selectedTopicIds) {
+        uiState.topics.filter { it.id in uiState.selectedTopicIds }
+    }
+    when {
+        expandedTopic != null -> {
+            val single = buildSingleGenreDisplayState(expandedTopic, uiState.genreShowFeeds)
+            PickShowsSeeAllList(
+                backdrop = backdrop,
+                topic = expandedTopic,
+                shows = single.shows,
+                isLoadingMore = single.isLoading,
+                hasMore = single.hasMore,
+                selectedShowKeys = uiState.selectedShowKeys,
+                onLoadMore = { onLoadMoreShows(expandedTopic.id) },
+                onToggleShow = onToggleShow,
+            )
+        }
+
+        selectedTopics.isNotEmpty() -> {
+            PickShowsInfiniteFeed(
+                backdrop = backdrop,
+                uiState = uiState,
+                selectedTopics = selectedTopics,
+                onImportOpml = onImportOpml,
+                onSearchQueryChanged = onSearchQueryChanged,
+                onSelectPickTopicFilter = onSelectPickTopicFilter,
+                onLoadMoreShows = onLoadMoreShows,
+                onToggleShow = onToggleShow,
+                onToggleDirectoryPodcast = onToggleDirectoryPodcast,
+            )
+        }
+
+        else -> {
+            PickShowsCatalogList(
+                backdrop = backdrop,
+                uiState = uiState,
+                orderedTopics = uiState.topics,
+                onImportOpml = onImportOpml,
+                onSearchQueryChanged = onSearchQueryChanged,
+                onOpenSeeAll = onOpenSeeAll,
+                onToggleShow = onToggleShow,
+                onToggleDirectoryPodcast = onToggleDirectoryPodcast,
+            )
+        }
+    }
+}
+
+@Composable
 private fun PickShowsSeeAllList(
     backdrop: LayerBackdrop,
     topic: OnboardingTopic,
+    shows: List<OnboardingShow>,
+    isLoadingMore: Boolean,
+    hasMore: Boolean,
     selectedShowKeys: Set<String>,
+    onLoadMore: () -> Unit,
     onToggleShow: (OnboardingShow) -> Unit,
 ) {
+    val listState = rememberLazyListState()
+
+    PickShowsInfiniteScrollTrigger(
+        listState = listState,
+        key = topic.id,
+        enabled = true,
+        hasMore = hasMore,
+        isLoading = isLoadingMore,
+        onLoadMore = onLoadMore,
+    )
+
+    val rows = remember(shows) { shows.chunked(2) }
+
     LazyColumn(
+        state = listState,
         modifier = Modifier
             .fillMaxSize()
             .layerBackdrop(backdrop),
@@ -361,15 +425,20 @@ private fun PickShowsSeeAllList(
         item(key = "see_all_header") {
             PickShowsSeeAllHeader(topicTitle = topic.title)
         }
-        items(
-            items = topic.shows.chunked(2),
-            key = { row -> "grid_${row.joinToString { it.selectionKey }}" },
-        ) { row ->
+        itemsIndexed(
+            items = rows,
+            key = { rowIndex, row -> "grid_${topic.id}_${rowIndex}_${row.first().selectionKey}" },
+        ) { _, row ->
             PickShowsSeeAllRow(
                 row = row,
                 selectedShowKeys = selectedShowKeys,
                 onToggleShow = onToggleShow,
             )
+        }
+        if (isLoadingMore) {
+            item(key = "see_all_loading_more") {
+                PickShowsLoadingFooter()
+            }
         }
     }
 }
@@ -398,7 +467,7 @@ private fun PickShowsSeeAllHeader(topicTitle: String) {
 }
 
 @Composable
-private fun PickShowsSeeAllRow(
+internal fun PickShowsSeeAllRow(
     row: List<OnboardingShow>,
     selectedShowKeys: Set<String>,
     onToggleShow: (OnboardingShow) -> Unit,
@@ -475,7 +544,7 @@ private fun PickShowsCatalogList(
 }
 
 @Composable
-private fun PickShowsHeader(
+internal fun PickShowsHeader(
     searchQuery: String,
     statusMessage: String?,
     onImportOpml: () -> Unit,
@@ -518,7 +587,7 @@ private fun PickShowsHeader(
 }
 
 @Composable
-private fun PickShowsSearchSection(
+internal fun PickShowsSearchSection(
     isSearching: Boolean,
     results: List<DirectoryPodcast>,
     selectedShowKeys: Set<String>,

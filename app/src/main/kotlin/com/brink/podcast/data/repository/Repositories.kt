@@ -37,6 +37,17 @@ interface PodcastRepository {
     suspend fun searchDirectory(query: String): Result<List<DirectoryPodcast>>
     suspend fun fetchTopPodcasts(countryCode: String, limit: Int = 25): Result<List<ChartPodcast>> =
         Result.success(emptyList())
+    suspend fun fetchTopPodcastsByGenre(
+        countryCode: String,
+        genreId: Int,
+        limit: Int = 200,
+    ): Result<List<ChartPodcast>> = Result.success(emptyList())
+    suspend fun searchDirectoryByGenre(
+        query: String,
+        genreId: Int,
+        limit: Int = 50,
+        offset: Int = 0,
+    ): Result<List<DirectoryPodcast>> = Result.success(emptyList())
     suspend fun lookupPodcastById(appleId: String): Result<DirectoryPodcast> =
         Result.failure(UnsupportedOperationException("Podcast lookup unavailable"))
 }

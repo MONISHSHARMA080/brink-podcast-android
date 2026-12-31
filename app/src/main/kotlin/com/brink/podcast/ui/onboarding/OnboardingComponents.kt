@@ -208,6 +208,7 @@ internal fun ShowGridCard(
                 podcastTitle = title,
                 contentDescription = title,
                 modifier = Modifier.fillMaxSize(),
+                extractPalette = false,
             )
             ShowSelectionBadge(
                 selected = selected,
