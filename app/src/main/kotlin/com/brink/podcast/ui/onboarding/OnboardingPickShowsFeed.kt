@@ -1,7 +1,5 @@
 package com.brink.podcast.ui.onboarding
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -16,7 +14,10 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -28,120 +29,82 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.brink.podcast.ui.designsystem.theme.LocalBrinkColors
 import kotlinx.coroutines.flow.distinctUntilChanged
 
 @Composable
-internal fun MoreLikeThisCarousel(
-    section: MoreLikeThisSection,
-    selectedShowKeys: Set<String>,
-    onToggleShow: (OnboardingShow) -> Unit,
-) {
-    val colors = LocalBrinkColors.current
-    val shape = RoundedCornerShape(20.dp)
-
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 12.dp)
-            .clip(shape)
-            .background(colors.surfaceGrouped)
-            .border(0.75.dp, colors.hairline, shape)
-            .padding(vertical = 14.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 14.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(2.dp),
-            ) {
-                Text(
-                    text = "More like ${section.anchorShow.title}",
-                    style = TextStyle(
-                        fontSize = 17.sp,
-                        lineHeight = 22.sp,
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = (-0.2).sp,
-                    ),
-                    color = colors.textPrimary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    text = "Similar shows you might enjoy",
-                    style = TextStyle(fontSize = 13.sp, lineHeight = 17.sp),
-                    color = colors.textSecondary,
-                    maxLines = 1,
-                )
-            }
-            if (section.isLoading) {
-                CircularProgressIndicator(
-                    modifier = Modifier
-                        .padding(start = 10.dp)
-                        .size(16.dp),
-                    strokeWidth = 2.dp,
-                    color = colors.textSecondary,
-                )
-            }
-        }
-        if (section.shows.isNotEmpty()) {
-            LazyRow(
-                contentPadding = PaddingValues(horizontal = 14.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                items(
-                    items = section.shows,
-                    key = { "more_${section.anchorShow.selectionKey}_${it.selectionKey}" },
-                ) { show ->
-                    ShowGridCard(
-                        title = show.title,
-                        author = show.author,
-                        artworkUrl = show.artworkUrl,
-                        seedId = show.id,
-                        selected = show.selectionKey in selectedShowKeys,
-                        onClick = { onToggleShow(show) },
-                        modifier = Modifier.width(136.dp),
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
 internal fun ExpandGenreButton(
     onClick: () -> Unit,
 ) {
     val colors = LocalBrinkColors.current
-    val shape = RoundedCornerShape(100.dp)
 
-    Box(
+    Row(
         modifier = Modifier
-            .clip(shape)
-            .background(colors.surfaceGrouped)
-            .border(0.75.dp, colors.hairline, shape)
+            .clip(RoundedCornerShape(8.dp))
             .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 6.dp),
-        contentAlignment = Alignment.Center,
+            .padding(horizontal = 4.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         Text(
             text = "Expand",
             style = TextStyle(
-                fontSize = 13.sp,
+                fontSize = 14.sp,
                 fontWeight = FontWeight.SemiBold,
             ),
-            color = colors.textPrimary,
+            color = colors.textPrimary.copy(alpha = 0.85f),
             maxLines = 1,
         )
+        Icon(
+            imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
+            contentDescription = "Expand genre",
+            tint = colors.textPrimary.copy(alpha = 0.85f),
+            modifier = Modifier.size(15.dp),
+        )
+    }
+}
+
+@Composable
+internal fun ExpandedGenreRibbonSection(
+    topicId: String,
+    shows: List<OnboardingShow>,
+    selectedShowKeys: Set<String>,
+    onToggleShow: (OnboardingShow) -> Unit,
+) {
+    val colors = LocalBrinkColors.current
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text(
+            text = "Featured",
+            style = TextStyle(
+                fontSize = 17.sp,
+                lineHeight = 22.sp,
+                fontWeight = FontWeight.SemiBold,
+                letterSpacing = (-0.2).sp,
+            ),
+            color = colors.textPrimary,
+            modifier = Modifier.padding(horizontal = 20.dp),
+        )
+        LazyRow(
+            contentPadding = PaddingValues(horizontal = 20.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            items(
+                items = shows,
+                key = { "featured_${topicId}_${it.selectionKey}" },
+            ) { show ->
+                ShowGridCard(
+                    title = show.title,
+                    author = show.author,
+                    artworkUrl = show.artworkUrl,
+                    seedId = show.id,
+                    selected = show.selectionKey in selectedShowKeys,
+                    onClick = { onToggleShow(show) },
+                    modifier = Modifier.width(136.dp),
+                )
+            }
+        }
     }
 }
 

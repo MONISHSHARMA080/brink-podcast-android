@@ -68,13 +68,6 @@ internal data class GenreFeedDisplayState(
     val hasMore: Boolean,
 )
 
-data class MoreLikeThisSection(
-    val anchorShow: OnboardingShow,
-    val anchorTopicId: String,
-    val shows: List<OnboardingShow> = emptyList(),
-    val isLoading: Boolean = false,
-)
-
 data class OnboardingUiState(
     val step: OnboardingStep = OnboardingStep.Welcome,
     val topics: List<OnboardingTopic> = OnboardingCatalog.baseTopics,
@@ -83,8 +76,8 @@ data class OnboardingUiState(
     val activePickTopicId: String? = null,
     val expandedTopicId: String? = null,
     val genreShowFeeds: Map<String, GenreShowFeedState> = emptyMap(),
+    val enrichedTopicNotes: Map<String, String> = emptyMap(),
     val combinedVisibleCount: Int = DEFAULT_GENRE_PAGE_SIZE,
-    val moreLikeThis: MoreLikeThisSection? = null,
     val selectedShows: List<OnboardingShow> = emptyList(),
     val searchQuery: String = "",
     val searchResults: List<DirectoryPodcast> = emptyList(),
@@ -480,60 +473,41 @@ class OnboardingViewModel(
                 added = true
                 state.selectedShows + show
             }
-            val updatedMoreLikeThis = if (!added && state.moreLikeThis?.anchorShow?.selectionKey == key) {
-                null
-            } else {
-                state.moreLikeThis
-            }
             state.copy(
                 selectedShows = updated,
-                moreLikeThis = updatedMoreLikeThis,
                 statusMessage = null,
             )
         }
         if (added) {
-            loadMoreLikeShow(show)
+            enrichGenreWithSimilarShows(show)
         }
     }
 
-    private fun loadMoreLikeShow(anchorShow: OnboardingShow) {
+    private fun enrichGenreWithSimilarShows(anchorShow: OnboardingShow) {
         val state = _uiState.value
-        val topic = resolveTopicForShow(anchorShow, state.topics)
-        val anchorTopicId = topic?.id ?: anchorShow.topicId
-        val localCandidates = buildLocalSimilarShows(
-            anchorShow = anchorShow,
-            topic = topic,
-            state = state,
-        )
-        _uiState.update {
-            it.copy(
-                moreLikeThis = MoreLikeThisSection(
-                    anchorShow = anchorShow,
-                    anchorTopicId = anchorTopicId,
-                    shows = localCandidates.take(MORE_LIKE_THIS_LIMIT),
-                    isLoading = true,
-                ),
-            )
-        }
+        val topic = resolveTopicForShow(anchorShow, state.topics) ?: return
         moreLikeThisJob?.cancel()
         moreLikeThisJob = viewModelScope.launch {
             val remoteShows = fetchRemoteSimilarShows(anchorShow, topic)
-            val combined = mergeUniqueShows(remoteShows, localCandidates)
-                .filterNot { it.selectionKey == anchorShow.selectionKey }
-                .take(MORE_LIKE_THIS_LIMIT)
-            _uiState.update { current ->
-                if (current.moreLikeThis?.anchorShow?.selectionKey != anchorShow.selectionKey) {
-                    current
-                } else {
+            if (remoteShows.isEmpty()) return@launch
+            var addedAny = false
+            updateGenreFeed(topic.id) { current ->
+                val base = current.allLoadedShows.ifEmpty { topic.shows }
+                val merged = insertSimilarAfterAnchor(base, anchorShow, remoteShows)
+                addedAny = merged.size > base.size
+                current.copy(
+                    allLoadedShows = merged,
+                    visibleCount = maxOf(current.visibleCount, DEFAULT_GENRE_PAGE_SIZE),
+                )
+            }
+            if (addedAny) {
+                _uiState.update { current ->
                     current.copy(
-                        moreLikeThis = current.moreLikeThis.copy(
-                            shows = combined,
-                            isLoading = false,
-                        ),
+                        enrichedTopicNotes = current.enrichedTopicNotes + (topic.id to "More like ${anchorShow.title}"),
                     )
                 }
             }
-            prewarmShowUrls(combined)
+            prewarmShowUrls(remoteShows.take(MORE_LIKE_THIS_LIMIT))
         }
     }
 
@@ -701,26 +675,15 @@ private fun mergeGenreShows(
     charts: List<ChartPodcast>,
 ): List<OnboardingShow> {
     val chartShows = charts.map { it.toOnboardingShow(topicId) }
+    if (chartShows.isEmpty()) return curatedShows
     val chartArtByTitle = chartShows
         .filter { it.artworkUrl.isNotBlank() }
-        .associateBy({ it.title.trim().lowercase() }, { it.artworkUrl })
+        .associateBy({ normalizeShowTitleKey(it.title) }, { it.artworkUrl })
     val refreshedCurated = curatedShows.map { show ->
-        val freshArt = chartArtByTitle[show.title.trim().lowercase()]
+        val freshArt = chartArtByTitle[normalizeShowTitleKey(show.title)]
         if (!freshArt.isNullOrBlank()) show.copy(artworkUrl = freshArt) else show
     }
-    val interleavedHead = buildList {
-        val headLen = maxOf(refreshedCurated.size, chartShows.size.coerceAtMost(refreshedCurated.size))
-        for (index in 0 until headLen) {
-            chartShows.getOrNull(index)?.let(::add)
-            refreshedCurated.getOrNull(index)?.let(::add)
-        }
-    }
-    val remainingCharts = if (chartShows.size > refreshedCurated.size) {
-        chartShows.drop(refreshedCurated.size)
-    } else {
-        emptyList()
-    }
-    return mergeUniqueShows(interleavedHead, remainingCharts)
+    return mergeUniqueShows(chartShows, refreshedCurated)
 }
 
 private fun ChartPodcast.toOnboardingShow(topicId: String): OnboardingShow =
@@ -742,12 +705,26 @@ private fun mergeUniqueShows(
     val seenTitles = HashSet<String>()
     (primary + secondary).forEach { show ->
         val key = show.selectionKey
-        val normalizedTitle = show.title.trim().lowercase()
+        val normalizedTitle = normalizeShowTitleKey(show.title)
         if (seenKeys.add(key) && seenTitles.add(normalizedTitle)) {
             result.add(show)
         }
     }
     return result
+}
+
+private fun normalizeShowTitleKey(rawTitle: String): String {
+    val lower = rawTitle.trim().lowercase()
+    val stripped = lower
+        .substringBefore(" from ")
+        .substringBefore(" with ")
+        .substringBefore(" by ")
+        .substringBefore(": ")
+        .removePrefix("the ")
+        .removeSuffix(" podcast")
+        .trim()
+    val alphaNum = stripped.filter { it.isLetterOrDigit() }
+    return alphaNum.ifEmpty { lower }
 }
 
 private fun resolveTopicForShow(
@@ -760,27 +737,16 @@ private fun resolveTopicForShow(
             normalized.isNotEmpty() && topic.genreKeywords.any { normalized.contains(it) }
         }
 
-private fun buildLocalSimilarShows(
+private fun insertSimilarAfterAnchor(
+    existing: List<OnboardingShow>,
     anchorShow: OnboardingShow,
-    topic: OnboardingTopic?,
-    state: OnboardingUiState,
+    similar: List<OnboardingShow>,
 ): List<OnboardingShow> {
-    val pool = if (topic != null) {
-        state.genreShowFeeds[topic.id]?.allLoadedShows?.ifEmpty { topic.shows } ?: topic.shows
-    } else {
-        state.topics.flatMap { it.shows }
-    }
-    val excludedKeys = state.selectedShowKeys + anchorShow.selectionKey
-    val authorLower = anchorShow.author.trim().lowercase()
-    val sameAuthor = pool.filter { candidate ->
-        candidate.selectionKey !in excludedKeys &&
-            authorLower.isNotEmpty() &&
-            candidate.author.trim().lowercase() == authorLower
-    }
-    val others = pool.filter { candidate ->
-        candidate.selectionKey !in excludedKeys && candidate !in sameAuthor
-    }
-    return mergeUniqueShows(sameAuthor, others)
+    val anchorIdx = existing.indexOfFirst { it.selectionKey == anchorShow.selectionKey }
+    val insertAt = if (anchorIdx >= 0) (anchorIdx + 1).coerceAtMost(existing.size) else existing.size
+    val head = existing.subList(0, insertAt)
+    val tail = existing.subList(insertAt, existing.size)
+    return mergeUniqueShows(head, similar + tail)
 }
 
 private fun buildSimilarSearchQuery(

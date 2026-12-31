@@ -309,17 +309,27 @@ private fun OnboardingPickShowsStep(
             onToggleDirectoryPodcast = onToggleDirectoryPodcast,
         )
 
+        val expandedTopic = uiState.topics.firstOrNull { it.id == uiState.expandedTopicId }
+        val isExpanded = expandedTopic != null
         OnboardingFloatingTopBar(
             backdrop = backdrop,
             onBack = onBack,
             onSkip = onSkip,
+            showSkip = !isExpanded,
+            title = expandedTopic?.title,
         )
 
         val count = uiState.selectedShows.size
+        val ctaLabel = when {
+            isExpanded && count > 0 -> "Done ($count)"
+            isExpanded -> "Done"
+            count == 0 -> "Pick at least 1 show"
+            else -> "Continue ($count)"
+        }
         OnboardingBottomContinueOverlay(
-            label = if (count == 0) "Pick at least 1 show" else "Continue ($count)",
-            enabled = count > 0,
-            onClick = onContinue,
+            label = ctaLabel,
+            enabled = isExpanded || count > 0,
+            onClick = if (isExpanded) onBack else onContinue,
             modifier = Modifier.align(Alignment.BottomCenter),
         )
     }
@@ -349,7 +359,6 @@ private fun PickShowsStepContent(
             backdrop = backdrop,
             topic = expandedTopic,
             shows = single.shows,
-            moreLikeThis = uiState.moreLikeThis?.takeIf { it.anchorTopicId == expandedTopic.id },
             isLoadingMore = single.isLoading,
             hasMore = single.hasMore,
             selectedShowKeys = uiState.selectedShowKeys,
@@ -375,7 +384,6 @@ private fun PickShowsSeeAllList(
     backdrop: LayerBackdrop,
     topic: OnboardingTopic,
     shows: List<OnboardingShow>,
-    moreLikeThis: MoreLikeThisSection?,
     isLoadingMore: Boolean,
     hasMore: Boolean,
     selectedShowKeys: Set<String>,
@@ -383,6 +391,7 @@ private fun PickShowsSeeAllList(
     onToggleShow: (OnboardingShow) -> Unit,
 ) {
     val listState = rememberLazyListState()
+    val colors = LocalBrinkColors.current
 
     PickShowsInfiniteScrollTrigger(
         listState = listState,
@@ -393,7 +402,14 @@ private fun PickShowsSeeAllList(
         onLoadMore = onLoadMore,
     )
 
-    val rows = remember(shows) { shows.chunked(2) }
+    val hasRibbon = shows.size > EXPANDED_RIBBON_THRESHOLD
+    val featuredShows = remember(shows, hasRibbon) {
+        if (hasRibbon) shows.take(EXPANDED_RIBBON_COUNT) else emptyList()
+    }
+    val gridShows = remember(shows, hasRibbon) {
+        if (hasRibbon) shows.drop(EXPANDED_RIBBON_COUNT) else shows
+    }
+    val rows = remember(gridShows) { gridShows.chunked(2) }
 
     LazyColumn(
         state = listState,
@@ -406,12 +422,26 @@ private fun PickShowsSeeAllList(
         item(key = "see_all_header") {
             PickShowsSeeAllHeader(topicTitle = topic.title)
         }
-        if (moreLikeThis != null && (moreLikeThis.shows.isNotEmpty() || moreLikeThis.isLoading)) {
-            item(key = "see_all_more_like_${moreLikeThis.anchorShow.selectionKey}") {
-                MoreLikeThisCarousel(
-                    section = moreLikeThis,
+        if (featuredShows.isNotEmpty()) {
+            item(key = "see_all_featured_ribbon") {
+                ExpandedGenreRibbonSection(
+                    topicId = topic.id,
+                    shows = featuredShows,
                     selectedShowKeys = selectedShowKeys,
                     onToggleShow = onToggleShow,
+                )
+            }
+            item(key = "see_all_more_heading") {
+                Text(
+                    text = "More in ${topic.title}",
+                    style = TextStyle(
+                        fontSize = 17.sp,
+                        lineHeight = 22.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        letterSpacing = (-0.2).sp,
+                    ),
+                    color = colors.textPrimary,
+                    modifier = Modifier.padding(horizontal = 20.dp),
                 )
             }
         }
@@ -449,7 +479,7 @@ private fun PickShowsSeeAllHeader(topicTitle: String) {
         )
         Spacer(Modifier.height(6.dp))
         Text(
-            text = "Tap any show to follow it in your feed.",
+            text = "Popular in your region and worldwide.",
             style = TextStyle(fontSize = 15.sp),
             color = colors.textSecondary,
         )
@@ -496,16 +526,12 @@ private fun PickShowsCatalogList(
     onToggleShow: (OnboardingShow) -> Unit,
     onToggleDirectoryPodcast: (DirectoryPodcast) -> Unit,
 ) {
-    val activeMoreLikeThis = uiState.moreLikeThis?.takeIf { it.shows.isNotEmpty() || it.isLoading }
-    val anchorTopicVisible = activeMoreLikeThis != null &&
-        orderedTopics.any { it.id == activeMoreLikeThis.anchorTopicId }
-
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
             .layerBackdrop(backdrop),
         contentPadding = PaddingValues(top = 108.dp, bottom = 132.dp),
-        verticalArrangement = Arrangement.spacedBy(22.dp),
+        verticalArrangement = Arrangement.spacedBy(24.dp),
     ) {
         item(key = "pick_header") {
             PickShowsHeader(
@@ -525,34 +551,15 @@ private fun PickShowsCatalogList(
                 )
             }
         } else {
-            if (activeMoreLikeThis != null && !anchorTopicVisible) {
-                item(key = "more_like_top_${activeMoreLikeThis.anchorShow.selectionKey}") {
-                    MoreLikeThisCarousel(
-                        section = activeMoreLikeThis,
-                        selectedShowKeys = uiState.selectedShowKeys,
-                        onToggleShow = onToggleShow,
-                    )
-                }
-            }
-            orderedTopics.forEach { topic ->
-                item(key = "topic_${topic.id}") {
-                    PickShowsTopicCarousel(
-                        topic = topic,
-                        shows = buildCarouselShows(topic, uiState.genreShowFeeds),
-                        selectedShowKeys = uiState.selectedShowKeys,
-                        onOpenSeeAll = onOpenSeeAll,
-                        onToggleShow = onToggleShow,
-                    )
-                }
-                if (activeMoreLikeThis != null && activeMoreLikeThis.anchorTopicId == topic.id) {
-                    item(key = "more_like_${topic.id}_${activeMoreLikeThis.anchorShow.selectionKey}") {
-                        MoreLikeThisCarousel(
-                            section = activeMoreLikeThis,
-                            selectedShowKeys = uiState.selectedShowKeys,
-                            onToggleShow = onToggleShow,
-                        )
-                    }
-                }
+            items(orderedTopics, key = { "topic_${it.id}" }) { topic ->
+                PickShowsTopicCarousel(
+                    topic = topic,
+                    shows = buildCarouselShows(topic, uiState.genreShowFeeds),
+                    enrichedNote = uiState.enrichedTopicNotes[topic.id],
+                    selectedShowKeys = uiState.selectedShowKeys,
+                    onOpenSeeAll = onOpenSeeAll,
+                    onToggleShow = onToggleShow,
+                )
             }
         }
     }
@@ -646,6 +653,7 @@ internal fun PickShowsSearchSection(
 private fun PickShowsTopicCarousel(
     topic: OnboardingTopic,
     shows: List<OnboardingShow>,
+    enrichedNote: String?,
     selectedShowKeys: Set<String>,
     onOpenSeeAll: (String) -> Unit,
     onToggleShow: (OnboardingShow) -> Unit,
@@ -659,16 +667,26 @@ private fun PickShowsTopicCarousel(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(
-                text = "Top in ${topic.title}",
-                style = TextStyle(
-                    fontSize = 20.sp,
-                    lineHeight = 24.sp,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = (-0.3).sp,
-                ),
-                color = colors.textPrimary,
-            )
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "Top in ${topic.title}",
+                    style = TextStyle(
+                        fontSize = 20.sp,
+                        lineHeight = 24.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = (-0.3).sp,
+                    ),
+                    color = colors.textPrimary,
+                )
+                if (!enrichedNote.isNullOrBlank()) {
+                    Text(
+                        text = enrichedNote,
+                        style = TextStyle(fontSize = 12.sp, lineHeight = 16.sp),
+                        color = colors.textSecondary,
+                        maxLines = 1,
+                    )
+                }
+            }
             ExpandGenreButton(
                 onClick = { onOpenSeeAll(topic.id) },
             )
@@ -691,3 +709,6 @@ private fun PickShowsTopicCarousel(
         }
     }
 }
+
+private const val EXPANDED_RIBBON_THRESHOLD = 10
+private const val EXPANDED_RIBBON_COUNT = 6
