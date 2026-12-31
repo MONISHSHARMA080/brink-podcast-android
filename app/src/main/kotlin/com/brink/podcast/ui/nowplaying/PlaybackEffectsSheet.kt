@@ -1,9 +1,19 @@
 package com.brink.podcast.ui.nowplaying
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -19,11 +29,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -31,6 +41,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -43,11 +54,11 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.brink.podcast.ui.designsystem.components.BrinkIosSwitch
@@ -55,6 +66,7 @@ import com.brink.podcast.ui.designsystem.liquid.brinkPressScale
 import com.brink.podcast.ui.designsystem.theme.LocalBrinkColors
 import com.brink.podcast.ui.designsystem.theme.LocalIsDarkTheme
 import com.brink.podcast.ui.designsystem.theme.tabularTextStyle
+import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -75,12 +87,8 @@ internal fun PlaybackEffectsStage(
     onToggleVoiceBoost: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val colors = LocalBrinkColors.current
-    val isDark = LocalIsDarkTheme.current
     var dragSpeed by remember { mutableStateOf<Float?>(null) }
     val displayedSpeed = (dragSpeed ?: speed).coerceIn(MIN_PLAYBACK_SPEED, MAX_PLAYBACK_SPEED)
-    val dividerColor = colors.textPrimary.copy(alpha = if (isDark) 0.12f else 0.10f)
-    val rowDividerColor = colors.textPrimary.copy(alpha = if (isDark) 0.08f else 0.07f)
 
     Column(
         modifier = modifier
@@ -88,18 +96,8 @@ internal fun PlaybackEffectsStage(
             .padding(bottom = 10.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Text(
-            text = formatSpeedLabel(displayedSpeed),
-            style = tabularTextStyle(
-                TextStyle(
-                    fontSize = 26.sp,
-                    lineHeight = 30.sp,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = (-0.5).sp,
-                ),
-            ),
-            color = colors.textPrimary,
-            textAlign = TextAlign.Center,
+        AnimatedSpeedReadout(
+            speed = displayedSpeed,
             modifier = Modifier
                 .padding(top = 2.dp, bottom = 10.dp)
                 .testTag("playback_effects_speed_readout"),
@@ -125,9 +123,7 @@ internal fun PlaybackEffectsStage(
             },
         )
 
-        Spacer(modifier = Modifier.height(16.dp))
-
-        HorizontalDivider(thickness = 0.5.dp, color = dividerColor)
+        Spacer(modifier = Modifier.height(14.dp))
 
         PlaybackEffectToggleRow(
             label = "Trim Silence",
@@ -135,8 +131,6 @@ internal fun PlaybackEffectsStage(
             onToggle = onToggleTrimSilence,
             testTag = "playback_effects_trim_silence",
         )
-
-        HorizontalDivider(thickness = 0.5.dp, color = rowDividerColor)
 
         PlaybackEffectToggleRow(
             label = "Voice Boost",
@@ -146,6 +140,90 @@ internal fun PlaybackEffectsStage(
         )
     }
 }
+
+@Composable
+private fun AnimatedSpeedReadout(
+    speed: Float,
+    modifier: Modifier = Modifier,
+) {
+    val colors = LocalBrinkColors.current
+    val lastSpeed = remember { mutableFloatStateOf(speed) }
+    val direction = remember { mutableIntStateOf(1) }
+    if (abs(speed - lastSpeed.floatValue) > 0.0001f) {
+        direction.intValue = if (speed > lastSpeed.floatValue) 1 else -1
+        lastSpeed.floatValue = speed
+    }
+
+    val formatted = remember(speed) { formatFixedSpeedReadout(speed) }
+    val readoutStyle = remember {
+        tabularTextStyle(
+            TextStyle(
+                fontSize = 28.sp,
+                lineHeight = 32.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = (-0.4).sp,
+            ),
+        )
+    }
+
+    Row(
+        modifier = modifier
+            .clipToBounds()
+            .semantics(mergeDescendants = true) {
+                contentDescription = formatted
+            },
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.Center,
+    ) {
+        formatted.forEachIndexed { index, ch ->
+            if (ch.isDigit()) {
+                val rollDir = direction.intValue
+                AnimatedContent(
+                    targetState = ch,
+                    transitionSpec = {
+                        val slideIn = slideInVertically(
+                            animationSpec = spring(dampingRatio = 0.80f, stiffness = 520f),
+                            initialOffsetY = { fullHeight ->
+                                if (rollDir >= 0) (fullHeight * 0.72f).roundToInt() else -(fullHeight * 0.72f).roundToInt()
+                            },
+                        ) + fadeIn(tween(durationMillis = 130)) + scaleIn(
+                            initialScale = 0.86f,
+                            animationSpec = tween(durationMillis = 150),
+                        )
+                        val slideOut = slideOutVertically(
+                            animationSpec = spring(dampingRatio = 0.86f, stiffness = 520f),
+                            targetOffsetY = { fullHeight ->
+                                if (rollDir >= 0) -(fullHeight * 0.72f).roundToInt() else (fullHeight * 0.72f).roundToInt()
+                            },
+                        ) + fadeOut(tween(durationMillis = 95)) + scaleOut(
+                            targetScale = 0.86f,
+                            animationSpec = tween(durationMillis = 105),
+                        )
+                        (slideIn togetherWith slideOut).using(SizeTransform(clip = true))
+                    },
+                    label = "speedDigitSlot_$index",
+                ) { digit ->
+                    Text(
+                        text = digit.toString(),
+                        style = readoutStyle,
+                        color = colors.textPrimary,
+                        maxLines = 1,
+                    )
+                }
+            } else {
+                Text(
+                    text = ch.toString(),
+                    style = readoutStyle,
+                    color = colors.textPrimary,
+                    maxLines = 1,
+                )
+            }
+        }
+    }
+}
+
+internal fun formatFixedSpeedReadout(speed: Float): String =
+    String.format(Locale.US, "%.2f×", speed.coerceIn(MIN_PLAYBACK_SPEED, MAX_PLAYBACK_SPEED))
 
 @Composable
 private fun LiquidGlassSpeedSlider(
@@ -398,7 +476,7 @@ private fun PlaybackEffectToggleRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .height(50.dp)
+            .height(48.dp)
             .testTag(testTag)
             .clickable(
                 role = Role.Switch,
