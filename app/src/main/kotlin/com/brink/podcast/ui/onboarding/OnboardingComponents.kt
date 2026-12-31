@@ -300,12 +300,12 @@ internal fun ShowGridCard(
                 rimGlow.animateTo(
                     targetValue = 0f,
                     animationSpec = keyframes {
-                        durationMillis = 1840
+                        durationMillis = 920
                         delayMillis = staggerMs
                         0f at 0
-                        1f at 235 using FastOutSlowInEasing
-                        0.92f at 1035
-                        0f at 1840 using FastOutSlowInEasing
+                        1f at 120 using FastOutSlowInEasing
+                        0.92f at 520
+                        0f at 920 using FastOutSlowInEasing
                     },
                 )
             }
