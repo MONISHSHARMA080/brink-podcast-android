@@ -12,6 +12,7 @@ import com.brink.podcast.model.Podcast
 import com.brink.podcast.model.PodcastPreview
 import com.brink.podcast.model.normalizeFeedUrl
 import com.brink.podcast.playback.PodcastPlaybackController
+import com.brink.podcast.ui.NotificationPermissionRequester
 import dev.zacsweers.metro.ContributesIntoMap
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metrox.viewmodel.ViewModelKey
@@ -72,6 +73,7 @@ class PodcastDetailViewModel(
     private val episodeRepository: EpisodeRepository,
     private val queueRepository: QueueRepository,
     private val playbackController: PodcastPlaybackController,
+    private val notificationPermissionRequester: NotificationPermissionRequester,
     @DefaultDispatcher defaultDispatcher: CoroutineDispatcher,
 ) : ViewModel() {
 
@@ -395,6 +397,7 @@ class PodcastDetailViewModel(
                     podcastRepository.subscribeByFeedUrl(normalizeFeedUrl(targetFeedUrl))
                         .onSuccess { subscribed ->
                             statusBanner.show("Following ${subscribed.title}")
+                            notificationPermissionRequester.requestIfNeeded()
                         }
                         .onFailure { error ->
                             statusBanner.show(error.message ?: "Could not follow show", isError = true)

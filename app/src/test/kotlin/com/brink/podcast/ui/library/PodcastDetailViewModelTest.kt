@@ -14,6 +14,7 @@ import com.brink.podcast.model.QueueEntry
 import com.brink.podcast.model.normalizeFeedUrl
 import com.brink.podcast.model.stablePodcastId
 import com.brink.podcast.playback.PodcastPlaybackController
+import com.brink.podcast.ui.NotificationPermissionRequester
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -44,6 +45,7 @@ class PodcastDetailViewModelTest {
     private lateinit var episodeRepo: FakeEpisodeRepository
     private lateinit var queueRepo: FakeQueueRepository
     private lateinit var playbackController: FakePlaybackController
+    private lateinit var notificationPermissionRequester: NotificationPermissionRequester
     private lateinit var viewModel: PodcastDetailViewModel
     private lateinit var collectorScope: CoroutineScope
 
@@ -82,11 +84,13 @@ class PodcastDetailViewModelTest {
         episodeRepo = FakeEpisodeRepository()
         queueRepo = FakeQueueRepository()
         playbackController = FakePlaybackController()
+        notificationPermissionRequester = NotificationPermissionRequester()
         viewModel = PodcastDetailViewModel(
             podcastRepository = podcastRepo,
             episodeRepository = episodeRepo,
             queueRepository = queueRepo,
             playbackController = playbackController,
+            notificationPermissionRequester = notificationPermissionRequester,
             defaultDispatcher = Dispatchers.Main.immediate,
         )
         collectorScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -268,6 +272,45 @@ class PodcastDetailViewModelTest {
             "https://is1-ssl.mzstatic.com/image/thumb/600x600bb.jpg",
             viewModel.uiState.value.podcast?.artworkUrl,
         )
+    }
+
+    @Test
+    fun toggleSubscription_requestsNotificationPermissionOnlyWhenFollowSucceeds() {
+        var requestCount = 0
+        collectorScope.launch {
+            notificationPermissionRequester.requests.collect { requestCount++ }
+        }
+
+        podcastRepo.previewResults[normalizeFeedUrl(feedUrlA)] = Result.success(
+            PodcastPreview(podcast = podcastA, episodes = listOf(episodeA1)),
+        )
+        podcastRepo.subscribeHandler = { Result.failure(IllegalStateException("Network error")) }
+
+        viewModel.loadPodcast(podcastId = idA, feedUrl = feedUrlA, titleHint = "Show A")
+        drainMain()
+
+        viewModel.toggleSubscription()
+        drainMain()
+        assertEquals(0, requestCount)
+
+        podcastRepo.subscribeHandler = { normalized ->
+            val subscribed = podcastA.copy(feedUrl = normalized, isSubscribed = true)
+            podcastRepo.upsertPodcast(subscribed)
+            episodeRepo.setEpisodes(idA, listOf(episodeA1))
+            Result.success(subscribed)
+        }
+
+        viewModel.toggleSubscription()
+        drainMain()
+        assertEquals(1, requestCount)
+
+        viewModel.toggleSubscription()
+        drainMain()
+        assertEquals(1, requestCount)
+
+        viewModel.toggleSubscription()
+        drainMain()
+        assertEquals(2, requestCount)
     }
 }
 

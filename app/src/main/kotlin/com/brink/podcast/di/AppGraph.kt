@@ -8,6 +8,7 @@ import com.brink.podcast.data.repository.SampleSeedData
 import com.brink.podcast.data.repository.SettingsRepository
 import com.brink.podcast.model.AppScope
 import com.brink.podcast.playback.PodcastPlaybackController
+import com.brink.podcast.ui.NotificationPermissionRequester
 import dev.zacsweers.metro.ContributesBinding
 import dev.zacsweers.metro.DependencyGraph
 import dev.zacsweers.metro.Inject
@@ -36,6 +37,7 @@ interface AppGraph : ViewModelGraph {
     val sampleSeedData: SampleSeedData
     val httpClient: HttpClient
     val onboardingAnalytics: OnboardingAnalytics
+    val notificationPermissionRequester: NotificationPermissionRequester
 
     @Provides
     fun provideApplicationContext(application: Application): Context = application
