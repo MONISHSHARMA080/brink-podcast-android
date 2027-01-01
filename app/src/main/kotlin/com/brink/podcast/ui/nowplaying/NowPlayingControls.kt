@@ -35,13 +35,14 @@ import androidx.compose.material.icons.automirrored.rounded.ListAlt
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.Bedtime
+import androidx.compose.material.icons.rounded.Bookmark
+import androidx.compose.material.icons.rounded.BookmarkBorder
 import androidx.compose.material.icons.rounded.DownloadDone
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Headphones
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.Share
-import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -97,9 +98,10 @@ internal fun NowPlayingTopBar(
     onOpenChapters: () -> Unit,
     onOpenAudioOutput: () -> Unit,
     onOpenSleepTimer: () -> Unit,
-    onOpenOptions: () -> Unit,
     onShareEpisode: () -> Unit,
     modifier: Modifier = Modifier,
+    isBookmarked: Boolean = false,
+    onToggleBookmark: () -> Unit = {},
     isDownloaded: Boolean = false,
     isDownloading: Boolean = false,
     onToggleDownload: () -> Unit = {},
@@ -150,13 +152,14 @@ internal fun NowPlayingTopBar(
             NowPlayingMoreMenu(
                 expanded = showMoreMenu,
                 sleepTimerRemainingMs = sleepTimerRemainingMs,
+                isBookmarked = isBookmarked,
                 isDownloaded = isDownloaded,
                 isDownloading = isDownloading,
                 onDismissRequest = { showMoreMenu = false },
                 onOpenEpisodeDetails = onOpenEpisodeDetails,
                 onToggleDownload = onToggleDownload,
+                onToggleBookmark = onToggleBookmark,
                 onOpenChapters = onOpenChapters,
-                onOpenOptions = onOpenOptions,
                 onOpenSleepTimer = onOpenSleepTimer,
                 onOpenAudioOutput = onOpenAudioOutput,
                 onShareEpisode = onShareEpisode,
@@ -169,13 +172,14 @@ internal fun NowPlayingTopBar(
 private fun NowPlayingMoreMenu(
     expanded: Boolean,
     sleepTimerRemainingMs: Long?,
+    isBookmarked: Boolean,
     isDownloaded: Boolean,
     isDownloading: Boolean,
     onDismissRequest: () -> Unit,
     onOpenEpisodeDetails: () -> Unit,
     onToggleDownload: () -> Unit,
+    onToggleBookmark: () -> Unit,
     onOpenChapters: () -> Unit,
-    onOpenOptions: () -> Unit,
     onOpenSleepTimer: () -> Unit,
     onOpenAudioOutput: () -> Unit,
     onShareEpisode: () -> Unit,
@@ -211,19 +215,19 @@ private fun NowPlayingMoreMenu(
             },
         )
         LiquidGlassMenuItem(
+            text = if (isBookmarked) "Remove Bookmark" else "Bookmark",
+            icon = if (isBookmarked) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder,
+            onClick = {
+                onDismissRequest()
+                onToggleBookmark()
+            },
+        )
+        LiquidGlassMenuItem(
             text = "Chapters & Bookmarks",
             icon = Icons.AutoMirrored.Rounded.ListAlt,
             onClick = {
                 onDismissRequest()
                 onOpenChapters()
-            },
-        )
-        LiquidGlassMenuItem(
-            text = "Playback Speed & Effects",
-            icon = Icons.Rounded.Tune,
-            onClick = {
-                onDismissRequest()
-                onOpenOptions()
             },
         )
         LiquidGlassMenuItem(
