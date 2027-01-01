@@ -95,6 +95,9 @@ interface QueueRepository {
     suspend fun enqueueLast(episodeId: String)
     suspend fun removeFromQueue(episodeId: String)
     suspend fun clearQueue()
+    suspend fun clearQueueExcept(episodeId: String?) {
+        clearQueue()
+    }
 }
 
 interface SettingsRepository {

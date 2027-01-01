@@ -69,6 +69,7 @@ class ArchitectureBoundaryTest {
     fun rawRunCatchingIsNeverUsedInRepositoriesOrPlayback() {
         val forbidden = Regex("""(^|[^A-Za-z0-9_])runCatching\s*[\{\(]""")
         val violations = findViolations(File(packageRoot, "data/repository"), forbidden) +
+            findViolations(File(packageRoot, "data/source"), forbidden) +
             findViolations(File(packageRoot, "playback"), forbidden)
         assertTrue("Raw runCatching usages found:\n${violations.joinToString("\n")}", violations.isEmpty())
     }

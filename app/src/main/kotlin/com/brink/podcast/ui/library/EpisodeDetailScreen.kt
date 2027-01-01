@@ -53,7 +53,6 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
@@ -76,17 +75,12 @@ import com.brink.podcast.ui.designsystem.components.formatEditorialDuration
 import com.brink.podcast.ui.designsystem.components.parseHtmlShowNotes
 import com.brink.podcast.ui.designsystem.components.rememberArtworkCanvasPalette
 import com.brink.podcast.ui.designsystem.liquid.HeroEpisodeBoundsTransform
-import com.brink.podcast.ui.designsystem.liquid.HeroPodcastTitleBoundsTransform
-import com.brink.podcast.ui.designsystem.liquid.HeroPodcastTitleEnter
-import com.brink.podcast.ui.designsystem.liquid.HeroPodcastTitleExit
 import com.brink.podcast.ui.designsystem.liquid.HeroEpisodeContainerEnter
 import com.brink.podcast.ui.designsystem.liquid.HeroEpisodeContainerExit
 import com.brink.podcast.ui.designsystem.liquid.HeroEpisodeDetailBodyEnter
 import com.brink.podcast.ui.designsystem.liquid.HeroEpisodeDetailBodyExit
 import com.brink.podcast.ui.designsystem.liquid.HeroEpisodeDetailChromeEnter
 import com.brink.podcast.ui.designsystem.liquid.HeroEpisodeDetailChromeExit
-import com.brink.podcast.ui.designsystem.liquid.HeroEpisodeTextEnter
-import com.brink.podcast.ui.designsystem.liquid.HeroEpisodeTextExit
 import com.brink.podcast.ui.designsystem.liquid.HeroEpisodeTransitionKeys
 import com.brink.podcast.ui.designsystem.liquid.LiquidGlassMenuHost
 import com.brink.podcast.ui.designsystem.liquid.LiquidGlassSurface
@@ -476,32 +470,20 @@ private fun rememberEpisodeHeroTransitionModifiers(
             renderInOverlayDuringTransition = true,
             zIndexInOverlay = 2f,
         ),
-        title = Modifier.optionalSharedBounds(
+        title = Modifier.optionalSharedElement(
             key = HeroEpisodeTransitionKeys.title(episodeId),
             sharedTransitionScope = sharedTransitionScope,
             animatedVisibilityScope = animatedVisibilityScope,
             boundsTransform = HeroEpisodeBoundsTransform,
-            enter = HeroEpisodeTextEnter,
-            exit = HeroEpisodeTextExit,
-            resizeMode = SharedTransitionScope.ResizeMode.scaleToBounds(
-                contentScale = ContentScale.Fit,
-                alignment = Alignment.CenterStart,
-            ),
             placeholderSize = SharedTransitionScope.PlaceholderSize.ContentSize,
             renderInOverlayDuringTransition = true,
             zIndexInOverlay = 3.2f,
         ),
-        podcastTitle = Modifier.optionalSharedBounds(
+        podcastTitle = Modifier.optionalSharedElement(
             key = HeroEpisodeTransitionKeys.podcastTitle(episodeId),
             sharedTransitionScope = sharedTransitionScope,
             animatedVisibilityScope = animatedVisibilityScope,
-            boundsTransform = HeroPodcastTitleBoundsTransform,
-            enter = HeroPodcastTitleEnter,
-            exit = HeroPodcastTitleExit,
-            resizeMode = SharedTransitionScope.ResizeMode.scaleToBounds(
-                contentScale = ContentScale.Fit,
-                alignment = Alignment.CenterStart,
-            ),
+            boundsTransform = HeroEpisodeBoundsTransform,
             placeholderSize = SharedTransitionScope.PlaceholderSize.ContentSize,
             renderInOverlayDuringTransition = true,
             zIndexInOverlay = 3.1f,

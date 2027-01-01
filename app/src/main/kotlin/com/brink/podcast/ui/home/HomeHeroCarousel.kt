@@ -54,7 +54,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
@@ -75,13 +74,8 @@ import com.brink.podcast.ui.designsystem.components.formatCapsuleMinutes
 import com.brink.podcast.ui.designsystem.components.rememberArtworkCanvasPalette
 import com.brink.podcast.ui.designsystem.components.seamlessArtworkVerticalFeather
 import com.brink.podcast.ui.designsystem.liquid.HeroEpisodeBoundsTransform
-import com.brink.podcast.ui.designsystem.liquid.HeroPodcastTitleBoundsTransform
-import com.brink.podcast.ui.designsystem.liquid.HeroPodcastTitleEnter
-import com.brink.podcast.ui.designsystem.liquid.HeroPodcastTitleExit
 import com.brink.podcast.ui.designsystem.liquid.HeroEpisodeContainerEnter
 import com.brink.podcast.ui.designsystem.liquid.HeroEpisodeContainerExit
-import com.brink.podcast.ui.designsystem.liquid.HeroEpisodeTextEnter
-import com.brink.podcast.ui.designsystem.liquid.HeroEpisodeTextExit
 import com.brink.podcast.ui.designsystem.liquid.HeroEpisodeTransitionKeys
 import com.brink.podcast.ui.designsystem.liquid.HeroStageBottomCornerRadius
 import com.brink.podcast.ui.designsystem.liquid.HeroStageOverlayEnter
@@ -373,32 +367,20 @@ private fun AppleTvHeroPage(
         renderInOverlayDuringTransition = true,
         zIndexInOverlay = 2f,
     )
-    val titleSharedModifier = Modifier.optionalSharedBounds(
+    val titleSharedModifier = Modifier.optionalSharedElement(
         key = HeroEpisodeTransitionKeys.title(episode.id),
         sharedTransitionScope = pageSharedScope,
         animatedVisibilityScope = pageVisibilityScope,
         boundsTransform = HeroEpisodeBoundsTransform,
-        enter = HeroEpisodeTextEnter,
-        exit = HeroEpisodeTextExit,
-        resizeMode = SharedTransitionScope.ResizeMode.scaleToBounds(
-            contentScale = ContentScale.Fit,
-            alignment = Alignment.Center,
-        ),
         placeholderSize = SharedTransitionScope.PlaceholderSize.ContentSize,
         renderInOverlayDuringTransition = true,
         zIndexInOverlay = 3.2f,
     )
-    val podcastTitleSharedModifier = Modifier.optionalSharedBounds(
+    val podcastTitleSharedModifier = Modifier.optionalSharedElement(
         key = HeroEpisodeTransitionKeys.podcastTitle(episode.id),
         sharedTransitionScope = pageSharedScope,
         animatedVisibilityScope = pageVisibilityScope,
-        boundsTransform = HeroPodcastTitleBoundsTransform,
-        enter = HeroPodcastTitleEnter,
-        exit = HeroPodcastTitleExit,
-        resizeMode = SharedTransitionScope.ResizeMode.scaleToBounds(
-            contentScale = ContentScale.Fit,
-            alignment = Alignment.Center,
-        ),
+        boundsTransform = HeroEpisodeBoundsTransform,
         placeholderSize = SharedTransitionScope.PlaceholderSize.ContentSize,
         renderInOverlayDuringTransition = true,
         zIndexInOverlay = 3.1f,
@@ -542,20 +524,6 @@ private fun AppleTvHeroMetadataOverlay(
         },
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Text(
-            text = episode.title,
-            style = heroEpisodeTitleStyle(
-                textAlign = TextAlign.Center,
-                shadow = titleShadow,
-            ),
-            color = ink,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-            modifier = transitionModifiers.title,
-        )
-
-        Spacer(Modifier.height(4.dp))
-
         Row(
             modifier = Modifier
                 .clip(HeroShowLinkShape)
@@ -567,18 +535,32 @@ private fun AppleTvHeroMetadataOverlay(
             Text(
                 text = episode.podcastTitle,
                 style = TextStyle(
-                    fontSize = 13.sp,
-                    lineHeight = 17.sp,
+                    fontSize = 14.sp,
+                    lineHeight = 18.sp,
                     fontWeight = FontWeight.Medium,
                     textAlign = TextAlign.Center,
                     shadow = metaShadow,
                 ),
-                color = ink.copy(alpha = 0.92f),
+                color = ink.copy(alpha = 0.86f),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = transitionModifiers.podcastTitle,
             )
         }
+
+        Spacer(Modifier.height(4.dp))
+
+        Text(
+            text = episode.title,
+            style = heroEpisodeTitleStyle(
+                textAlign = TextAlign.Center,
+                shadow = titleShadow,
+            ),
+            color = ink,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = transitionModifiers.title,
+        )
 
         Spacer(Modifier.height(14.dp))
 

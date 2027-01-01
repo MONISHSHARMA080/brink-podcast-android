@@ -4,6 +4,7 @@ import com.brink.podcast.data.source.local.EpisodeDao
 import com.brink.podcast.data.source.local.EpisodeEntity
 import com.brink.podcast.data.source.local.PodcastDao
 import com.brink.podcast.data.source.local.PodcastEntity
+import com.brink.podcast.data.source.network.PodcastNetworkDataSource
 import com.brink.podcast.model.AppScope
 import com.brink.podcast.model.ChartPodcast
 import com.brink.podcast.model.DirectoryPodcast
@@ -12,7 +13,6 @@ import com.brink.podcast.model.PodcastPreview
 import com.brink.podcast.model.normalizeFeedUrl
 import com.brink.podcast.model.resolveDeviceCountryCode
 import com.brink.podcast.model.runSuspendCatching
-import com.brink.podcast.data.source.network.PodcastNetworkDataSource
 import dev.zacsweers.metro.ContributesBinding
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
@@ -20,6 +20,7 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
@@ -27,10 +28,18 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicInteger
+
+private data class TimedCacheEntry<T>(
+    val value: T,
+    val expiresAtMs: Long,
+)
 
 @SingleIn(AppScope::class)
 @ContributesBinding(AppScope::class)
@@ -44,9 +53,9 @@ class DefaultPodcastRepository(
 ) : PodcastRepository {
 
     private val backgroundScope = CoroutineScope(SupervisorJob() + ioDispatcher)
-    private val topChartsCache = ConcurrentHashMap<String, List<ChartPodcast>>()
-    private val genreChartsCache = ConcurrentHashMap<String, List<ChartPodcast>>()
-    private val lookupCache = ConcurrentHashMap<String, DirectoryPodcast>()
+    private val topChartsCache = ConcurrentHashMap<String, TimedCacheEntry<List<ChartPodcast>>>()
+    private val genreChartsCache = ConcurrentHashMap<String, TimedCacheEntry<List<ChartPodcast>>>()
+    private val lookupCache = ConcurrentHashMap<String, TimedCacheEntry<DirectoryPodcast>>()
 
     override fun observePodcasts(): Flow<List<Podcast>> =
         podcastDao.observePodcasts()
@@ -73,49 +82,53 @@ class DefaultPodcastRepository(
     override suspend fun subscribeByFeedUrl(feedUrl: String): Result<Podcast> =
         withContext(ioDispatcher) {
             runSuspendCatching {
-                val parsed = networkDataSource.fetchFeed(normalizeFeedUrl(feedUrl))
-                val existingPodcast = podcastDao.getPodcast(parsed.podcast.id)
-                val mergedArtworkUrl = parsed.podcast.artworkUrl.ifBlank {
-                    existingPodcast?.artworkUrl.orEmpty()
-                }
-                val mergedPodcast = parsed.podcast.copy(
-                    artworkUrl = mergedArtworkUrl,
-                    isSubscribed = true,
-                    isStarred = existingPodcast?.isStarred ?: false,
-                    customPlaybackSpeed = existingPodcast?.customPlaybackSpeed,
-                    customTrimSilence = existingPodcast?.customTrimSilence,
-                    customVoiceBoost = existingPodcast?.customVoiceBoost,
-                    introSkipSeconds = existingPodcast?.introSkipSeconds ?: 0,
-                    outroSkipSeconds = existingPodcast?.outroSkipSeconds ?: 0,
-                )
-                val existingEpisodes = episodeDao.getEpisodesForPodcast(mergedPodcast.id)
-                    .associateBy { it.id }
-
-                val mergedEpisodes = parsed.episodes.map { episode ->
-                    val existing = existingEpisodes[episode.id]
-                    val effectivePodcastArtworkUrl = episode.podcastArtworkUrl.ifBlank { mergedArtworkUrl }
-                    if (existing != null) {
-                        episode.copy(
-                            podcastArtworkUrl = effectivePodcastArtworkUrl,
-                            artworkUrl = episode.artworkUrl.ifBlank { existing.artworkUrl },
-                            localFilePath = existing.localFilePath,
-                            positionMs = existing.positionMs,
-                            isPlayed = existing.isPlayed,
-                            isStarred = existing.isStarred,
-                        )
-                    } else {
-                        episode.copy(podcastArtworkUrl = effectivePodcastArtworkUrl)
-                    }
-                }
-
-                podcastDao.upsertPodcast(PodcastEntity.fromDomain(mergedPodcast))
-                if (mergedEpisodes.isNotEmpty()) {
-                    episodeDao.upsertEpisodes(mergedEpisodes.map(EpisodeEntity::fromDomain))
-                }
-
-                mergedPodcast.copy(unplayedCount = mergedEpisodes.count { !it.isPlayed })
+                syncFeed(feedUrl = feedUrl, existingOverride = null)
             }
         }
+
+    private suspend fun syncFeed(feedUrl: String, existingOverride: PodcastEntity?): Podcast {
+        val parsed = networkDataSource.fetchFeed(normalizeFeedUrl(feedUrl))
+        val existingPodcast = existingOverride ?: podcastDao.getPodcast(parsed.podcast.id)
+        val mergedArtworkUrl = parsed.podcast.artworkUrl.ifBlank {
+            existingPodcast?.artworkUrl.orEmpty()
+        }
+        val mergedPodcast = parsed.podcast.copy(
+            artworkUrl = mergedArtworkUrl,
+            isSubscribed = true,
+            isStarred = existingPodcast?.isStarred ?: false,
+            customPlaybackSpeed = existingPodcast?.customPlaybackSpeed,
+            customTrimSilence = existingPodcast?.customTrimSilence,
+            customVoiceBoost = existingPodcast?.customVoiceBoost,
+            introSkipSeconds = existingPodcast?.introSkipSeconds ?: 0,
+            outroSkipSeconds = existingPodcast?.outroSkipSeconds ?: 0,
+        )
+        val existingEpisodes = episodeDao.getEpisodesForPodcast(mergedPodcast.id)
+            .associateBy { it.id }
+
+        val mergedEpisodes = parsed.episodes.map { episode ->
+            val existing = existingEpisodes[episode.id]
+            val effectivePodcastArtworkUrl = episode.podcastArtworkUrl.ifBlank { mergedArtworkUrl }
+            if (existing != null) {
+                episode.copy(
+                    podcastArtworkUrl = effectivePodcastArtworkUrl,
+                    artworkUrl = episode.artworkUrl.ifBlank { existing.artworkUrl },
+                    localFilePath = existing.localFilePath,
+                    positionMs = existing.positionMs,
+                    isPlayed = existing.isPlayed,
+                    isStarred = existing.isStarred,
+                )
+            } else {
+                episode.copy(podcastArtworkUrl = effectivePodcastArtworkUrl)
+            }
+        }
+
+        podcastDao.upsertPodcast(PodcastEntity.fromDomain(mergedPodcast))
+        if (mergedEpisodes.isNotEmpty()) {
+            episodeDao.upsertEpisodes(mergedEpisodes.map(EpisodeEntity::fromDomain))
+        }
+
+        return mergedPodcast.copy(unplayedCount = mergedEpisodes.count { !it.isPlayed })
+    }
 
     override suspend fun subscribeFeedsForOnboarding(
         feedUrls: List<String>,
@@ -135,7 +148,7 @@ class DefaultPodcastRepository(
                     ?: error("Podcast not found: $podcastId")
                 val feedUrl = podcast.feedUrl.trim()
                 if (feedUrl.isEmpty()) error("Missing RSS feed URL")
-                val _ = subscribeByFeedUrl(feedUrl).getOrThrow()
+                syncFeed(feedUrl = feedUrl, existingOverride = podcast)
                 Unit
             }
         }
@@ -144,17 +157,24 @@ class DefaultPodcastRepository(
         withContext(ioDispatcher) {
             runSuspendCatching {
                 val podcasts = podcastDao.getAllPodcasts()
-                var succeededCount = 0
-                var firstFailure: Throwable? = null
-                for (podcast in podcasts) {
-                    val result = refreshPodcast(podcast.id)
-                    if (result.isSuccess) {
-                        succeededCount++
-                    } else if (firstFailure == null) {
-                        firstFailure = result.exceptionOrNull()
-                    }
+                if (podcasts.isEmpty()) return@runSuspendCatching
+                val semaphore = Semaphore(MAX_CONCURRENT_REFRESHES)
+                val results = coroutineScope {
+                    podcasts.map { podcast ->
+                        async {
+                            semaphore.withPermit {
+                                runSuspendCatching {
+                                    val feedUrl = podcast.feedUrl.trim()
+                                    if (feedUrl.isEmpty()) error("Missing RSS feed URL")
+                                    syncFeed(feedUrl = feedUrl, existingOverride = podcast)
+                                }
+                            }
+                        }
+                    }.awaitAll()
                 }
-                if (podcasts.isNotEmpty() && succeededCount == 0 && firstFailure != null) {
+                val succeededCount = results.count { it.isSuccess }
+                val firstFailure = results.firstOrNull { it.isFailure }?.exceptionOrNull()
+                if (succeededCount == 0 && firstFailure != null) {
                     throw firstFailure
                 }
             }
@@ -186,7 +206,7 @@ class DefaultPodcastRepository(
         val episodes = episodeDao.getEpisodesForPodcast(podcastId)
         episodes.forEach { episode ->
             episode.localFilePath?.let { path ->
-                val _ = runSuspendCatching { File(path).delete() }
+                runSuspendCatching { File(path).delete() }
             }
         }
         podcastDao.deletePodcast(podcastId)
@@ -203,10 +223,10 @@ class DefaultPodcastRepository(
         withContext(ioDispatcher) {
             runSuspendCatching {
                 val key = "${countryCode.trim().lowercase()}_$limit"
-                topChartsCache[key]?.let { return@runSuspendCatching it }
+                topChartsCache.getValid(key)?.let { return@runSuspendCatching it }
                 val fetched = networkDataSource.fetchTopPodcasts(countryCode = countryCode, limit = limit)
                 if (fetched.isNotEmpty()) {
-                    topChartsCache[key] = fetched
+                    topChartsCache.putWithTtl(key, fetched, CHARTS_CACHE_TTL_MS)
                 }
                 fetched
             }
@@ -221,44 +241,26 @@ class DefaultPodcastRepository(
             runSuspendCatching {
                 val localCountry = resolveDeviceCountryCode(countryCode)
                 val key = "merged_${localCountry}_${genreId}_$limit"
-                genreChartsCache[key]?.let { return@runSuspendCatching it }
-                val merged = fetchMergedGenreCharts(localCountry, genreId, limit)
+                genreChartsCache.getValid(key)?.let { return@runSuspendCatching it }
+                val merged = fetchLocalAndUs(
+                    localCountry = localCountry,
+                    fetch = { storefront ->
+                        networkDataSource.fetchTopPodcastsByGenre(
+                            countryCode = storefront,
+                            genreId = genreId,
+                            limit = limit,
+                        )
+                    },
+                    merge = { local, global ->
+                        interleaveUnique(local, global, key = { it.appleId }, title = { it.title })
+                    },
+                )
                 if (merged.isNotEmpty()) {
-                    genreChartsCache[key] = merged
+                    genreChartsCache.putWithTtl(key, merged, CHARTS_CACHE_TTL_MS)
                 }
                 merged
             }
         }
-
-    private suspend fun fetchMergedGenreCharts(
-        localCountry: String,
-        genreId: Int,
-        limit: Int,
-    ): List<ChartPodcast> = coroutineScope {
-        val localDeferred = async {
-            runSuspendCatching {
-                networkDataSource.fetchTopPodcastsByGenre(
-                    countryCode = localCountry,
-                    genreId = genreId,
-                    limit = limit,
-                )
-            }.getOrDefault(emptyList())
-        }
-        val globalDeferred = if (localCountry == "us") {
-            null
-        } else {
-            async {
-                runSuspendCatching {
-                    networkDataSource.fetchTopPodcastsByGenre(
-                        countryCode = "us",
-                        genreId = genreId,
-                        limit = limit,
-                    )
-                }.getOrDefault(emptyList())
-            }
-        }
-        interleaveChartPodcasts(localDeferred.await(), globalDeferred?.await().orEmpty())
-    }
 
     override suspend fun searchDirectoryByGenre(
         query: String,
@@ -269,78 +271,64 @@ class DefaultPodcastRepository(
         withContext(ioDispatcher) {
             runSuspendCatching {
                 val localCountry = resolveDeviceCountryCode()
-                coroutineScope {
-                    val localDeferred = async {
-                        runSuspendCatching {
-                            networkDataSource.searchDirectoryByGenre(
-                                query = query,
-                                genreId = genreId,
-                                countryCode = localCountry,
-                                limit = limit,
-                                offset = offset,
-                            )
-                        }.getOrDefault(emptyList())
-                    }
-                    val globalDeferred = if (localCountry == "us") {
-                        null
-                    } else {
-                        async {
-                            runSuspendCatching {
-                                networkDataSource.searchDirectoryByGenre(
-                                    query = query,
-                                    genreId = genreId,
-                                    countryCode = "us",
-                                    limit = limit,
-                                    offset = offset,
-                                )
-                            }.getOrDefault(emptyList())
-                        }
-                    }
-                    interleaveDirectoryPodcasts(localDeferred.await(), globalDeferred?.await().orEmpty())
-                }
+                fetchLocalAndUs(
+                    localCountry = localCountry,
+                    fetch = { storefront ->
+                        networkDataSource.searchDirectoryByGenre(
+                            query = query,
+                            genreId = genreId,
+                            countryCode = storefront,
+                            limit = limit,
+                            offset = offset,
+                        )
+                    },
+                    merge = { local, global ->
+                        interleaveUnique(local, global, key = { it.feedUrl }, title = { it.title })
+                    },
+                )
             }
         }
 
-    private fun interleaveChartPodcasts(
-        localCharts: List<ChartPodcast>,
-        globalCharts: List<ChartPodcast>,
-    ): List<ChartPodcast> {
-        val result = ArrayList<ChartPodcast>(localCharts.size + globalCharts.size)
-        val seenIds = HashSet<String>()
-        val seenTitles = HashSet<String>()
-        val maxLen = maxOf(localCharts.size, globalCharts.size)
-        for (index in 0 until maxLen) {
-            localCharts.getOrNull(index)?.let { chart ->
-                if (seenIds.add(chart.appleId) && seenTitles.add(chart.title.trim().lowercase())) {
-                    result.add(chart)
-                }
-            }
-            globalCharts.getOrNull(index)?.let { chart ->
-                if (seenIds.add(chart.appleId) && seenTitles.add(chart.title.trim().lowercase())) {
-                    result.add(chart)
-                }
-            }
+    private suspend fun <T> fetchLocalAndUs(
+        localCountry: String,
+        fetch: suspend (String) -> List<T>,
+        merge: (List<T>, List<T>) -> List<T>,
+    ): List<T> = coroutineScope {
+        val localDeferred = async { runSuspendCatching { fetch(localCountry) } }
+        val globalDeferred = if (localCountry == "us") {
+            null
+        } else {
+            async { runSuspendCatching { fetch("us") } }
         }
-        return result
+        val localResult = localDeferred.await()
+        val globalResult = globalDeferred?.await()
+        if (localResult.isFailure && (globalResult == null || globalResult.isFailure)) {
+            throw localResult.exceptionOrNull()
+                ?: globalResult?.exceptionOrNull()
+                ?: IllegalStateException("Network request failed")
+        }
+        merge(localResult.getOrDefault(emptyList()), globalResult?.getOrDefault(emptyList()).orEmpty())
     }
 
-    private fun interleaveDirectoryPodcasts(
-        localResults: List<DirectoryPodcast>,
-        globalResults: List<DirectoryPodcast>,
-    ): List<DirectoryPodcast> {
-        val result = ArrayList<DirectoryPodcast>(localResults.size + globalResults.size)
-        val seenFeeds = HashSet<String>()
+    private inline fun <T> interleaveUnique(
+        local: List<T>,
+        global: List<T>,
+        key: (T) -> String,
+        title: (T) -> String,
+    ): List<T> {
+        val result = ArrayList<T>(local.size + global.size)
+        val seenKeys = HashSet<String>()
         val seenTitles = HashSet<String>()
-        val maxLen = maxOf(localResults.size, globalResults.size)
+        val maxLen = maxOf(local.size, global.size)
         for (index in 0 until maxLen) {
-            localResults.getOrNull(index)?.let { show ->
-                if (seenFeeds.add(show.feedUrl) && seenTitles.add(show.title.trim().lowercase())) {
-                    result.add(show)
+            local.getOrNull(index)?.let { item ->
+                if (seenKeys.add(key(item)) && seenTitles.add(title(item).trim().lowercase())) {
+                    result.add(item)
                 }
             }
-            globalResults.getOrNull(index)?.let { show ->
-                if (seenFeeds.add(show.feedUrl) && seenTitles.add(show.title.trim().lowercase())) {
-                    result.add(show)
+            global.getOrNull(index)?.let { item ->
+                if (seenKeys.add(key(item)) && seenTitles.add(title(item).trim().lowercase())) {
+                    result.add(item)
                 }
             }
         }
@@ -350,16 +338,47 @@ class DefaultPodcastRepository(
     override suspend fun lookupPodcastById(appleId: String): Result<DirectoryPodcast> =
         withContext(ioDispatcher) {
             runSuspendCatching {
-                lookupCache[appleId]?.let { return@runSuspendCatching it }
-                val resolved = networkDataSource.lookupPodcastById(appleId)
+                val normalizedId = appleId.trim()
+                lookupCache.getValid(normalizedId)?.let { return@runSuspendCatching it }
+                val resolved = networkDataSource.lookupPodcastById(normalizedId)
                     ?: error("Could not resolve podcast feed")
-                lookupCache[appleId] = resolved
+                lookupCache.putWithTtl(normalizedId, resolved, LOOKUP_CACHE_TTL_MS)
                 resolved
             }
         }
+
+    private fun <T> ConcurrentHashMap<String, TimedCacheEntry<T>>.getValid(key: String): T? {
+        val entry = this[key] ?: return null
+        if (System.currentTimeMillis() >= entry.expiresAtMs) {
+            remove(key, entry)
+            return null
+        }
+        return entry.value
+    }
+
+    private fun <T> ConcurrentHashMap<String, TimedCacheEntry<T>>.putWithTtl(
+        key: String,
+        value: T,
+        ttlMs: Long,
+    ) {
+        if (size >= MAX_CACHE_ENTRIES) {
+            val now = System.currentTimeMillis()
+            entries.removeIf { it.value.expiresAtMs <= now }
+            if (size >= MAX_CACHE_ENTRIES) clear()
+        }
+        this[key] = TimedCacheEntry(value = value, expiresAtMs = System.currentTimeMillis() + ttlMs)
+    }
+
+    companion object {
+        private const val MAX_CONCURRENT_REFRESHES = 4
+        private const val MAX_CACHE_ENTRIES = 128
+        private const val CHARTS_CACHE_TTL_MS = 20L * 60L * 1_000L
+        private const val LOOKUP_CACHE_TTL_MS = 24L * 60L * 60L * 1_000L
+    }
 }
 
 private const val ONBOARDING_FAST_GRACE_MS: Long = 250L
+private const val MAX_CONCURRENT_ONBOARDING_SUBSCRIBES = 4
 
 internal suspend fun subscribeFeedsBatch(
     feedUrls: List<String>,
@@ -371,10 +390,18 @@ internal suspend fun subscribeFeedsBatch(
     val uniqueUrls = feedUrls.filter { it.isNotBlank() }.distinct()
     if (uniqueUrls.isEmpty()) return false
     val results = Channel<Boolean>(Channel.UNLIMITED)
+    val semaphore = Semaphore(MAX_CONCURRENT_ONBOARDING_SUBSCRIBES)
+    val remaining = AtomicInteger(uniqueUrls.size)
     uniqueUrls.forEach { url ->
         backgroundScope.launch {
-            val success = subscribeSingle(url).isSuccess
-            results.trySend(success)
+            try {
+                val success = semaphore.withPermit { subscribeSingle(url).isSuccess }
+                results.trySend(success)
+            } finally {
+                if (remaining.decrementAndGet() == 0) {
+                    results.close()
+                }
+            }
         }
     }
     return awaitOnboardingSubscriptions(

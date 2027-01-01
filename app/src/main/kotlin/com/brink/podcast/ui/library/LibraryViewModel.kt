@@ -31,11 +31,6 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
-enum class LibraryLayoutMode {
-    Folders,
-    Grid,
-}
-
 @Immutable
 data class ArtworkStackItem(
     val seedId: String,
@@ -52,27 +47,16 @@ data class LibraryCollectionPreviews(
 )
 
 @Immutable
-data class PodcastFolder(
-    val name: String,
-    val podcasts: List<Podcast>,
-    val accentIndex: Int,
-)
-
-@Immutable
 data class LibraryQuickCounts(
     val downloads: Int = 0,
     val bookmarks: Int = 0,
     val playlists: Int = 0,
     val starred: Int = 0,
-    val inProgress: Int = 0,
 )
 
 data class LibraryUiState(
     val podcasts: List<Podcast> = emptyList(),
-    val folders: List<PodcastFolder> = emptyList(),
-    val selectedFolderName: String? = null,
     val filteredEpisodes: List<Episode> = emptyList(),
-    val continueListening: List<Episode> = emptyList(),
     val playlists: List<Playlist> = emptyList(),
     val playlistArtworkStacks: Map<String, List<ArtworkStackItem>> = emptyMap(),
     val selectedPlaylistId: String? = null,
@@ -81,7 +65,6 @@ data class LibraryUiState(
     val quickCounts: LibraryQuickCounts = LibraryQuickCounts(),
     val collectionPreviews: LibraryCollectionPreviews = LibraryCollectionPreviews(),
     val selectedFilter: LibraryFilter = LibraryFilter.All,
-    val layoutMode: LibraryLayoutMode = LibraryLayoutMode.Folders,
     val isRefreshing: Boolean = false,
     val errorMessage: String? = null,
 )
@@ -100,8 +83,6 @@ class LibraryViewModel(
 ) : ViewModel() {
 
     private val selectedFilter = MutableStateFlow(LibraryFilter.All)
-    private val layoutMode = MutableStateFlow(LibraryLayoutMode.Folders)
-    private val selectedFolderName = MutableStateFlow<String?>(null)
     private val selectedPlaylistId = MutableStateFlow<String?>(null)
     private val isRefreshing = MutableStateFlow(false)
     private val errorMessage = MutableStateFlow<String?>(null)
@@ -122,12 +103,10 @@ class LibraryViewModel(
 
     private val navigationState = combine(
         selectedFilter,
-        layoutMode,
-        selectedFolderName,
         selectedPlaylistId,
         selectedPlaylistEpisodes,
-    ) { filter, layout, folder, playlistId, playlistEpisodes ->
-        LibraryNavigationState(filter, layout, folder, playlistId, playlistEpisodes)
+    ) { filter, playlistId, playlistEpisodes ->
+        LibraryNavigationState(filter, playlistId, playlistEpisodes)
     }
 
     val uiState: StateFlow<LibraryUiState> = combine(
@@ -140,8 +119,6 @@ class LibraryViewModel(
             selectedPlaylistId = nav.selectedPlaylistId,
             selectedPlaylistEpisodes = nav.selectedPlaylistEpisodes,
             filter = nav.filter,
-            layout = nav.layout,
-            selectedFolderName = nav.selectedFolderName,
             refreshing = status.first,
             error = status.second,
         )
@@ -159,9 +136,6 @@ class LibraryViewModel(
         if (filter != LibraryFilter.Playlists) {
             selectedPlaylistId.value = null
         }
-        if (filter != LibraryFilter.All) {
-            selectedFolderName.value = null
-        }
     }
 
     fun toggleQuickFilter(filter: LibraryFilter) {
@@ -176,7 +150,6 @@ class LibraryViewModel(
     fun openPlaylist(playlistId: String) {
         selectedFilter.value = LibraryFilter.Playlists
         selectedPlaylistId.value = playlistId
-        selectedFolderName.value = null
     }
 
     fun createPlaylist(name: String) {
@@ -284,8 +257,6 @@ internal data class LibraryDataSnapshot(
 
 private data class LibraryNavigationState(
     val filter: LibraryFilter,
-    val layout: LibraryLayoutMode,
-    val selectedFolderName: String?,
     val selectedPlaylistId: String?,
     val selectedPlaylistEpisodes: List<Episode>,
 )
@@ -295,8 +266,6 @@ internal fun buildLibraryUiState(
     selectedPlaylistId: String?,
     selectedPlaylistEpisodes: List<Episode>,
     filter: LibraryFilter,
-    layout: LibraryLayoutMode,
-    selectedFolderName: String? = null,
     refreshing: Boolean = false,
     error: String? = null,
 ): LibraryUiState {
@@ -362,13 +331,8 @@ internal fun buildLibraryUiState(
         liked = likedPreviews,
     )
 
-    val folders = buildPodcastFolders(filteredPodcasts)
-    val resolvedFolder = selectedFolderName?.takeIf { name -> folders.any { it.name == name } }
-
     return LibraryUiState(
         podcasts = filteredPodcasts,
-        folders = folders,
-        selectedFolderName = resolvedFolder,
         filteredEpisodes = filteredEpisodes,
         playlists = data.playlists,
         playlistArtworkStacks = playlistArtworkStacks,
@@ -378,7 +342,6 @@ internal fun buildLibraryUiState(
         quickCounts = quickCounts,
         collectionPreviews = collectionPreviews,
         selectedFilter = filter,
-        layoutMode = layout,
         isRefreshing = refreshing,
         errorMessage = error,
     )
@@ -439,26 +402,6 @@ private fun buildPlaylistArtworkStack(
         )
     }
     .toList()
-
-internal fun buildPodcastFolders(podcasts: List<Podcast>): List<PodcastFolder> {
-    if (podcasts.isEmpty()) return emptyList()
-    return podcasts
-        .groupBy { podcast ->
-            podcast.category.trim().ifBlank { "General" }
-        }
-        .entries
-        .sortedWith(
-            compareByDescending<Map.Entry<String, List<Podcast>>> { it.value.size }
-                .thenBy { it.key.lowercase() },
-        )
-        .mapIndexed { index, (category, shows) ->
-            PodcastFolder(
-                name = category,
-                podcasts = shows,
-                accentIndex = index,
-            )
-        }
-}
 
 private fun matchesEpisodeFilter(
     episode: Episode,

@@ -10,6 +10,7 @@ import com.brink.podcast.model.Chapter
 import com.brink.podcast.model.Episode
 import com.brink.podcast.model.Podcast
 import com.brink.podcast.model.QueueEntry
+import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 
 private val DatabaseJson: Json = Json {
@@ -17,7 +18,10 @@ private val DatabaseJson: Json = Json {
     encodeDefaults = true
 }
 
-@Entity(tableName = "podcasts")
+@Entity(
+    tableName = "podcasts",
+    indices = [Index(value = ["feedUrl"], unique = true)],
+)
 data class PodcastEntity(
     @PrimaryKey val id: String,
     val feedUrl: String,
@@ -133,13 +137,21 @@ data class EpisodeEntity(
         isStarred = isStarred,
         seasonNumber = seasonNumber,
         episodeNumber = episodeNumber,
-        chapters = runCatching {
-            if (chaptersJson.isBlank()) emptyList()
-            else DatabaseJson.decodeFromString<List<Chapter>>(chaptersJson)
-        }.getOrDefault(emptyList()),
+        chapters = decodeChapters(chaptersJson),
     )
 
     companion object {
+        private fun decodeChapters(rawJson: String): List<Chapter> {
+            if (rawJson.isBlank()) return emptyList()
+            return try {
+                DatabaseJson.decodeFromString<List<Chapter>>(rawJson)
+            } catch (_: SerializationException) {
+                emptyList()
+            } catch (_: IllegalArgumentException) {
+                emptyList()
+            }
+        }
+
         fun fromDomain(episode: Episode): EpisodeEntity = EpisodeEntity(
             id = episode.id,
             podcastId = episode.podcastId,
@@ -199,7 +211,10 @@ data class QueueItemWithEpisode(
             onDelete = ForeignKey.CASCADE,
         ),
     ],
-    indices = [Index(value = ["episodeId"])],
+    indices = [
+        Index(value = ["episodeId"]),
+        Index(value = ["createdEpochMs"]),
+    ],
 )
 data class BookmarkEntity(
     @PrimaryKey val id: String,
@@ -217,7 +232,6 @@ data class BookmarkEntity(
         note = note,
         createdEpochMs = createdEpochMs,
     )
-
 }
 
 @Entity(tableName = "playlists")
@@ -245,7 +259,7 @@ data class PlaylistEntity(
         ),
     ],
     indices = [
-        Index(value = ["playlistId"]),
+        Index(value = ["playlistId", "position", "addedEpochMs"]),
         Index(value = ["episodeId"]),
     ],
 )

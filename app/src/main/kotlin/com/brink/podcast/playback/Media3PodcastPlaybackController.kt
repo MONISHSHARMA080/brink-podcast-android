@@ -19,6 +19,7 @@ import androidx.media3.session.SessionToken
 import com.brink.podcast.data.repository.EpisodeRepository
 import com.brink.podcast.data.repository.PodcastRepository
 import com.brink.podcast.data.repository.QueueRepository
+import com.brink.podcast.data.repository.IoDispatcher
 import com.brink.podcast.data.repository.SettingsRepository
 import com.brink.podcast.model.AppScope
 import com.brink.podcast.model.Episode
@@ -32,7 +33,9 @@ import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
 import java.io.File
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
@@ -92,6 +95,7 @@ class Media3PodcastPlaybackController(
     private val podcastRepository: PodcastRepository,
     private val queueRepository: QueueRepository,
     private val settingsRepository: SettingsRepository,
+    @IoDispatcher private val ioDispatcher: CoroutineDispatcher,
 ) : PodcastPlaybackController {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -409,7 +413,7 @@ class Media3PodcastPlaybackController(
         }
     }
 
-    private fun buildMediaItem(episode: Episode): MediaItem {
+    private suspend fun buildMediaItem(episode: Episode): MediaItem {
         val metadataBuilder = MediaMetadata.Builder()
             .setTitle(episode.title)
             .setArtist(episode.podcastTitle)
@@ -445,12 +449,15 @@ class Media3PodcastPlaybackController(
         controller.sendCustomCommand(command, args)
     }
 
-    private fun resolveMediaUri(episode: Episode): Uri {
+    private suspend fun resolveMediaUri(episode: Episode): Uri {
         val localPath = episode.localFilePath
         if (!localPath.isNullOrBlank()) {
-            val localFile = File(localPath)
-            if (localFile.exists() && localFile.length() > 0L) {
-                return Uri.fromFile(localFile)
+            val resolvedLocal = withContext(ioDispatcher) {
+                val localFile = File(localPath)
+                if (localFile.exists() && localFile.length() > 0L) localFile else null
+            }
+            if (resolvedLocal != null) {
+                return Uri.fromFile(resolvedLocal)
             }
         }
         return episode.audioUrl.toUri()

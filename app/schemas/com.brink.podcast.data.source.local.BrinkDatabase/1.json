@@ -1,8 +1,8 @@
 {
   "formatVersion": 1,
   "database": {
-    "version": 3,
-    "identityHash": "eb61614cd0e2c34fc9c324fa91792024",
+    "version": 1,
+    "identityHash": "9ce77d92656ddd133f36fc0ffe1624eb",
     "entities": [
       {
         "tableName": "podcasts",
@@ -101,7 +101,18 @@
           "columnNames": [
             "id"
           ]
-        }
+        },
+        "indices": [
+          {
+            "name": "index_podcasts_feedUrl",
+            "unique": true,
+            "columnNames": [
+              "feedUrl"
+            ],
+            "orders": [],
+            "createSql": "CREATE UNIQUE INDEX IF NOT EXISTS `index_podcasts_feedUrl` ON `${TABLE_NAME}` (`feedUrl`)"
+          }
+        ]
       },
       {
         "tableName": "episodes",
@@ -351,6 +362,15 @@
             ],
             "orders": [],
             "createSql": "CREATE INDEX IF NOT EXISTS `index_bookmarks_episodeId` ON `${TABLE_NAME}` (`episodeId`)"
+          },
+          {
+            "name": "index_bookmarks_createdEpochMs",
+            "unique": false,
+            "columnNames": [
+              "createdEpochMs"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_bookmarks_createdEpochMs` ON `${TABLE_NAME}` (`createdEpochMs`)"
           }
         ],
         "foreignKeys": [
@@ -435,13 +455,15 @@
         },
         "indices": [
           {
-            "name": "index_playlist_episodes_playlistId",
+            "name": "index_playlist_episodes_playlistId_position_addedEpochMs",
             "unique": false,
             "columnNames": [
-              "playlistId"
+              "playlistId",
+              "position",
+              "addedEpochMs"
             ],
             "orders": [],
-            "createSql": "CREATE INDEX IF NOT EXISTS `index_playlist_episodes_playlistId` ON `${TABLE_NAME}` (`playlistId`)"
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_playlist_episodes_playlistId_position_addedEpochMs` ON `${TABLE_NAME}` (`playlistId`, `position`, `addedEpochMs`)"
           },
           {
             "name": "index_playlist_episodes_episodeId",
@@ -481,7 +503,7 @@
     ],
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, 'eb61614cd0e2c34fc9c324fa91792024')"
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '9ce77d92656ddd133f36fc0ffe1624eb')"
     ]
   }
 }

@@ -78,7 +78,6 @@ class LibraryViewModelTest {
             selectedPlaylistId = null,
             selectedPlaylistEpisodes = emptyList(),
             filter = LibraryFilter.All,
-            layout = LibraryLayoutMode.Folders,
         )
 
         assertEquals(18, state.filteredEpisodes.size)
@@ -86,7 +85,5 @@ class LibraryViewModelTest {
         assertEquals(2, state.collectionPreviews.bookmarks.size)
         assertEquals(3, state.collectionPreviews.playlists.size)
         assertEquals(3, state.collectionPreviews.liked.size)
-        assertEquals(listOf("Technology", "Design"), state.folders.map { it.name })
-        assertEquals(2, state.folders.first().podcasts.size)
     }
 }

@@ -26,7 +26,6 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 data class EpisodeDetailUiState(
@@ -53,21 +52,22 @@ class EpisodeDetailViewModel(
 ) : ViewModel() {
 
     private val activeEpisodeId = MutableStateFlow<String?>(null)
-    private val downloadFailureTicks = MutableStateFlow<Map<String, Int>>(emptyMap())
     private val statusBanner = StatusBannerController(viewModelScope)
+    private val downloadCoordinator = EpisodeDownloadCoordinator(
+        scope = viewModelScope,
+        episodeRepository = episodeRepository,
+        statusBanner = statusBanner,
+    )
 
     val uiState: StateFlow<EpisodeDetailUiState> = activeEpisodeId
         .filterNotNull()
         .flatMapLatest { episodeId ->
-            val fallbackEpisodeFlow = playbackController.snapshot
-                .map { it.currentEpisode?.takeIf { episode -> episode.id == episodeId } }
-                .distinctUntilChanged()
             val resolvedEpisodeFlow = combine(
                 episodeRepository.observeEpisode(episodeId),
-                fallbackEpisodeFlow,
-            ) { dbEpisode, fallbackEpisode ->
-                dbEpisode ?: fallbackEpisode
-            }
+                playbackController.snapshot
+                    .map { it.currentEpisode?.takeIf { episode -> episode.id == episodeId } }
+                    .distinctUntilChanged(),
+            ) { dbEpisode, fallbackEpisode -> dbEpisode ?: fallbackEpisode }
             val activePositionFlow = playbackController.snapshot
                 .map { snap -> snap.positionMs.takeIf { snap.currentEpisode?.id == episodeId } }
                 .distinctUntilChanged()
@@ -78,7 +78,7 @@ class EpisodeDetailViewModel(
                     playlistRepository.observePlaylists(),
                 ) { bookmarks, playlists -> bookmarks to playlists },
                 episodeRepository.downloadingEpisodeIds,
-                downloadFailureTicks,
+                downloadCoordinator.failureTicks,
                 statusBanner.state,
             ) { episodeAndPos, bookmarksAndPlaylists, downloadingIds, failureTicks, status ->
                 EpisodeDetailUiState(
@@ -127,39 +127,10 @@ class EpisodeDetailViewModel(
 
     fun toggleDownload() {
         val episode = uiState.value.episode ?: return
-        if (episode.isDownloaded) {
-            viewModelScope.launch {
-                episodeRepository.deleteDownload(episode.id)
-                statusBanner.show("Download deleted")
-            }
-            return
-        }
-        if (episode.id in episodeRepository.downloadingEpisodeIds.value) {
-            episodeRepository.cancelDownload(episode.id)
-            statusBanner.show("Download cancelled")
-            return
-        }
-
-        viewModelScope.launch {
-            episodeRepository.ensureEpisodeStored(episode)
-            if (episode.id in episodeRepository.downloadingEpisodeIds.value) return@launch
-            statusBanner.show("Downloading episode…", autoDismiss = false)
-            episodeRepository.downloadEpisode(episode.id)
-                .onSuccess {
-                    if (activeEpisodeId.value == episode.id) {
-                        statusBanner.show("Episode downloaded")
-                    }
-                }
-                .onFailure { error ->
-                    downloadFailureTicks.update { current ->
-                        current + (episode.id to ((current[episode.id] ?: 0) + 1))
-                    }
-                    if (activeEpisodeId.value == episode.id) {
-                        val reason = error.message?.takeIf { it.isNotBlank() } ?: "Couldn't download episode"
-                        statusBanner.show(reason, isError = true)
-                    }
-                }
-        }
+        downloadCoordinator.toggleDownload(
+            episode = episode,
+            shouldShowBanner = { activeEpisodeId.value == episode.id },
+        )
     }
 
     fun toggleStarred() {
@@ -180,12 +151,7 @@ class EpisodeDetailViewModel(
 
     fun toggleBookmark() {
         val episode = uiState.value.episode ?: return
-        val currentSnapshot = playbackController.snapshot.value
-        val positionMs = if (currentSnapshot.currentEpisode?.id == episode.id) {
-            currentSnapshot.positionMs
-        } else {
-            episode.positionMs
-        }
+        val positionMs = currentPositionMs(episode)
         viewModelScope.launch {
             episodeRepository.ensureEpisodeStored(episode)
             val added = episodeRepository.toggleBookmark(
@@ -198,12 +164,7 @@ class EpisodeDetailViewModel(
 
     fun addQuickBookmark() {
         val episode = uiState.value.episode ?: return
-        val currentSnapshot = playbackController.snapshot.value
-        val positionMs = if (currentSnapshot.currentEpisode?.id == episode.id) {
-            currentSnapshot.positionMs
-        } else {
-            episode.positionMs
-        }
+        val positionMs = currentPositionMs(episode)
         viewModelScope.launch {
             episodeRepository.ensureEpisodeStored(episode)
             episodeRepository.addBookmark(
@@ -222,9 +183,7 @@ class EpisodeDetailViewModel(
         }
     }
 
-    fun addEpisodeToPlaylist(playlistId: String) {
-        storeAndAddToPlaylist { playlistId }
-    }
+    fun addEpisodeToPlaylist(playlistId: String) = storeAndAddToPlaylist { playlistId }
 
     fun createPlaylistAndAddEpisode(name: String) {
         val trimmed = name.trim()
@@ -241,7 +200,10 @@ class EpisodeDetailViewModel(
         }
     }
 
-    fun dismissStatus() {
-        statusBanner.dismiss()
+    private fun currentPositionMs(episode: Episode): Long {
+        val snapshot = playbackController.snapshot.value
+        return if (snapshot.currentEpisode?.id == episode.id) snapshot.positionMs else episode.positionMs
     }
+
+    fun dismissStatus() = statusBanner.dismiss()
 }

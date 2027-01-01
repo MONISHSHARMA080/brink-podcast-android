@@ -122,6 +122,29 @@ class HomeViewModelTest {
         )
     }
 
+    @Test
+    fun buildHomeUiStateSeparatesNewDropsCarouselFromContinueListening() {
+        val base = 1_766_500_000_000L
+        val episodes = (1..10).map { idx ->
+            sampleEpisode(id = "fresh-$idx", publishedEpochMs = base + idx * 1_000L)
+        } + listOf(
+            sampleEpisode(id = "in-progress-1", publishedEpochMs = base + 50_000L).copy(positionMs = 120_000L),
+            sampleEpisode(id = "in-progress-2", publishedEpochMs = base + 40_000L).copy(positionMs = 60_000L),
+            sampleEpisode(id = "played-1", publishedEpochMs = base + 60_000L).copy(isPlayed = true),
+        )
+
+        val state = buildHomeUiState(allEpisodes = episodes, bookmarks = emptyList())
+        val heroIds = state.upNextCards.map { it.id }.toSet()
+
+        assertTrue(state.upNextCards.isNotEmpty())
+        assertTrue(state.upNextCards.all { !it.isPlayed && it.positionMs == 0L })
+        assertTrue(state.upNextCards.size <= 8)
+        assertTrue(state.upNextCards.zipWithNext().all { (a, b) -> a.publishedEpochMs >= b.publishedEpochMs })
+        assertTrue(state.continueListening.none { it.id in heroIds })
+        assertEquals(setOf("in-progress-1", "in-progress-2"), state.continueListening.map { it.id }.toSet())
+        assertTrue(state.recentReleases.isNotEmpty())
+    }
+
     private fun sampleEpisode(id: String, publishedEpochMs: Long): Episode = Episode(
         id = id,
         podcastId = "pod-1",
