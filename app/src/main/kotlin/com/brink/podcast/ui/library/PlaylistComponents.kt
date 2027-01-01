@@ -10,33 +10,25 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
 import androidx.compose.material.icons.automirrored.rounded.PlaylistPlay
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.RemoveCircleOutline
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -55,6 +47,7 @@ import androidx.compose.ui.unit.sp
 import com.brink.podcast.model.Episode
 import com.brink.podcast.model.Playlist
 import com.brink.podcast.ui.designsystem.components.ArtworkImage
+import com.brink.podcast.ui.designsystem.components.EpisodeOverflowMenuTrigger
 import com.brink.podcast.ui.designsystem.components.formatCapsuleMinutes
 import com.brink.podcast.ui.designsystem.liquid.LiquidGlassDropdownMenu
 import com.brink.podcast.ui.designsystem.liquid.LiquidGlassMenuDivider
@@ -531,7 +524,16 @@ internal fun PlaylistEpisodeRow(
     showDivider: Boolean,
     onClick: () -> Unit,
     onPlay: () -> Unit,
+    onEnqueueNext: () -> Unit,
     onRemove: () -> Unit,
+    isBookmarked: Boolean = false,
+    isDownloading: Boolean = false,
+    onEnqueueLast: (() -> Unit)? = null,
+    onToggleBookmark: (() -> Unit)? = null,
+    onAddToPlaylist: (() -> Unit)? = null,
+    onToggleStar: (() -> Unit)? = null,
+    onTogglePlayed: (() -> Unit)? = null,
+    onToggleDownload: (() -> Unit)? = null,
 ) {
     val colors = LocalBrinkColors.current
     val metadataLine = remember(episode.podcastTitle, episode.durationMs) {
@@ -598,181 +600,39 @@ internal fun PlaylistEpisodeRow(
                     modifier = Modifier.size(18.dp),
                 )
             }
-            IconButton(onClick = onRemove, modifier = Modifier.size(36.dp)) {
-                Icon(
-                    imageVector = Icons.Rounded.RemoveCircleOutline,
-                    contentDescription = "Remove from playlist",
-                    tint = colors.textSecondary.copy(alpha = 0.68f),
-                    modifier = Modifier.size(18.dp),
-                )
+            EpisodeOverflowMenuTrigger(
+                episode = episode,
+                isBookmarked = isBookmarked,
+                isDownloading = isDownloading,
+                onEnqueueNext = onEnqueueNext,
+                onEnqueueLast = onEnqueueLast,
+                onToggleBookmark = onToggleBookmark,
+                onAddToPlaylist = onAddToPlaylist,
+                onToggleStar = onToggleStar,
+                onTogglePlayed = onTogglePlayed,
+                onToggleDownload = onToggleDownload,
+                onOpenEpisode = onClick,
+                onRemoveFromPlaylist = onRemove,
+            ) { expanded, onOpen ->
+                Box(
+                    modifier = Modifier
+                        .liquidMenuTriggerMorph(expanded = expanded)
+                        .size(34.dp)
+                        .clip(CircleShape)
+                        .clickable(onClick = onOpen),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.MoreHoriz,
+                        contentDescription = "Episode actions",
+                        tint = colors.textSecondary,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
             }
         }
         if (showDivider) {
             HorizontalDivider(thickness = 0.5.dp, color = colors.hairline)
         }
-    }
-}
-
-@Composable
-internal fun PlaylistNameDialog(
-    title: String,
-    confirmLabel: String,
-    onDismiss: () -> Unit,
-    onConfirm: (String) -> Unit,
-    initialName: String = "",
-) {
-    var name by remember(initialName) { mutableStateOf(initialName) }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(title) },
-        text = {
-            OutlinedTextField(
-                value = name,
-                onValueChange = { name = it },
-                placeholder = { Text("Playlist name") },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth(),
-            )
-        },
-        confirmButton = {
-            TextButton(
-                onClick = { onConfirm(name) },
-                enabled = name.isNotBlank(),
-            ) {
-                Text(confirmLabel)
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text("Cancel")
-            }
-        },
-    )
-}
-
-@Composable
-internal fun AddToPlaylistDialog(
-    playlists: List<Playlist>,
-    onDismiss: () -> Unit,
-    onSelectPlaylist: (String) -> Unit,
-    onCreateAndAdd: (String) -> Unit,
-) {
-    val colors = LocalBrinkColors.current
-    var newName by remember { mutableStateOf("") }
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Add to Playlist") },
-        text = {
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                if (playlists.isNotEmpty()) {
-                    LazyColumn(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(max = 220.dp),
-                    ) {
-                        itemsIndexed(playlists, key = { _, p -> p.id }) { _, playlist ->
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .clickable { onSelectPlaylist(playlist.id) }
-                                    .padding(horizontal = 8.dp, vertical = 10.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            ) {
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Rounded.PlaylistAdd,
-                                    contentDescription = null,
-                                    tint = BrinkPlaylistsAccent,
-                                    modifier = Modifier.size(20.dp),
-                                )
-                                Text(
-                                    text = playlist.name,
-                                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
-                                    color = colors.textPrimary,
-                                    modifier = Modifier.weight(1f),
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                                Text(
-                                    text = playlist.episodeCount.toString(),
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = colors.textSecondary,
-                                )
-                            }
-                        }
-                    }
-                    HorizontalDivider(thickness = 0.5.dp, color = colors.hairline)
-                }
-
-                OutlinedTextField(
-                    value = newName,
-                    onValueChange = { newName = it },
-                    placeholder = { Text("New playlist name") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
-        },
-        confirmButton = {
-            TextButton(
-                onClick = { onCreateAndAdd(newName) },
-                enabled = newName.isNotBlank(),
-            ) {
-                Text("Create & Add")
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text("Cancel")
-            }
-        },
-    )
-}
-
-@Composable
-internal fun LibraryPlaylistDialogs(
-    playlists: List<Playlist>,
-    showCreatePlaylistDialog: Boolean,
-    renamingPlaylist: Playlist?,
-    addToPlaylistEpisodeId: String?,
-    onDismissCreate: () -> Unit,
-    onCreatePlaylist: (String) -> Unit,
-    onDismissRename: () -> Unit,
-    onRenamePlaylist: (String, String) -> Unit,
-    onDismissAddToPlaylist: () -> Unit,
-    onAddEpisodeToPlaylist: (String, String) -> Unit,
-    onCreatePlaylistAndAddEpisode: (String, String) -> Unit,
-) {
-    if (showCreatePlaylistDialog) {
-        PlaylistNameDialog(
-            title = "New Playlist",
-            confirmLabel = "Create",
-            onDismiss = onDismissCreate,
-            onConfirm = onCreatePlaylist,
-        )
-    }
-
-    renamingPlaylist?.let { target ->
-        PlaylistNameDialog(
-            title = "Rename Playlist",
-            initialName = target.name,
-            confirmLabel = "Save",
-            onDismiss = onDismissRename,
-            onConfirm = { newName -> onRenamePlaylist(target.id, newName) },
-        )
-    }
-
-    addToPlaylistEpisodeId?.let { episodeId ->
-        AddToPlaylistDialog(
-            playlists = playlists,
-            onDismiss = onDismissAddToPlaylist,
-            onSelectPlaylist = { playlistId -> onAddEpisodeToPlaylist(playlistId, episodeId) },
-            onCreateAndAdd = { name -> onCreatePlaylistAndAddEpisode(name, episodeId) },
-        )
     }
 }
