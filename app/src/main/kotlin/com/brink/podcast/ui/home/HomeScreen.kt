@@ -40,7 +40,9 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -62,6 +64,9 @@ import com.brink.podcast.ui.designsystem.liquid.computeHeroStageHeight
 import com.brink.podcast.ui.designsystem.liquid.optionalAnimateEnterExit
 import com.brink.podcast.ui.designsystem.theme.LocalBrinkColors
 import com.brink.podcast.ui.designsystem.theme.LocalIsDarkTheme
+import com.brink.podcast.ui.library.LiquidAddToPlaylistOverlay
+import com.kyant.backdrop.backdrops.layerBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import dev.zacsweers.metrox.viewmodel.metroViewModel
 
 @OptIn(ExperimentalSharedTransitionApi::class)
@@ -92,7 +97,13 @@ fun HomeScreen(
         onDismissError = viewModel::dismissError,
         onOpenHeroEpisode = onOpenHeroEpisode,
         onOpenContinueListening = onOpenContinueListening,
+        onEnqueueLast = viewModel::enqueueLast,
         onToggleBookmark = viewModel::toggleBookmark,
+        onToggleStarred = viewModel::toggleStarred,
+        onTogglePlayed = viewModel::togglePlayed,
+        onToggleDownload = viewModel::toggleDownload,
+        onAddEpisodeToPlaylist = viewModel::addEpisodeToPlaylist,
+        onCreatePlaylistAndAddEpisode = viewModel::createPlaylistAndAddEpisode,
         bottomContentPadding = bottomContentPadding,
         sharedTransitionScope = sharedTransitionScope,
         animatedVisibilityScope = animatedVisibilityScope,
@@ -114,7 +125,13 @@ internal fun HomeScreenContent(
     modifier: Modifier = Modifier,
     onOpenHeroEpisode: (Episode) -> Unit = { onOpenEpisode(it.id) },
     onOpenContinueListening: () -> Unit = onOpenLibrary,
+    onEnqueueLast: (String) -> Unit = {},
     onToggleBookmark: (Episode) -> Unit = {},
+    onToggleStarred: (Episode) -> Unit = {},
+    onTogglePlayed: (Episode) -> Unit = {},
+    onToggleDownload: (Episode) -> Unit = {},
+    onAddEpisodeToPlaylist: (String, String) -> Unit = { _, _ -> },
+    onCreatePlaylistAndAddEpisode: (String, String) -> Unit = { _, _ -> },
     bottomContentPadding: PaddingValues = PaddingValues(bottom = 172.dp),
     initialHeroPage: Int = 0,
     initialHeroPageOffsetFraction: Float = 0f,
@@ -123,6 +140,8 @@ internal fun HomeScreenContent(
 ) {
     val colors = LocalBrinkColors.current
     val isDark = LocalIsDarkTheme.current
+    val screenBackdrop = rememberLayerBackdrop()
+    var addToPlaylistEpisode by remember { mutableStateOf<Episode?>(null) }
     val pagerState = rememberLoopingHeroPagerState(
         cardCount = uiState.upNextCards.size,
         initialRealPage = initialHeroPage,
@@ -165,7 +184,9 @@ internal fun HomeScreenContent(
             onRefresh = onRefresh,
             isLightCanvas = !isDark,
             indicatorTint = if (uiState.upNextCards.isNotEmpty()) Color.White else colors.textPrimary,
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier
+                .fillMaxSize()
+                .layerBackdrop(screenBackdrop),
         ) {
             LazyColumn(
                 state = listState,
@@ -185,6 +206,12 @@ internal fun HomeScreenContent(
                             onPlayEpisode = onPlayEpisode,
                             onEnqueueNext = onEnqueueNext,
                             onToggleBookmark = onToggleBookmark,
+                            downloadingEpisodeIds = uiState.downloadingEpisodeIds,
+                            onEnqueueLast = onEnqueueLast,
+                            onAddToPlaylist = { addToPlaylistEpisode = it },
+                            onToggleStarred = onToggleStarred,
+                            onTogglePlayed = onTogglePlayed,
+                            onToggleDownload = onToggleDownload,
                             sharedTransitionScope = sharedTransitionScope,
                             animatedVisibilityScope = animatedVisibilityScope,
                         )
@@ -196,37 +223,12 @@ internal fun HomeScreenContent(
                     }
                 }
 
-                uiState.errorMessage?.let { error ->
-                    item(key = "home_error") {
-                        HomeErrorBanner(error = error, onDismiss = onDismissError)
-                        Spacer(Modifier.height(12.dp))
-                    }
-                }
-
-                val hasNoContent = uiState.upNextCards.isEmpty() &&
-                    uiState.continueListening.isEmpty() &&
-                    releaseGroups.isEmpty()
-                if (uiState.isLoading && hasNoContent) {
-                    item(key = "home_loading") {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = 72.dp),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(24.dp),
-                                strokeWidth = 2.dp,
-                                color = colors.textSecondary.copy(alpha = 0.65f),
-                            )
-                        }
-                    }
-                } else if (!uiState.isLoading && hasNoContent) {
-                    item(key = "home_empty") {
-                        HomeEmptyStatePrompt(onOpenSearch = onOpenSearch)
-                        Spacer(Modifier.height(16.dp))
-                    }
-                }
+                homeStatusSections(
+                    uiState = uiState,
+                    hasReleaseGroups = releaseGroups.isNotEmpty(),
+                    onDismissError = onDismissError,
+                    onOpenSearch = onOpenSearch,
+                )
 
                 if (uiState.continueListening.isNotEmpty()) {
                     item(key = "continue_listening_section") {
@@ -245,6 +247,7 @@ internal fun HomeScreenContent(
                 homeRecentReleasesSection(
                     releaseGroups = releaseGroups,
                     bookmarkedEpisodeIds = uiState.bookmarkedEpisodeIds,
+                    downloadingEpisodeIds = uiState.downloadingEpisodeIds,
                     feedTransitionModifier = feedTransitionModifier,
                     actions = HomeFeedActions(
                         onOpenLibrary = onOpenLibrary,
@@ -252,10 +255,74 @@ internal fun HomeScreenContent(
                         onOpenEpisode = onOpenEpisode,
                         onPlayEpisode = onPlayEpisode,
                         onEnqueueNext = onEnqueueNext,
+                        onEnqueueLast = onEnqueueLast,
                         onToggleBookmark = onToggleBookmark,
+                        onToggleStarred = onToggleStarred,
+                        onTogglePlayed = onTogglePlayed,
+                        onToggleDownload = onToggleDownload,
+                        onAddToPlaylist = { addToPlaylistEpisode = it },
                     ),
                 )
             }
+        }
+
+        LiquidAddToPlaylistOverlay(
+            visible = addToPlaylistEpisode != null,
+            backdrop = screenBackdrop,
+            tintColor = colors.bgCanvas,
+            isLightArtwork = !isDark,
+            playlists = uiState.playlists,
+            episodeTitle = addToPlaylistEpisode?.title,
+            onDismiss = { addToPlaylistEpisode = null },
+            onSelectPlaylist = { playlistId ->
+                addToPlaylistEpisode?.let { onAddEpisodeToPlaylist(playlistId, it.id) }
+                addToPlaylistEpisode = null
+            },
+            onCreateAndAdd = { name ->
+                addToPlaylistEpisode?.let { onCreatePlaylistAndAddEpisode(name, it.id) }
+                addToPlaylistEpisode = null
+            },
+            modifier = Modifier.align(Alignment.BottomCenter),
+        )
+    }
+}
+
+private fun LazyListScope.homeStatusSections(
+    uiState: HomeUiState,
+    hasReleaseGroups: Boolean,
+    onDismissError: () -> Unit,
+    onOpenSearch: () -> Unit,
+) {
+    uiState.errorMessage?.let { error ->
+        item(key = "home_error") {
+            HomeErrorBanner(error = error, onDismiss = onDismissError)
+            Spacer(Modifier.height(12.dp))
+        }
+    }
+
+    val hasNoContent = uiState.upNextCards.isEmpty() &&
+        uiState.continueListening.isEmpty() &&
+        !hasReleaseGroups
+    if (uiState.isLoading && hasNoContent) {
+        item(key = "home_loading") {
+            val colors = LocalBrinkColors.current
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 72.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(24.dp),
+                    strokeWidth = 2.dp,
+                    color = colors.textSecondary.copy(alpha = 0.65f),
+                )
+            }
+        }
+    } else if (!uiState.isLoading && hasNoContent) {
+        item(key = "home_empty") {
+            HomeEmptyStatePrompt(onOpenSearch = onOpenSearch)
+            Spacer(Modifier.height(16.dp))
         }
     }
 }
@@ -266,12 +333,18 @@ private data class HomeFeedActions(
     val onOpenEpisode: (String) -> Unit,
     val onPlayEpisode: (Episode) -> Unit,
     val onEnqueueNext: (String) -> Unit,
+    val onEnqueueLast: (String) -> Unit,
     val onToggleBookmark: (Episode) -> Unit,
+    val onToggleStarred: (Episode) -> Unit,
+    val onTogglePlayed: (Episode) -> Unit,
+    val onToggleDownload: (Episode) -> Unit,
+    val onAddToPlaylist: (Episode) -> Unit,
 )
 
 private fun LazyListScope.homeRecentReleasesSection(
     releaseGroups: List<HomeDateGroup>,
     bookmarkedEpisodeIds: Set<String>,
+    downloadingEpisodeIds: Set<String>,
     feedTransitionModifier: Modifier,
     actions: HomeFeedActions,
 ) {
@@ -307,11 +380,17 @@ private fun LazyListScope.homeRecentReleasesSection(
                 modifier = feedTransitionModifier,
                 showBottomDivider = index < group.episodes.lastIndex,
                 isBookmarked = episode.id in bookmarkedEpisodeIds,
+                isDownloading = episode.id in downloadingEpisodeIds,
                 onOpenPodcast = { actions.onOpenPodcast(episode.podcastId) },
                 onOpenEpisode = { actions.onOpenEpisode(episode.id) },
                 onPlay = { actions.onPlayEpisode(episode) },
                 onEnqueueNext = { actions.onEnqueueNext(episode.id) },
+                onEnqueueLast = { actions.onEnqueueLast(episode.id) },
                 onToggleBookmark = { actions.onToggleBookmark(episode) },
+                onToggleDownload = { actions.onToggleDownload(episode) },
+                onToggleStar = { actions.onToggleStarred(episode) },
+                onTogglePlayed = { actions.onTogglePlayed(episode) },
+                onAddToPlaylist = { actions.onAddToPlaylist(episode) },
             )
         }
     }
