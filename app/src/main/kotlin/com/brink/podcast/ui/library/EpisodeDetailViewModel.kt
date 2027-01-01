@@ -77,7 +77,7 @@ class EpisodeDetailViewModel(
                     episodeRepository.observeBookmarks(episodeId),
                     playlistRepository.observePlaylists(),
                 ) { bookmarks, playlists -> bookmarks to playlists },
-                episodeRepository.downloadingEpisodeIds,
+                downloadCoordinator.downloadingEpisodeIds,
                 downloadCoordinator.failureTicks,
                 statusBanner.state,
             ) { episodeAndPos, bookmarksAndPlaylists, downloadingIds, failureTicks, status ->
@@ -122,6 +122,14 @@ class EpisodeDetailViewModel(
         viewModelScope.launch {
             queueRepository.enqueueNext(episodeId)
             statusBanner.show("Queued next")
+        }
+    }
+
+    fun enqueueLast() {
+        val episodeId = activeEpisodeId.value ?: return
+        viewModelScope.launch {
+            queueRepository.enqueueLast(episodeId)
+            statusBanner.show("Added to Play Later")
         }
     }
 
