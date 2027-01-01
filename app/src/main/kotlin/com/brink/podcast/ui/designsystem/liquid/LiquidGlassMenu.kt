@@ -40,7 +40,6 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlurEffect
@@ -103,39 +102,13 @@ private val MENU_GLYPH_BLUR_RADIUS = 4.dp
 private val MENU_TRAVEL_ARC_PULL = 26.dp
 private const val MENU_MIN_WIDTH_DP = 242
 private const val MENU_MAX_WIDTH_DP = 258
-private const val MORPH_BLOOM_THRESHOLD = 0.24f
-private const val MORPH_BLOOM_SPAN = 0.76f
 private const val GLYPH_FADE_END = 0.38f
-private const val LIQUID_SQUASH_X = 0.18f
-private const val LIQUID_STRETCH_Y = 0.24f
-private const val MENU_OVERSHOOT_EXTENT_FACTOR = 0.36f
 private const val MAX_CACHED_BLUR_PX = 48
 private const val MAX_CACHED_SHADOW_BLUR_PX = 96
 private const val CORNER_QUANTIZE_STEP_PX = 2f
 
 private val MENU_ENTER_PROGRESS_SPRING = spring<Float>(dampingRatio = 0.76f, stiffness = 289f)
 private val MENU_EXIT_PROGRESS_SPRING = spring<Float>(dampingRatio = 0.86f, stiffness = 324f)
-
-private class AnchorBoundsHolder {
-    var rect: Rect = Rect.Zero
-}
-
-private class MorphGeometryHolder(
-    var geometry: LiquidMenuAnchorGeometry = LiquidMenuAnchorGeometry(),
-)
-
-private data class MorphSurfaceFrame(
-    val left: Float,
-    val top: Float,
-    val width: Float,
-    val height: Float,
-    val centerX: Float,
-    val centerY: Float,
-    val cornerRadiusPx: Float,
-    val progress: Float,
-    val sizeProgress: Float,
-    val blurProgress: Float,
-)
 
 private data class MorphSurfaceStyle(
     val isDark: Boolean,
@@ -215,14 +188,6 @@ fun Modifier.liquidMenuTriggerMorph(
         scaleY = scale
     }
 }
-
-private data class LiquidMenuAnchorGeometry(
-    val resolved: Boolean = false,
-    val anchorSizePx: IntSize = IntSize(1, 1),
-    val anchorOffsetInMenuPx: IntOffset = IntOffset.Zero,
-    val placedAbove: Boolean = false,
-    val rightAligned: Boolean = true,
-)
 
 private class LiquidGlassMorphMenuPositionProvider(
     private val contentOffset: DpOffset,
@@ -493,66 +458,6 @@ private fun rememberMorphSurfaceStyle(): MorphSurfaceStyle {
             shadowBaseAlpha = if (isDark) 0.24f else 0.14f,
         )
     }
-}
-
-private fun computeMorphSurfaceFrame(
-    fullWidth: Float,
-    fullHeight: Float,
-    anchorGeometry: LiquidMenuAnchorGeometry,
-    rawProgress: Float,
-    expandedRadiusPx: Float,
-    travelArcPullPx: Float,
-): MorphSurfaceFrame {
-    val anchorW = anchorGeometry.anchorSizePx.width.coerceAtLeast(1).toFloat()
-    val anchorH = anchorGeometry.anchorSizePx.height.coerceAtLeast(1).toFloat()
-    val anchorX = anchorGeometry.anchorOffsetInMenuPx.x.toFloat()
-    val anchorY = anchorGeometry.anchorOffsetInMenuPx.y.toFloat()
-
-    val clamped = rawProgress.coerceIn(0f, 1f)
-    val overshoot = (rawProgress - 1f).coerceAtLeast(0f) * MENU_OVERSHOOT_EXTENT_FACTOR
-
-    val pathT = 1f - (1f - clamped) * (1f - clamped)
-    val sizeT = ((clamped - MORPH_BLOOM_THRESHOLD) / MORPH_BLOOM_SPAN).coerceIn(0f, 1f)
-    val blurProgress = (if (clamped > 0.5f) (1f - clamped) / 0.5f else clamped / 0.5f).coerceIn(0f, 1f)
-
-    val safeFullW = fullWidth.coerceAtLeast(anchorW)
-    val safeFullH = fullHeight.coerceAtLeast(anchorH)
-    val overshootW = overshoot * safeFullW
-    val overshootH = overshoot * safeFullH
-    val baseW = lerp(anchorW, safeFullW, sizeT).coerceIn(anchorW, safeFullW) + overshootW
-    val baseH = lerp(anchorH, safeFullH, sizeT).coerceIn(anchorH, safeFullH) + overshootH
-
-    val curW = (baseW * (1f - blurProgress * LIQUID_SQUASH_X)).coerceAtLeast(1f)
-    val curH = (baseH * (1f + blurProgress * LIQUID_STRETCH_Y)).coerceAtLeast(1f)
-
-    val startCenterX = anchorX + anchorW / 2f
-    val startCenterY = anchorY + anchorH / 2f
-    val endCenterX = fullWidth / 2f
-    val endCenterY = fullHeight / 2f
-
-    val jCurveX = pathT * 0.72f + sizeT * 0.28f
-    val pullSign = if (anchorGeometry.placedAbove) -1f else 1f
-    val centerX = lerp(startCenterX, endCenterX, jCurveX)
-    val centerY = lerp(startCenterY, endCenterY, pathT) + pullSign * travelArcPullPx * blurProgress
-
-    val left = centerX - curW / 2f
-    val top = centerY - curH / 2f
-
-    val maxCircleRadius = min(curW, curH) / 2f
-    val cornerRadiusPx = lerp(maxCircleRadius, min(expandedRadiusPx, maxCircleRadius), sizeT)
-
-    return MorphSurfaceFrame(
-        left = left,
-        top = top,
-        width = curW,
-        height = curH,
-        centerX = centerX,
-        centerY = centerY,
-        cornerRadiusPx = cornerRadiusPx,
-        progress = clamped,
-        sizeProgress = sizeT,
-        blurProgress = blurProgress,
-    )
 }
 
 private fun resolveCachedShadowFilter(

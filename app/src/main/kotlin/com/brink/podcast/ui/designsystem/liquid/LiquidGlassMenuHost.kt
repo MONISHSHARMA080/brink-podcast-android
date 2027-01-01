@@ -22,8 +22,10 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.util.lerp
 import androidx.compose.ui.zIndex
 import com.kyant.backdrop.Backdrop
+import kotlin.math.min
 import kotlin.math.roundToInt
 
 internal data class LiquidGlassMenuOverlayEntry(
@@ -145,5 +147,100 @@ internal fun Rect.toHostIntRect(hostCoordinates: LayoutCoordinates?): IntRect {
     return IntRect(
         offset = IntOffset(left, top),
         size = IntSize(right - left, bottom - top),
+    )
+}
+
+private const val MORPH_BLOOM_THRESHOLD = 0.24f
+private const val MORPH_BLOOM_SPAN = 0.76f
+private const val LIQUID_SQUASH_X = 0.18f
+private const val LIQUID_STRETCH_Y = 0.24f
+private const val MENU_OVERSHOOT_EXTENT_FACTOR = 0.36f
+
+internal class AnchorBoundsHolder {
+    var rect: Rect = Rect.Zero
+}
+
+internal class MorphGeometryHolder(
+    var geometry: LiquidMenuAnchorGeometry = LiquidMenuAnchorGeometry(),
+)
+
+internal data class LiquidMenuAnchorGeometry(
+    val resolved: Boolean = false,
+    val anchorSizePx: IntSize = IntSize(1, 1),
+    val anchorOffsetInMenuPx: IntOffset = IntOffset.Zero,
+    val placedAbove: Boolean = false,
+    val rightAligned: Boolean = true,
+)
+
+internal data class MorphSurfaceFrame(
+    val left: Float,
+    val top: Float,
+    val width: Float,
+    val height: Float,
+    val centerX: Float,
+    val centerY: Float,
+    val cornerRadiusPx: Float,
+    val progress: Float,
+    val sizeProgress: Float,
+    val blurProgress: Float,
+)
+
+internal fun computeMorphSurfaceFrame(
+    fullWidth: Float,
+    fullHeight: Float,
+    anchorGeometry: LiquidMenuAnchorGeometry,
+    rawProgress: Float,
+    expandedRadiusPx: Float,
+    travelArcPullPx: Float,
+): MorphSurfaceFrame {
+    val anchorW = anchorGeometry.anchorSizePx.width.coerceAtLeast(1).toFloat()
+    val anchorH = anchorGeometry.anchorSizePx.height.coerceAtLeast(1).toFloat()
+    val anchorX = anchorGeometry.anchorOffsetInMenuPx.x.toFloat()
+    val anchorY = anchorGeometry.anchorOffsetInMenuPx.y.toFloat()
+
+    val clamped = rawProgress.coerceIn(0f, 1f)
+    val overshoot = (rawProgress - 1f).coerceAtLeast(0f) * MENU_OVERSHOOT_EXTENT_FACTOR
+
+    val pathT = 1f - (1f - clamped) * (1f - clamped)
+    val sizeT = ((clamped - MORPH_BLOOM_THRESHOLD) / MORPH_BLOOM_SPAN).coerceIn(0f, 1f)
+    val blurProgress = (if (clamped > 0.5f) (1f - clamped) / 0.5f else clamped / 0.5f).coerceIn(0f, 1f)
+
+    val safeFullW = fullWidth.coerceAtLeast(anchorW)
+    val safeFullH = fullHeight.coerceAtLeast(anchorH)
+    val overshootW = overshoot * safeFullW
+    val overshootH = overshoot * safeFullH
+    val baseW = lerp(anchorW, safeFullW, sizeT).coerceIn(anchorW, safeFullW) + overshootW
+    val baseH = lerp(anchorH, safeFullH, sizeT).coerceIn(anchorH, safeFullH) + overshootH
+
+    val curW = (baseW * (1f - blurProgress * LIQUID_SQUASH_X)).coerceAtLeast(1f)
+    val curH = (baseH * (1f + blurProgress * LIQUID_STRETCH_Y)).coerceAtLeast(1f)
+
+    val startCenterX = anchorX + anchorW / 2f
+    val startCenterY = anchorY + anchorH / 2f
+    val endCenterX = fullWidth / 2f
+    val endCenterY = fullHeight / 2f
+
+    val jCurveX = pathT * 0.72f + sizeT * 0.28f
+    val pullSign = if (anchorGeometry.placedAbove) -1f else 1f
+    val centerX = lerp(startCenterX, endCenterX, jCurveX)
+    val centerY = lerp(startCenterY, endCenterY, pathT) + pullSign * travelArcPullPx * blurProgress
+
+    val left = centerX - curW / 2f
+    val top = centerY - curH / 2f
+
+    val maxCircleRadius = min(curW, curH) / 2f
+    val cornerRadiusPx = lerp(maxCircleRadius, min(expandedRadiusPx, maxCircleRadius), sizeT)
+
+    return MorphSurfaceFrame(
+        left = left,
+        top = top,
+        width = curW,
+        height = curH,
+        centerX = centerX,
+        centerY = centerY,
+        cornerRadiusPx = cornerRadiusPx,
+        progress = clamped,
+        sizeProgress = sizeT,
+        blurProgress = blurProgress,
     )
 }
