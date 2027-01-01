@@ -284,12 +284,26 @@ class PlaybackEffectsVisualTest {
             return
         }
 
-        val framesDir = File("$REVIEW_SNAPSHOT_DIR/fast_drag_frames")
-        framesDir.mkdirs()
+        recordFastDragAndPresetSequence(
+            sliderNode = sliderNode,
+            xFor100 = xFor100,
+            xFor175 = xFor175,
+            xFor125 = xFor125,
+            centerY = centerY,
+        )
+    }
+
+    private fun recordFastDragAndPresetSequence(
+        sliderNode: androidx.compose.ui.test.SemanticsNodeInteraction,
+        xFor100: Float,
+        xFor175: Float,
+        xFor125: Float,
+        centerY: Float,
+    ) {
+        File("$REVIEW_SNAPSHOT_DIR/fast_drag_frames").mkdirs()
         var frameIdx = 0
         fun recordFrame(alias: String? = null) {
-            val name = "fast_drag_frames/frame_%03d.png".format(frameIdx++)
-            captureReviewFrame(name)
+            captureReviewFrame("fast_drag_frames/frame_%03d.png".format(frameIdx++))
             if (alias != null) {
                 captureReviewFrame(alias)
             }
@@ -301,101 +315,118 @@ class PlaybackEffectsVisualTest {
             composeRule.mainClock.advanceTimeBy(33L)
         }
 
-        sliderNode.performTouchInput {
-            down(Offset(xFor100, centerY))
-        }
-        composeRule.mainClock.advanceTimeBy(33L)
-        recordFrame()
-        composeRule.mainClock.advanceTimeBy(33L)
-        recordFrame("drag_grab_100.png")
-
-        val fastDragSteps = 12
-        for (step in 1..fastDragSteps) {
-            val t = step.toFloat() / fastDragSteps.toFloat()
-            val x = xFor100 + (xFor175 - xFor100) * t
-            sliderNode.performTouchInput {
-                moveTo(Offset(x, centerY))
-            }
-            composeRule.mainClock.advanceTimeBy(28L)
-            val alias = when (step) {
-                2 -> "drag_fast_t15.png"
-                6 -> "drag_fast_t50.png"
-                10 -> "drag_fast_t85.png"
-                fastDragSteps -> "drag_fast_end_175.png"
-                else -> null
-            }
-            recordFrame(alias)
-        }
-
+        sliderNode.performTouchInput { down(Offset(xFor100, centerY)) }
+        advanceAndRecordFrames(
+            count = 2,
+            aliases = mapOf(1 to "drag_grab_100.png"),
+            recordFrame = ::recordFrame,
+        )
+        recordSliderDragSteps(
+            sliderNode = sliderNode,
+            startX = xFor100,
+            endX = xFor175,
+            centerY = centerY,
+            steps = 12,
+            aliases = mapOf(
+                2 to "drag_fast_t15.png",
+                6 to "drag_fast_t50.png",
+                10 to "drag_fast_t85.png",
+                12 to "drag_fast_end_175.png",
+            ),
+            recordFrame = ::recordFrame,
+        )
         sliderNode.performTouchInput { up() }
-        repeat(12) {
-            composeRule.mainClock.advanceTimeBy(33L)
-            recordFrame(if (it == 6) "drag_settled_175.png" else null)
-        }
+        advanceAndRecordFrames(
+            count = 12,
+            aliases = mapOf(6 to "drag_settled_175.png"),
+            recordFrame = ::recordFrame,
+        )
 
-        sliderNode.performTouchInput {
-            down(Offset(xFor175, centerY))
-        }
-        composeRule.mainClock.advanceTimeBy(33L)
-        recordFrame()
-
-        val backDragSteps = 10
-        for (step in 1..backDragSteps) {
-            val t = step.toFloat() / backDragSteps.toFloat()
-            val x = xFor175 + (xFor125 - xFor175) * t
-            sliderNode.performTouchInput {
-                moveTo(Offset(x, centerY))
-            }
-            composeRule.mainClock.advanceTimeBy(28L)
-            recordFrame()
-        }
-
+        sliderNode.performTouchInput { down(Offset(xFor175, centerY)) }
+        advanceAndRecordFrames(count = 1, recordFrame = ::recordFrame)
+        recordSliderDragSteps(
+            sliderNode = sliderNode,
+            startX = xFor175,
+            endX = xFor125,
+            centerY = centerY,
+            steps = 10,
+            recordFrame = ::recordFrame,
+        )
         sliderNode.performTouchInput { up() }
-        repeat(10) {
-            composeRule.mainClock.advanceTimeBy(33L)
-            recordFrame()
-        }
+        advanceAndRecordFrames(count = 10, recordFrame = ::recordFrame)
 
-        composeRule.onNodeWithText("1.75×").performClick()
-        repeat(20) {
-            composeRule.mainClock.advanceTimeBy(33L)
-            recordFrame(if (it == 4) "preset_tap_mid_to_175.png" else null)
-        }
-
-        composeRule.onNodeWithText("1.5×").performClick()
-        repeat(20) {
-            composeRule.mainClock.advanceTimeBy(33L)
-            val alias = when (it) {
-                2 -> "preset_tap_7to5_t066.png"
-                3 -> "preset_tap_7to5_t100.png"
-                5 -> "preset_tap_7to5_t165.png"
-                8 -> "preset_tap_7to5_t264.png"
-                14 -> "preset_tap_7to5_settled.png"
-                else -> null
-            }
-            recordFrame(alias)
-        }
-
-        composeRule.onNodeWithText("2×").performClick()
-        repeat(20) {
-            composeRule.mainClock.advanceTimeBy(33L)
-            val alias = when (it) {
-                1 -> "preset_tap_to_200_t066.png"
-                3 -> "preset_tap_to_200_t100.png"
-                5 -> "preset_tap_mid_to_200.png"
-                else -> null
-            }
-            recordFrame(alias)
-        }
-
-        composeRule.onNodeWithText("1×").performClick()
-        repeat(20) {
-            composeRule.mainClock.advanceTimeBy(33L)
-            recordFrame()
-        }
+        recordPresetTapSequence(
+            label = "1.75×",
+            aliases = mapOf(4 to "preset_tap_mid_to_175.png"),
+            recordFrame = ::recordFrame,
+        )
+        recordPresetTapSequence(
+            label = "1.5×",
+            aliases = mapOf(
+                2 to "preset_tap_7to5_t066.png",
+                3 to "preset_tap_7to5_t100.png",
+                5 to "preset_tap_7to5_t165.png",
+                8 to "preset_tap_7to5_t264.png",
+                14 to "preset_tap_7to5_settled.png",
+            ),
+            recordFrame = ::recordFrame,
+        )
+        recordPresetTapSequence(
+            label = "2×",
+            aliases = mapOf(
+                1 to "preset_tap_to_200_t066.png",
+                3 to "preset_tap_to_200_t100.png",
+                5 to "preset_tap_mid_to_200.png",
+            ),
+            recordFrame = ::recordFrame,
+        )
+        recordPresetTapSequence(label = "1×", recordFrame = ::recordFrame)
 
         composeRule.mainClock.autoAdvance = true
         composeRule.waitForIdle()
+    }
+
+    private fun recordSliderDragSteps(
+        sliderNode: androidx.compose.ui.test.SemanticsNodeInteraction,
+        startX: Float,
+        endX: Float,
+        centerY: Float,
+        steps: Int,
+        aliases: Map<Int, String> = emptyMap(),
+        recordFrame: (String?) -> Unit,
+    ) {
+        for (step in 1..steps) {
+            val t = step.toFloat() / steps.toFloat()
+            val x = startX + (endX - startX) * t
+            sliderNode.performTouchInput { moveTo(Offset(x, centerY)) }
+            composeRule.mainClock.advanceTimeBy(28L)
+            recordFrame(aliases[step])
+        }
+    }
+
+    private fun recordPresetTapSequence(
+        label: String,
+        frameCount: Int = 20,
+        aliases: Map<Int, String> = emptyMap(),
+        recordFrame: (String?) -> Unit,
+    ) {
+        composeRule.onNodeWithText(label).performClick()
+        advanceAndRecordFrames(
+            count = frameCount,
+            aliases = aliases,
+            recordFrame = recordFrame,
+        )
+    }
+
+    private fun advanceAndRecordFrames(
+        count: Int,
+        aliases: Map<Int, String> = emptyMap(),
+        recordFrame: (String?) -> Unit,
+    ) {
+        repeat(count) { idx ->
+            composeRule.mainClock.advanceTimeBy(33L)
+            recordFrame(aliases[idx])
+        }
     }
 
     private fun captureReviewFrame(fileName: String) {
