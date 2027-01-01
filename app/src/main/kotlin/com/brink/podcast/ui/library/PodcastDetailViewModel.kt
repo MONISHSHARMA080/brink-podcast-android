@@ -4,10 +4,12 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.brink.podcast.data.repository.DefaultDispatcher
 import com.brink.podcast.data.repository.EpisodeRepository
+import com.brink.podcast.data.repository.PlaylistRepository
 import com.brink.podcast.data.repository.PodcastRepository
 import com.brink.podcast.data.repository.QueueRepository
 import com.brink.podcast.model.AppScope
 import com.brink.podcast.model.Episode
+import com.brink.podcast.model.Playlist
 import com.brink.podcast.model.Podcast
 import com.brink.podcast.model.PodcastPreview
 import com.brink.podcast.model.normalizeFeedUrl
@@ -36,6 +38,7 @@ import kotlinx.coroutines.launch
 data class PodcastDetailUiState(
     val podcast: Podcast? = null,
     val episodes: List<Episode> = emptyList(),
+    val playlists: List<Playlist> = emptyList(),
     val bookmarkedEpisodeIds: Set<String> = emptySet(),
     val downloadingEpisodeIds: Set<String> = emptySet(),
     val downloadFailureTicks: Map<String, Int> = emptyMap(),
@@ -71,6 +74,7 @@ class PodcastDetailViewModel(
     private val podcastRepository: PodcastRepository,
     private val episodeRepository: EpisodeRepository,
     private val queueRepository: QueueRepository,
+    private val playlistRepository: PlaylistRepository,
     private val playbackController: PodcastPlaybackController,
     private val notificationPermissionRequester: NotificationPermissionRequester,
     @DefaultDispatcher defaultDispatcher: CoroutineDispatcher,
@@ -121,7 +125,7 @@ class PodcastDetailViewModel(
                 podcastRepository.observePodcast(podcastId),
                 localEpisodesFlow,
                 scopedBookmarksFlow,
-                episodeRepository.downloadingEpisodeIds,
+                downloadCoordinator.downloadingEpisodeIds,
                 downloadCoordinator.failureTicks,
             ) { localPodcast, localEpisodes, bookmarkedIds, downloadingIds, failureTicks ->
                 PodcastDetailUiState(
@@ -148,8 +152,13 @@ class PodcastDetailViewModel(
                     refreshing = refreshing,
                     updatingSub = updatingSub,
                 )
-            }.combine(statusBanner.state) { state, status ->
+            }.combine(
+                combine(statusBanner.state, playlistRepository.observePlaylists()) { status, playlists ->
+                    status to playlists
+                },
+            ) { state, (status, playlists) ->
                 state.copy(
+                    playlists = playlists,
                     statusMessage = status?.text,
                     statusIsError = status?.isError ?: false,
                 )
@@ -477,6 +486,39 @@ class PodcastDetailViewModel(
         }
     }
 
+    fun toggleEpisodeStarred(episode: Episode) {
+        viewModelScope.launch {
+            episodeRepository.ensureEpisodeStored(episode)
+            episodeRepository.toggleStarred(episode.id)
+        }
+    }
+
+    fun toggleEpisodePlayed(episode: Episode) {
+        viewModelScope.launch {
+            episodeRepository.ensureEpisodeStored(episode)
+            episodeRepository.markPlayed(episode.id, !episode.isPlayed)
+        }
+    }
+
+    fun addEpisodeToPlaylist(episode: Episode, playlistId: String) {
+        viewModelScope.launch {
+            episodeRepository.ensureEpisodeStored(episode)
+            playlistRepository.addEpisodeToPlaylist(playlistId, episode.id)
+            statusBanner.show("Added to playlist")
+        }
+    }
+
+    fun createPlaylistAndAddEpisode(episode: Episode, name: String) {
+        val trimmed = name.trim()
+        if (trimmed.isEmpty()) return
+        viewModelScope.launch {
+            episodeRepository.ensureEpisodeStored(episode)
+            val playlist = playlistRepository.createPlaylist(trimmed)
+            playlistRepository.addEpisodeToPlaylist(playlist.id, episode.id)
+            statusBanner.show("Added to ${playlist.name}")
+        }
+    }
+
     fun updateShowSettings(
         customPlaybackSpeed: Float?,
         customTrimSilence: Boolean?,
@@ -525,8 +567,16 @@ class PodcastDetailViewModel(
         }
     }
 
+    fun enqueueLast(episodeId: String) {
+        viewModelScope.launch {
+            if (!ensureSubscribedForEpisodeAction()) return@launch
+            queueRepository.enqueueLast(episodeId)
+            statusBanner.show("Added to Play Later")
+        }
+    }
+
     fun toggleDownload(episode: Episode) {
-        if (episode.id in episodeRepository.downloadingEpisodeIds.value) {
+        if (downloadCoordinator.isDownloading(episode.id)) {
             downloadCoordinator.toggleDownload(episode)
             return
         }

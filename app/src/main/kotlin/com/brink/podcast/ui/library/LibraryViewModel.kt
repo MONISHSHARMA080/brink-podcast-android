@@ -62,6 +62,7 @@ data class LibraryUiState(
     val selectedPlaylistId: String? = null,
     val selectedPlaylistEpisodes: List<Episode> = emptyList(),
     val bookmarkedEpisodeIds: Set<String> = emptySet(),
+    val downloadingEpisodeIds: Set<String> = emptySet(),
     val quickCounts: LibraryQuickCounts = LibraryQuickCounts(),
     val collectionPreviews: LibraryCollectionPreviews = LibraryCollectionPreviews(),
     val selectedFilter: LibraryFilter = LibraryFilter.All,
@@ -86,6 +87,11 @@ class LibraryViewModel(
     private val selectedPlaylistId = MutableStateFlow<String?>(null)
     private val isRefreshing = MutableStateFlow(false)
     private val errorMessage = MutableStateFlow<String?>(null)
+    private val downloadCoordinator = EpisodeDownloadCoordinator(
+        scope = viewModelScope,
+        episodeRepository = episodeRepository,
+        statusBanner = StatusBannerController(viewModelScope),
+    )
 
     private val libraryData = combine(
         podcastRepository.observePodcasts(),
@@ -112,7 +118,11 @@ class LibraryViewModel(
     val uiState: StateFlow<LibraryUiState> = combine(
         libraryData,
         navigationState,
-        combine(isRefreshing, errorMessage) { r, e -> r to e },
+        combine(
+            isRefreshing,
+            errorMessage,
+            downloadCoordinator.downloadingEpisodeIds,
+        ) { r, e, d -> Triple(r, e, d) },
     ) { data, nav, status ->
         buildLibraryUiState(
             data = data,
@@ -121,6 +131,7 @@ class LibraryViewModel(
             filter = nav.filter,
             refreshing = status.first,
             error = status.second,
+            downloadingEpisodeIds = status.third,
         )
     }
         .flowOn(defaultDispatcher)
@@ -225,6 +236,16 @@ class LibraryViewModel(
         }
     }
 
+    fun enqueueLast(episodeId: String) {
+        viewModelScope.launch {
+            queueRepository.enqueueLast(episodeId)
+        }
+    }
+
+    fun toggleDownload(episode: Episode) {
+        downloadCoordinator.toggleDownload(episode)
+    }
+
     fun toggleBookmark(episode: Episode) {
         viewModelScope.launch {
             episodeRepository.toggleBookmark(episode.id, episode.positionMs)
@@ -268,6 +289,7 @@ internal fun buildLibraryUiState(
     filter: LibraryFilter,
     refreshing: Boolean = false,
     error: String? = null,
+    downloadingEpisodeIds: Set<String> = emptySet(),
 ): LibraryUiState {
     val bookmarkedEpisodeIds = data.bookmarks.mapTo(HashSet()) { it.episodeId }
     val sortedEpisodes = data.episodes.sortedByDescending { it.publishedEpochMs }
@@ -339,6 +361,7 @@ internal fun buildLibraryUiState(
         selectedPlaylistId = selectedPlaylistId,
         selectedPlaylistEpisodes = selectedPlaylistEpisodes,
         bookmarkedEpisodeIds = bookmarkedEpisodeIds,
+        downloadingEpisodeIds = downloadingEpisodeIds,
         quickCounts = quickCounts,
         collectionPreviews = collectionPreviews,
         selectedFilter = filter,

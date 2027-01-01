@@ -25,10 +25,13 @@ import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.BookmarkBorder
+import androidx.compose.material.icons.rounded.Cancel
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.DownloadForOffline
 import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.RemoveCircleOutline
+import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.StarOutline
@@ -42,9 +45,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
@@ -106,11 +109,14 @@ fun BrinkEpisodeCard(
     publishedLabel: String? = null,
     showBottomDivider: Boolean = true,
     isBookmarked: Boolean = false,
+    isDownloading: Boolean = false,
+    onEnqueueLast: (() -> Unit)? = null,
     onToggleBookmark: (() -> Unit)? = null,
     onToggleDownload: (() -> Unit)? = null,
     onToggleStar: (() -> Unit)? = null,
     onTogglePlayed: (() -> Unit)? = null,
     onAddToPlaylist: (() -> Unit)? = null,
+    onRemoveFromPlaylist: (() -> Unit)? = null,
 ) {
     val colors = LocalBrinkColors.current
     val cardInteractionSource = remember { MutableInteractionSource() }
@@ -168,14 +174,17 @@ fun BrinkEpisodeCard(
             EpisodeCardActionStrip(
                 episode = episode,
                 isBookmarked = isBookmarked,
+                isDownloading = isDownloading,
                 onOpenEpisode = onOpenEpisode,
                 onPlay = onPlay,
                 onEnqueueNext = onEnqueueNext,
+                onEnqueueLast = onEnqueueLast,
                 onToggleBookmark = onToggleBookmark,
                 onToggleDownload = onToggleDownload,
                 onToggleStar = onToggleStar,
                 onTogglePlayed = onTogglePlayed,
                 onAddToPlaylist = onAddToPlaylist,
+                onRemoveFromPlaylist = onRemoveFromPlaylist,
             )
         }
 
@@ -251,14 +260,17 @@ private fun EpisodeCardHeader(
 private fun EpisodeCardActionStrip(
     episode: Episode,
     isBookmarked: Boolean,
+    isDownloading: Boolean,
     onOpenEpisode: () -> Unit,
     onPlay: () -> Unit,
     onEnqueueNext: () -> Unit,
+    onEnqueueLast: (() -> Unit)?,
     onToggleBookmark: (() -> Unit)?,
     onToggleDownload: (() -> Unit)?,
     onToggleStar: (() -> Unit)?,
     onTogglePlayed: (() -> Unit)?,
     onAddToPlaylist: (() -> Unit)? = null,
+    onRemoveFromPlaylist: (() -> Unit)? = null,
 ) {
     val isInProgress = episode.positionMs > 0L && !episode.isPlayed
     val durationLabel = remember(episode.isPlayed, episode.positionMs, episode.remainingMs, episode.durationMs) {
@@ -283,13 +295,16 @@ private fun EpisodeCardActionStrip(
         EpisodeOverflowButton(
             episode = episode,
             isBookmarked = isBookmarked,
+            isDownloading = isDownloading,
             onOpenEpisode = onOpenEpisode,
             onEnqueueNext = onEnqueueNext,
+            onEnqueueLast = onEnqueueLast,
             onToggleBookmark = onToggleBookmark,
             onToggleDownload = onToggleDownload,
             onToggleStar = onToggleStar,
             onTogglePlayed = onTogglePlayed,
             onAddToPlaylist = onAddToPlaylist,
+            onRemoveFromPlaylist = onRemoveFromPlaylist,
         )
     }
 }
@@ -357,40 +372,28 @@ private fun EpisodePlayCapsule(
 }
 
 @Composable
-private fun EpisodeOverflowButton(
+fun EpisodeOverflowMenuTrigger(
     episode: Episode,
     isBookmarked: Boolean,
-    onOpenEpisode: () -> Unit,
     onEnqueueNext: () -> Unit,
-    onToggleBookmark: (() -> Unit)?,
-    onToggleDownload: (() -> Unit)?,
-    onToggleStar: (() -> Unit)?,
-    onTogglePlayed: (() -> Unit)?,
-    onAddToPlaylist: (() -> Unit)?,
+    modifier: Modifier = Modifier,
+    isDownloading: Boolean = false,
+    onEnqueueLast: (() -> Unit)? = null,
+    onToggleBookmark: (() -> Unit)? = null,
+    onAddToPlaylist: (() -> Unit)? = null,
+    onToggleStar: (() -> Unit)? = null,
+    onTogglePlayed: (() -> Unit)? = null,
+    onToggleDownload: (() -> Unit)? = null,
+    onOpenEpisode: (() -> Unit)? = null,
+    onRemoveFromPlaylist: (() -> Unit)? = null,
+    onShare: (() -> Unit)? = null,
+    triggerSurface: @Composable (expanded: Boolean, onOpen: () -> Unit) -> Unit,
 ) {
-    val colors = LocalBrinkColors.current
-    val isDark = LocalIsDarkTheme.current
     val context = LocalContext.current
     var expanded by remember { mutableStateOf(false) }
 
-    Box {
-        Box(
-            modifier = Modifier
-                .liquidMenuTriggerMorph(expanded = expanded)
-                .size(32.dp)
-                .clip(CircleShape)
-                .background(if (isDark) colors.surfaceElevated else colors.surfaceGrouped)
-                .border(width = 0.5.dp, color = colors.hairline, shape = CircleShape)
-                .clickable { expanded = true },
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                imageVector = Icons.Rounded.MoreHoriz,
-                contentDescription = "Episode actions",
-                tint = colors.textSecondary,
-                modifier = Modifier.size(17.dp),
-            )
-        }
+    Box(modifier = modifier) {
+        triggerSurface(expanded) { expanded = true }
         LiquidGlassDropdownMenu(
             expanded = expanded,
             onDismissRequest = { expanded = false },
@@ -402,13 +405,68 @@ private fun EpisodeOverflowButton(
                 isDownloaded = episode.isDownloaded,
                 onDismiss = { expanded = false },
                 onEnqueueNext = onEnqueueNext,
+                onShare = onShare ?: { SystemPlatformActions.shareEpisode(context, episode) },
+                isDownloading = isDownloading,
+                onEnqueueLast = onEnqueueLast,
                 onToggleBookmark = onToggleBookmark,
                 onAddToPlaylist = onAddToPlaylist,
                 onToggleStar = onToggleStar,
                 onTogglePlayed = onTogglePlayed,
                 onToggleDownload = onToggleDownload,
                 onOpenEpisode = onOpenEpisode,
-                onShare = { SystemPlatformActions.shareEpisode(context, episode) },
+                onRemoveFromPlaylist = onRemoveFromPlaylist,
+            )
+        }
+    }
+}
+
+@Composable
+private fun EpisodeOverflowButton(
+    episode: Episode,
+    isBookmarked: Boolean,
+    isDownloading: Boolean,
+    onOpenEpisode: () -> Unit,
+    onEnqueueNext: () -> Unit,
+    onEnqueueLast: (() -> Unit)?,
+    onToggleBookmark: (() -> Unit)?,
+    onToggleDownload: (() -> Unit)?,
+    onToggleStar: (() -> Unit)?,
+    onTogglePlayed: (() -> Unit)?,
+    onAddToPlaylist: (() -> Unit)?,
+    onRemoveFromPlaylist: (() -> Unit)?,
+) {
+    val colors = LocalBrinkColors.current
+    val isDark = LocalIsDarkTheme.current
+
+    EpisodeOverflowMenuTrigger(
+        episode = episode,
+        isBookmarked = isBookmarked,
+        isDownloading = isDownloading,
+        onEnqueueNext = onEnqueueNext,
+        onEnqueueLast = onEnqueueLast,
+        onToggleBookmark = onToggleBookmark,
+        onAddToPlaylist = onAddToPlaylist,
+        onToggleStar = onToggleStar,
+        onTogglePlayed = onTogglePlayed,
+        onToggleDownload = onToggleDownload,
+        onOpenEpisode = onOpenEpisode,
+        onRemoveFromPlaylist = onRemoveFromPlaylist,
+    ) { expanded, onOpen ->
+        Box(
+            modifier = Modifier
+                .liquidMenuTriggerMorph(expanded = expanded)
+                .size(32.dp)
+                .clip(CircleShape)
+                .background(if (isDark) colors.surfaceElevated else colors.surfaceGrouped)
+                .border(width = 0.5.dp, color = colors.hairline, shape = CircleShape)
+                .clickable(onClick = onOpen),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.MoreHoriz,
+                contentDescription = "Episode actions",
+                tint = colors.textSecondary,
+                modifier = Modifier.size(17.dp),
             )
         }
     }
@@ -423,14 +481,19 @@ fun EpisodeOverflowMenuItems(
     onDismiss: () -> Unit,
     onEnqueueNext: () -> Unit,
     onShare: () -> Unit,
+    isDownloading: Boolean = false,
+    onEnqueueLast: (() -> Unit)? = null,
     onToggleBookmark: (() -> Unit)? = null,
     onAddToPlaylist: (() -> Unit)? = null,
     onToggleStar: (() -> Unit)? = null,
     onTogglePlayed: (() -> Unit)? = null,
     onToggleDownload: (() -> Unit)? = null,
     onOpenEpisode: (() -> Unit)? = null,
+    onRemoveFromPlaylist: (() -> Unit)? = null,
 ) {
     EpisodeMenuAction("Play Next", Icons.AutoMirrored.Rounded.PlaylistPlay, onDismiss, onEnqueueNext)
+    EpisodeMenuAction("Play Later", Icons.Rounded.Schedule, onDismiss, onEnqueueLast)
+    LiquidGlassMenuDivider()
     EpisodeMenuAction(
         text = if (isBookmarked) "Remove Bookmark" else "Bookmark",
         icon = if (isBookmarked) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder,
@@ -450,24 +513,36 @@ fun EpisodeOverflowMenuItems(
         onDismiss = onDismiss,
         action = onTogglePlayed,
     )
-    EpisodeMenuAction(
-        text = "Download",
-        icon = Icons.Rounded.DownloadForOffline,
-        onDismiss = onDismiss,
-        action = onToggleDownload?.takeUnless { isDownloaded },
-    )
+    if (onToggleDownload != null && !isDownloaded) {
+        EpisodeMenuAction(
+            text = if (isDownloading) "Cancel Download" else "Download",
+            icon = if (isDownloading) Icons.Rounded.Cancel else Icons.Rounded.DownloadForOffline,
+            onDismiss = onDismiss,
+            action = onToggleDownload,
+        )
+    }
     LiquidGlassMenuDivider()
     EpisodeMenuAction("Episode Details", Icons.Outlined.Info, onDismiss, onOpenEpisode)
     EpisodeMenuAction("Share Episode", Icons.Rounded.Share, onDismiss, onShare)
-    if (onToggleDownload != null && isDownloaded) {
+    val hasRemoveDownload = onToggleDownload != null && isDownloaded
+    if (hasRemoveDownload || onRemoveFromPlaylist != null) {
         LiquidGlassMenuDivider()
         EpisodeMenuAction(
-            text = "Remove Download",
-            icon = Icons.Rounded.DeleteOutline,
+            text = "Remove from Playlist",
+            icon = Icons.Rounded.RemoveCircleOutline,
             onDismiss = onDismiss,
-            action = onToggleDownload,
+            action = onRemoveFromPlaylist,
             destructive = true,
         )
+        if (hasRemoveDownload) {
+            EpisodeMenuAction(
+                text = "Remove Download",
+                icon = Icons.Rounded.DeleteOutline,
+                onDismiss = onDismiss,
+                action = onToggleDownload,
+                destructive = true,
+            )
+        }
     }
 }
 

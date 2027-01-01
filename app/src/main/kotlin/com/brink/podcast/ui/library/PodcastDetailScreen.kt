@@ -128,12 +128,14 @@ fun PodcastDetailScreen(
     val isDark = LocalIsDarkTheme.current
     val glassiness = LocalLiquidGlassLevel.current.coerceIn(0f, 1f)
     var showSettingsSheet by remember { mutableStateOf(false) }
+    var addToPlaylistEpisode by remember { mutableStateOf<Episode?>(null) }
     var lastPodcast by remember { mutableStateOf(uiState.podcast) }
     LaunchedEffect(uiState.podcast) {
         uiState.podcast?.let { lastPodcast = it }
     }
     val sheetPodcast = uiState.podcast ?: lastPodcast
-    val showOverlay = showSettingsSheet && sheetPodcast != null
+    val showSettingsOverlay = showSettingsSheet && sheetPodcast != null
+    val showOverlay = showSettingsOverlay || addToPlaylistEpisode != null
     val latestOnModalOverlayVisibilityChanged by rememberUpdatedState(onModalOverlayVisibilityChanged)
 
     LaunchedEffect(showOverlay) {
@@ -145,6 +147,7 @@ fun PodcastDetailScreen(
 
     BackHandler(enabled = showOverlay) {
         showSettingsSheet = false
+        addToPlaylistEpisode = null
     }
 
     val screenBackdrop = rememberLayerBackdrop()
@@ -220,8 +223,12 @@ fun PodcastDetailScreen(
                     },
                     onPlayEpisode = viewModel::playEpisode,
                     onEnqueueNext = viewModel::enqueueNext,
+                    onEnqueueLast = viewModel::enqueueLast,
                     onToggleDownload = viewModel::toggleDownload,
                     onToggleBookmark = viewModel::toggleBookmark,
+                    onToggleEpisodeStarred = viewModel::toggleEpisodeStarred,
+                    onToggleEpisodePlayed = viewModel::toggleEpisodePlayed,
+                    onAddToPlaylist = { addToPlaylistEpisode = it },
                     onSharePodcast = { podcast -> SystemPlatformActions.sharePodcast(context, podcast) },
                     onShareEpisode = { episode -> SystemPlatformActions.shareEpisode(context, episode) },
                     onOpenShowSettings = { showSettingsSheet = true },
@@ -235,12 +242,15 @@ fun PodcastDetailScreen(
             LiquidSheetScrim(
                 alphaProvider = { motion.scrimAlpha },
                 dismissible = showOverlay,
-                onDismiss = { showSettingsSheet = false },
+                onDismiss = {
+                    showSettingsSheet = false
+                    addToPlaylistEpisode = null
+                },
             )
         }
 
         AnimatedVisibility(
-            visible = showOverlay,
+            visible = showSettingsOverlay,
             enter = LiquidSheetEnter,
             exit = LiquidSheetExit,
             modifier = Modifier.fillMaxSize(),
@@ -252,7 +262,7 @@ fun PodcastDetailScreen(
                     isLightArtwork = palette.isLightCanvas,
                     title = "Show Settings",
                     onDismiss = { showSettingsSheet = false },
-                    visible = showOverlay,
+                    visible = showSettingsOverlay,
                     topPadding = 24.dp,
                     contentHorizontalPadding = 0.dp,
                     headerTrailing = {
@@ -266,6 +276,26 @@ fun PodcastDetailScreen(
                 }
             }
         }
+
+        LiquidAddToPlaylistOverlay(
+            visible = addToPlaylistEpisode != null,
+            backdrop = screenBackdrop,
+            tintColor = palette.topColor,
+            isLightArtwork = palette.isLightCanvas,
+            playlists = uiState.playlists,
+            episodeTitle = addToPlaylistEpisode?.title,
+            showScrim = false,
+            onDismiss = { addToPlaylistEpisode = null },
+            onSelectPlaylist = { playlistId ->
+                addToPlaylistEpisode?.let { viewModel.addEpisodeToPlaylist(it, playlistId) }
+                addToPlaylistEpisode = null
+            },
+            onCreateAndAdd = { name ->
+                addToPlaylistEpisode?.let { viewModel.createPlaylistAndAddEpisode(it, name) }
+                addToPlaylistEpisode = null
+            },
+            modifier = Modifier.align(Alignment.BottomCenter),
+        )
     }
 }
 
@@ -281,7 +311,11 @@ internal fun PodcastDetailContent(
     onEnqueueNext: (String) -> Unit,
     onToggleDownload: (Episode) -> Unit,
     modifier: Modifier = Modifier,
+    onEnqueueLast: (String) -> Unit = {},
     onToggleBookmark: (Episode) -> Unit = {},
+    onToggleEpisodeStarred: (Episode) -> Unit = {},
+    onToggleEpisodePlayed: (Episode) -> Unit = {},
+    onAddToPlaylist: (Episode) -> Unit = {},
     onToggleSubscription: () -> Unit = {},
     onRetryPreview: () -> Unit = {},
     onSharePodcast: (Podcast) -> Unit = {},
@@ -391,7 +425,11 @@ internal fun PodcastDetailContent(
                 onOpenEpisode = onOpenEpisode,
                 onPlayEpisode = onPlayEpisode,
                 onEnqueueNext = onEnqueueNext,
+                onEnqueueLast = onEnqueueLast,
                 onToggleBookmark = onToggleBookmark,
+                onToggleEpisodeStarred = onToggleEpisodeStarred,
+                onToggleEpisodePlayed = onToggleEpisodePlayed,
+                onAddToPlaylist = onAddToPlaylist,
                 onToggleDownload = onToggleDownload,
                 onShareEpisode = onShareEpisode,
             )
@@ -513,7 +551,11 @@ private fun PodcastDetailEpisodeList(
     onOpenEpisode: (String) -> Unit,
     onPlayEpisode: (Episode) -> Unit,
     onEnqueueNext: (String) -> Unit,
+    onEnqueueLast: (String) -> Unit,
     onToggleBookmark: (Episode) -> Unit,
+    onToggleEpisodeStarred: (Episode) -> Unit,
+    onToggleEpisodePlayed: (Episode) -> Unit,
+    onAddToPlaylist: (Episode) -> Unit,
     onToggleDownload: (Episode) -> Unit,
     onShareEpisode: (Episode) -> Unit,
 ) {
@@ -600,7 +642,11 @@ private fun PodcastDetailEpisodeList(
                     onOpenEpisode = { onOpenEpisode(episode.id) },
                     onPlay = { onPlayEpisode(episode) },
                     onEnqueueNext = { onEnqueueNext(episode.id) },
+                    onEnqueueLast = { onEnqueueLast(episode.id) },
                     onToggleBookmark = { onToggleBookmark(episode) },
+                    onAddToPlaylist = { onAddToPlaylist(episode) },
+                    onToggleStar = { onToggleEpisodeStarred(episode) },
+                    onTogglePlayed = { onToggleEpisodePlayed(episode) },
                     onToggleDownload = { onToggleDownload(episode) },
                     onShareEpisode = { onShareEpisode(episode) },
                 )
