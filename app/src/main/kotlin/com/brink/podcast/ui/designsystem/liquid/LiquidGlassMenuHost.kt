@@ -39,6 +39,12 @@ internal data class LiquidGlassMenuOverlayEntry(
 )
 
 @Stable
+private class HostBoundsState {
+    var coordinates by mutableStateOf<LayoutCoordinates?>(null)
+    var size by mutableStateOf(IntSize.Zero)
+}
+
+@Stable
 class LiquidGlassMenuHostState internal constructor() {
     internal var activeEntry by mutableStateOf<LiquidGlassMenuOverlayEntry?>(null)
         private set
@@ -67,8 +73,7 @@ fun LiquidGlassMenuHost(
     content: @Composable BoxScope.() -> Unit,
 ) {
     val hostState = remember { LiquidGlassMenuHostState() }
-    var hostCoordinates by remember { mutableStateOf<LayoutCoordinates?>(null) }
-    var hostSize by remember { mutableStateOf(IntSize.Zero) }
+    val boundsState = remember { HostBoundsState() }
 
     CompositionLocalProvider(LocalLiquidGlassMenuHost provides hostState) {
         Box(
@@ -76,41 +81,56 @@ fun LiquidGlassMenuHost(
                 .fillMaxSize()
                 .onGloballyPositioned { coords ->
                     if (!coords.isAttached) return@onGloballyPositioned
-                    if (hostCoordinates != coords) {
-                        hostCoordinates = coords
+                    if (boundsState.coordinates != coords) {
+                        boundsState.coordinates = coords
                     }
-                    if (hostSize != coords.size) {
-                        hostSize = coords.size
+                    if (boundsState.size != coords.size) {
+                        boundsState.size = coords.size
                     }
                 },
         ) {
             content()
+            LiquidGlassMenuOverlayLayer(
+                hostState = hostState,
+                boundsState = boundsState,
+                backdrop = backdrop,
+            )
+        }
+    }
+}
 
-            val entry = hostState.activeEntry
-            if (entry != null) {
-                BackHandler(enabled = entry.dismissOnBackPress) {
-                    entry.onDismissRequest()
-                }
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .zIndex(96f)
-                        .pointerInput(entry.id, entry.dismissOnClickOutside) {
-                            detectTapGestures {
-                                if (entry.dismissOnClickOutside) {
-                                    entry.onDismissRequest()
-                                }
-                            }
-                        },
-                )
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .zIndex(97f),
-                ) {
-                    entry.overlayContent(hostCoordinates, hostSize, backdrop)
-                }
-            }
+@Composable
+private fun LiquidGlassMenuOverlayLayer(
+    hostState: LiquidGlassMenuHostState,
+    boundsState: HostBoundsState,
+    backdrop: Backdrop?,
+) {
+    val entry = hostState.activeEntry ?: return
+    BackHandler(enabled = entry.dismissOnBackPress) {
+        entry.onDismissRequest()
+    }
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .zIndex(96f),
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .pointerInput(entry.id, entry.dismissOnClickOutside) {
+                    detectTapGestures {
+                        if (entry.dismissOnClickOutside) {
+                            entry.onDismissRequest()
+                        }
+                    }
+                },
+        )
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .zIndex(1f),
+        ) {
+            entry.overlayContent(boundsState.coordinates, boundsState.size, backdrop)
         }
     }
 }

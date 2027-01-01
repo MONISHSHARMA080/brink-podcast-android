@@ -17,7 +17,7 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -37,22 +37,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.BlurEffect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.nativeCanvas
@@ -61,7 +55,6 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.boundsInRoot
-import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -91,32 +84,23 @@ import com.kyant.backdrop.highlight.Highlight
 import com.kyant.backdrop.highlight.HighlightStyle
 import com.kyant.backdrop.shadow.InnerShadow
 import com.kyant.backdrop.shadow.Shadow as BackdropShadow
-import kotlin.math.abs
 import kotlin.math.min
-import kotlin.math.round
-import kotlin.math.roundToInt
 
 private val MENU_SCREEN_EDGE_MARGIN = 16.dp
 private val MENU_TRIGGER_GAP = 14.dp
 private val MENU_HORIZONTAL_BLEED = 48.dp
 private val MENU_VERTICAL_BLEED = 84.dp
 private val MENU_EXPANDED_CORNER_RADIUS = 30.dp
-private val MENU_CONTENT_BLUR_RADIUS = 6.dp
-private val MENU_GLYPH_BLUR_RADIUS = 4.dp
-private val MENU_TRAVEL_ARC_PULL = 26.dp
 private const val MENU_MIN_WIDTH_DP = 242
 private const val MENU_MAX_WIDTH_DP = 258
-private const val MORPH_BLOOM_THRESHOLD = 0.24f
-private const val MORPH_BLOOM_SPAN = 0.76f
-private const val GLYPH_FADE_END = 0.38f
-private const val LIQUID_SQUASH_X = 0.18f
-private const val LIQUID_STRETCH_Y = 0.24f
-private const val MENU_OVERSHOOT_EXTENT_FACTOR = 0.36f
+private const val GLYPH_FADE_END = 0.34f
+private const val CONTENT_FADE_START = 0.42f
+private const val CONTENT_FADE_SPAN = 0.48f
 
-private val MENU_ENTER_PROGRESS_SPRING = spring<Float>(dampingRatio = 0.76f, stiffness = 289f)
-private val MENU_EXIT_PROGRESS_SPRING = spring<Float>(dampingRatio = 0.86f, stiffness = 324f)
+private val MENU_ENTER_PROGRESS_SPRING = spring<Float>(dampingRatio = 0.90f, stiffness = 460f)
+private val MENU_EXIT_PROGRESS_SPRING = spring<Float>(dampingRatio = 0.94f, stiffness = 520f)
 
-private data class MorphSurfaceFrame(
+internal data class MorphSurfaceFrame(
     val left: Float,
     val top: Float,
     val width: Float,
@@ -138,6 +122,14 @@ private data class MorphSurfaceStyle(
     val outerHairline: Color,
     val shadowBaseAlpha: Float,
 )
+
+private class AnchorBoundsHolder {
+    var bounds: Rect = Rect.Zero
+}
+
+private class ResolvedAnchorGeometryHolder {
+    var value: LiquidMenuAnchorGeometry = LiquidMenuAnchorGeometry()
+}
 
 @Composable
 fun Modifier.brinkPressScale(
@@ -187,16 +179,16 @@ fun Modifier.liquidMenuTriggerMorph(
         animationSpec = if (expanded) {
             tween(durationMillis = 16)
         } else {
-            tween(durationMillis = 48, delayMillis = 210)
+            tween(durationMillis = 48, delayMillis = 160)
         },
         label = "liquidMenuTriggerHandoffAlpha",
     )
     val recoilScaleState = animateFloatAsState(
-        targetValue = if (expanded) 1.08f else 1f,
+        targetValue = if (expanded) 1.06f else 1f,
         animationSpec = if (expanded) {
-            spring(dampingRatio = 0.72f, stiffness = 460f)
+            spring(dampingRatio = 0.78f, stiffness = 480f)
         } else {
-            spring(dampingRatio = 0.62f, stiffness = 340f)
+            spring(dampingRatio = 0.72f, stiffness = 380f)
         },
         label = "liquidMenuTriggerRecoilScale",
     )
@@ -208,7 +200,7 @@ fun Modifier.liquidMenuTriggerMorph(
     }
 }
 
-private data class LiquidMenuAnchorGeometry(
+internal data class LiquidMenuAnchorGeometry(
     val resolved: Boolean = false,
     val anchorSizePx: IntSize = IntSize(1, 1),
     val anchorOffsetInMenuPx: IntOffset = IntOffset.Zero,
@@ -287,7 +279,7 @@ fun LiquidGlassDropdownMenu(
     val expandedState = remember { MutableTransitionState(false) }
     expandedState.targetState = expanded
     val overlayHost = LocalLiquidGlassMenuHost.current
-    var anchorBoundsInRoot by remember { mutableStateOf(Rect.Zero) }
+    val anchorBoundsHolder = remember { AnchorBoundsHolder() }
 
     if (overlayHost != null) {
         Box(
@@ -297,8 +289,8 @@ fun LiquidGlassDropdownMenu(
                     ?.takeIf { it.isAttached }
                     ?.boundsInRoot()
                     ?: coords.boundsInRoot()
-                if (nextBounds != anchorBoundsInRoot) {
-                    anchorBoundsInRoot = nextBounds
+                if (nextBounds != anchorBoundsHolder.bounds) {
+                    anchorBoundsHolder.bounds = nextBounds
                 }
             },
         )
@@ -321,10 +313,11 @@ fun LiquidGlassDropdownMenu(
                         dismissOnClickOutside = properties.dismissOnClickOutside,
                         onDismissRequest = { latestOnDismiss() },
                         overlayContent = { hostCoords, hostSize, backdrop ->
-                            if (!anchorBoundsInRoot.isEmpty) {
+                            val rootBounds = anchorBoundsHolder.bounds
+                            if (!rootBounds.isEmpty) {
                                 HostedLiquidGlassMenuOverlay(
                                     expandedState = expandedState,
-                                    anchorBoundsInHost = anchorBoundsInRoot.toHostIntRect(hostCoords),
+                                    anchorBoundsInHost = rootBounds.toHostIntRect(hostCoords),
                                     hostSize = hostSize,
                                     contentOffset = latestOffset,
                                     density = density,
@@ -352,15 +345,13 @@ fun LiquidGlassDropdownMenu(
     if (!expandedState.currentState && !expandedState.targetState) return
 
     val density = LocalDensity.current
-    var anchorGeometry by remember { mutableStateOf(LiquidMenuAnchorGeometry()) }
-    val positionProvider = remember(offset, density) {
+    val geometryHolder = remember { ResolvedAnchorGeometryHolder() }
+    val positionProvider = remember(offset, density, geometryHolder) {
         LiquidGlassMorphMenuPositionProvider(
             contentOffset = offset,
             density = density,
             onGeometryResolved = { geometry ->
-                if (geometry != anchorGeometry) {
-                    anchorGeometry = geometry
-                }
+                geometryHolder.value = geometry
             },
         )
     }
@@ -372,7 +363,7 @@ fun LiquidGlassDropdownMenu(
     ) {
         LiquidGlassMorphMenuContent(
             expandedState = expandedState,
-            anchorGeometry = anchorGeometry,
+            anchorGeometryProvider = { geometryHolder.value },
             triggerIcon = triggerIcon,
             triggerIconSize = triggerIconSize,
             backdrop = null,
@@ -396,46 +387,51 @@ private fun HostedLiquidGlassMenuOverlay(
     modifier: Modifier = Modifier,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    var anchorGeometry by remember { mutableStateOf(LiquidMenuAnchorGeometry()) }
-    var menuOffset by remember { mutableStateOf(IntOffset.Zero) }
-    val positionProvider = remember(contentOffset, density) {
+    val geometryHolder = remember { ResolvedAnchorGeometryHolder() }
+    val positionProvider = remember(contentOffset, density, geometryHolder) {
         LiquidGlassMorphMenuPositionProvider(
             contentOffset = contentOffset,
             density = density,
             onGeometryResolved = { geometry ->
-                if (geometry != anchorGeometry) {
-                    anchorGeometry = geometry
-                }
+                geometryHolder.value = geometry
             },
         )
     }
 
-    Box(
-        modifier = modifier
-            .offset { menuOffset }
-            .onGloballyPositioned { coords ->
-                if (!coords.isAttached) return@onGloballyPositioned
-                if (hostSize.width > 0 && hostSize.height > 0) {
-                    val computed = positionProvider.calculatePosition(
-                        anchorBounds = anchorBoundsInHost,
-                        windowSize = hostSize,
-                        layoutDirection = layoutDirection,
-                        popupContentSize = coords.size,
-                    )
-                    if (computed != menuOffset) {
-                        menuOffset = computed
-                    }
-                }
-            },
-    ) {
-        LiquidGlassMorphMenuContent(
-            expandedState = expandedState,
-            anchorGeometry = anchorGeometry,
-            triggerIcon = triggerIcon,
-            triggerIconSize = triggerIconSize,
-            backdrop = backdrop,
-            content = content,
+    Layout(
+        modifier = modifier,
+        content = {
+            LiquidGlassMorphMenuContent(
+                expandedState = expandedState,
+                anchorGeometryProvider = { geometryHolder.value },
+                triggerIcon = triggerIcon,
+                triggerIconSize = triggerIconSize,
+                backdrop = backdrop,
+                content = content,
+            )
+        },
+    ) { measurables, constraints ->
+        val initialAnchorSize = IntSize(
+            width = anchorBoundsInHost.width.coerceAtLeast(1),
+            height = anchorBoundsInHost.height.coerceAtLeast(1),
         )
+        if (geometryHolder.value.anchorSizePx != initialAnchorSize) {
+            geometryHolder.value = geometryHolder.value.copy(anchorSizePx = initialAnchorSize)
+        }
+        val childPlaceable = measurables[0].measure(constraints.copy(minWidth = 0, minHeight = 0))
+        val menuOffset = if (hostSize.width > 0 && hostSize.height > 0) {
+            positionProvider.calculatePosition(
+                anchorBounds = anchorBoundsInHost,
+                windowSize = hostSize,
+                layoutDirection = layoutDirection,
+                popupContentSize = IntSize(childPlaceable.width, childPlaceable.height),
+            )
+        } else {
+            IntOffset.Zero
+        }
+        layout(childPlaceable.width, childPlaceable.height) {
+            childPlaceable.place(menuOffset.x, menuOffset.y)
+        }
     }
 }
 
@@ -455,8 +451,8 @@ private fun rememberMorphSurfaceStyle(): MorphSurfaceStyle {
     val isDark = LocalIsDarkTheme.current
     val glassiness = LocalLiquidGlassLevel.current.coerceIn(0f, 1f)
     return remember(isDark, glassiness) {
-        val shaderBodyFill = BrinkLightGlassBase.copy(alpha = lerp(0.92f, 0.46f, glassiness))
-        val crystalBaseFill = BrinkLightGlassBase.copy(alpha = lerp(0.94f, 0.76f, glassiness))
+        val shaderBodyFill = BrinkLightGlassBase.copy(alpha = lerp(0.96f, 0.84f, glassiness))
+        val crystalBaseFill = BrinkLightGlassBase.copy(alpha = lerp(0.99f, 0.975f, glassiness))
         val luminousVeil = Brush.linearGradient(
             colorStops = arrayOf(
                 0.0f to Color.White.copy(alpha = lerp(0.18f, 0.34f, glassiness)),
@@ -478,49 +474,38 @@ private fun rememberMorphSurfaceStyle(): MorphSurfaceStyle {
     }
 }
 
-private fun computeMorphSurfaceFrame(
+internal fun computeMorphSurfaceFrame(
     fullWidth: Float,
     fullHeight: Float,
     anchorGeometry: LiquidMenuAnchorGeometry,
     rawProgress: Float,
     expandedRadiusPx: Float,
-    travelArcPullPx: Float,
 ): MorphSurfaceFrame {
     val anchorW = anchorGeometry.anchorSizePx.width.coerceAtLeast(1).toFloat()
     val anchorH = anchorGeometry.anchorSizePx.height.coerceAtLeast(1).toFloat()
-    val anchorX = anchorGeometry.anchorOffsetInMenuPx.x.toFloat()
-    val anchorY = anchorGeometry.anchorOffsetInMenuPx.y.toFloat()
+    val anchorLeft = anchorGeometry.anchorOffsetInMenuPx.x.toFloat()
+    val anchorTop = anchorGeometry.anchorOffsetInMenuPx.y.toFloat()
+    val anchorRight = anchorLeft + anchorW
+    val anchorBottom = anchorTop + anchorH
 
     val clamped = rawProgress.coerceIn(0f, 1f)
-    val overshoot = (rawProgress - 1f).coerceAtLeast(0f) * MENU_OVERSHOOT_EXTENT_FACTOR
-
-    val pathT = 1f - (1f - clamped) * (1f - clamped)
-    val sizeT = ((clamped - MORPH_BLOOM_THRESHOLD) / MORPH_BLOOM_SPAN).coerceIn(0f, 1f)
+    val edgeT = 1f - (1f - clamped) * (1f - clamped)
+    val anchorEdgeT = (edgeT * 1.85f).coerceIn(0f, 1f)
     val blurProgress = (if (clamped > 0.5f) (1f - clamped) / 0.5f else clamped / 0.5f).coerceIn(0f, 1f)
 
-    val overshootW = overshoot * fullWidth
-    val overshootH = overshoot * fullHeight
-    val baseW = lerp(anchorW, fullWidth, sizeT).coerceIn(anchorW, fullWidth) + overshootW
-    val baseH = lerp(anchorH, fullHeight, sizeT).coerceIn(anchorH, fullHeight) + overshootH
+    val left = lerp(anchorLeft, 0f, if (anchorGeometry.rightAligned) edgeT else anchorEdgeT)
+    val right = lerp(anchorRight, fullWidth, if (anchorGeometry.rightAligned) anchorEdgeT else edgeT)
+    val top = lerp(anchorTop, 0f, if (anchorGeometry.placedAbove) edgeT else anchorEdgeT)
+    val bottom = lerp(anchorBottom, fullHeight, if (anchorGeometry.placedAbove) anchorEdgeT else edgeT)
 
-    val curW = (baseW * (1f - blurProgress * LIQUID_SQUASH_X)).coerceAtLeast(1f)
-    val curH = (baseH * (1f + blurProgress * LIQUID_STRETCH_Y)).coerceAtLeast(1f)
-
-    val startCenterX = anchorX + anchorW / 2f
-    val startCenterY = anchorY + anchorH / 2f
-    val endCenterX = fullWidth / 2f
-    val endCenterY = fullHeight / 2f
-
-    val jCurveX = pathT * 0.72f + sizeT * 0.28f
-    val pullSign = if (anchorGeometry.placedAbove) -1f else 1f
-    val centerX = lerp(startCenterX, endCenterX, jCurveX)
-    val centerY = lerp(startCenterY, endCenterY, pathT) + pullSign * travelArcPullPx * blurProgress
-
-    val left = centerX - curW / 2f
-    val top = centerY - curH / 2f
+    val curW = (right - left).coerceAtLeast(1f)
+    val curH = (bottom - top).coerceAtLeast(1f)
+    val centerX = left + curW / 2f
+    val centerY = top + curH / 2f
 
     val maxCircleRadius = min(curW, curH) / 2f
-    val cornerRadiusPx = lerp(maxCircleRadius, min(expandedRadiusPx, maxCircleRadius), sizeT)
+    val radiusT = (edgeT * 1.35f).coerceIn(0f, 1f)
+    val cornerRadiusPx = lerp(maxCircleRadius, min(expandedRadiusPx, maxCircleRadius), radiusT)
 
     return MorphSurfaceFrame(
         left = left,
@@ -531,7 +516,7 @@ private fun computeMorphSurfaceFrame(
         centerY = centerY,
         cornerRadiusPx = cornerRadiusPx,
         progress = clamped,
-        sizeProgress = sizeT,
+        sizeProgress = edgeT,
         blurProgress = blurProgress,
     )
 }
@@ -540,7 +525,6 @@ private fun DrawScope.drawMorphGlassPlatter(
     frame: MorphSurfaceFrame,
     style: MorphSurfaceStyle,
     shadowPaint: FrameworkPaint,
-    lastShadowBlurPx: FloatArray,
 ) {
     val topLeft = Offset(frame.left, frame.top)
     val rectSize = Size(frame.width, frame.height)
@@ -549,20 +533,14 @@ private fun DrawScope.drawMorphGlassPlatter(
     val morph = frame.progress
     val blurPulse = frame.blurProgress
 
-    val shadowBlurPx = lerp(6.dp.toPx(), 18.dp.toPx(), morph)
     val shadowOffsetYPx = lerp(3.dp.toPx(), 10.dp.toPx(), morph)
-    val quantizedBlur = round(shadowBlurPx).coerceAtLeast(1f)
     drawIntoCanvas { canvas ->
         shadowPaint.color = android.graphics.Color.argb(
-            (style.shadowBaseAlpha * lerp(0.65f, 1f, morph) * 255f).toInt().coerceIn(0, 255),
+            (style.shadowBaseAlpha * lerp(0.55f, 1f, morph) * 255f).toInt().coerceIn(0, 255),
             0,
             0,
             0,
         )
-        if (shadowPaint.maskFilter == null || abs(lastShadowBlurPx[0] - quantizedBlur) >= 1f) {
-            shadowPaint.maskFilter = BlurMaskFilter(quantizedBlur, BlurMaskFilter.Blur.NORMAL)
-            lastShadowBlurPx[0] = quantizedBlur
-        }
         canvas.nativeCanvas.drawRoundRect(
             frame.left,
             frame.top + shadowOffsetYPx,
@@ -577,54 +555,37 @@ private fun DrawScope.drawMorphGlassPlatter(
     val bottomRight = Offset(frame.left + frame.width, frame.top + frame.height)
     val g = style.glassiness
     val frameTopSpecular = Brush.verticalGradient(
-        colorStops = if (style.isDark) {
-            arrayOf(
-                0.0f to Color.White.copy(alpha = lerp(0.10f, 0.26f, g) + 0.10f * blurPulse),
-                0.08f to Color.White.copy(alpha = lerp(0.02f, 0.06f, g)),
-                0.18f to Color.Transparent,
-            )
-        } else {
-            arrayOf(
-                0.0f to Color.White.copy(alpha = lerp(0.24f, 0.42f, g)),
-                0.09f to Color.White.copy(alpha = lerp(0.06f, 0.12f, g)),
-                0.18f to Color.Transparent,
-            )
-        },
+        colorStops = arrayOf(
+            0.0f to Color.White.copy(alpha = lerp(0.24f, 0.42f, g)),
+            0.09f to Color.White.copy(alpha = lerp(0.06f, 0.12f, g)),
+            0.18f to Color.Transparent,
+        ),
         startY = frame.top,
         endY = frame.top + frame.height,
     )
     val frameSpecularRim = Brush.linearGradient(
-        colorStops = if (style.isDark) {
-            arrayOf(
-                0.0f to Color.White.copy(alpha = lerp(0.56f, 0.98f, g)),
-                0.20f to Color(0xFFDCEBFF).copy(alpha = lerp(0.14f, 0.28f, g)),
-                0.48f to Color.White.copy(alpha = lerp(0.03f, 0.08f, g) + 0.12f * blurPulse),
-                0.76f to Color(0xFFDCEBFF).copy(alpha = lerp(0.10f, 0.24f, g)),
-                1.0f to Color.White.copy(alpha = lerp(0.40f, 0.78f, g)),
-            )
-        } else {
-            arrayOf(
-                0.0f to Color.White.copy(alpha = 0.98f),
-                0.24f to Color.White.copy(alpha = 0.48f),
-                0.52f to Color.Transparent,
-                0.78f to Color(0xFF9CB0CC).copy(alpha = 0.24f),
-                1.0f to Color.White.copy(alpha = 0.88f),
-            )
-        },
+        colorStops = arrayOf(
+            0.0f to Color.White.copy(alpha = 0.98f),
+            0.24f to Color.White.copy(alpha = 0.48f),
+            0.52f to Color.Transparent,
+            0.78f to Color(0xFF9CB0CC).copy(alpha = 0.24f),
+            1.0f to Color.White.copy(alpha = 0.88f),
+        ),
         start = topLeft,
         end = bottomRight,
     )
     val frameDispersionRim = Brush.linearGradient(
         colorStops = arrayOf(
-            0.0f to Color(0xFF9BE7FF).copy(alpha = if (style.isDark) 0.34f else 0.22f),
-            0.48f to Color.White.copy(alpha = if (style.isDark) 0.36f else 0.34f),
-            1.0f to Color(0xFFE6D6FF).copy(alpha = if (style.isDark) 0.28f else 0.20f),
+            0.0f to Color(0xFF9BE7FF).copy(alpha = 0.22f),
+            0.48f to Color.White.copy(alpha = 0.34f),
+            1.0f to Color(0xFFE6D6FF).copy(alpha = 0.20f),
         ),
         start = topLeft,
         end = bottomRight,
     )
 
-    val frostAlpha = lerp(0.18f, style.crystalBaseFill.alpha, morph)
+    val frostT = (frame.sizeProgress * 1.65f).coerceIn(0f, 1f)
+    val frostAlpha = lerp(0.96f, style.crystalBaseFill.alpha, frostT)
     drawRoundRect(
         color = style.crystalBaseFill.copy(alpha = frostAlpha),
         topLeft = topLeft,
@@ -647,15 +608,15 @@ private fun DrawScope.drawMorphGlassPlatter(
         topLeft = topLeft,
         size = rectSize,
         cornerRadius = corner,
-        alpha = lerp(0.14f, 0.95f, blurPulse),
-        style = Stroke(width = lerp(1.0.dp.toPx(), 1.8.dp.toPx(), blurPulse)),
+        alpha = lerp(0.14f, 0.82f, blurPulse),
+        style = Stroke(width = lerp(1.0.dp.toPx(), 1.6.dp.toPx(), blurPulse)),
     )
     drawRoundRect(
         brush = frameSpecularRim,
         topLeft = topLeft,
         size = rectSize,
         cornerRadius = corner,
-        style = Stroke(width = lerp(1.3.dp.toPx(), 1.9.dp.toPx(), blurPulse)),
+        style = Stroke(width = lerp(1.3.dp.toPx(), 1.8.dp.toPx(), blurPulse)),
     )
 }
 
@@ -666,6 +627,7 @@ internal fun createMorphBackdropShape(cornerRadiusPx: Float): Shape =
 private fun LiquidGlassMorphSurface(
     frameProvider: (Float, Float) -> MorphSurfaceFrame,
     fullSizeProvider: () -> IntSize,
+    expandedShape: Shape,
     backdrop: Backdrop?,
     modifier: Modifier = Modifier,
 ) {
@@ -704,66 +666,66 @@ private fun LiquidGlassMorphSurface(
                 alpha = tokens.innerShadowAlpha,
             )
         }
-        val currentFrame: () -> MorphSurfaceFrame = {
-            val full = fullSizeProvider()
-            frameProvider(
-                full.width.coerceAtLeast(1).toFloat(),
-                full.height.coerceAtLeast(1).toFloat(),
-            )
-        }
-        Box(modifier = modifier) {
-            Box(
-                modifier = Modifier
-                    .layout { measurable, constraints ->
-                        val fullW = constraints.maxWidth.coerceAtLeast(1).toFloat()
-                        val fullH = constraints.maxHeight.coerceAtLeast(1).toFloat()
-                        val frame = frameProvider(fullW, fullH)
-                        val placeable = measurable.measure(
-                            Constraints.fixed(
-                                width = frame.width.roundToInt().coerceAtLeast(1),
-                                height = frame.height.roundToInt().coerceAtLeast(1),
-                            ),
-                        )
-                        layout(constraints.maxWidth, constraints.maxHeight) {
-                            placeable.place(frame.left.roundToInt(), frame.top.roundToInt())
+        Box(
+            modifier = modifier
+                .fillMaxSize()
+                .drawBackdrop(
+                    backdrop = backdrop,
+                    shape = { expandedShape },
+                    effects = {
+                        if (tokens.vibrancyEnabled) {
+                            vibrancy()
                         }
-                    }
-                    .drawBackdrop(
-                        backdrop = backdrop,
-                        shape = { createMorphBackdropShape(currentFrame().cornerRadiusPx) },
-                        effects = {
-                            if (tokens.vibrancyEnabled) {
-                                vibrancy()
-                            }
-                            if (menuBlur > 0.dp) {
-                                blur(menuBlur.toPx())
-                            }
-                            val maxRefraction = (min(size.width, size.height) * 0.48f).coerceAtLeast(0f)
-                            val clampedHeight = min(refractionHeight.toPx(), maxRefraction)
-                            val clampedAmount = min(refractionAmount.toPx(), maxRefraction)
-                            if (clampedHeight > 0f && clampedAmount > 0f) {
-                                lens(
-                                    refractionHeight = clampedHeight,
-                                    refractionAmount = clampedAmount,
-                                    depthEffect = true,
-                                    chromaticAberration = tokens.chromaticAberration,
-                                )
-                            }
-                        },
-                        highlight = { highlight },
-                        shadow = { dropShadow },
-                        innerShadow = { innerShadow },
-                        onDrawSurface = {
-                            val frostAlpha = lerp(0.14f, style.shaderBodyFill.alpha, currentFrame().progress)
-                            drawRect(style.shaderBodyFill.copy(alpha = frostAlpha))
-                            drawRect(style.luminousVeil)
-                        },
-                    ),
-            )
-        }
+                        if (menuBlur > 0.dp) {
+                            blur(menuBlur.toPx())
+                        }
+                        val maxRefraction = (min(size.width, size.height) * 0.48f).coerceAtLeast(0f)
+                        val clampedHeight = min(refractionHeight.toPx(), maxRefraction)
+                        val clampedAmount = min(refractionAmount.toPx(), maxRefraction)
+                        if (clampedHeight > 0f && clampedAmount > 0f) {
+                            lens(
+                                refractionHeight = clampedHeight,
+                                refractionAmount = clampedAmount,
+                                depthEffect = true,
+                                chromaticAberration = tokens.chromaticAberration,
+                            )
+                        }
+                    },
+                    highlight = { highlight },
+                    shadow = { dropShadow },
+                    innerShadow = { innerShadow },
+                    layerBlock = {
+                        val full = fullSizeProvider()
+                        val fullW = full.width.coerceAtLeast(1).toFloat()
+                        val fullH = full.height.coerceAtLeast(1).toFloat()
+                        val frame = frameProvider(fullW, fullH)
+                        transformOrigin = TransformOrigin.Center
+                        scaleX = (frame.width / fullW).coerceIn(0.05f, 1.05f)
+                        scaleY = (frame.height / fullH).coerceIn(0.05f, 1.05f)
+                        translationX = frame.centerX - fullW / 2f
+                        translationY = frame.centerY - fullH / 2f
+                    },
+                    onDrawSurface = {
+                        val full = fullSizeProvider()
+                        val frame = frameProvider(
+                            full.width.coerceAtLeast(1).toFloat(),
+                            full.height.coerceAtLeast(1).toFloat(),
+                        )
+                        val frostT = (frame.sizeProgress * 1.65f).coerceIn(0f, 1f)
+                        val frostAlpha = lerp(0.84f, style.shaderBodyFill.alpha, frostT)
+                        drawRect(style.shaderBodyFill.copy(alpha = frostAlpha))
+                        drawRect(style.luminousVeil)
+                    },
+                ),
+        )
     } else {
-        val shadowPaint = remember { FrameworkPaint(FrameworkPaint.ANTI_ALIAS_FLAG) }
-        val lastShadowBlurPx = remember { floatArrayOf(-1f) }
+        val density = LocalDensity.current
+        val shadowPaint = remember(density) {
+            val blurPx = with(density) { 16.dp.toPx() }.coerceAtLeast(1f)
+            FrameworkPaint(FrameworkPaint.ANTI_ALIAS_FLAG).apply {
+                maskFilter = BlurMaskFilter(blurPx, BlurMaskFilter.Blur.NORMAL)
+            }
+        }
         Box(
             modifier = modifier.drawBehind {
                 val frame = frameProvider(size.width, size.height)
@@ -771,26 +733,15 @@ private fun LiquidGlassMorphSurface(
                     frame = frame,
                     style = style,
                     shadowPaint = shadowPaint,
-                    lastShadowBlurPx = lastShadowBlurPx,
                 )
             },
         )
     }
 }
 
-private fun resolveMorphBlurEffect(blurPx: Float): BlurEffect? =
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && blurPx > 0.5f) {
-        BlurEffect(blurPx, blurPx, TileMode.Decal)
-    } else {
-        null
-    }
-
 @Composable
 private fun LiquidGlassMorphTriggerGlyph(
-    anchorGeometry: LiquidMenuAnchorGeometry,
-    anchorWidth: Int,
-    anchorHeight: Int,
-    maxGlyphBlurPx: Float,
+    anchorGeometryProvider: () -> LiquidMenuAnchorGeometry,
     triggerIcon: ImageVector,
     triggerIconSize: Dp,
     fullSizeProvider: () -> IntSize,
@@ -800,19 +751,20 @@ private fun LiquidGlassMorphTriggerGlyph(
     val colors = LocalBrinkColors.current
     Box(
         modifier = modifier.graphicsLayer {
+            val geometry = anchorGeometryProvider()
             val full = fullSizeProvider()
             val frame = frameProvider(full.width.toFloat(), full.height.toFloat())
             val labelFade = (frame.progress / GLYPH_FADE_END).coerceIn(0f, 1f)
-            val blurPx = maxGlyphBlurPx * frame.blurProgress
-            val startCx = anchorGeometry.anchorOffsetInMenuPx.x + anchorWidth / 2f
-            val startCy = anchorGeometry.anchorOffsetInMenuPx.y + anchorHeight / 2f
+            val anchorW = geometry.anchorSizePx.width.coerceAtLeast(1)
+            val anchorH = geometry.anchorSizePx.height.coerceAtLeast(1)
+            val startCx = geometry.anchorOffsetInMenuPx.x + anchorW / 2f
+            val startCy = geometry.anchorOffsetInMenuPx.y + anchorH / 2f
             alpha = 1f - labelFade
             val glyphScale = lerp(1f, 0.80f, labelFade)
             scaleX = glyphScale
             scaleY = glyphScale
             translationX = frame.centerX - startCx
             translationY = frame.centerY - startCy
-            renderEffect = resolveMorphBlurEffect(blurPx)
         },
         contentAlignment = Alignment.Center,
     ) {
@@ -828,7 +780,7 @@ private fun LiquidGlassMorphTriggerGlyph(
 @Composable
 private fun LiquidGlassMorphMenuContent(
     expandedState: MutableTransitionState<Boolean>,
-    anchorGeometry: LiquidMenuAnchorGeometry,
+    anchorGeometryProvider: () -> LiquidMenuAnchorGeometry,
     triggerIcon: ImageVector,
     triggerIconSize: Dp,
     backdrop: Backdrop?,
@@ -837,47 +789,39 @@ private fun LiquidGlassMorphMenuContent(
 ) {
     val progressState = rememberMorphProgressState(expandedState = expandedState)
     val density = LocalDensity.current
-    val clipPath = remember { Path() }
 
     val hBleedPx = with(density) { MENU_HORIZONTAL_BLEED.roundToPx() }
     val vBleedPx = with(density) { MENU_VERTICAL_BLEED.roundToPx() }
     val expandedRadiusPx = with(density) { MENU_EXPANDED_CORNER_RADIUS.toPx() }
-    val maxContentBlurPx = with(density) { MENU_CONTENT_BLUR_RADIUS.toPx() }
-    val maxGlyphBlurPx = with(density) { MENU_GLYPH_BLUR_RADIUS.toPx() }
-    val travelArcPullPx = with(density) { MENU_TRAVEL_ARC_PULL.toPx() }
-    val anchorW = anchorGeometry.anchorSizePx.width.coerceAtLeast(1)
-    val anchorH = anchorGeometry.anchorSizePx.height.coerceAtLeast(1)
-    val fullSizeRef = remember { intArrayOf(anchorW, anchorH) }
+    val expandedShape = remember(expandedRadiusPx) { createMorphBackdropShape(expandedRadiusPx) }
+    val fullSizeRef = remember { intArrayOf(1, 1) }
     val fullSizeProvider = remember { { IntSize(fullSizeRef[0], fullSizeRef[1]) } }
 
-    val frameProvider = remember(anchorGeometry, progressState, expandedRadiusPx, travelArcPullPx) {
+    val frameProvider = remember(anchorGeometryProvider, progressState, expandedRadiusPx) {
         { fullW: Float, fullH: Float ->
             computeMorphSurfaceFrame(
                 fullWidth = fullW,
                 fullHeight = fullH,
-                anchorGeometry = anchorGeometry,
+                anchorGeometry = anchorGeometryProvider(),
                 rawProgress = progressState.value,
                 expandedRadiusPx = expandedRadiusPx,
-                travelArcPullPx = travelArcPullPx,
             )
         }
     }
 
     Layout(
         modifier = modifier.graphicsLayer {
-            alpha = if (anchorGeometry.resolved) 1f else 0f
+            alpha = if (anchorGeometryProvider().resolved) 1f else 0f
         },
         content = {
             LiquidGlassMorphSurface(
                 frameProvider = frameProvider,
                 fullSizeProvider = fullSizeProvider,
+                expandedShape = expandedShape,
                 backdrop = backdrop,
             )
             LiquidGlassMorphTriggerGlyph(
-                anchorGeometry = anchorGeometry,
-                anchorWidth = anchorW,
-                anchorHeight = anchorH,
-                maxGlyphBlurPx = maxGlyphBlurPx,
+                anchorGeometryProvider = anchorGeometryProvider,
                 triggerIcon = triggerIcon,
                 triggerIconSize = triggerIconSize,
                 fullSizeProvider = fullSizeProvider,
@@ -894,43 +838,30 @@ private fun LiquidGlassMorphMenuContent(
                             }
                         }
                     }
-                    .drawWithContent {
-                        val frame = frameProvider(size.width, size.height)
-                        clipPath.reset()
-                        clipPath.addRoundRect(
-                            RoundRect(
-                                left = frame.left,
-                                top = frame.top,
-                                right = frame.left + frame.width,
-                                bottom = frame.top + frame.height,
-                                cornerRadius = CornerRadius(frame.cornerRadiusPx, frame.cornerRadiusPx),
-                            ),
-                        )
-                        clipPath(clipPath) {
-                            this@drawWithContent.drawContent()
-                        }
-                    }
                     .graphicsLayer {
                         val fullW = size.width.coerceAtLeast(1f)
                         val fullH = size.height.coerceAtLeast(1f)
                         val frame = frameProvider(fullW, fullH)
-                        val minAspectScale = min(anchorW / fullW, anchorH / fullH).coerceIn(0.18f, 1f)
-                        val contentAlpha = ((frame.sizeProgress - 0.52f) / 0.44f).coerceIn(0f, 1f)
-                        val contentScale = lerp(minAspectScale.coerceAtLeast(0.72f), 1f, contentAlpha)
-                        val blurPx = maxContentBlurPx * frame.blurProgress
+                        val fitScale = min(frame.width / fullW, frame.height / fullH).coerceIn(0.05f, 1f)
+                        val contentAlpha = ((frame.sizeProgress - CONTENT_FADE_START) / CONTENT_FADE_SPAN)
+                            .coerceIn(0f, 1f)
                         transformOrigin = TransformOrigin.Center
                         alpha = contentAlpha
-                        scaleX = contentScale
-                        scaleY = contentScale
+                        scaleX = fitScale
+                        scaleY = fitScale
                         translationX = frame.centerX - fullW / 2f
                         translationY = frame.centerY - fullH / 2f
-                        renderEffect = resolveMorphBlurEffect(blurPx)
+                        clip = true
+                        shape = expandedShape
                     }
                     .padding(vertical = 8.dp),
                 content = content,
             )
         },
     ) { measurables, constraints ->
+        val geometry = anchorGeometryProvider()
+        val anchorW = geometry.anchorSizePx.width.coerceAtLeast(1)
+        val anchorH = geometry.anchorSizePx.height.coerceAtLeast(1)
         val menuPlaceable = measurables[2].measure(constraints.copy(minWidth = 0, minHeight = 0))
         val fullW = menuPlaceable.width.coerceAtLeast(anchorW)
         val fullH = menuPlaceable.height.coerceAtLeast(anchorH)
@@ -939,10 +870,11 @@ private fun LiquidGlassMorphMenuContent(
         val surfacePlaceable = measurables[0].measure(Constraints.fixed(fullW, fullH))
         val glyphPlaceable = measurables[1].measure(Constraints.fixed(anchorW, anchorH))
         layout(fullW + hBleedPx * 2, fullH + vBleedPx * 2) {
+            val resolvedGeometry = anchorGeometryProvider()
             surfacePlaceable.place(hBleedPx, vBleedPx)
             glyphPlaceable.place(
-                hBleedPx + anchorGeometry.anchorOffsetInMenuPx.x,
-                vBleedPx + anchorGeometry.anchorOffsetInMenuPx.y,
+                hBleedPx + resolvedGeometry.anchorOffsetInMenuPx.x,
+                vBleedPx + resolvedGeometry.anchorOffsetInMenuPx.y,
             )
             menuPlaceable.place(hBleedPx, vBleedPx)
         }

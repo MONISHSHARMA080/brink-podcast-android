@@ -2,9 +2,14 @@ package com.brink.podcast.ui
 
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.isPopup
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
@@ -19,6 +24,7 @@ import com.brink.podcast.model.Episode
 import com.brink.podcast.model.LibraryFilter
 import com.brink.podcast.model.Playlist
 import com.brink.podcast.model.ThemeMode
+import com.brink.podcast.ui.designsystem.liquid.LiquidGlassMenuHost
 import com.brink.podcast.ui.designsystem.theme.BrinkTheme
 import com.brink.podcast.ui.home.HomeScreenContent
 import com.brink.podcast.ui.home.HomeUiState
@@ -39,6 +45,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.File
+import java.util.Locale
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -191,8 +198,111 @@ class EpisodeMenuAndHeroVisualTest {
         }
     }
 
+    @Test
+    fun homeHeroTripleDotMenuMorphsSmoothlyOverCarousel() {
+        val unhedgedArt = stageAndPreloadArtwork("artwork/unhedged_ft.jpg")
+        val decoderArt = stageAndPreloadArtwork("artwork/decoder_jensen_huang.jpg")
+        val episodes = listOf(
+            sampleUnhedgedEpisode(unhedgedArt),
+            sampleDecoderEpisode(decoderArt),
+        )
+        val uiState = HomeUiState(
+            upNextCards = episodes,
+            recentReleases = episodes,
+            continueListening = episodes,
+        )
+        var playNextClicked = false
+
+        composeRule.setContent {
+            BrinkTheme(themeMode = ThemeMode.Dark, glassiness = 0.65f) {
+                LiquidGlassMenuHost(
+                    backdrop = null,
+                    modifier = Modifier.fillMaxSize(),
+                ) {
+                    HomeScreenContent(
+                        uiState = uiState,
+                        onOpenPodcast = {},
+                        onOpenEpisode = {},
+                        onOpenLibrary = {},
+                        onOpenSearch = {},
+                        onRefresh = {},
+                        onPlayEpisode = {},
+                        onEnqueueNext = { playNextClicked = true },
+                        onDismissError = {},
+                        bottomContentPadding = PaddingValues(bottom = 24.dp),
+                    )
+                }
+            }
+        }
+        settleAsyncArtwork()
+
+        val heroMoreButton = composeRule.onNode(
+            hasContentDescription("Episode actions").and(hasAnyAncestor(hasTestTag("home_hero_active_page"))),
+        )
+
+        if (shouldRecordVideoFrames()) {
+            captureHeroMenuVideoSequence(heroMoreButton)
+        } else if (shouldRecordReviewSnapshots()) {
+            captureHeroMenuReviewFrames(heroMoreButton)
+        } else {
+            heroMoreButton.performClick()
+            composeRule.waitForIdle()
+        }
+
+        HERO_MENU_LABELS.forEach { label ->
+            composeRule.onNodeWithText(label).assertIsDisplayed()
+        }
+
+        composeRule.onNodeWithText("Play Next").performClick()
+        composeRule.waitForIdle()
+        assertTrue(playNextClicked)
+    }
+
+    private fun captureHeroMenuReviewFrames(
+        heroMoreButton: androidx.compose.ui.test.SemanticsNodeInteraction,
+    ) {
+        captureReviewImage("review_hero_morph_00_closed.png")
+        composeRule.mainClock.autoAdvance = false
+        heroMoreButton.performClick()
+        listOf(16L, 32L, 32L, 48L, 48L, 64L, 96L).forEachIndexed { idx, stepMs ->
+            composeRule.mainClock.advanceTimeBy(stepMs)
+            captureReviewImage("review_hero_morph_0${idx + 1}.png")
+        }
+        composeRule.mainClock.autoAdvance = true
+        composeRule.waitForIdle()
+        captureReviewImage("review_hero_morph_08_open.png")
+    }
+
+    private fun captureHeroMenuVideoSequence(
+        heroMoreButton: androidx.compose.ui.test.SemanticsNodeInteraction,
+    ) {
+        val videoDir = File(VIDEO_FRAME_DIR)
+        videoDir.mkdirs()
+        var frameIdx = 0
+        fun snap() {
+            val name = String.format(Locale.US, "frame_%03d.png", frameIdx++)
+            composeRule.activity.window.decorView.captureRoboImage(
+                filePath = "$VIDEO_FRAME_DIR/$name",
+                roborazziOptions = ReviewCaptureOptions,
+            )
+        }
+        repeat(10) { snap() }
+        composeRule.mainClock.autoAdvance = false
+        heroMoreButton.performClick()
+        repeat(18) {
+            composeRule.mainClock.advanceTimeBy(33L)
+            snap()
+        }
+        composeRule.mainClock.autoAdvance = true
+        composeRule.waitForIdle()
+        repeat(20) { snap() }
+    }
+
     private fun shouldRecordReviewSnapshots(): Boolean =
         System.getenv(REVIEW_CAPTURE_ENV) == "1"
+
+    private fun shouldRecordVideoFrames(): Boolean =
+        System.getenv(VIDEO_CAPTURE_ENV) == "1"
 
     private fun captureReviewImage(fileName: String, popupOverlay: Boolean = false) {
         val outDir = File(REVIEW_SNAPSHOT_DIR)
@@ -277,8 +387,17 @@ private val UNIFIED_MENU_LABELS = listOf(
     "Share Episode",
 )
 
+private val HERO_MENU_LABELS = listOf(
+    "Play Next",
+    "Bookmark",
+    "Episode Details",
+    "Share Episode",
+)
+
 private const val REVIEW_CAPTURE_ENV = "BRINK_VISUAL_REVIEW"
+private const val VIDEO_CAPTURE_ENV = "BRINK_VIDEO_CAPTURE"
 private const val REVIEW_SNAPSHOT_DIR = "build/outputs/roborazzi/review"
+private const val VIDEO_FRAME_DIR = "build/outputs/roborazzi/video_frames"
 
 @OptIn(ExperimentalRoborazziApi::class)
 private val ReviewCaptureOptions = RoborazziOptions(
