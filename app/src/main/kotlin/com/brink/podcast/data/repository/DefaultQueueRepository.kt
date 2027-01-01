@@ -68,6 +68,19 @@ class DefaultQueueRepository(
         }
     }
 
+    override suspend fun clearQueueExcept(episodeId: String?) = withContext(ioDispatcher) {
+        mutex.withLock {
+            if (episodeId == null) {
+                queueDao.clearQueue()
+            } else {
+                val kept = queueDao.getQueueItems()
+                    .map { it.episodeId }
+                    .filter { it == episodeId }
+                queueDao.replaceQueue(kept.toQueueEntities())
+            }
+        }
+    }
+
     private fun List<String>.toQueueEntities(): List<QueueItemEntity> =
         mapIndexed { index, id -> QueueItemEntity(episodeId = id, queueOrder = index) }
 }

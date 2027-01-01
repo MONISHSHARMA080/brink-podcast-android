@@ -29,8 +29,6 @@ internal object BrinkNavTransitions {
     private const val TAB_EXIT_DURATION_MS = 120
     private const val HERO_SHARED_EXIT_MS = 140
     private const val HERO_SHARED_POP_EXIT_MS = 150
-    private const val SCRIM_ENTER_DURATION_MS = 220
-    private const val SCRIM_EXIT_DURATION_MS = 180
     private const val DOCK_FADE_ENTER_MS = 180
     private const val DOCK_FADE_EXIT_MS = 140
 
@@ -72,12 +70,6 @@ internal object BrinkNavTransitions {
     val DockOverlayExit: ExitTransition =
         fadeOut(tween(durationMillis = DOCK_FADE_EXIT_MS, easing = FastOutSlowInEasing)) +
             slideOutVertically(animationSpec = DockOverlaySlideSpringSpec) { it / 3 }
-
-    val BottomScrimEnter: EnterTransition =
-        fadeIn(tween(durationMillis = SCRIM_ENTER_DURATION_MS, easing = FastOutSlowInEasing))
-
-    val BottomScrimExit: ExitTransition =
-        fadeOut(tween(durationMillis = SCRIM_EXIT_DURATION_MS, easing = FastOutSlowInEasing))
 
     fun isHeroEpisodeTransition(
         initialKey: Any?,
