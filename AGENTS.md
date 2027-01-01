@@ -14,6 +14,7 @@ Exact `android/architecture-samples` (`todoapp`) layering inside `:app`, enforce
 - `data/source/network/`: Ktor 3 `HttpClient`, RSS parser, and iTunes Directory source.
 - `data/repository/`: Offline-first repositories and DataStore. Room plus DataStore is the Single Source of Truth. Always inject `@IoDispatcher`.
 - `playback/`: Media3 `ExoPlayer` and `MediaSessionService` behind `PodcastPlaybackController`.
+- `analytics/`: Product analytics and experiment tracking (PostHog).
 - `ui/designsystem/` (`theme/`, `liquid/`, `components/`): Pure Compose UI and Liquid Glass chrome with zero imports from feature packages.
 - `ui/{home,library,search,settings,nowplaying}/`: Screens and ViewModels exposing a single immutable `StateFlow<UiState>` using `WhileSubscribed(5_000)`.
 - `navigation/`, `di/`, `ui/`: Navigation 3 `BrinkRoute`, Metro `AppGraph`, and `BrinkAppShell`.
@@ -24,7 +25,7 @@ Exact `android/architecture-samples` (`todoapp`) layering inside `:app`, enforce
 - **DI**: Metro (`dev.zacsweers.metro` and `metrox-viewmodel-compose`). No Hilt, Dagger, or Koin.
 - **Networking & Images**: Ktor 3 with OkHttp and Coil 3 (`coil-network-ktor3`). No Retrofit.
 - **Storage & Playback**: Room with KSP, DataStore Preferences, Media3 (`ExoPlayer` and `MediaSessionService`), and Navigation 3.
-- **Local-First**: Zero cloud lock-in, zero analytics or telemetry, direct RSS feed import.
+- **Local-First & Analytics**: Zero cloud lock-in and direct RSS feed import. Product analytics and experiment tracking use PostHog (`analytics/`), with full event instrumentation to be set up as features mature.
 - **UI & Liquid Glass**: `io.github.kyant0:backdrop` via `LocalLiquidGlassLevel` and Settings Glassiness slider `0.0f..1.0f`. Bypass `drawBackdrop` below `0.02f`, floating chrome only. Standard Apple Podcasts floating mini-player morphing into expandable `NowPlayingSheet`. Preserve transition and shader lifecycle invariants: never toggle `bypassBackdrop` or swap to `RectangleShape` mid-transition, never double-blur a `LayerBackdrop`, and gate offscreen backdrop capture when occluded or below `0.02f` or below API 33.
 - **Edge-to-Edge & Adaptive UI**: Always account for `WindowInsets` for status bars and navigation bars, and use width-adaptive layouts rather than hardcoded column counts or device-specific padding constants.
 
