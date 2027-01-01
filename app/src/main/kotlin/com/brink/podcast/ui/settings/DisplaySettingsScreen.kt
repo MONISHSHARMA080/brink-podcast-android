@@ -1,5 +1,7 @@
 package com.brink.podcast.ui.settings
 
+import android.os.Build
+
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.expandVertically
@@ -73,7 +75,6 @@ import com.brink.podcast.ui.designsystem.theme.tabularTextStyle
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import dev.zacsweers.metrox.viewmodel.metroViewModel
-import kotlin.math.abs
 import kotlin.math.roundToInt
 
 @Composable
@@ -256,10 +257,12 @@ private fun LiquidGlassLivePreviewCard(
             .clip(previewShape)
             .border(0.5.dp, colors.hairline, previewShape),
     ) {
+        val capturePreviewBackdrop = glassiness >= 0.02f &&
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .layerBackdrop(previewBackdrop)
+                .then(if (capturePreviewBackdrop) Modifier.layerBackdrop(previewBackdrop) else Modifier)
                 .background(stageGradient),
         ) {
             Box(
@@ -381,8 +384,7 @@ private fun LiquidGlassPresetSection(
     ) {
         SettingsSectionGroup(title = "Liquid Glass") {
             LiquidGlassPreset.entries.forEachIndexed { index, preset ->
-                val isSelected = preset == selectedPreset &&
-                    abs(glassiness - preset.glassiness) < 0.20f
+                val isSelected = preset == selectedPreset
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()

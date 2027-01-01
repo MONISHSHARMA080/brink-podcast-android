@@ -15,6 +15,7 @@ import com.brink.podcast.model.Podcast
 import com.brink.podcast.model.normalizeFeedUrl
 import com.brink.podcast.playback.PodcastPlaybackController
 import com.brink.podcast.ui.NotificationPermissionRequester
+import com.brink.podcast.ui.library.StatusBannerController
 import dev.zacsweers.metro.ContributesIntoMap
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metrox.viewmodel.ViewModelKey
@@ -35,6 +36,7 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.util.Locale
 
@@ -65,6 +67,27 @@ data class SearchUiState(
         get() = query.trim().isHttpUrl()
 }
 
+private data class DirectorySearchState(
+    val results: List<DirectoryPodcast> = emptyList(),
+    val isSearching: Boolean = false,
+    val isSubmittingFeed: Boolean = false,
+)
+
+private data class TopChartsState(
+    val selectedCountry: ChartCountry = ChartCountry.fromCountryCode(Locale.getDefault().country),
+    val items: List<ChartPodcast> = emptyList(),
+    val isLoading: Boolean = false,
+    val error: String? = null,
+    val resolvingAppleId: String? = null,
+)
+
+private data class LibrarySearchSnapshot(
+    val podcasts: List<Podcast>,
+    val episodes: List<Episode>,
+    val bookmarkedIds: Set<String>,
+    val recentSearches: List<String>,
+)
+
 @OptIn(ExperimentalCoroutinesApi::class)
 @ContributesIntoMap(AppScope::class)
 @ViewModelKey
@@ -79,16 +102,9 @@ class SearchViewModel(
 ) : ViewModel() {
 
     private val query = MutableStateFlow("")
-    private val directoryResults = MutableStateFlow<List<DirectoryPodcast>>(emptyList())
-    private val isSearchingDirectory = MutableStateFlow(false)
-    private val isSubmittingFeed = MutableStateFlow(false)
-    private val statusMessage = MutableStateFlow<String?>(null)
-    private val errorMessage = MutableStateFlow<String?>(null)
-    private val selectedCountry = MutableStateFlow(ChartCountry.fromCountryCode(Locale.getDefault().country))
-    private val topPodcasts = MutableStateFlow<List<ChartPodcast>>(emptyList())
-    private val isLoadingTopPodcasts = MutableStateFlow(false)
-    private val topPodcastsError = MutableStateFlow<String?>(null)
-    private val resolvingAppleId = MutableStateFlow<String?>(null)
+    private val directoryState = MutableStateFlow(DirectorySearchState())
+    private val topChartsState = MutableStateFlow(TopChartsState())
+    private val statusBanner = StatusBannerController(viewModelScope)
 
     private val _navigationEvents = MutableSharedFlow<ResolvedChartPodcastEvent>(extraBufferCapacity = 1)
     val navigationEvents: SharedFlow<ResolvedChartPodcastEvent> = _navigationEvents.asSharedFlow()
@@ -100,11 +116,7 @@ class SearchViewModel(
         .map { it.trim().isNotEmpty() }
         .distinctUntilChanged()
         .flatMapLatest { hasQuery ->
-            if (hasQuery) {
-                episodeRepository.observeAllEpisodes()
-            } else {
-                flowOf(emptyList())
-            }
+            if (hasQuery) episodeRepository.observeAllEpisodes() else flowOf(emptyList())
         }
 
     private val libraryFlow = combine(
@@ -121,25 +133,13 @@ class SearchViewModel(
         )
     }
 
-    private val topChartsFlow = combine(
-        selectedCountry,
-        topPodcasts,
-        isLoadingTopPodcasts,
-        topPodcastsError,
-        resolvingAppleId,
-    ) { country, charts, loading, chartErr, resolving ->
-        TopChartsSnapshot(country, charts, loading, chartErr, resolving)
-    }
-
     val uiState: StateFlow<SearchUiState> = combine(
         query,
         libraryFlow,
-        directoryResults,
-        combine(isSearchingDirectory, isSubmittingFeed, statusMessage, errorMessage) { s, sub, msg, err ->
-            SearchStatusSnapshot(s, sub, msg, err)
-        },
-        topChartsFlow,
-    ) { currentQuery, library, directory, status, charts ->
+        directoryState,
+        topChartsState,
+        statusBanner.state,
+    ) { currentQuery, library, directory, charts, banner ->
         val trimmed = currentQuery.trim()
         val matchingPodcasts = if (trimmed.isEmpty()) {
             emptyList()
@@ -156,7 +156,7 @@ class SearchViewModel(
             library.episodes.filter {
                 it.title.contains(trimmed, ignoreCase = true) ||
                     it.podcastTitle.contains(trimmed, ignoreCase = true)
-            }.take(15)
+            }.take(MAX_LOCAL_EPISODE_RESULTS)
         }
 
         SearchUiState(
@@ -168,15 +168,15 @@ class SearchViewModel(
             localPodcasts = matchingPodcasts,
             localEpisodes = matchingEpisodes,
             bookmarkedEpisodeIds = library.bookmarkedIds,
-            directoryResults = directory,
-            isSearchingDirectory = status.isSearchingDirectory,
-            isSubmittingFeed = status.isSubmittingFeed,
-            statusMessage = status.statusMessage,
-            errorMessage = status.errorMessage,
+            directoryResults = directory.results,
+            isSearchingDirectory = directory.isSearching,
+            isSubmittingFeed = directory.isSubmittingFeed,
+            statusMessage = banner?.takeUnless { it.isError }?.text,
+            errorMessage = banner?.takeIf { it.isError }?.text,
             selectedCountry = charts.selectedCountry,
-            topPodcasts = charts.topPodcasts,
-            isLoadingTopPodcasts = charts.isLoadingTopPodcasts,
-            topPodcastsError = charts.topPodcastsError,
+            topPodcasts = charts.items,
+            isLoadingTopPodcasts = charts.isLoading,
+            topPodcastsError = charts.error,
             resolvingAppleId = charts.resolvingAppleId,
         )
     }
@@ -189,24 +189,23 @@ class SearchViewModel(
         )
 
     init {
-        loadTopPodcasts(selectedCountry.value)
+        loadTopPodcasts(topChartsState.value.selectedCountry)
     }
 
     fun selectCountry(country: ChartCountry) {
-        if (selectedCountry.value == country && topPodcasts.value.isNotEmpty()) return
-        selectedCountry.value = country
+        val current = topChartsState.value
+        if (current.selectedCountry == country && current.items.isNotEmpty()) return
+        topChartsState.update { it.copy(selectedCountry = country) }
         loadTopPodcasts(country)
     }
 
-    fun retryTopPodcasts() {
-        loadTopPodcasts(selectedCountry.value)
-    }
+    fun retryTopPodcasts() = loadTopPodcasts(topChartsState.value.selectedCountry)
 
     fun resolveChartPodcast(item: ChartPodcast) {
-        if (resolvingAppleId.value != null) return
+        if (topChartsState.value.resolvingAppleId != null) return
         viewModelScope.launch {
-            resolvingAppleId.value = item.appleId
-            errorMessage.value = null
+            topChartsState.update { it.copy(resolvingAppleId = item.appleId) }
+            statusBanner.dismiss()
             podcastRepository.lookupPodcastById(item.appleId)
                 .onSuccess { directoryPodcast ->
                     val localId = uiState.value.subscribedPodcastIdsByFeedUrl[
@@ -220,36 +219,34 @@ class SearchViewModel(
                     )
                 }
                 .onFailure { error ->
-                    errorMessage.value = error.message ?: "Could not open ${item.title}"
+                    statusBanner.show(error.message ?: "Could not open ${item.title}", isError = true)
                 }
-            resolvingAppleId.value = null
+            topChartsState.update { it.copy(resolvingAppleId = null) }
         }
     }
 
     private fun loadTopPodcasts(country: ChartCountry) {
         topChartJob?.cancel()
         topChartJob = viewModelScope.launch {
-            isLoadingTopPodcasts.value = true
-            topPodcastsError.value = null
-            podcastRepository.fetchTopPodcasts(countryCode = country.code, limit = 25)
+            topChartsState.update { it.copy(isLoading = true, error = null) }
+            podcastRepository.fetchTopPodcasts(countryCode = country.code, limit = TOP_CHARTS_LIMIT)
                 .onSuccess { charts ->
-                    topPodcasts.value = charts
+                    topChartsState.update { it.copy(items = charts, isLoading = false) }
                 }
                 .onFailure { error ->
-                    topPodcastsError.value = error.message ?: "Unable to load charts"
+                    topChartsState.update {
+                        it.copy(error = error.message ?: "Unable to load charts", isLoading = false)
+                    }
                 }
-            isLoadingTopPodcasts.value = false
         }
     }
 
     fun updateQuery(newQuery: String) {
         query.value = newQuery
-        errorMessage.value = null
-        val trimmed = newQuery.trim()
-        if (trimmed.isHttpUrl()) {
+        statusBanner.dismiss()
+        if (newQuery.trim().isHttpUrl()) {
             directorySearchJob?.cancel()
-            directoryResults.value = emptyList()
-            isSearchingDirectory.value = false
+            directoryState.update { it.copy(results = emptyList(), isSearching = false) }
         } else {
             scheduleDirectorySearch(newQuery)
         }
@@ -269,119 +266,91 @@ class SearchViewModel(
         val cleaned = recentQuery.trim()
         if (cleaned.isEmpty()) return
         query.value = cleaned
-        errorMessage.value = null
+        statusBanner.dismiss()
         recordSearch(cleaned)
         scheduleDirectorySearch(cleaned, immediate = true)
     }
 
-    fun recordCurrentSearch() {
-        recordSearch(query.value.trim())
-    }
+    fun recordCurrentSearch() = recordSearch(query.value.trim())
 
     fun removeRecentSearch(recentQuery: String) {
-        viewModelScope.launch {
-            settingsRepository.removeRecentSearch(recentQuery)
-        }
+        viewModelScope.launch { settingsRepository.removeRecentSearch(recentQuery) }
     }
 
     fun clearRecentSearches() {
-        viewModelScope.launch {
-            settingsRepository.clearRecentSearches()
-        }
+        viewModelScope.launch { settingsRepository.clearRecentSearches() }
     }
 
     private fun recordSearch(trimmed: String) {
         if (trimmed.length < 2 || trimmed.isHttpUrl()) return
-        viewModelScope.launch {
-            settingsRepository.addRecentSearch(trimmed)
-        }
+        viewModelScope.launch { settingsRepository.addRecentSearch(trimmed) }
     }
 
     fun subscribeByFeedUrl(feedUrl: String) {
         val cleaned = feedUrl.trim()
         if (cleaned.isEmpty()) {
-            errorMessage.value = "Enter a valid RSS feed URL"
+            statusBanner.show("Enter a valid RSS feed URL", isError = true)
             return
         }
         viewModelScope.launch {
-            isSubmittingFeed.value = true
-            errorMessage.value = null
-            statusMessage.value = null
+            directoryState.update { it.copy(isSubmittingFeed = true) }
+            statusBanner.dismiss()
             podcastRepository.subscribeByFeedUrl(cleaned)
                 .onSuccess { podcast ->
-                    statusMessage.value = "Subscribed to ${podcast.title}"
+                    statusBanner.show("Subscribed to ${podcast.title}")
                     notificationPermissionRequester.requestIfNeeded()
                     if (query.value.trim() == cleaned) {
                         query.value = ""
                     }
                 }
                 .onFailure { error ->
-                    errorMessage.value = error.message ?: "Could not subscribe to RSS feed"
+                    statusBanner.show(error.message ?: "Could not subscribe to RSS feed", isError = true)
                 }
-            isSubmittingFeed.value = false
+            directoryState.update { it.copy(isSubmittingFeed = false) }
         }
     }
 
-    fun playEpisode(episode: Episode) {
-        playbackController.playEpisode(episode)
-    }
+    fun playEpisode(episode: Episode) = playbackController.playEpisode(episode)
 
     fun toggleBookmark(episode: Episode) {
-        viewModelScope.launch {
-            episodeRepository.toggleBookmark(episode.id, episode.positionMs)
-        }
+        viewModelScope.launch { episodeRepository.toggleBookmark(episode.id, episode.positionMs) }
     }
 
-    fun dismissBanner() {
-        statusMessage.value = null
-        errorMessage.value = null
-    }
+    fun dismissBanner() = statusBanner.dismiss()
 
     private fun scheduleDirectorySearch(rawQuery: String, immediate: Boolean = false) {
         directorySearchJob?.cancel()
         val trimmed = rawQuery.trim()
         if (trimmed.length < 2) {
-            directoryResults.value = emptyList()
-            isSearchingDirectory.value = false
+            directoryState.update { it.copy(results = emptyList(), isSearching = false) }
             return
         }
         directorySearchJob = viewModelScope.launch {
-            if (!immediate) delay(320L)
-            isSearchingDirectory.value = true
-            errorMessage.value = null
+            if (!immediate) delay(SEARCH_DEBOUNCE_MS)
+            directoryState.update { it.copy(isSearching = true) }
+            statusBanner.dismiss()
             podcastRepository.searchDirectory(trimmed)
                 .onSuccess { results ->
-                    directoryResults.value = results.distinctBy { normalizeFeedUrl(it.feedUrl) }
+                    directoryState.update {
+                        it.copy(
+                            results = results.distinctBy { item -> normalizeFeedUrl(item.feedUrl) },
+                            isSearching = false,
+                        )
+                    }
                 }
                 .onFailure { error ->
-                    errorMessage.value = error.message ?: "Directory search failed"
+                    directoryState.update { it.copy(isSearching = false) }
+                    statusBanner.show(error.message ?: "Directory search failed", isError = true)
                 }
-            isSearchingDirectory.value = false
         }
+    }
+
+    private companion object {
+        const val MAX_LOCAL_EPISODE_RESULTS = 15
+        const val TOP_CHARTS_LIMIT = 25
+        const val SEARCH_DEBOUNCE_MS = 320L
     }
 }
 
 private fun String.isHttpUrl(): Boolean =
     startsWith("http://", ignoreCase = true) || startsWith("https://", ignoreCase = true)
-
-private data class LibrarySearchSnapshot(
-    val podcasts: List<Podcast>,
-    val episodes: List<Episode>,
-    val bookmarkedIds: Set<String>,
-    val recentSearches: List<String>,
-)
-
-private data class SearchStatusSnapshot(
-    val isSearchingDirectory: Boolean,
-    val isSubmittingFeed: Boolean,
-    val statusMessage: String?,
-    val errorMessage: String?,
-)
-
-private data class TopChartsSnapshot(
-    val selectedCountry: ChartCountry,
-    val topPodcasts: List<ChartPodcast>,
-    val isLoadingTopPodcasts: Boolean,
-    val topPodcastsError: String?,
-    val resolvingAppleId: String?,
-)
