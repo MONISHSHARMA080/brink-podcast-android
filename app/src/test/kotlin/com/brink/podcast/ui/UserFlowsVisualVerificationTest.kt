@@ -74,7 +74,7 @@ class UserFlowsVisualVerificationTest {
             podcastTitle = "The World in Brief from The Economist",
             title = "EU to reset ties with Israel; More Hizbullah protests in Lebanon",
             description = "<p>Our daily roundup of global news.</p>" +
-                "<p style=\"color:#111111\">Hosted on Acast. See <a href=\"https://acast.com/privacy\">acast.com/privacy</a>.</p>",
+                """<p style="color:#111111">Hosted on Acast. See <a href="https://acast.com/privacy">acast.com/privacy</a>.</p>""",
             audioUrl = "https://example.com/economist-brief.mp3",
             artworkUrl = "",
             publishedEpochMs = 1_766_500_000_000L,
