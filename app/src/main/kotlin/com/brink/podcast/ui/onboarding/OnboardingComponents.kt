@@ -841,30 +841,26 @@ internal fun BrinkMarkBadge(
 ) {
     val colors = LocalBrinkColors.current
     val shape = RoundedCornerShape(size * 0.24f)
-    val barFactors = if (animated) {
-        val infinite = rememberInfiniteTransition(label = "brinkMarkBars")
-        val f1 by infinite.animateFloat(
-            initialValue = 0.22f,
-            targetValue = 0.36f,
-            animationSpec = infiniteRepeatable(tween(720, easing = FastOutSlowInEasing), RepeatMode.Reverse),
-            label = "bar1",
-        )
-        val f2 by infinite.animateFloat(
-            initialValue = 0.46f,
-            targetValue = 0.30f,
-            animationSpec = infiniteRepeatable(tween(640, easing = FastOutSlowInEasing), RepeatMode.Reverse),
-            label = "bar2",
-        )
-        val f3 by infinite.animateFloat(
-            initialValue = 0.20f,
-            targetValue = 0.38f,
-            animationSpec = infiniteRepeatable(tween(800, easing = FastOutSlowInEasing), RepeatMode.Reverse),
-            label = "bar3",
-        )
-        Triple(f1, f2, f3)
-    } else {
-        Triple(0.28f, 0.44f, 0.24f)
-    }
+    val maxBarHeight = size * 0.46f
+    val infinite = if (animated) rememberInfiniteTransition(label = "brinkMarkBars") else null
+    val bar1State = infinite?.animateFloat(
+        initialValue = 0.22f / 0.46f,
+        targetValue = 0.36f / 0.46f,
+        animationSpec = infiniteRepeatable(tween(720, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+        label = "bar1",
+    )
+    val bar2State = infinite?.animateFloat(
+        initialValue = 1.0f,
+        targetValue = 0.30f / 0.46f,
+        animationSpec = infiniteRepeatable(tween(640, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+        label = "bar2",
+    )
+    val bar3State = infinite?.animateFloat(
+        initialValue = 0.20f / 0.46f,
+        targetValue = 0.38f / 0.46f,
+        animationSpec = infiniteRepeatable(tween(800, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+        label = "bar3",
+    )
     Box(
         modifier = Modifier
             .size(size)
@@ -877,27 +873,41 @@ internal fun BrinkMarkBadge(
             horizontalArrangement = Arrangement.spacedBy(size * 0.07f),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Box(
-                modifier = Modifier
-                    .width(size * 0.08f)
-                    .height(size * barFactors.first)
-                    .clip(CircleShape)
-                    .background(colors.textPrimary),
+            BrinkMarkBar(
+                width = size * 0.08f,
+                maxHeight = maxBarHeight,
+                color = colors.textPrimary,
+                scaleProvider = { bar1State?.value ?: (0.28f / 0.46f) },
             )
-            Box(
-                modifier = Modifier
-                    .width(size * 0.08f)
-                    .height(size * barFactors.second)
-                    .clip(CircleShape)
-                    .background(colors.textPrimary),
+            BrinkMarkBar(
+                width = size * 0.08f,
+                maxHeight = maxBarHeight,
+                color = colors.textPrimary,
+                scaleProvider = { bar2State?.value ?: (0.44f / 0.46f) },
             )
-            Box(
-                modifier = Modifier
-                    .width(size * 0.08f)
-                    .height(size * barFactors.third)
-                    .clip(CircleShape)
-                    .background(colors.accentBrink),
+            BrinkMarkBar(
+                width = size * 0.08f,
+                maxHeight = maxBarHeight,
+                color = colors.accentBrink,
+                scaleProvider = { bar3State?.value ?: (0.24f / 0.46f) },
             )
         }
     }
+}
+
+@Composable
+private fun BrinkMarkBar(
+    width: Dp,
+    maxHeight: Dp,
+    color: Color,
+    scaleProvider: () -> Float,
+) {
+    Box(
+        modifier = Modifier
+            .width(width)
+            .height(maxHeight)
+            .graphicsLayer { scaleY = scaleProvider() }
+            .clip(CircleShape)
+            .background(color),
+    )
 }

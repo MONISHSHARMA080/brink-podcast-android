@@ -666,99 +666,6 @@ class OnboardingViewModel(
 
 }
 
-private fun mergeGenreShows(
-    topicId: String,
-    curatedShows: List<OnboardingShow>,
-    charts: List<ChartPodcast>,
-): List<OnboardingShow> {
-    val chartShows = charts.map { it.toOnboardingShow(topicId) }
-    if (chartShows.isEmpty()) return curatedShows
-    val chartArtByTitle = chartShows
-        .filter { it.artworkUrl.isNotBlank() }
-        .associateBy({ normalizeShowTitleKey(it.title) }, { it.artworkUrl })
-    val refreshedCurated = curatedShows.map { show ->
-        val freshArt = chartArtByTitle[normalizeShowTitleKey(show.title)]
-        if (!freshArt.isNullOrBlank()) show.copy(artworkUrl = freshArt) else show
-    }
-    return mergeUniqueShows(chartShows, refreshedCurated)
-}
-
-private fun ChartPodcast.toOnboardingShow(topicId: String): OnboardingShow =
-    OnboardingShow(
-        id = "genre_chart_${topicId}_$appleId",
-        title = title,
-        author = author,
-        appleId = appleId,
-        artworkUrl = OnboardingCatalog.toOnboardingArtworkUrl(artworkUrl),
-        topicId = topicId,
-    )
-
-private fun mergeUniqueShows(
-    primary: List<OnboardingShow>,
-    secondary: List<OnboardingShow>,
-): List<OnboardingShow> {
-    val result = ArrayList<OnboardingShow>(primary.size + secondary.size)
-    val seenKeys = HashSet<String>()
-    val seenTitles = HashSet<String>()
-    (primary + secondary).forEach { show ->
-        val key = show.selectionKey
-        val normalizedTitle = normalizeShowTitleKey(show.title)
-        if (seenKeys.add(key) && seenTitles.add(normalizedTitle)) {
-            result.add(show)
-        }
-    }
-    return result
-}
-
-private fun normalizeShowTitleKey(rawTitle: String): String {
-    val lower = rawTitle.trim().lowercase()
-    val stripped = lower
-        .substringBefore(" from ")
-        .substringBefore(" with ")
-        .substringBefore(" by ")
-        .substringBefore(": ")
-        .removePrefix("the ")
-        .removeSuffix(" podcast")
-        .trim()
-    val alphaNum = stripped.filter { it.isLetterOrDigit() }
-    return alphaNum.ifEmpty { lower }
-}
-
-private fun resolveTopicForShow(
-    show: OnboardingShow,
-    topics: List<OnboardingTopic>,
-): OnboardingTopic? =
-    topics.firstOrNull { it.id == show.topicId }
-        ?: topics.firstOrNull { topic ->
-            val normalized = show.topicId.trim().lowercase()
-            normalized.isNotEmpty() && topic.genreKeywords.any { normalized.contains(it) }
-        }
-
-private fun insertSimilarAfterAnchor(
-    existing: List<OnboardingShow>,
-    anchorShow: OnboardingShow,
-    similar: List<OnboardingShow>,
-): List<OnboardingShow> {
-    val anchorIdx = existing.indexOfFirst { it.selectionKey == anchorShow.selectionKey }
-    val insertAt = if (anchorIdx >= 0) (anchorIdx + 1).coerceAtMost(existing.size) else existing.size
-    val head = existing.subList(0, insertAt)
-    val tail = existing.subList(insertAt, existing.size)
-    return mergeUniqueShows(head, similar + tail)
-}
-
-private fun buildSimilarSearchQuery(
-    anchorShow: OnboardingShow,
-    topic: OnboardingTopic,
-): String {
-    val topicTitle = topic.title.trim()
-    val showTitle = anchorShow.title.trim()
-    return when {
-        topicTitle.isNotEmpty() && showTitle.isNotEmpty() -> "$topicTitle $showTitle"
-        topicTitle.isNotEmpty() -> topicTitle
-        else -> showTitle
-    }
-}
-
 private const val OUTCOME_CONTINUE = "continue"
 private const val OUTCOME_SKIP = "skip"
 private const val CHART_FETCH_LIMIT = 100
@@ -770,16 +677,5 @@ private const val PREWARM_ARTWORK_PX = 300
 private const val SIMILAR_INJECT_LIMIT = 4
 private const val MORE_LIKE_THIS_FETCH_LIMIT = 20
 
-internal fun DirectoryPodcast.toOnboardingShow(
-    topicId: String,
-    id: String = feedUrl,
-): OnboardingShow = OnboardingShow(
-    id = id,
-    title = title,
-    author = author,
-    feedUrl = feedUrl,
-    artworkUrl = OnboardingCatalog.toOnboardingArtworkUrl(artworkUrl),
-    topicId = topicId,
-)
 
 private const val ONBOARDING_FEED_RESOLVE_TIMEOUT_MS: Long = 1_200L
