@@ -173,51 +173,6 @@ class HomeHeroSharedTransitionVisualTest {
         }
     }
 
-    @Test
-    fun heroCarouselSharedTransitionLightThemeVisualReview() {
-        if (!shouldRecordReviewSnapshots()) return
-        val unhedgedArt = stageAndPreloadArtwork("artwork/unhedged_ft.jpg")
-        val decoderArt = stageAndPreloadArtwork("artwork/decoder_jensen_huang.jpg")
-        val episodes = listOf(
-            sampleHeroUnhedgedEpisode(unhedgedArt),
-            sampleHeroDecoderEpisode(decoderArt),
-        )
-        val homeState = HomeUiState(
-            upNextCards = episodes,
-            recentReleases = episodes,
-            continueListening = episodes,
-        )
-        val playbackSnapshot = PlaybackSnapshot(
-            currentEpisode = episodes[1],
-            status = PlaybackStatus.Paused,
-            positionMs = 420_000L,
-            durationMs = 1_824_000L,
-        )
-
-        composeRule.setContent {
-            BrinkTheme(themeMode = ThemeMode.Light, glassiness = 0.65f) {
-                HeroSharedTransitionHarness(
-                    homeUiState = homeState,
-                    episodesById = episodes.associateBy { it.id },
-                    playbackSnapshot = playbackSnapshot,
-                )
-            }
-        }
-        settleAsyncArtwork()
-
-        File(REVIEW_SNAPSHOT_DIR).mkdirs()
-        captureReviewFrame("hero_transition_light_t00_home.png")
-        composeRule.mainClock.autoAdvance = false
-        composeRule.onNodeWithTag("home_hero_active_page").performClick()
-        composeRule.mainClock.advanceTimeByFrame()
-        composeRule.mainClock.advanceTimeBy(48L)
-        composeRule.mainClock.advanceTimeBy(80L)
-        captureReviewFrame("hero_transition_light_t50.png")
-        composeRule.mainClock.autoAdvance = true
-        composeRule.waitForIdle()
-        captureReviewFrame("hero_transition_light_t100_detail.png")
-    }
-
     private fun shouldRecordReviewSnapshots(): Boolean =
         System.getenv(REVIEW_CAPTURE_ENV) == "1"
 

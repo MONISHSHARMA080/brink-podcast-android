@@ -191,41 +191,6 @@ class EpisodeMenuAndHeroVisualTest {
         }
     }
 
-    @Test
-    fun homeHeroCarouselLightThemeVisualReview() {
-        if (!shouldRecordReviewSnapshots()) return
-        val unhedgedArt = stageAndPreloadArtwork("artwork/unhedged_ft.jpg")
-        val decoderArt = stageAndPreloadArtwork("artwork/decoder_jensen_huang.jpg")
-        val episodes = listOf(
-            sampleUnhedgedEpisode(unhedgedArt),
-            sampleDecoderEpisode(decoderArt),
-        )
-        val uiState = HomeUiState(
-            upNextCards = episodes,
-            recentReleases = episodes,
-            continueListening = episodes,
-        )
-
-        composeRule.setContent {
-            BrinkTheme(themeMode = ThemeMode.Light, glassiness = 0.65f) {
-                HomeScreenContent(
-                    uiState = uiState,
-                    onOpenPodcast = {},
-                    onOpenEpisode = {},
-                    onOpenLibrary = {},
-                    onOpenSearch = {},
-                    onRefresh = {},
-                    onPlayEpisode = {},
-                    onEnqueueNext = {},
-                    onDismissError = {},
-                    bottomContentPadding = PaddingValues(bottom = 24.dp),
-                )
-            }
-        }
-        settleAsyncArtwork()
-        captureReviewImage("review_home_unhedged_light.png")
-    }
-
     private fun shouldRecordReviewSnapshots(): Boolean =
         System.getenv(REVIEW_CAPTURE_ENV) == "1"
 

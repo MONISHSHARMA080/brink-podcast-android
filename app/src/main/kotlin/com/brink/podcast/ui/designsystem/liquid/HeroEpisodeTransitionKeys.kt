@@ -8,9 +8,6 @@ import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.VisibilityThreshold
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -28,7 +25,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -57,7 +53,7 @@ fun heroEpisodeTitleStyle(
     shadow = shadow,
 )
 
-private val HeroExpandEasing = CubicBezierEasing(0.18f, 0.92f, 0.28f, 1.0f)
+private val HeroExpandEasing = CubicBezierEasing(0.32f, 0.72f, 0.0f, 1.0f)
 
 fun computeHeroStageHeight(
     windowWidth: Dp,
@@ -72,15 +68,7 @@ fun computeHeroStageHeight(
 @OptIn(ExperimentalSharedTransitionApi::class)
 val HeroEpisodeBoundsTransform: BoundsTransform = BoundsTransform { _, _ ->
     tween(
-        durationMillis = 300,
-        easing = HeroExpandEasing,
-    )
-}
-
-@OptIn(ExperimentalSharedTransitionApi::class)
-val HeroPodcastTitleBoundsTransform: BoundsTransform = BoundsTransform { _, _ ->
-    tween(
-        durationMillis = 120,
+        durationMillis = 380,
         easing = HeroExpandEasing,
     )
 }
@@ -89,60 +77,42 @@ val HeroEpisodeContainerEnter: EnterTransition = EnterTransition.None
 
 val HeroEpisodeContainerExit: ExitTransition = ExitTransition.None
 
-val HeroEpisodeTextEnter: EnterTransition = fadeIn(
-    animationSpec = tween(durationMillis = 90, easing = FastOutSlowInEasing),
-    initialAlpha = 0.85f,
-)
-
-val HeroEpisodeTextExit: ExitTransition = fadeOut(
-    animationSpec = tween(durationMillis = 70, easing = FastOutSlowInEasing),
-)
-
-val HeroPodcastTitleEnter: EnterTransition = fadeIn(
-    animationSpec = tween(durationMillis = 110, delayMillis = 130, easing = FastOutSlowInEasing),
-)
-
-val HeroPodcastTitleExit: ExitTransition = fadeOut(
-    animationSpec = tween(durationMillis = 28, easing = FastOutSlowInEasing),
-)
-
 val HeroStageOverlayEnter: EnterTransition = fadeIn(
-    animationSpec = tween(durationMillis = 150, delayMillis = 55, easing = FastOutSlowInEasing),
+    animationSpec = tween(durationMillis = 160, delayMillis = 80, easing = FastOutSlowInEasing),
 )
 
 val HeroStageOverlayExit: ExitTransition = fadeOut(
-    animationSpec = tween(durationMillis = 115, easing = FastOutSlowInEasing),
+    animationSpec = tween(durationMillis = 105, easing = FastOutSlowInEasing),
 )
 
 val HeroHomeFeedEnter: EnterTransition = fadeIn(
-    animationSpec = tween(durationMillis = 150, delayMillis = 135, easing = FastOutSlowInEasing),
+    animationSpec = tween(durationMillis = 200, delayMillis = 0, easing = FastOutSlowInEasing),
+) + slideInVertically(
+    animationSpec = tween(durationMillis = 240, delayMillis = 0, easing = HeroExpandEasing),
+    initialOffsetY = { fullHeight -> (fullHeight / 20).coerceIn(10, 20) },
 )
 
 val HeroHomeFeedExit: ExitTransition = fadeOut(
-    animationSpec = tween(durationMillis = 110, easing = FastOutSlowInEasing),
+    animationSpec = tween(durationMillis = 160, easing = FastOutSlowInEasing),
 )
 
 val HeroEpisodeDetailChromeEnter: EnterTransition = fadeIn(
-    animationSpec = tween(durationMillis = 150, delayMillis = 55, easing = FastOutSlowInEasing),
+    animationSpec = tween(durationMillis = 160, delayMillis = 50, easing = FastOutSlowInEasing),
 )
 
 val HeroEpisodeDetailChromeExit: ExitTransition = fadeOut(
-    animationSpec = tween(durationMillis = 85, easing = FastOutSlowInEasing),
+    animationSpec = tween(durationMillis = 95, easing = FastOutSlowInEasing),
 )
 
 val HeroEpisodeDetailBodyEnter: EnterTransition = fadeIn(
-    animationSpec = tween(durationMillis = 155, delayMillis = 65, easing = FastOutSlowInEasing),
+    animationSpec = tween(durationMillis = 190, delayMillis = 100, easing = FastOutSlowInEasing),
 ) + slideInVertically(
-    animationSpec = spring(
-        dampingRatio = Spring.DampingRatioNoBouncy,
-        stiffness = 420f,
-        visibilityThreshold = IntOffset.VisibilityThreshold,
-    ),
-    initialOffsetY = { fullHeight -> (fullHeight / 16).coerceAtMost(24) },
+    animationSpec = tween(durationMillis = 240, delayMillis = 90, easing = HeroExpandEasing),
+    initialOffsetY = { fullHeight -> (fullHeight / 14).coerceIn(14, 24) },
 )
 
 val HeroEpisodeDetailBodyExit: ExitTransition = fadeOut(
-    animationSpec = tween(durationMillis = 85, easing = FastOutSlowInEasing),
+    animationSpec = tween(durationMillis = 90, easing = FastOutSlowInEasing),
 )
 
 @OptIn(ExperimentalSharedTransitionApi::class)
@@ -193,8 +163,7 @@ fun rememberHeroContainerOverlayClip(
                 val bottomRadiusPx = with(density) { collapsedBottomRadius.toPx() }.coerceAtLeast(0f)
                 val spanPx = (expandedHeightPx - collapsedHeightPx).coerceAtLeast(1f)
                 val collapseFraction = ((expandedHeightPx - bounds.height) / spanPx).coerceIn(0f, 1f)
-                val adjustedCollapse = (collapseFraction * 1.25f - 0.25f).coerceIn(0f, 1f)
-                val eased = adjustedCollapse * adjustedCollapse * (3f - 2f * adjustedCollapse)
+                val eased = collapseFraction * collapseFraction * (3f - 2f * collapseFraction)
                 val maxRadiusPx = minOf(bounds.width, bounds.height) * 0.5f
                 val radiusPx = (bottomRadiusPx * eased).coerceIn(0f, maxRadiusPx)
                 clipPath.rewind()
