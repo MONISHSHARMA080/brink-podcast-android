@@ -31,7 +31,6 @@ import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 data class PodcastDetailUiState(
@@ -82,8 +81,12 @@ class PodcastDetailViewModel(
     private val previewState = MutableStateFlow(PreviewState())
     private val isRefreshing = MutableStateFlow(false)
     private val isUpdatingSubscription = MutableStateFlow(false)
-    private val downloadFailureTicks = MutableStateFlow<Map<String, Int>>(emptyMap())
     private val statusBanner = StatusBannerController(viewModelScope)
+    private val downloadCoordinator = EpisodeDownloadCoordinator(
+        scope = viewModelScope,
+        episodeRepository = episodeRepository,
+        statusBanner = statusBanner,
+    )
 
     private var refreshJob: Job? = null
     private var previewJob: Job? = null
@@ -119,7 +122,7 @@ class PodcastDetailViewModel(
                 localEpisodesFlow,
                 scopedBookmarksFlow,
                 episodeRepository.downloadingEpisodeIds,
-                downloadFailureTicks,
+                downloadCoordinator.failureTicks,
             ) { localPodcast, localEpisodes, bookmarkedIds, downloadingIds, failureTicks ->
                 PodcastDetailUiState(
                     podcast = localPodcast,
@@ -523,39 +526,18 @@ class PodcastDetailViewModel(
     }
 
     fun toggleDownload(episode: Episode) {
-        if (episode.isDownloaded) {
-            viewModelScope.launch {
-                if (!ensureSubscribedForEpisodeAction()) return@launch
-                episodeRepository.deleteDownload(episode.id)
-                statusBanner.show("Removed download")
-            }
-            return
-        }
         if (episode.id in episodeRepository.downloadingEpisodeIds.value) {
-            episodeRepository.cancelDownload(episode.id)
-            statusBanner.show("Download cancelled")
+            downloadCoordinator.toggleDownload(episode)
             return
         }
-
         viewModelScope.launch {
             if (!ensureSubscribedForEpisodeAction()) return@launch
-            if (episode.id in episodeRepository.downloadingEpisodeIds.value) return@launch
-            statusBanner.show("Downloading episode…", autoDismiss = false)
-            episodeRepository.downloadEpisode(episode.id)
-                .onSuccess {
-                    if (episodeRepository.downloadingEpisodeIds.value.isEmpty()) {
-                        statusBanner.show("Downloaded episode")
-                    } else {
-                        statusBanner.show("Downloading episode…", autoDismiss = false)
-                    }
-                }
-                .onFailure { error ->
-                    downloadFailureTicks.update { current ->
-                        current + (episode.id to ((current[episode.id] ?: 0) + 1))
-                    }
-                    val reason = error.message?.takeIf { it.isNotBlank() } ?: "Couldn't download episode"
-                    statusBanner.show(reason, isError = true)
-                }
+            downloadCoordinator.toggleDownload(
+                episode = episode,
+                downloadedMessage = "Downloaded episode",
+                deletedMessage = "Removed download",
+                shouldShowBanner = { episodeRepository.downloadingEpisodeIds.value.isEmpty() },
+            )
         }
     }
 }
