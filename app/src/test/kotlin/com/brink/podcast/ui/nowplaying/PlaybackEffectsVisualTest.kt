@@ -10,6 +10,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.test.assertContentDescriptionEquals
@@ -19,6 +20,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
 import com.brink.podcast.model.ThemeMode
 import com.brink.podcast.ui.designsystem.components.ArtworkCanvasPalette
@@ -237,8 +239,8 @@ class PlaybackEffectsVisualTest {
     }
 
     @Test
-    fun speedReadoutVideoSequenceCapturesSmoothPerDigitRoll() {
-        var currentSpeed by mutableFloatStateOf(1.10f)
+    fun speedSliderFastDragAndPresetVideoCapturesSmoothly() {
+        var currentSpeed by mutableFloatStateOf(1.00f)
         composeRule.setContent {
             BrinkTheme(themeMode = ThemeMode.Dark, glassiness = 0.85f) {
                 PlaybackEffectsModalPreviewHost(
@@ -255,48 +257,143 @@ class PlaybackEffectsVisualTest {
         }
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("playback_effects_speed_readout")
-            .assertContentDescriptionEquals("1.10×")
+            .assertContentDescriptionEquals("1.00×")
+
+        val sliderNode = composeRule.onNodeWithTag("playback_effects_speed_slider")
+        val bounds = sliderNode.fetchSemanticsNode().boundsInRoot
+        val centerY = bounds.height / 2f
+        val xFor100 = bounds.width * 0.26f
+        val xFor175 = bounds.width * 0.74f
+        val xFor125 = bounds.width * 0.42f
 
         if (!shouldRecordReviewSnapshots()) {
+            sliderNode.performTouchInput {
+                down(Offset(xFor100, centerY))
+                moveTo(Offset((xFor100 + xFor175) / 2f, centerY))
+                moveTo(Offset(xFor175, centerY))
+                up()
+            }
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("playback_effects_speed_readout")
+                .assertContentDescriptionEquals("1.75×")
+
             composeRule.onNodeWithText("1.25×").performClick()
             composeRule.waitForIdle()
             composeRule.onNodeWithTag("playback_effects_speed_readout")
                 .assertContentDescriptionEquals("1.25×")
-            composeRule.onNodeWithText("1.75×").performClick()
-            composeRule.waitForIdle()
-            composeRule.onNodeWithTag("playback_effects_speed_readout")
-                .assertContentDescriptionEquals("1.75×")
             return
         }
 
-        val framesDir = File("$REVIEW_SNAPSHOT_DIR/video_frames")
+        val framesDir = File("$REVIEW_SNAPSHOT_DIR/fast_drag_frames")
         framesDir.mkdirs()
         var frameIdx = 0
-        fun recordFrames(count: Int, stepMs: Long = 33L) {
-            repeat(count) {
-                val name = "video_frames/frame_%03d.png".format(frameIdx++)
-                captureReviewFrame(name)
-                composeRule.mainClock.advanceTimeBy(stepMs)
+        fun recordFrame(alias: String? = null) {
+            val name = "fast_drag_frames/frame_%03d.png".format(frameIdx++)
+            captureReviewFrame(name)
+            if (alias != null) {
+                captureReviewFrame(alias)
             }
         }
 
         composeRule.mainClock.autoAdvance = false
-        recordFrames(10)
-
-        val transitions = listOf(
-            1.40f to 16,
-            1.25f to 16,
-            1.75f to 16,
-            1.50f to 10,
-            1.55f to 10,
-            1.60f to 10,
-            1.80f to 18,
-        )
-        transitions.forEach { (target, frames) ->
-            composeRule.runOnIdle { currentSpeed = target }
-            composeRule.mainClock.advanceTimeByFrame()
-            recordFrames(frames)
+        repeat(8) {
+            recordFrame(if (it == 0) "drag_rest_100.png" else null)
+            composeRule.mainClock.advanceTimeBy(33L)
         }
+
+        sliderNode.performTouchInput {
+            down(Offset(xFor100, centerY))
+        }
+        composeRule.mainClock.advanceTimeBy(33L)
+        recordFrame()
+        composeRule.mainClock.advanceTimeBy(33L)
+        recordFrame("drag_grab_100.png")
+
+        val fastDragSteps = 12
+        for (step in 1..fastDragSteps) {
+            val t = step.toFloat() / fastDragSteps.toFloat()
+            val x = xFor100 + (xFor175 - xFor100) * t
+            sliderNode.performTouchInput {
+                moveTo(Offset(x, centerY))
+            }
+            composeRule.mainClock.advanceTimeBy(28L)
+            val alias = when (step) {
+                2 -> "drag_fast_t15.png"
+                6 -> "drag_fast_t50.png"
+                10 -> "drag_fast_t85.png"
+                fastDragSteps -> "drag_fast_end_175.png"
+                else -> null
+            }
+            recordFrame(alias)
+        }
+
+        sliderNode.performTouchInput { up() }
+        repeat(12) {
+            composeRule.mainClock.advanceTimeBy(33L)
+            recordFrame(if (it == 6) "drag_settled_175.png" else null)
+        }
+
+        sliderNode.performTouchInput {
+            down(Offset(xFor175, centerY))
+        }
+        composeRule.mainClock.advanceTimeBy(33L)
+        recordFrame()
+
+        val backDragSteps = 10
+        for (step in 1..backDragSteps) {
+            val t = step.toFloat() / backDragSteps.toFloat()
+            val x = xFor175 + (xFor125 - xFor175) * t
+            sliderNode.performTouchInput {
+                moveTo(Offset(x, centerY))
+            }
+            composeRule.mainClock.advanceTimeBy(28L)
+            recordFrame()
+        }
+
+        sliderNode.performTouchInput { up() }
+        repeat(10) {
+            composeRule.mainClock.advanceTimeBy(33L)
+            recordFrame()
+        }
+
+        composeRule.onNodeWithText("1.75×").performClick()
+        repeat(20) {
+            composeRule.mainClock.advanceTimeBy(33L)
+            recordFrame(if (it == 4) "preset_tap_mid_to_175.png" else null)
+        }
+
+        composeRule.onNodeWithText("1.5×").performClick()
+        repeat(20) {
+            composeRule.mainClock.advanceTimeBy(33L)
+            val alias = when (it) {
+                2 -> "preset_tap_7to5_t066.png"
+                3 -> "preset_tap_7to5_t100.png"
+                5 -> "preset_tap_7to5_t165.png"
+                8 -> "preset_tap_7to5_t264.png"
+                14 -> "preset_tap_7to5_settled.png"
+                else -> null
+            }
+            recordFrame(alias)
+        }
+
+        composeRule.onNodeWithText("2×").performClick()
+        repeat(20) {
+            composeRule.mainClock.advanceTimeBy(33L)
+            val alias = when (it) {
+                1 -> "preset_tap_to_200_t066.png"
+                3 -> "preset_tap_to_200_t100.png"
+                5 -> "preset_tap_mid_to_200.png"
+                else -> null
+            }
+            recordFrame(alias)
+        }
+
+        composeRule.onNodeWithText("1×").performClick()
+        repeat(20) {
+            composeRule.mainClock.advanceTimeBy(33L)
+            recordFrame()
+        }
+
         composeRule.mainClock.autoAdvance = true
         composeRule.waitForIdle()
     }
