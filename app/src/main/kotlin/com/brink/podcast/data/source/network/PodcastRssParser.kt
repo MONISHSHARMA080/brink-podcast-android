@@ -3,6 +3,7 @@ package com.brink.podcast.data.source.network
 import com.brink.podcast.model.Chapter
 import com.brink.podcast.model.Episode
 import com.brink.podcast.model.Podcast
+import com.brink.podcast.model.normalizeFeedUrl
 import com.brink.podcast.model.stablePodcastId
 import dev.zacsweers.metro.Inject
 import org.w3c.dom.Element
@@ -12,9 +13,11 @@ import java.io.StringReader
 import java.time.Instant
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
+import java.time.format.DateTimeParseException
 import java.util.Locale
 import javax.xml.XMLConstants
 import javax.xml.parsers.DocumentBuilderFactory
+import javax.xml.parsers.ParserConfigurationException
 
 data class ParsedFeed(
     val podcast: Podcast,
@@ -29,22 +32,13 @@ class PodcastRssParser {
         feedUrl: String,
         nowEpochMs: Long = System.currentTimeMillis(),
     ): ParsedFeed {
-        val factory = DocumentBuilderFactory.newInstance().apply {
-            isNamespaceAware = true
-            isCoalescing = true
-            isIgnoringComments = true
-            val _ = runCatching { setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true) }
-            val _ = runCatching { setFeature("http://apache.org/xml/features/disallow-doctype-decl", true) }
-            val _ = runCatching { setFeature("http://xml.org/sax/features/external-general-entities", false) }
-            val _ = runCatching { setFeature("http://xml.org/sax/features/external-parameter-entities", false) }
-        }
-
+        val factory = createSecureDocumentBuilderFactory()
         val document = factory.newDocumentBuilder()
             .parse(InputSource(StringReader(xml.trimStart('\uFEFF', ' ', '\n', '\r', '\t'))))
         val channel = document.getElementsByTagName("channel").item(0) as? Element
             ?: error("RSS feed is missing <channel> element")
 
-        val normalizedFeedUrl = com.brink.podcast.model.normalizeFeedUrl(feedUrl)
+        val normalizedFeedUrl = normalizeFeedUrl(feedUrl)
         val podcastId = stablePodcastId(normalizedFeedUrl)
         val podcastTitle = channel.directChildText("title").ifBlank { normalizedFeedUrl }
         val podcastAuthor = channel.directChildText("author", ITUNES_NS)
@@ -84,6 +78,24 @@ class PodcastRssParser {
         )
 
         return ParsedFeed(podcast = podcast, episodes = episodes)
+    }
+
+    private fun createSecureDocumentBuilderFactory(): DocumentBuilderFactory =
+        DocumentBuilderFactory.newInstance().apply {
+            isNamespaceAware = true
+            isCoalescing = true
+            isIgnoringComments = true
+            setOptionalFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true)
+            setOptionalFeature("http://apache.org/xml/features/disallow-doctype-decl", true)
+            setOptionalFeature("http://xml.org/sax/features/external-general-entities", false)
+            setOptionalFeature("http://xml.org/sax/features/external-parameter-entities", false)
+        }
+
+    private fun DocumentBuilderFactory.setOptionalFeature(name: String, value: Boolean) {
+        try {
+            setFeature(name, value)
+        } catch (_: ParserConfigurationException) {
+        }
     }
 
     private fun parseEpisode(
@@ -176,10 +188,16 @@ class PodcastRssParser {
         if (cleaned.isBlank()) return 0L
 
         for (formatter in DATE_FORMATTERS) {
-            val parsed = runCatching { ZonedDateTime.parse(cleaned, formatter).toInstant().toEpochMilli() }.getOrNull()
-            if (parsed != null) return parsed
+            try {
+                return ZonedDateTime.parse(cleaned, formatter).toInstant().toEpochMilli()
+            } catch (_: DateTimeParseException) {
+            }
         }
-        return runCatching { Instant.parse(cleaned).toEpochMilli() }.getOrDefault(0L)
+        return try {
+            Instant.parse(cleaned).toEpochMilli()
+        } catch (_: DateTimeParseException) {
+            0L
+        }
     }
 
     private fun Element.directChildren(localName: String, namespaceUri: String? = null): List<Element> {

@@ -22,13 +22,11 @@ import io.ktor.utils.io.ByteReadChannel
 import io.ktor.utils.io.readAvailable
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
-import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.contentOrNull
-import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.decodeFromJsonElement
 import java.io.File
 import java.io.IOException
 import java.nio.file.Files
@@ -95,16 +93,10 @@ class PodcastNetworkDataSource(
         limit: Int = 200,
     ): List<ChartPodcast> {
         if (genreId <= 0) return emptyList()
-        val code = resolveDeviceCountryCode(countryCode)
         val coercedLimit = limit.coerceIn(1, 200)
-        val primary = try {
-            fetchGenreTopPodcastsForStorefront(code, genreId, coercedLimit)
-        } catch (error: IOException) {
-            if (code == "us") throw error
-            emptyList()
+        return fetchWithUsFallback(countryCode) { storefront ->
+            fetchGenreTopPodcastsForStorefront(storefront, genreId, coercedLimit)
         }
-        if (primary.isNotEmpty() || code == "us") return primary
-        return fetchGenreTopPodcastsForStorefront("us", genreId, coercedLimit)
     }
 
     private suspend fun fetchGenreTopPodcastsForStorefront(
@@ -114,63 +106,59 @@ class PodcastNetworkDataSource(
     ): List<ChartPodcast> {
         val url = ITUNES_GENRE_TOP_PODCASTS_URL.format(Locale.ROOT, storefrontCode, limit, genreId)
         val rawJson = fetchText(url = url, errorPrefix = "Genre charts unavailable")
-        val root = NetworkJson.parseToJsonElement(rawJson).jsonObject
-        val entryElement = root["feed"]?.jsonObject?.get("entry") ?: return emptyList()
-        val entries: List<JsonElement> = when (entryElement) {
-            is JsonArray -> entryElement
-            is JsonObject -> listOf(entryElement)
-            else -> emptyList()
+        val response = NetworkJson.decodeFromString<ItunesGenreRssResponse>(rawJson)
+        val entryElement = response.feed?.entry ?: return emptyList()
+        val entries: List<ItunesGenreEntryDto> = when (entryElement) {
+            is JsonArray -> entryElement.map { NetworkJson.decodeFromJsonElement<ItunesGenreEntryDto>(it) }
+            else -> listOf(NetworkJson.decodeFromJsonElement<ItunesGenreEntryDto>(entryElement))
         }
-        return entries.mapIndexedNotNull { index, element ->
-            parseGenreChartEntry(index = index, entry = element.jsonObject)
+        return entries.mapIndexedNotNull { index, entry ->
+            val id = entry.id?.attributes?.id?.trim().orEmpty()
+            val title = entry.name?.label?.trim().orEmpty()
+            if (id.isBlank() || title.isBlank()) return@mapIndexedNotNull null
+            val rawArtwork = extractLargestArtwork(entry.image)
+            ChartPodcast(
+                rank = index + 1,
+                appleId = id,
+                title = title,
+                author = entry.artist?.label?.trim().orEmpty(),
+                artworkUrl = upgradeArtworkUrl(rawArtwork, targetSize = 300),
+                category = entry.category?.attributes?.label?.trim().orEmpty(),
+                isExplicit = entry.contentType?.attributes?.label?.contains("expl", ignoreCase = true) == true,
+            )
         }
     }
 
-    private fun parseGenreChartEntry(index: Int, entry: JsonObject): ChartPodcast? {
-        val id = entry.rssAttribute("id", "im:id")
-        val title = entry.rssLabel("im:name")
-        if (id.isBlank() || title.isBlank()) return null
-        val rawArtwork = extractLargestRssArtwork(entry["im:image"])
-        val contentType = entry.rssAttribute("im:contentType", "label")
-        return ChartPodcast(
-            rank = index + 1,
-            appleId = id,
-            title = title,
-            author = entry.rssLabel("im:artist"),
-            artworkUrl = rawArtwork.replace(ARTWORK_SIZE_REGEX, "/300x300bb.jpg"),
-            category = entry.rssAttribute("category", "label"),
-            isExplicit = contentType.contains("expl", ignoreCase = true),
-        )
-    }
-
-    private fun extractLargestRssArtwork(imageElement: JsonElement?): String =
-        when (imageElement) {
-            is JsonArray -> imageElement.lastOrNull().asStringLabel()
-            is JsonObject -> imageElement.asStringLabel()
-            else -> ""
+    private fun extractLargestArtwork(imageElement: JsonElement?): String {
+        if (imageElement == null) return ""
+        return when (imageElement) {
+            is JsonArray -> imageElement.lastOrNull()
+                ?.let { NetworkJson.decodeFromJsonElement<RssLabelDto>(it).label.trim() }
+                .orEmpty()
+            else -> NetworkJson.decodeFromJsonElement<RssLabelDto>(imageElement).label.trim()
         }
-
-    private fun JsonElement?.asStringLabel(): String =
-        (this as? JsonObject)?.get("label")?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
-
-    private fun JsonObject.rssLabel(key: String): String = this[key].asStringLabel()
-
-    private fun JsonObject.rssAttribute(key: String, attribute: String): String {
-        val attrs = (this[key] as? JsonObject)?.get("attributes") as? JsonObject ?: return ""
-        return attrs[attribute]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
     }
 
     suspend fun fetchTopPodcasts(countryCode: String, limit: Int = 25): List<ChartPodcast> {
-        val code = resolveDeviceCountryCode(countryCode)
         val coercedLimit = limit.coerceIn(1, 100)
+        return fetchWithUsFallback(countryCode) { storefront ->
+            fetchTopPodcastsForStorefront(storefront, coercedLimit)
+        }
+    }
+
+    private suspend fun <T> fetchWithUsFallback(
+        countryCode: String,
+        fetch: suspend (String) -> List<T>,
+    ): List<T> {
+        val code = resolveDeviceCountryCode(countryCode)
         val primary = try {
-            fetchTopPodcastsForStorefront(code, coercedLimit)
+            fetch(code)
         } catch (error: IOException) {
             if (code == "us") throw error
             emptyList()
         }
         if (primary.isNotEmpty() || code == "us") return primary
-        return fetchTopPodcastsForStorefront("us", coercedLimit)
+        return fetch("us")
     }
 
     private suspend fun fetchTopPodcastsForStorefront(
@@ -184,15 +172,12 @@ class PodcastNetworkDataSource(
             val id = item.id.trim()
             val title = item.name.trim()
             if (id.isBlank() || title.isBlank()) return@mapIndexedNotNull null
-            val upgradedArtwork = item.artworkUrl100
-                .replace("/100x100bb.png", "/600x600bb.jpg")
-                .replace("/100x100bb.jpg", "/600x600bb.jpg")
             ChartPodcast(
                 rank = index + 1,
                 appleId = id,
                 title = title,
                 author = item.artistName.trim(),
-                artworkUrl = upgradedArtwork,
+                artworkUrl = upgradeArtworkUrl(item.artworkUrl100, targetSize = 600),
                 category = item.genres.firstOrNull()?.name.orEmpty(),
                 isExplicit = item.contentAdvisoryRating?.contains("expl", ignoreCase = true) == true,
             )
@@ -228,7 +213,11 @@ class PodcastNetworkDataSource(
                 tempFile.delete()
                 throw IOException("Downloaded file was empty")
             }
-            commitDownloadedFile(tempFile = tempFile, destination = destination)
+            Files.move(
+                tempFile.toPath(),
+                destination.toPath(),
+                StandardCopyOption.REPLACE_EXISTING,
+            )
             succeeded = true
         } finally {
             if (!succeeded) {
@@ -288,41 +277,6 @@ class PodcastNetworkDataSource(
         return totalBytes
     }
 
-    private fun commitDownloadedFile(tempFile: File, destination: File) {
-        if (tempFile.renameTo(destination)) return
-        val moveError = try {
-            Files.move(
-                tempFile.toPath(),
-                destination.toPath(),
-                StandardCopyOption.REPLACE_EXISTING,
-            )
-            return
-        } catch (error: IOException) {
-            error
-        }
-        val backupFile = File(destination.parentFile, "${destination.name}.bak")
-        val hadExisting = destination.exists()
-        try {
-            if (hadExisting) {
-                Files.copy(destination.toPath(), backupFile.toPath(), StandardCopyOption.REPLACE_EXISTING)
-            }
-            tempFile.copyTo(destination, overwrite = true)
-            tempFile.delete()
-            backupFile.delete()
-        } catch (copyError: IOException) {
-            if (hadExisting && backupFile.exists()) {
-                runCatching {
-                    backupFile.copyTo(destination, overwrite = true)
-                    backupFile.delete()
-                }.onFailure { restoreError ->
-                    copyError.addSuppressed(restoreError)
-                }
-            }
-            copyError.addSuppressed(moveError)
-            throw copyError
-        }
-    }
-
     companion object {
         private const val ITUNES_SEARCH_URL = "https://itunes.apple.com/search"
         private const val ITUNES_LOOKUP_URL = "https://itunes.apple.com/lookup"
@@ -340,6 +294,9 @@ class PodcastNetworkDataSource(
             "application/rss+xml",
             "application/json",
         )
+
+        private fun upgradeArtworkUrl(raw: String, targetSize: Int): String =
+            raw.replace(ARTWORK_SIZE_REGEX, "/${targetSize}x${targetSize}bb.jpg")
     }
 }
 
@@ -371,6 +328,46 @@ private data class ItunesPodcastDto(
     val artworkUrl100: String? = null,
     val primaryGenreName: String? = null,
     val trackCount: Int? = null,
+)
+
+@Serializable
+private data class ItunesGenreRssResponse(
+    val feed: ItunesGenreFeedDto? = null,
+)
+
+@Serializable
+private data class ItunesGenreFeedDto(
+    val entry: JsonElement? = null,
+)
+
+@Serializable
+private data class ItunesGenreEntryDto(
+    val id: RssIdDto? = null,
+    @SerialName("im:name") val name: RssLabelDto? = null,
+    @SerialName("im:artist") val artist: RssLabelDto? = null,
+    @SerialName("im:image") val image: JsonElement? = null,
+    val category: RssCategoryDto? = null,
+    @SerialName("im:contentType") val contentType: RssCategoryDto? = null,
+)
+
+@Serializable
+private data class RssLabelDto(
+    val label: String = "",
+)
+
+@Serializable
+private data class RssIdDto(
+    val attributes: RssIdAttributesDto? = null,
+)
+
+@Serializable
+private data class RssIdAttributesDto(
+    @SerialName("im:id") val id: String = "",
+)
+
+@Serializable
+private data class RssCategoryDto(
+    val attributes: RssLabelDto? = null,
 )
 
 @Serializable
