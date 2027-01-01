@@ -3,8 +3,8 @@ package com.brink.podcast.ui
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.isPopup
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
@@ -18,6 +18,7 @@ import coil3.request.allowHardware
 import com.brink.podcast.model.Episode
 import com.brink.podcast.model.LibraryFilter
 import com.brink.podcast.model.Playlist
+import com.brink.podcast.model.Podcast
 import com.brink.podcast.model.ThemeMode
 import com.brink.podcast.ui.designsystem.theme.BrinkTheme
 import com.brink.podcast.ui.home.HomeScreenContent
@@ -26,6 +27,8 @@ import com.brink.podcast.ui.library.EpisodeDetailContent
 import com.brink.podcast.ui.library.EpisodeDetailUiState
 import com.brink.podcast.ui.library.LibraryScreenContent
 import com.brink.podcast.ui.library.LibraryUiState
+import com.brink.podcast.ui.library.PodcastDetailContent
+import com.brink.podcast.ui.library.PodcastDetailUiState
 import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
 import com.github.takahirom.roborazzi.RoborazziOptions
 import com.github.takahirom.roborazzi.RoborazziTaskType
@@ -152,6 +155,230 @@ class EpisodeMenuAndHeroVisualTest {
     }
 
     @Test
+    fun podcastDetailTripleDotMenuDisplaysUnifiedEpisodeOptions() {
+        val decoderArt = stageAndPreloadArtwork("artwork/decoder_jensen_huang.jpg")
+        val episode = sampleDecoderEpisode(decoderArt)
+        val podcast = Podcast(
+            id = episode.podcastId,
+            feedUrl = "https://example.com/decoder.xml",
+            title = episode.podcastTitle,
+            author = "Nilay Patel",
+            artworkUrl = decoderArt,
+            isSubscribed = true,
+        )
+        val uiState = PodcastDetailUiState(
+            podcast = podcast,
+            episodes = listOf(episode),
+            playlists = listOf(Playlist(id = "pl-1", name = "Morning Commute", episodeCount = 2)),
+            isSubscribed = true,
+        )
+
+        composeRule.setContent {
+            BrinkTheme(themeMode = ThemeMode.Dark, glassiness = 0.65f) {
+                PodcastDetailContent(
+                    uiState = uiState,
+                    onBack = {},
+                    onOpenEpisode = {},
+                    onToggleStarred = {},
+                    onRefresh = {},
+                    onUnsubscribe = {},
+                    onPlayEpisode = {},
+                    onEnqueueNext = {},
+                    onToggleDownload = {},
+                    bottomContentPadding = PaddingValues(bottom = 24.dp),
+                )
+            }
+        }
+        settleAsyncArtwork()
+
+        composeRule.onAllNodesWithContentDescription("Episode actions").onFirst().performClick()
+        composeRule.waitForIdle()
+
+        UNIFIED_MENU_LABELS.forEach { label ->
+            composeRule.onNodeWithText(label).assertIsDisplayed()
+        }
+        composeRule.onNodeWithText("Episode Details").assertIsDisplayed()
+
+        if (shouldRecordReviewSnapshots()) {
+            captureReviewImage("review_podcast_detail_menu_open.png", popupOverlay = true)
+        }
+    }
+
+    @Test
+    fun playlistEpisodeTripleDotMenuDisplaysUnifiedOptionsAndRemove() {
+        val unhedgedArt = stageAndPreloadArtwork("artwork/unhedged_ft.jpg")
+        val episode = sampleUnhedgedEpisode(unhedgedArt)
+        val playlist = Playlist(id = "pl-1", name = "Morning Commute", episodeCount = 1)
+        val uiState = LibraryUiState(
+            playlists = listOf(playlist),
+            selectedPlaylistId = playlist.id,
+            selectedPlaylistEpisodes = listOf(episode),
+            selectedFilter = LibraryFilter.Playlists,
+        )
+
+        composeRule.setContent {
+            BrinkTheme(themeMode = ThemeMode.Dark, glassiness = 0.65f) {
+                LibraryScreenContent(
+                    uiState = uiState,
+                    onOpenPodcast = {},
+                    onOpenEpisode = {},
+                    onOpenSearch = {},
+                    onToggleQuickFilter = {},
+                    onResetFilter = {},
+                    onRefresh = {},
+                    onPlayEpisode = {},
+                    onEnqueueNext = {},
+                    onDismissError = {},
+                    bottomContentPadding = PaddingValues(bottom = 24.dp),
+                )
+            }
+        }
+        settleAsyncArtwork()
+
+        composeRule.onAllNodesWithContentDescription("Episode actions").onFirst().performClick()
+        composeRule.waitForIdle()
+
+        UNIFIED_MENU_LABELS.forEach { label ->
+            composeRule.onNodeWithText(label).assertIsDisplayed()
+        }
+        composeRule.onNodeWithText("Remove from Playlist").assertIsDisplayed()
+
+        if (shouldRecordReviewSnapshots()) {
+            captureReviewImage("review_playlist_episode_menu_open.png", popupOverlay = true)
+        }
+    }
+
+    @Test
+    fun addToPlaylistLiquidGlassSheetRendersInDarkTheme() {
+        val decoderArt = stageAndPreloadArtwork("artwork/decoder_jensen_huang.jpg")
+        val episode = sampleDecoderEpisode(decoderArt)
+        val uiState = EpisodeDetailUiState(
+            episode = episode,
+            playlists = listOf(
+                Playlist(id = "pl-1", name = "Morning Commute", episodeCount = 3),
+                Playlist(id = "pl-2", name = "Deep Dives", episodeCount = 1),
+            ),
+        )
+
+        composeRule.setContent {
+            BrinkTheme(themeMode = ThemeMode.Dark, glassiness = 0.65f) {
+                EpisodeDetailContent(
+                    uiState = uiState,
+                    onBack = {},
+                    onOpenPodcast = {},
+                    onPlayEpisode = {},
+                    onPlayFromPosition = {},
+                    onEnqueueNext = {},
+                    onToggleDownload = {},
+                    onToggleStarred = {},
+                    onTogglePlayed = {},
+                    onToggleBookmark = {},
+                    onAddQuickBookmark = {},
+                    onDeleteBookmark = {},
+                    bottomContentPadding = PaddingValues(bottom = 24.dp),
+                )
+            }
+        }
+        settleAsyncArtwork()
+
+        composeRule.onNodeWithContentDescription("More episode options").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Add to Playlist").performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText("Add to Playlist").assertIsDisplayed()
+        composeRule.onNodeWithText("Morning Commute").assertIsDisplayed()
+        composeRule.onNodeWithText("Create & Add").assertIsDisplayed()
+
+        if (shouldRecordReviewSnapshots()) {
+            captureReviewImage("review_add_to_playlist_sheet_dark.png")
+        }
+    }
+
+    @Test
+    fun addToPlaylistLiquidGlassSheetRendersInLightTheme() {
+        val unhedgedArt = stageAndPreloadArtwork("artwork/unhedged_ft.jpg")
+        val episode = sampleUnhedgedEpisode(unhedgedArt)
+        val uiState = EpisodeDetailUiState(
+            episode = episode,
+            playlists = listOf(
+                Playlist(id = "pl-1", name = "Morning Commute", episodeCount = 3),
+                Playlist(id = "pl-2", name = "Deep Dives", episodeCount = 1),
+            ),
+        )
+
+        composeRule.setContent {
+            BrinkTheme(themeMode = ThemeMode.Light, glassiness = 0.65f) {
+                EpisodeDetailContent(
+                    uiState = uiState,
+                    onBack = {},
+                    onOpenPodcast = {},
+                    onPlayEpisode = {},
+                    onPlayFromPosition = {},
+                    onEnqueueNext = {},
+                    onToggleDownload = {},
+                    onToggleStarred = {},
+                    onTogglePlayed = {},
+                    onToggleBookmark = {},
+                    onAddQuickBookmark = {},
+                    onDeleteBookmark = {},
+                    bottomContentPadding = PaddingValues(bottom = 24.dp),
+                )
+            }
+        }
+        settleAsyncArtwork()
+
+        composeRule.onNodeWithContentDescription("More episode options").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Add to Playlist").performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText("Add to Playlist").assertIsDisplayed()
+        composeRule.onNodeWithText("Morning Commute").assertIsDisplayed()
+
+        if (shouldRecordReviewSnapshots()) {
+            captureReviewImage("review_add_to_playlist_sheet_light.png")
+        }
+    }
+
+    @Test
+    fun episodeDetailDownloadButtonShowsCancelableRingWhileDownloading() {
+        val decoderArt = stageAndPreloadArtwork("artwork/decoder_jensen_huang.jpg")
+        val episode = sampleDecoderEpisode(decoderArt)
+        val uiState = EpisodeDetailUiState(
+            episode = episode,
+            isDownloading = true,
+        )
+
+        composeRule.setContent {
+            BrinkTheme(themeMode = ThemeMode.Dark, glassiness = 0.65f) {
+                EpisodeDetailContent(
+                    uiState = uiState,
+                    onBack = {},
+                    onOpenPodcast = {},
+                    onPlayEpisode = {},
+                    onPlayFromPosition = {},
+                    onEnqueueNext = {},
+                    onToggleDownload = {},
+                    onToggleStarred = {},
+                    onTogglePlayed = {},
+                    onToggleBookmark = {},
+                    onAddQuickBookmark = {},
+                    onDeleteBookmark = {},
+                    bottomContentPadding = PaddingValues(bottom = 24.dp),
+                )
+            }
+        }
+        settleAsyncArtwork()
+
+        composeRule.onNodeWithContentDescription("Cancel download").assertIsDisplayed()
+
+        if (shouldRecordReviewSnapshots()) {
+            captureReviewImage("review_episode_detail_downloading.png")
+        }
+    }
+
+    @Test
     fun homeHeroCarouselRendersSeamlessTopPaddingLikePlayer() {
         val unhedgedArt = stageAndPreloadArtwork("artwork/unhedged_ft.jpg")
         val decoderArt = stageAndPreloadArtwork("artwork/decoder_jensen_huang.jpg")
@@ -270,10 +497,12 @@ private fun sampleDecoderEpisode(artworkUrl: String): Episode = Episode(
 
 private val UNIFIED_MENU_LABELS = listOf(
     "Play Next",
+    "Play Later",
     "Bookmark",
     "Add to Playlist",
     "Star Episode",
     "Mark Played",
+    "Download",
     "Share Episode",
 )
 
