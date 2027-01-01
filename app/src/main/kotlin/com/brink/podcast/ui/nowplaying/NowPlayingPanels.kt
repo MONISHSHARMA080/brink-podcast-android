@@ -642,7 +642,7 @@ private fun QueueEmptyState(sheetColors: SheetChromeColors) {
             color = sheetColors.inkPrimary,
         )
         Text(
-            text = "Use Play Next on any episode to build your Up Next list.",
+            text = "Use Play Next or Play Later on any episode to build your Up Next list.",
             style = TextStyle(
                 fontSize = 13.5.sp,
                 lineHeight = 18.sp,
