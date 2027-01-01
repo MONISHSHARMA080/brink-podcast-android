@@ -20,7 +20,7 @@ private val DatabaseJson: Json = Json {
 
 @Entity(
     tableName = "podcasts",
-    indices = [Index(value = ["feedUrl"], unique = true)],
+    indices = [Index(value = ["feedUrl"])],
 )
 data class PodcastEntity(
     @PrimaryKey val id: String,
@@ -97,7 +97,8 @@ data class PodcastWithUnplayedCount(
         ),
     ],
     indices = [
-        Index(value = ["podcastId"]),
+        Index(value = ["podcastId", "isPlayed"]),
+        Index(value = ["podcastId", "publishedEpochMs"]),
         Index(value = ["publishedEpochMs"]),
     ],
 )
@@ -142,7 +143,7 @@ data class EpisodeEntity(
 
     companion object {
         private fun decodeChapters(rawJson: String): List<Chapter> {
-            if (rawJson.isBlank()) return emptyList()
+            if (rawJson.isBlank() || rawJson == "[]") return emptyList()
             return try {
                 DatabaseJson.decodeFromString<List<Chapter>>(rawJson)
             } catch (_: SerializationException) {

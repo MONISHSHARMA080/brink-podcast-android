@@ -116,6 +116,8 @@ class Media3PodcastPlaybackController(
     private var episodeEndedJob: Job? = null
     private var progressTickerJob: Job? = null
     private var sleepTimerJob: Job? = null
+    private var persistProgressJob: Job? = null
+    private var lastPersistedEpisodeId: String? = null
     private var lastPersistedPositionMs: Long = -1L
     private var activeOutroSkipSeconds: Int = 0
     private var outroSkipTriggeredEpisodeId: String? = null
@@ -525,8 +527,12 @@ class Media3PodcastPlaybackController(
         val episode = _snapshot.value.currentEpisode ?: return
         val position = (explicitPositionMs ?: mediaController?.currentPosition ?: _snapshot.value.positionMs)
             .coerceAtLeast(0L)
+        if (lastPersistedEpisodeId == episode.id) {
+            persistProgressJob?.cancel()
+        }
+        lastPersistedEpisodeId = episode.id
         lastPersistedPositionMs = position
-        scope.launch {
+        persistProgressJob = scope.launch {
             val _ = runSuspendCatching {
                 episodeRepository.updatePlaybackProgress(
                     episodeId = episode.id,
@@ -612,7 +618,7 @@ class Media3PodcastPlaybackController(
 
     private companion object {
         const val PROGRESS_TICK_MS = 500L
-        const val PERSIST_INTERVAL_MS = 5_000L
+        const val PERSIST_INTERVAL_MS = 15_000L
         const val SLEEP_TIMER_TICK_MS = 1_000L
     }
 }

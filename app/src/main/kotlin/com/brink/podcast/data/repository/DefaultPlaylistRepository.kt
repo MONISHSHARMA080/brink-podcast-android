@@ -53,6 +53,7 @@ class DefaultPlaylistRepository(
     override fun observeEpisodesForPlaylist(playlistId: String): Flow<List<Episode>> =
         playlistDao.observeEpisodesForPlaylist(playlistId)
             .map { list -> list.map { it.toDomain() } }
+            .distinctUntilChanged()
             .flowOn(ioDispatcher)
 
     override suspend fun createPlaylist(name: String): Playlist = withContext(ioDispatcher) {

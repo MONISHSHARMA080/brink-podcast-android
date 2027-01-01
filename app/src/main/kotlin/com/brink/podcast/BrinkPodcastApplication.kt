@@ -26,7 +26,7 @@ class BrinkPodcastApplication : Application(), SingletonImageLoader.Factory {
     override fun newImageLoader(context: Context): ImageLoader =
         ImageLoader.Builder(context)
             .components {
-                add(KtorNetworkFetcherFactory(httpClient = { appGraph.httpClient }))
+                add(KtorNetworkFetcherFactory(httpClient = { appGraph.imageHttpClient }))
             }
             .memoryCache {
                 MemoryCache.Builder()

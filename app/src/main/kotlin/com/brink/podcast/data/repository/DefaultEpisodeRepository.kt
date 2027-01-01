@@ -25,6 +25,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
@@ -51,27 +52,32 @@ class DefaultEpisodeRepository(
     override fun observeEpisodesForPodcast(podcastId: String): Flow<List<Episode>> =
         episodeDao.observeEpisodesForPodcast(podcastId)
             .map { rows -> rows.map { it.toDomain() } }
+            .distinctUntilChanged()
             .flowOn(ioDispatcher)
 
     override fun observeAllEpisodes(): Flow<List<Episode>> =
         episodeDao.observeAllEpisodes()
             .onStart { sampleSeedData.seedIfEmpty() }
             .map { rows -> rows.map { it.toDomain() } }
+            .distinctUntilChanged()
             .flowOn(ioDispatcher)
 
     override fun observeEpisode(episodeId: String): Flow<Episode?> =
         episodeDao.observeEpisode(episodeId)
             .map { it?.toDomain() }
+            .distinctUntilChanged()
             .flowOn(ioDispatcher)
 
     override fun observeBookmarks(episodeId: String): Flow<List<Bookmark>> =
         bookmarkDao.observeBookmarks(episodeId)
             .map { rows -> rows.map { it.toDomain() } }
+            .distinctUntilChanged()
             .flowOn(ioDispatcher)
 
     override fun observeAllBookmarks(): Flow<List<Bookmark>> =
         bookmarkDao.observeAllBookmarks()
             .map { rows -> rows.map { it.toDomain() } }
+            .distinctUntilChanged()
             .flowOn(ioDispatcher)
 
     override suspend fun updatePlaybackProgress(

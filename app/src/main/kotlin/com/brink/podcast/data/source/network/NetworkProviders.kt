@@ -5,6 +5,7 @@ import com.brink.podcast.model.AppScope
 import dev.zacsweers.metro.BindingContainer
 import dev.zacsweers.metro.ContributesTo
 import dev.zacsweers.metro.Provides
+import dev.zacsweers.metro.Qualifier
 import dev.zacsweers.metro.SingleIn
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.okhttp.OkHttp
@@ -25,13 +26,19 @@ internal val NetworkJson: Json = Json {
     coerceInputValues = true
 }
 
+@Qualifier
+@Retention(AnnotationRetention.RUNTIME)
+annotation class ImageHttpClient
+
 private const val DEFAULT_USER_AGENT = "BrinkPodcast/1.0 (Android)"
-private const val MAX_CONCURRENT_REQUESTS = 32
-private const val MAX_CONCURRENT_REQUESTS_PER_HOST = 8
+private const val MAX_CONCURRENT_REQUESTS = 64
+private const val MAX_CONCURRENT_REQUESTS_PER_HOST = 16
 private const val HTTP_CACHE_SIZE_BYTES = 20L * 1024L * 1024L
 private const val REQUEST_TIMEOUT_MS = 20_000L
 private const val CONNECT_TIMEOUT_MS = 10_000L
 private const val SOCKET_TIMEOUT_MS = 15_000L
+private const val IMAGE_REQUEST_TIMEOUT_MS = 15_000L
+private const val IMAGE_SOCKET_TIMEOUT_MS = 10_000L
 private const val MAX_RETRIES = 2
 
 @BindingContainer
@@ -69,6 +76,31 @@ object NetworkProviders {
                 request.method == HttpMethod.Get && cause is java.io.IOException
             }
             exponentialDelay()
+        }
+        followRedirects = true
+    }
+
+    @SingleIn(AppScope::class)
+    @ImageHttpClient
+    @Provides
+    fun provideImageHttpClient(): HttpClient = HttpClient(OkHttp) {
+        engine {
+            config {
+                dispatcher(
+                    Dispatcher().apply {
+                        maxRequests = MAX_CONCURRENT_REQUESTS
+                        maxRequestsPerHost = MAX_CONCURRENT_REQUESTS_PER_HOST
+                    },
+                )
+            }
+        }
+        install(DefaultRequest) {
+            header(HttpHeaders.UserAgent, DEFAULT_USER_AGENT)
+        }
+        install(HttpTimeout) {
+            requestTimeoutMillis = IMAGE_REQUEST_TIMEOUT_MS
+            connectTimeoutMillis = CONNECT_TIMEOUT_MS
+            socketTimeoutMillis = IMAGE_SOCKET_TIMEOUT_MS
         }
         followRedirects = true
     }
