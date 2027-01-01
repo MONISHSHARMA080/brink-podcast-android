@@ -108,11 +108,6 @@ import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import dev.zacsweers.metrox.viewmodel.metroViewModel
 import kotlin.math.roundToInt
 
-private enum class ActiveNowPlayingPopover {
-    None,
-    SleepTimer,
-}
-
 @OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
 fun NowPlayingSheet(
@@ -184,7 +179,7 @@ internal fun NowPlayingSheetContent(
     val episode = snapshot.currentEpisode
     val isPlaying = snapshot.status == PlaybackStatus.Playing
 
-    var activePopover by remember { mutableStateOf(ActiveNowPlayingPopover.None) }
+    var showSleepTimerPopover by remember { mutableStateOf(false) }
     val dragState = rememberNowPlayingDismissDragState(
         animatedVisibilityScope = animatedVisibilityScope,
         onDismiss = onDismiss,
@@ -239,7 +234,7 @@ internal fun NowPlayingSheetContent(
         { currentPositionMsState.value }
     }
     val dismissDragEnabled = uiState.stageMode == NowPlayingStageMode.Artwork &&
-        activePopover == ActiveNowPlayingPopover.None
+        !showSleepTimerPopover
 
     Box(
         modifier = Modifier
@@ -278,7 +273,7 @@ internal fun NowPlayingSheetContent(
         val showModalBackdropStage = isStageModalOpen || backdropMotion.isActive
         val captureLayer = shouldCaptureNowPlayingBackdrop(
             showModalBackdropStage = showModalBackdropStage,
-            activePopover = activePopover,
+            showSleepTimerPopover = showSleepTimerPopover,
             downloadErrorMessage = uiState.downloadErrorMessage,
             isSharedTransitionActive = isSharedTransitionActive,
         )
@@ -338,15 +333,15 @@ internal fun NowPlayingSheetContent(
                     onToggleFavorite = onToggleFavorite,
                     onToggleBookmark = onToggleBookmark,
                     onOpenChapters = {
-                        activePopover = ActiveNowPlayingPopover.None
+                        showSleepTimerPopover = false
                         onSetStageMode(NowPlayingStageMode.Chapters)
                     },
                     onOpenQueue = {
-                        activePopover = ActiveNowPlayingPopover.None
+                        showSleepTimerPopover = false
                         onSetStageMode(NowPlayingStageMode.UpNext)
                     },
                     onOpenPlaybackEffects = {
-                        activePopover = ActiveNowPlayingPopover.None
+                        showSleepTimerPopover = false
                         onSetStageMode(NowPlayingStageMode.PlaybackEffects)
                     },
                     onOpenAudioOutput = {
@@ -355,8 +350,8 @@ internal fun NowPlayingSheetContent(
                     onShareEpisode = {
                         episode?.let { SystemPlatformActions.shareEpisode(context, it) }
                     },
-                    onTogglePopover = { target ->
-                        activePopover = if (activePopover == target) ActiveNowPlayingPopover.None else target
+                    onToggleSleepTimer = {
+                        showSleepTimerPopover = !showSleepTimerPopover
                     },
                 )
             }
@@ -372,13 +367,13 @@ internal fun NowPlayingSheetContent(
 
         NowPlayingPopoverOverlay(
             backdrop = backdrop,
-            activePopover = activePopover,
+            showSleepTimerPopover = showSleepTimerPopover,
             sleepTimerRemainingMs = snapshot.sleepTimerRemainingMs,
             onSelectSleepTimer = { minutes ->
                 onSelectSleepTimer(minutes)
-                activePopover = ActiveNowPlayingPopover.None
+                showSleepTimerPopover = false
             },
-            onClose = { activePopover = ActiveNowPlayingPopover.None },
+            onClose = { showSleepTimerPopover = false },
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .navigationBarsPadding()
@@ -599,7 +594,7 @@ private fun NowPlayingArtworkStage(
     onOpenPlaybackEffects: () -> Unit,
     onOpenAudioOutput: () -> Unit,
     onShareEpisode: () -> Unit,
-    onTogglePopover: (ActiveNowPlayingPopover) -> Unit,
+    onToggleSleepTimer: () -> Unit,
 ) {
     val isLightTopCanvas = palette.isLightTopEdge
     val isLightBottomCanvas = palette.isLightBottomEdge
@@ -814,7 +809,7 @@ private fun NowPlayingArtworkStage(
             onOpenEpisodeDetails = onOpenEpisodeDetails,
             onOpenChapters = onOpenChapters,
             onOpenAudioOutput = onOpenAudioOutput,
-            onOpenSleepTimer = { onTogglePopover(ActiveNowPlayingPopover.SleepTimer) },
+            onOpenSleepTimer = { onToggleSleepTimer() },
             onShareEpisode = onShareEpisode,
             isBookmarked = isBookmarked,
             onToggleBookmark = onToggleBookmark,
@@ -936,30 +931,24 @@ private fun PlayPausePrimaryCircle(
 @Composable
 private fun NowPlayingPopoverOverlay(
     backdrop: Backdrop,
-    activePopover: ActiveNowPlayingPopover,
+    showSleepTimerPopover: Boolean,
     sleepTimerRemainingMs: Long?,
     onSelectSleepTimer: (Int?) -> Unit,
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     AnimatedVisibility(
-        visible = activePopover != ActiveNowPlayingPopover.None,
+        visible = showSleepTimerPopover,
         enter = fadeIn() + slideInVertically { it / 3 },
         exit = fadeOut() + slideOutVertically { it / 3 },
         modifier = modifier,
     ) {
-        when (activePopover) {
-            ActiveNowPlayingPopover.SleepTimer -> {
-                SleepTimerPopover(
-                    backdrop = backdrop,
-                    remainingMs = sleepTimerRemainingMs,
-                    onSelectMinutes = onSelectSleepTimer,
-                    onClose = onClose,
-                )
-            }
-
-            ActiveNowPlayingPopover.None -> Unit
-        }
+        SleepTimerPopover(
+            backdrop = backdrop,
+            remainingMs = sleepTimerRemainingMs,
+            onSelectMinutes = onSelectSleepTimer,
+            onClose = onClose,
+        )
     }
 }
 
@@ -978,11 +967,11 @@ private fun stageBackdropSpec(isUpNextOpen: Boolean): StageBackdropSpec =
 
 private fun shouldCaptureNowPlayingBackdrop(
     showModalBackdropStage: Boolean,
-    activePopover: ActiveNowPlayingPopover,
+    showSleepTimerPopover: Boolean,
     downloadErrorMessage: String?,
     isSharedTransitionActive: Boolean,
 ): Boolean = !isSharedTransitionActive && (
     showModalBackdropStage ||
-        activePopover != ActiveNowPlayingPopover.None ||
+        showSleepTimerPopover ||
         downloadErrorMessage != null
     )

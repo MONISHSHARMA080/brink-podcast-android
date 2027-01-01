@@ -8,7 +8,6 @@ import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -397,16 +396,6 @@ private fun LiquidGlassSpeedSlider(
         animationSpec = spring(dampingRatio = 0.84f, stiffness = 560f),
         label = "speedThumbGlass",
     )
-    val thumbWidthState = animateDpAsState(
-        targetValue = if (isDragging) 44.dp else 34.dp,
-        animationSpec = spring(dampingRatio = 0.84f, stiffness = 560f),
-        label = "speedThumbWidth",
-    )
-    val thumbHeightState = animateDpAsState(
-        targetValue = if (isDragging) 28.dp else 22.dp,
-        animationSpec = spring(dampingRatio = 0.84f, stiffness = 560f),
-        label = "speedThumbHeight",
-    )
 
     val inactiveTrackColor = colors.textPrimary.copy(alpha = if (isDark) 0.20f else 0.14f)
     val activeTrackColor = colors.accentBrink
@@ -484,8 +473,8 @@ private fun LiquidGlassSpeedSlider(
             val trackRadius = CornerRadius(trackHeight / 2f, trackHeight / 2f)
 
             val thumbCenterX = trackInset + trackWidth * displayedFraction
-            val thumbW = thumbWidthState.value.toPx()
-            val thumbH = thumbHeightState.value.toPx()
+            val thumbW = androidx.compose.ui.unit.lerp(34.dp, 44.dp, glassProgress).toPx()
+            val thumbH = androidx.compose.ui.unit.lerp(22.dp, 28.dp, glassProgress).toPx()
             val thumbTopLeft = Offset(thumbCenterX - thumbW / 2f, centerY - thumbH / 2f)
             val thumbSize = Size(thumbW, thumbH)
 
