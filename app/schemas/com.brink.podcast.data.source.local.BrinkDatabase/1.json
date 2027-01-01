@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "database": {
     "version": 1,
-    "identityHash": "9ce77d92656ddd133f36fc0ffe1624eb",
+    "identityHash": "c3531111e0b29f9c732bcb01b4a3f5cf",
     "entities": [
       {
         "tableName": "podcasts",
@@ -105,12 +105,12 @@
         "indices": [
           {
             "name": "index_podcasts_feedUrl",
-            "unique": true,
+            "unique": false,
             "columnNames": [
               "feedUrl"
             ],
             "orders": [],
-            "createSql": "CREATE UNIQUE INDEX IF NOT EXISTS `index_podcasts_feedUrl` ON `${TABLE_NAME}` (`feedUrl`)"
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_podcasts_feedUrl` ON `${TABLE_NAME}` (`feedUrl`)"
           }
         ]
       },
@@ -226,13 +226,24 @@
         },
         "indices": [
           {
-            "name": "index_episodes_podcastId",
+            "name": "index_episodes_podcastId_isPlayed",
             "unique": false,
             "columnNames": [
-              "podcastId"
+              "podcastId",
+              "isPlayed"
             ],
             "orders": [],
-            "createSql": "CREATE INDEX IF NOT EXISTS `index_episodes_podcastId` ON `${TABLE_NAME}` (`podcastId`)"
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_episodes_podcastId_isPlayed` ON `${TABLE_NAME}` (`podcastId`, `isPlayed`)"
+          },
+          {
+            "name": "index_episodes_podcastId_publishedEpochMs",
+            "unique": false,
+            "columnNames": [
+              "podcastId",
+              "publishedEpochMs"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_episodes_podcastId_publishedEpochMs` ON `${TABLE_NAME}` (`podcastId`, `publishedEpochMs`)"
           },
           {
             "name": "index_episodes_publishedEpochMs",
@@ -503,7 +514,7 @@
     ],
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '9ce77d92656ddd133f36fc0ffe1624eb')"
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, 'c3531111e0b29f9c732bcb01b4a3f5cf')"
     ]
   }
 }

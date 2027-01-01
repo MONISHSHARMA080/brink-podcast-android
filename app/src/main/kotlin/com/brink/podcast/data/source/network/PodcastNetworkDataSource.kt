@@ -8,6 +8,7 @@ import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
 import io.ktor.client.HttpClient
 import io.ktor.client.plugins.HttpTimeoutConfig
+import io.ktor.client.plugins.retry
 import io.ktor.client.plugins.timeout
 import io.ktor.client.request.HttpRequestBuilder
 import io.ktor.client.request.get
@@ -19,6 +20,7 @@ import io.ktor.client.statement.bodyAsText
 import io.ktor.http.contentType
 import io.ktor.http.isSuccess
 import io.ktor.utils.io.ByteReadChannel
+import io.ktor.utils.io.jvm.javaio.toInputStream
 import io.ktor.utils.io.readAvailable
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -40,10 +42,15 @@ class PodcastNetworkDataSource(
     private val rssParser: PodcastRssParser,
 ) {
 
-    suspend fun fetchFeed(feedUrl: String): ParsedFeed {
-        val xml = fetchText(url = feedUrl, errorPrefix = "Feed unavailable")
-        return rssParser.parse(xml = xml, feedUrl = feedUrl)
-    }
+    suspend fun fetchFeed(feedUrl: String): ParsedFeed =
+        httpClient.prepareGet(feedUrl).execute { response ->
+            if (!response.status.isSuccess()) {
+                throw IOException("Feed unavailable (HTTP ${response.status.value})")
+            }
+            response.bodyAsChannel().toInputStream().use { stream ->
+                rssParser.parse(inputStream = stream, feedUrl = feedUrl)
+            }
+        }
 
     suspend fun searchDirectory(
         query: String,
@@ -202,6 +209,9 @@ class PodcastNetworkDataSource(
         var succeeded = false
         try {
             val bytesWritten = httpClient.prepareGet(validatedUrl) {
+                retry {
+                    maxRetries = 0
+                }
                 timeout {
                     requestTimeoutMillis = HttpTimeoutConfig.INFINITE_TIMEOUT_MS
                 }

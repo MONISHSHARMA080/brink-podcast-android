@@ -1,5 +1,7 @@
 package com.brink.podcast.data.repository
 
+import androidx.room.withTransaction
+import com.brink.podcast.data.source.local.BrinkDatabase
 import com.brink.podcast.data.source.local.EpisodeDao
 import com.brink.podcast.data.source.local.EpisodeEntity
 import com.brink.podcast.data.source.local.PodcastDao
@@ -24,6 +26,7 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
@@ -45,6 +48,7 @@ private data class TimedCacheEntry<T>(
 @ContributesBinding(AppScope::class)
 @Inject
 class DefaultPodcastRepository(
+    private val database: BrinkDatabase,
     private val podcastDao: PodcastDao,
     private val episodeDao: EpisodeDao,
     private val networkDataSource: PodcastNetworkDataSource,
@@ -61,11 +65,13 @@ class DefaultPodcastRepository(
         podcastDao.observePodcasts()
             .onStart { sampleSeedData.seedIfEmpty() }
             .map { rows -> rows.map { it.toDomain() } }
+            .distinctUntilChanged()
             .flowOn(ioDispatcher)
 
     override fun observePodcast(podcastId: String): Flow<Podcast?> =
         podcastDao.observePodcast(podcastId)
             .map { it?.toDomain() }
+            .distinctUntilChanged()
             .flowOn(ioDispatcher)
 
     override suspend fun fetchPodcastPreview(feedUrl: String): Result<PodcastPreview> =
@@ -82,52 +88,58 @@ class DefaultPodcastRepository(
     override suspend fun subscribeByFeedUrl(feedUrl: String): Result<Podcast> =
         withContext(ioDispatcher) {
             runSuspendCatching {
-                syncFeed(feedUrl = feedUrl, existingOverride = null)
+                syncFeed(feedUrl = feedUrl)
             }
         }
 
-    private suspend fun syncFeed(feedUrl: String, existingOverride: PodcastEntity?): Podcast {
+    private suspend fun syncFeed(feedUrl: String): Podcast {
         val parsed = networkDataSource.fetchFeed(normalizeFeedUrl(feedUrl))
-        val existingPodcast = existingOverride ?: podcastDao.getPodcast(parsed.podcast.id)
-        val mergedArtworkUrl = parsed.podcast.artworkUrl.ifBlank {
-            existingPodcast?.artworkUrl.orEmpty()
-        }
-        val mergedPodcast = parsed.podcast.copy(
-            artworkUrl = mergedArtworkUrl,
-            isSubscribed = true,
-            isStarred = existingPodcast?.isStarred ?: false,
-            customPlaybackSpeed = existingPodcast?.customPlaybackSpeed,
-            customTrimSilence = existingPodcast?.customTrimSilence,
-            customVoiceBoost = existingPodcast?.customVoiceBoost,
-            introSkipSeconds = existingPodcast?.introSkipSeconds ?: 0,
-            outroSkipSeconds = existingPodcast?.outroSkipSeconds ?: 0,
-        )
-        val existingEpisodes = episodeDao.getEpisodesForPodcast(mergedPodcast.id)
-            .associateBy { it.id }
-
-        val mergedEpisodes = parsed.episodes.map { episode ->
-            val existing = existingEpisodes[episode.id]
-            val effectivePodcastArtworkUrl = episode.podcastArtworkUrl.ifBlank { mergedArtworkUrl }
-            if (existing != null) {
-                episode.copy(
-                    podcastArtworkUrl = effectivePodcastArtworkUrl,
-                    artworkUrl = episode.artworkUrl.ifBlank { existing.artworkUrl },
-                    localFilePath = existing.localFilePath,
-                    positionMs = existing.positionMs,
-                    isPlayed = existing.isPlayed,
-                    isStarred = existing.isStarred,
-                )
-            } else {
-                episode.copy(podcastArtworkUrl = effectivePodcastArtworkUrl)
+        return database.withTransaction {
+            val existingPodcast = podcastDao.getPodcast(parsed.podcast.id)
+            val mergedArtworkUrl = parsed.podcast.artworkUrl.ifBlank {
+                existingPodcast?.artworkUrl.orEmpty()
             }
-        }
+            val mergedPodcast = parsed.podcast.copy(
+                artworkUrl = mergedArtworkUrl,
+                isSubscribed = true,
+                isStarred = existingPodcast?.isStarred ?: false,
+                customPlaybackSpeed = existingPodcast?.customPlaybackSpeed,
+                customTrimSilence = existingPodcast?.customTrimSilence,
+                customVoiceBoost = existingPodcast?.customVoiceBoost,
+                introSkipSeconds = existingPodcast?.introSkipSeconds ?: 0,
+                outroSkipSeconds = existingPodcast?.outroSkipSeconds ?: 0,
+            )
+            val existingEpisodes = episodeDao.getEpisodesForPodcast(mergedPodcast.id)
+                .associateBy { it.id }
 
-        podcastDao.upsertPodcast(PodcastEntity.fromDomain(mergedPodcast))
-        if (mergedEpisodes.isNotEmpty()) {
-            episodeDao.upsertEpisodes(mergedEpisodes.map(EpisodeEntity::fromDomain))
-        }
+            val mergedEntities = parsed.episodes.map { episode ->
+                val existing = existingEpisodes[episode.id]
+                val effectivePodcastArtworkUrl = episode.podcastArtworkUrl.ifBlank { mergedArtworkUrl }
+                val merged = if (existing != null) {
+                    episode.copy(
+                        podcastArtworkUrl = effectivePodcastArtworkUrl,
+                        artworkUrl = episode.artworkUrl.ifBlank { existing.artworkUrl },
+                        localFilePath = existing.localFilePath,
+                        positionMs = existing.positionMs,
+                        isPlayed = existing.isPlayed,
+                        isStarred = existing.isStarred,
+                    )
+                } else {
+                    episode.copy(podcastArtworkUrl = effectivePodcastArtworkUrl)
+                }
+                EpisodeEntity.fromDomain(merged)
+            }
 
-        return mergedPodcast.copy(unplayedCount = mergedEpisodes.count { !it.isPlayed })
+            podcastDao.upsertPodcast(PodcastEntity.fromDomain(mergedPodcast))
+            val changedEntities = mergedEntities.filter { entity ->
+                existingEpisodes[entity.id] != entity
+            }
+            if (changedEntities.isNotEmpty()) {
+                episodeDao.upsertEpisodes(changedEntities)
+            }
+
+            mergedPodcast.copy(unplayedCount = mergedEntities.count { !it.isPlayed })
+        }
     }
 
     override suspend fun subscribeFeedsForOnboarding(
@@ -148,7 +160,7 @@ class DefaultPodcastRepository(
                     ?: error("Podcast not found: $podcastId")
                 val feedUrl = podcast.feedUrl.trim()
                 if (feedUrl.isEmpty()) error("Missing RSS feed URL")
-                syncFeed(feedUrl = feedUrl, existingOverride = podcast)
+                syncFeed(feedUrl = feedUrl)
                 Unit
             }
         }
@@ -166,7 +178,7 @@ class DefaultPodcastRepository(
                                 runSuspendCatching {
                                     val feedUrl = podcast.feedUrl.trim()
                                     if (feedUrl.isEmpty()) error("Missing RSS feed URL")
-                                    syncFeed(feedUrl = feedUrl, existingOverride = podcast)
+                                    syncFeed(feedUrl = feedUrl)
                                 }
                             }
                         }
@@ -364,7 +376,11 @@ class DefaultPodcastRepository(
         if (size >= MAX_CACHE_ENTRIES) {
             val now = System.currentTimeMillis()
             entries.removeIf { it.value.expiresAtMs <= now }
-            if (size >= MAX_CACHE_ENTRIES) clear()
+            if (size >= MAX_CACHE_ENTRIES) {
+                entries.minByOrNull { it.value.expiresAtMs }?.let { oldest ->
+                    remove(oldest.key, oldest.value)
+                }
+            }
         }
         this[key] = TimedCacheEntry(value = value, expiresAtMs = System.currentTimeMillis() + ttlMs)
     }

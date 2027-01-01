@@ -6,6 +6,7 @@ import androidx.lifecycle.ViewModel
 import com.brink.podcast.analytics.OnboardingAnalytics
 import com.brink.podcast.data.repository.SampleSeedData
 import com.brink.podcast.data.repository.SettingsRepository
+import com.brink.podcast.data.source.network.ImageHttpClient
 import com.brink.podcast.model.AppScope
 import com.brink.podcast.playback.PodcastPlaybackController
 import com.brink.podcast.ui.NotificationPermissionRequester
@@ -36,6 +37,8 @@ interface AppGraph : ViewModelGraph {
     val playbackController: PodcastPlaybackController
     val sampleSeedData: SampleSeedData
     val httpClient: HttpClient
+    @ImageHttpClient
+    val imageHttpClient: HttpClient
     val onboardingAnalytics: OnboardingAnalytics
     val notificationPermissionRequester: NotificationPermissionRequester
 
