@@ -304,6 +304,7 @@ internal fun NowPlayingSheetContent(
                     palette = palette,
                     episode = episode,
                     durationMs = snapshot.durationMs,
+                    playbackSpeed = snapshot.playbackSpeed,
                     sleepTimerRemainingMs = snapshot.sleepTimerRemainingMs,
                     positionMsProvider = positionMsProvider,
                     isPlaying = isPlaying,
@@ -570,6 +571,7 @@ private fun NowPlayingArtworkStage(
     palette: ArtworkCanvasPalette,
     episode: Episode?,
     durationMs: Long,
+    playbackSpeed: Float,
     sleepTimerRemainingMs: Long?,
     positionMsProvider: () -> Long,
     isPlaying: Boolean,
@@ -794,11 +796,11 @@ private fun NowPlayingArtworkStage(
             NowPlayingBottomActionRow(
                 isLightCanvas = isLightBottomCanvas,
                 inkColor = inkColor,
+                playbackSpeed = playbackSpeed,
                 onFavorite = onToggleFavorite,
-                onBookmark = onToggleBookmark,
+                onOpenPlaybackEffects = onOpenPlaybackEffects,
                 onOpenQueue = onOpenQueue,
                 isFavorite = isFavorite,
-                isBookmarked = isBookmarked,
             )
             }
         }
@@ -813,8 +815,9 @@ private fun NowPlayingArtworkStage(
             onOpenChapters = onOpenChapters,
             onOpenAudioOutput = onOpenAudioOutput,
             onOpenSleepTimer = { onTogglePopover(ActiveNowPlayingPopover.SleepTimer) },
-            onOpenOptions = onOpenPlaybackEffects,
             onShareEpisode = onShareEpisode,
+            isBookmarked = isBookmarked,
+            onToggleBookmark = onToggleBookmark,
             isDownloaded = isDownloaded,
             isDownloading = isDownloading,
             onToggleDownload = onToggleDownload,

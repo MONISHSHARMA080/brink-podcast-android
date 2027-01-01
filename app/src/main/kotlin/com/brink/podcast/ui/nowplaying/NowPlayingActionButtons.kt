@@ -21,11 +21,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
-import androidx.compose.material.icons.rounded.Bookmark
-import androidx.compose.material.icons.rounded.BookmarkBorder
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -42,12 +41,19 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.brink.podcast.ui.designsystem.liquid.LiquidGlassTokens
 import com.brink.podcast.ui.designsystem.liquid.brinkPressScale
 import com.brink.podcast.ui.designsystem.theme.BrinkLightCanvasInk
 import com.brink.podcast.ui.designsystem.theme.LocalLiquidGlassLevel
+import com.brink.podcast.ui.designsystem.theme.tabularTextStyle
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 
@@ -55,11 +61,11 @@ import kotlinx.coroutines.launch
 internal fun NowPlayingBottomActionRow(
     isLightCanvas: Boolean,
     inkColor: Color,
+    playbackSpeed: Float,
     onFavorite: () -> Unit,
-    onBookmark: () -> Unit,
+    onOpenPlaybackEffects: () -> Unit,
     onOpenQueue: () -> Unit,
     isFavorite: Boolean = false,
-    isBookmarked: Boolean = false,
 ) {
     val pillFill = if (isLightCanvas) Color.Black.copy(alpha = 0.09f) else Color.White.copy(alpha = 0.13f)
 
@@ -78,12 +84,12 @@ internal fun NowPlayingBottomActionRow(
             onClick = onFavorite,
         )
 
-        BookmarkActionButton(
-            isBookmarked = isBookmarked,
+        PlaybackSpeedActionButton(
+            playbackSpeed = playbackSpeed,
             isLightCanvas = isLightCanvas,
             pillFill = pillFill,
             inkColor = inkColor,
-            onClick = onBookmark,
+            onClick = onOpenPlaybackEffects,
         )
 
         Box(
@@ -142,37 +148,84 @@ private fun FavoriteActionButton(
 }
 
 @Composable
-private fun BookmarkActionButton(
-    isBookmarked: Boolean,
+private fun PlaybackSpeedActionButton(
+    playbackSpeed: Float,
     isLightCanvas: Boolean,
     pillFill: Color,
     inkColor: Color,
     onClick: () -> Unit,
 ) {
-    MonochromeGlassToggle(
-        isActive = isBookmarked,
+    val speedLabel = formatSpeedLabel(playbackSpeed)
+    val glassiness = LocalLiquidGlassLevel.current.coerceIn(0f, 1f)
+    val shaderActive = LiquidGlassTokens.isShaderActive(glassiness)
+    val interactionSource = remember { MutableInteractionSource() }
+    val rimTopColor = monochromeRimTopColor(
+        isActive = false,
         isLightCanvas = isLightCanvas,
-        pillFill = pillFill,
-        inkColor = inkColor,
-        shape = CircleShape,
-        pressedScale = 0.88f,
-        containerPeakScale = 1.08f,
-        animationLabelPrefix = "bookmark",
-        onClick = onClick,
-        modifier = Modifier.size(42.dp),
-        invertSurfaceWhenActive = false,
-    ) { contentTint, iconScale ->
+        shaderActive = shaderActive,
+        glassiness = glassiness,
+    )
+    val rimBottomColor = monochromeRimBottomColor(
+        isActive = false,
+        isLightCanvas = isLightCanvas,
+        shaderActive = shaderActive,
+        glassiness = glassiness,
+    )
+    val rimBrush = remember(rimTopColor, rimBottomColor) {
+        Brush.verticalGradient(colors = listOf(rimTopColor, rimBottomColor))
+    }
+    val glossBrush = remember(isLightCanvas, glassiness, shaderActive) {
+        monochromeGlassGlossBrush(
+            isActive = false,
+            isLightCanvas = isLightCanvas,
+            glassiness = glassiness,
+            shaderActive = shaderActive,
+        )
+    }
+
+    Box(
+        modifier = Modifier
+            .size(42.dp)
+            .testTag("player_speed_button")
+            .brinkPressScale(pressedScale = 0.88f, interactionSource = interactionSource)
+            .clip(CircleShape)
+            .background(pillFill)
+            .then(if (glossBrush != null) Modifier.background(glossBrush) else Modifier)
+            .border(width = 0.75.dp, brush = rimBrush, shape = CircleShape)
+            .semantics(mergeDescendants = true) {
+                contentDescription = "Playback speed $speedLabel"
+            }
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                role = Role.Button,
+                onClick = onClick,
+            ),
+        contentAlignment = Alignment.Center,
+    ) {
         AnimatedContent(
-            targetState = isBookmarked,
+            targetState = speedLabel,
             transitionSpec = { fadeIn(tween(150)) togetherWith fadeOut(tween(100)) },
-            label = "bookmarkIconMorph",
-            modifier = iconScale,
-        ) { saved ->
-            Icon(
-                imageVector = if (saved) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder,
-                contentDescription = if (saved) "Remove bookmark" else "Bookmark episode",
-                tint = contentTint,
-                modifier = Modifier.size(20.dp),
+            label = "playbackSpeedLabelMorph",
+        ) { label ->
+            val fontSize = when {
+                label.length <= 2 -> 13.5.sp
+                label.length <= 4 -> 12.sp
+                else -> 11.sp
+            }
+            Text(
+                text = label,
+                style = tabularTextStyle(
+                    TextStyle(
+                        fontSize = fontSize,
+                        lineHeight = fontSize,
+                        fontWeight = FontWeight.SemiBold,
+                        letterSpacing = (-0.3).sp,
+                    ),
+                ),
+                color = inkColor,
+                maxLines = 1,
+                softWrap = false,
             )
         }
     }
