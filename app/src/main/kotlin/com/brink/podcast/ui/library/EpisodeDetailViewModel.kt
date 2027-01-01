@@ -77,27 +77,22 @@ class EpisodeDetailViewModel(
                     episodeRepository.observeBookmarks(episodeId),
                     playlistRepository.observePlaylists(),
                 ) { bookmarks, playlists -> bookmarks to playlists },
-                episodeRepository.downloadingEpisodeIds
-                    .map { episodeId in it }
-                    .distinctUntilChanged(),
-                downloadCoordinator.failureTicks
-                    .map { it[episodeId] ?: 0 }
-                    .distinctUntilChanged(),
+                downloadCoordinator.downloadingEpisodeIds,
+                downloadCoordinator.failureTicks,
                 statusBanner.state,
-            ) { episodeAndPos, bookmarksAndPlaylists, isDownloading, failureTick, status ->
+            ) { episodeAndPos, bookmarksAndPlaylists, downloadingIds, failureTicks, status ->
                 EpisodeDetailUiState(
                     episode = episodeAndPos.first,
                     bookmarks = bookmarksAndPlaylists.first,
                     playlists = bookmarksAndPlaylists.second,
-                    isDownloading = isDownloading,
-                    downloadFailureTick = failureTick,
+                    isDownloading = episodeId in downloadingIds,
+                    downloadFailureTick = failureTicks[episodeId] ?: 0,
                     activePlaybackPositionMs = episodeAndPos.second,
                     statusMessage = status?.text,
                     statusIsError = status?.isError ?: false,
                 )
             }
         }
-        .distinctUntilChanged()
         .flowOn(defaultDispatcher)
         .stateIn(
             scope = viewModelScope,
@@ -130,11 +125,19 @@ class EpisodeDetailViewModel(
         }
     }
 
+    fun enqueueLast() {
+        val episodeId = activeEpisodeId.value ?: return
+        viewModelScope.launch {
+            queueRepository.enqueueLast(episodeId)
+            statusBanner.show("Added to Play Later")
+        }
+    }
+
     fun toggleDownload() {
         val episode = uiState.value.episode ?: return
         downloadCoordinator.toggleDownload(
             episode = episode,
-            isActiveScreen = { activeEpisodeId.value == episode.id },
+            shouldShowBanner = { activeEpisodeId.value == episode.id },
         )
     }
 
