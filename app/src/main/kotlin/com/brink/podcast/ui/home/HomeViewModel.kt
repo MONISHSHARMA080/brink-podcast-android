@@ -4,12 +4,16 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.brink.podcast.data.repository.DefaultDispatcher
 import com.brink.podcast.data.repository.EpisodeRepository
+import com.brink.podcast.data.repository.PlaylistRepository
 import com.brink.podcast.data.repository.PodcastRepository
 import com.brink.podcast.data.repository.QueueRepository
 import com.brink.podcast.model.AppScope
 import com.brink.podcast.model.Bookmark
 import com.brink.podcast.model.Episode
+import com.brink.podcast.model.Playlist
 import com.brink.podcast.playback.PodcastPlaybackController
+import com.brink.podcast.ui.library.EpisodeDownloadCoordinator
+import com.brink.podcast.ui.library.StatusBannerController
 import dev.zacsweers.metro.ContributesIntoMap
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metrox.viewmodel.ViewModelKey
@@ -40,7 +44,9 @@ data class HomeUiState(
     val continueListening: List<Episode> = emptyList(),
     val recentReleases: List<Episode> = emptyList(),
     val recentReleaseGroups: List<HomeDateGroup> = emptyList(),
+    val playlists: List<Playlist> = emptyList(),
     val bookmarkedEpisodeIds: Set<String> = emptySet(),
+    val downloadingEpisodeIds: Set<String> = emptySet(),
     val isLoading: Boolean = true,
     val isRefreshing: Boolean = false,
     val errorMessage: String? = null,
@@ -53,22 +59,30 @@ class HomeViewModel(
     private val podcastRepository: PodcastRepository,
     private val episodeRepository: EpisodeRepository,
     private val queueRepository: QueueRepository,
+    private val playlistRepository: PlaylistRepository,
     private val playbackController: PodcastPlaybackController,
     @DefaultDispatcher defaultDispatcher: CoroutineDispatcher,
 ) : ViewModel() {
 
     private val isRefreshing = MutableStateFlow(false)
     private val errorMessage = MutableStateFlow<String?>(null)
+    private val downloadCoordinator = EpisodeDownloadCoordinator(
+        scope = viewModelScope,
+        episodeRepository = episodeRepository,
+        statusBanner = StatusBannerController(viewModelScope),
+    )
 
     private val homeData = combine(
         podcastRepository.observePodcasts(),
         episodeRepository.observeAllEpisodes(),
         episodeRepository.observeAllBookmarks(),
-    ) { podcasts, episodes, bookmarks ->
+        playlistRepository.observePlaylists(),
+    ) { podcasts, episodes, bookmarks, playlists ->
         HomeDataSnapshot(
             subscribedPodcastIds = podcasts.mapTo(HashSet()) { it.id },
             episodes = episodes,
             bookmarks = bookmarks,
+            playlists = playlists,
         )
     }
 
@@ -76,10 +90,13 @@ class HomeViewModel(
         homeData,
         isRefreshing,
         errorMessage,
-    ) { data, refreshing, error ->
+        downloadCoordinator.downloadingEpisodeIds,
+    ) { data, refreshing, error, downloadingIds ->
         buildHomeUiState(
             allEpisodes = data.episodes,
             bookmarks = data.bookmarks,
+            playlists = data.playlists,
+            downloadingEpisodeIds = downloadingIds,
             subscribedPodcastIds = data.subscribedPodcastIds,
             refreshing = refreshing,
             error = error,
@@ -114,9 +131,46 @@ class HomeViewModel(
         }
     }
 
+    fun enqueueLast(episodeId: String) {
+        viewModelScope.launch {
+            queueRepository.enqueueLast(episodeId)
+        }
+    }
+
     fun toggleBookmark(episode: Episode) {
         viewModelScope.launch {
             episodeRepository.toggleBookmark(episode.id, episode.positionMs)
+        }
+    }
+
+    fun toggleStarred(episode: Episode) {
+        viewModelScope.launch {
+            episodeRepository.toggleStarred(episode.id)
+        }
+    }
+
+    fun togglePlayed(episode: Episode) {
+        viewModelScope.launch {
+            episodeRepository.markPlayed(episode.id, !episode.isPlayed)
+        }
+    }
+
+    fun toggleDownload(episode: Episode) {
+        downloadCoordinator.toggleDownload(episode)
+    }
+
+    fun addEpisodeToPlaylist(playlistId: String, episodeId: String) {
+        viewModelScope.launch {
+            playlistRepository.addEpisodeToPlaylist(playlistId, episodeId)
+        }
+    }
+
+    fun createPlaylistAndAddEpisode(name: String, episodeId: String) {
+        val trimmed = name.trim()
+        if (trimmed.isEmpty()) return
+        viewModelScope.launch {
+            val created = playlistRepository.createPlaylist(trimmed)
+            playlistRepository.addEpisodeToPlaylist(created.id, episodeId)
         }
     }
 
@@ -129,11 +183,14 @@ private data class HomeDataSnapshot(
     val subscribedPodcastIds: Set<String>,
     val episodes: List<Episode>,
     val bookmarks: List<Bookmark>,
+    val playlists: List<Playlist>,
 )
 
 internal fun buildHomeUiState(
     allEpisodes: List<Episode>,
     bookmarks: List<Bookmark>,
+    playlists: List<Playlist> = emptyList(),
+    downloadingEpisodeIds: Set<String> = emptySet(),
     subscribedPodcastIds: Set<String>? = null,
     refreshing: Boolean = false,
     error: String? = null,
@@ -163,7 +220,9 @@ internal fun buildHomeUiState(
         continueListening = inProgress,
         recentReleases = sortedTimeline,
         recentReleaseGroups = releaseGroups,
+        playlists = playlists,
         bookmarkedEpisodeIds = bookmarks.asSequence().map { it.episodeId }.toSet(),
+        downloadingEpisodeIds = downloadingEpisodeIds,
         isLoading = false,
         isRefreshing = refreshing,
         errorMessage = error,

@@ -146,6 +146,7 @@ private fun LiquidDownloadButtonSurface(
             ) {
                 DownloadButtonGlyph(
                     visualState = visualState,
+                    buttonSize = size,
                     iconSize = iconSize,
                     iconTint = idleTint,
                     contentDescription = contentDescription,
@@ -170,6 +171,7 @@ private fun LiquidDownloadButtonSurface(
                 ) {
                     DownloadButtonGlyph(
                         visualState = visualState,
+                        buttonSize = size,
                         iconSize = iconSize,
                         iconTint = idleTint,
                         contentDescription = contentDescription,
@@ -194,6 +196,7 @@ private fun LiquidDownloadButtonSurface(
             ) {
                 DownloadButtonGlyph(
                     visualState = visualState,
+                    buttonSize = size,
                     iconSize = iconSize,
                     iconTint = idleTint,
                     contentDescription = contentDescription,
@@ -234,12 +237,14 @@ private suspend fun triggerDownloadFailureShake(
 @Composable
 private fun DownloadButtonGlyph(
     visualState: DownloadButtonState,
+    buttonSize: Dp,
     iconSize: Dp,
     iconTint: Color,
     contentDescription: String,
 ) {
     AnimatedContent(
         targetState = visualState,
+        modifier = Modifier.fillMaxSize(),
         transitionSpec = {
             val scaleSpec = if (targetState == DownloadButtonState.Downloaded) DonePopSpring else tween(160)
             val initialScale = if (targetState == DownloadButtonState.Downloaded) 0.6f else 0.85f
@@ -258,6 +263,7 @@ private fun DownloadButtonGlyph(
             )
 
             DownloadButtonState.Downloading -> DownloadingAnimatedGlyph(
+                buttonSize = buttonSize,
                 iconSize = iconSize,
                 iconTint = iconTint,
                 contentDescription = contentDescription,
@@ -275,6 +281,7 @@ private fun DownloadButtonGlyph(
 
 @Composable
 private fun DownloadingAnimatedGlyph(
+    buttonSize: Dp,
     iconSize: Dp,
     iconTint: Color,
     contentDescription: String,
@@ -286,8 +293,9 @@ private fun DownloadingAnimatedGlyph(
         animationSpec = infiniteRepeatable(tween(DOWNLOAD_ARROW_CYCLE_MS, easing = LinearEasing), RepeatMode.Restart),
         label = "liquidDownloadRingRotation",
     )
-    val ringSize = iconSize + 5.dp
-    val cancelIconSize = (iconSize * 0.62f).coerceAtLeast(11.dp)
+    val ringSize = (buttonSize * 0.68f).coerceAtLeast(iconSize + 5.dp)
+    val strokeWidth = if (buttonSize >= 38.dp) 2.25.dp else 2.dp
+    val cancelIconSize = (iconSize * 0.64f).coerceAtLeast(11.dp)
 
     Box(
         modifier = Modifier
@@ -297,7 +305,7 @@ private fun DownloadingAnimatedGlyph(
         contentAlignment = Alignment.Center,
     ) {
         Canvas(modifier = Modifier.size(ringSize)) {
-            val strokePx = 2.dp.toPx()
+            val strokePx = strokeWidth.toPx()
             drawArc(
                 color = iconTint.copy(alpha = 0.28f),
                 startAngle = 0f,

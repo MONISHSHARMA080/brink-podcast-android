@@ -32,7 +32,9 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -44,12 +46,16 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.brink.podcast.model.Episode
+import com.brink.podcast.model.Playlist
 import com.brink.podcast.ui.designsystem.components.BrinkEpisodeCard
 import com.brink.podcast.ui.designsystem.components.formatEditorialDate
 import com.brink.podcast.ui.designsystem.liquid.LiquidGlassPullToRefreshBox
 import com.brink.podcast.ui.designsystem.theme.LocalBrinkColors
 import com.brink.podcast.ui.designsystem.theme.LocalIsDarkTheme
 import com.brink.podcast.ui.designsystem.theme.tabularTextStyle
+import com.brink.podcast.ui.library.LiquidAddToPlaylistOverlay
+import com.kyant.backdrop.backdrops.layerBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import dev.zacsweers.metrox.viewmodel.metroViewModel
 
 private val ContinuePageTitleStyle = TextStyle(
@@ -88,6 +94,14 @@ fun ContinueListeningScreen(
         onPlayEpisode = viewModel::playEpisode,
         onEnqueueNext = viewModel::enqueueNext,
         onToggleBookmark = viewModel::toggleBookmark,
+        playlists = uiState.playlists,
+        downloadingEpisodeIds = uiState.downloadingEpisodeIds,
+        onEnqueueLast = viewModel::enqueueLast,
+        onToggleStarred = viewModel::toggleStarred,
+        onTogglePlayed = viewModel::togglePlayed,
+        onToggleDownload = viewModel::toggleDownload,
+        onAddEpisodeToPlaylist = viewModel::addEpisodeToPlaylist,
+        onCreatePlaylistAndAddEpisode = viewModel::createPlaylistAndAddEpisode,
         bottomContentPadding = bottomContentPadding,
     )
 }
@@ -105,57 +119,95 @@ internal fun ContinueListeningScreenContent(
     onEnqueueNext: (String) -> Unit,
     onToggleBookmark: (Episode) -> Unit,
     modifier: Modifier = Modifier,
+    playlists: List<Playlist> = emptyList(),
+    downloadingEpisodeIds: Set<String> = emptySet(),
+    onEnqueueLast: (String) -> Unit = {},
+    onToggleStarred: (Episode) -> Unit = {},
+    onTogglePlayed: (Episode) -> Unit = {},
+    onToggleDownload: (Episode) -> Unit = {},
+    onAddEpisodeToPlaylist: (String, String) -> Unit = { _, _ -> },
+    onCreatePlaylistAndAddEpisode: (String, String) -> Unit = { _, _ -> },
     bottomContentPadding: PaddingValues = PaddingValues(bottom = 148.dp),
 ) {
     val colors = LocalBrinkColors.current
     val isDark = LocalIsDarkTheme.current
+    val screenBackdrop = rememberLayerBackdrop()
+    var addToPlaylistEpisode by remember { mutableStateOf<Episode?>(null) }
 
-    LiquidGlassPullToRefreshBox(
-        isRefreshing = isRefreshing,
-        onRefresh = onRefresh,
-        isLightCanvas = !isDark,
-        indicatorTint = colors.textPrimary,
-        modifier = modifier
-            .fillMaxSize()
-            .background(colors.bgCanvas),
-    ) {
-        LazyColumn(
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(bottom = bottomContentPadding.calculateBottomPadding()),
+    Box(modifier = modifier.fillMaxSize()) {
+        LiquidGlassPullToRefreshBox(
+            isRefreshing = isRefreshing,
+            onRefresh = onRefresh,
+            isLightCanvas = !isDark,
+            indicatorTint = colors.textPrimary,
+            modifier = Modifier
+                .fillMaxSize()
+                .layerBackdrop(screenBackdrop)
+                .background(colors.bgCanvas),
         ) {
-            item(key = "continue_nav_header") {
-                ContinueListeningHeader(
-                    episodeCount = episodes.size,
-                    onBack = onBack,
-                )
-            }
-
-            if (episodes.isEmpty()) {
-                item(key = "continue_empty") {
-                    ContinueListeningEmptyCard()
-                }
-            } else {
-                itemsIndexed(
-                    items = episodes,
-                    key = { _, ep -> "continue_all_${ep.id}" },
-                ) { index, episode ->
-                    val publishedLabel = remember(episode.publishedEpochMs) {
-                        formatEditorialDate(episode.publishedEpochMs)
-                    }
-                    BrinkEpisodeCard(
-                        episode = episode,
-                        publishedLabel = publishedLabel,
-                        showBottomDivider = index < episodes.lastIndex,
-                        isBookmarked = episode.id in bookmarkedEpisodeIds,
-                        onOpenPodcast = { onOpenPodcast(episode.podcastId) },
-                        onOpenEpisode = { onOpenEpisode(episode.id) },
-                        onPlay = { onPlayEpisode(episode) },
-                        onEnqueueNext = { onEnqueueNext(episode.id) },
-                        onToggleBookmark = { onToggleBookmark(episode) },
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(bottom = bottomContentPadding.calculateBottomPadding()),
+            ) {
+                item(key = "continue_nav_header") {
+                    ContinueListeningHeader(
+                        episodeCount = episodes.size,
+                        onBack = onBack,
                     )
+                }
+
+                if (episodes.isEmpty()) {
+                    item(key = "continue_empty") {
+                        ContinueListeningEmptyCard()
+                    }
+                } else {
+                    itemsIndexed(
+                        items = episodes,
+                        key = { _, ep -> "continue_all_${ep.id}" },
+                    ) { index, episode ->
+                        val publishedLabel = remember(episode.publishedEpochMs) {
+                            formatEditorialDate(episode.publishedEpochMs)
+                        }
+                        BrinkEpisodeCard(
+                            episode = episode,
+                            publishedLabel = publishedLabel,
+                            showBottomDivider = index < episodes.lastIndex,
+                            isBookmarked = episode.id in bookmarkedEpisodeIds,
+                            isDownloading = episode.id in downloadingEpisodeIds,
+                            onOpenPodcast = { onOpenPodcast(episode.podcastId) },
+                            onOpenEpisode = { onOpenEpisode(episode.id) },
+                            onPlay = { onPlayEpisode(episode) },
+                            onEnqueueNext = { onEnqueueNext(episode.id) },
+                            onEnqueueLast = { onEnqueueLast(episode.id) },
+                            onToggleBookmark = { onToggleBookmark(episode) },
+                            onToggleDownload = { onToggleDownload(episode) },
+                            onToggleStar = { onToggleStarred(episode) },
+                            onTogglePlayed = { onTogglePlayed(episode) },
+                            onAddToPlaylist = { addToPlaylistEpisode = episode },
+                        )
+                    }
                 }
             }
         }
+
+        LiquidAddToPlaylistOverlay(
+            visible = addToPlaylistEpisode != null,
+            backdrop = screenBackdrop,
+            tintColor = colors.bgCanvas,
+            isLightArtwork = !isDark,
+            playlists = playlists,
+            episodeTitle = addToPlaylistEpisode?.title,
+            onDismiss = { addToPlaylistEpisode = null },
+            onSelectPlaylist = { playlistId ->
+                addToPlaylistEpisode?.let { onAddEpisodeToPlaylist(playlistId, it.id) }
+                addToPlaylistEpisode = null
+            },
+            onCreateAndAdd = { name ->
+                addToPlaylistEpisode?.let { onCreatePlaylistAndAddEpisode(name, it.id) }
+                addToPlaylistEpisode = null
+            },
+            modifier = Modifier.align(Alignment.BottomCenter),
+        )
     }
 }
 

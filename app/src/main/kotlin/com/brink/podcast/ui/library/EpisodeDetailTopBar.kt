@@ -43,6 +43,7 @@ internal fun EpisodeTopFloatingBar(
     onPlayEpisode: () -> Unit,
     onToggleDownload: () -> Unit,
     onEnqueueNext: () -> Unit,
+    onEnqueueLast: () -> Unit,
     onToggleStarred: () -> Unit,
     onTogglePlayed: () -> Unit,
     onShare: () -> Unit,
@@ -122,11 +123,14 @@ internal fun EpisodeTopFloatingBar(
                         isDownloaded = isDownloaded,
                         onDismiss = { onShowMoreMenuChange(false) },
                         onEnqueueNext = onEnqueueNext,
+                        onShare = onShare,
+                        isDownloading = isDownloading,
+                        onEnqueueLast = onEnqueueLast,
                         onToggleBookmark = onToggleBookmark,
                         onAddToPlaylist = onAddToPlaylist,
                         onToggleStar = onToggleStarred,
                         onTogglePlayed = onTogglePlayed,
-                        onShare = onShare,
+                        onToggleDownload = onToggleDownload,
                     )
                 }
             }

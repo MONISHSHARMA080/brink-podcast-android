@@ -2,12 +2,14 @@ package com.brink.podcast.ui.library
 
 import android.os.Looper
 import com.brink.podcast.data.repository.EpisodeRepository
+import com.brink.podcast.data.repository.PlaylistRepository
 import com.brink.podcast.data.repository.PodcastRepository
 import com.brink.podcast.data.repository.QueueRepository
 import com.brink.podcast.model.Bookmark
 import com.brink.podcast.model.DirectoryPodcast
 import com.brink.podcast.model.Episode
 import com.brink.podcast.model.PlaybackSnapshot
+import com.brink.podcast.model.Playlist
 import com.brink.podcast.model.Podcast
 import com.brink.podcast.model.PodcastPreview
 import com.brink.podcast.model.QueueEntry
@@ -44,6 +46,7 @@ class PodcastDetailViewModelTest {
     private lateinit var podcastRepo: FakePodcastRepository
     private lateinit var episodeRepo: FakeEpisodeRepository
     private lateinit var queueRepo: FakeQueueRepository
+    private lateinit var playlistRepo: FakePlaylistRepository
     private lateinit var playbackController: FakePlaybackController
     private lateinit var notificationPermissionRequester: NotificationPermissionRequester
     private lateinit var viewModel: PodcastDetailViewModel
@@ -83,12 +86,14 @@ class PodcastDetailViewModelTest {
         podcastRepo = FakePodcastRepository()
         episodeRepo = FakeEpisodeRepository()
         queueRepo = FakeQueueRepository()
+        playlistRepo = FakePlaylistRepository()
         playbackController = FakePlaybackController()
         notificationPermissionRequester = NotificationPermissionRequester()
         viewModel = PodcastDetailViewModel(
             podcastRepository = podcastRepo,
             episodeRepository = episodeRepo,
             queueRepository = queueRepo,
+            playlistRepository = playlistRepo,
             playbackController = playbackController,
             notificationPermissionRequester = notificationPermissionRequester,
             defaultDispatcher = Dispatchers.Main.immediate,
@@ -225,6 +230,36 @@ class PodcastDetailViewModelTest {
         assertTrue(viewModel.uiState.value.isSubscribed)
         assertEquals(listOf(episodeA1.id), queueRepo.enqueuedNextIds)
         assertEquals("Added to Up Next", viewModel.uiState.value.statusMessage)
+    }
+
+    @Test
+    fun enqueueLast_andCreatePlaylist_storeAndRouteActions() {
+        podcastRepo.previewResults[normalizeFeedUrl(feedUrlA)] = Result.success(
+            PodcastPreview(podcast = podcastA, episodes = listOf(episodeA1)),
+        )
+        podcastRepo.subscribeHandler = { normalized ->
+            val subscribed = podcastA.copy(feedUrl = normalized, isSubscribed = true)
+            podcastRepo.upsertPodcast(subscribed)
+            episodeRepo.setEpisodes(idA, listOf(episodeA1))
+            Result.success(subscribed)
+        }
+
+        viewModel.loadPodcast(podcastId = idA, feedUrl = feedUrlA, titleHint = "Show A")
+        drainMain()
+
+        viewModel.enqueueLast(episodeA1.id)
+        drainMain()
+
+        assertEquals(listOf(episodeA1.id), queueRepo.enqueuedLastIds)
+        assertEquals("Added to Play Later", viewModel.uiState.value.statusMessage)
+
+        viewModel.createPlaylistAndAddEpisode(episodeA1, "Deep Dives")
+        drainMain()
+
+        assertEquals(1, viewModel.uiState.value.playlists.size)
+        assertEquals("Deep Dives", viewModel.uiState.value.playlists.first().name)
+        assertEquals(listOf(episodeA1.id), playlistRepo.addedEpisodes.values.flatten())
+        assertEquals("Added to Deep Dives", viewModel.uiState.value.statusMessage)
     }
 
     @Test
@@ -382,15 +417,40 @@ private class FakeEpisodeRepository : EpisodeRepository {
 
 private class FakeQueueRepository : QueueRepository {
     val enqueuedNextIds = mutableListOf<String>()
+    val enqueuedLastIds = mutableListOf<String>()
 
     override fun observeQueue(): Flow<List<QueueEntry>> = MutableStateFlow(emptyList())
     override suspend fun enqueueNext(episodeId: String) {
         enqueuedNextIds.add(episodeId)
     }
 
-    override suspend fun enqueueLast(episodeId: String) = Unit
+    override suspend fun enqueueLast(episodeId: String) {
+        enqueuedLastIds.add(episodeId)
+    }
+
     override suspend fun removeFromQueue(episodeId: String) = Unit
     override suspend fun clearQueue() = Unit
+}
+
+private class FakePlaylistRepository : PlaylistRepository {
+    private val playlists = MutableStateFlow<List<Playlist>>(emptyList())
+    val addedEpisodes = mutableMapOf<String, MutableList<String>>()
+
+    override fun observePlaylists(): Flow<List<Playlist>> = playlists
+    override fun observeEpisodesForPlaylist(playlistId: String): Flow<List<Episode>> = MutableStateFlow(emptyList())
+    override suspend fun createPlaylist(name: String): Playlist {
+        val created = Playlist(id = "pl-${playlists.value.size + 1}", name = name)
+        playlists.value = playlists.value + created
+        return created
+    }
+
+    override suspend fun renamePlaylist(playlistId: String, newName: String) = Unit
+    override suspend fun deletePlaylist(playlistId: String) = Unit
+    override suspend fun addEpisodeToPlaylist(playlistId: String, episodeId: String) {
+        addedEpisodes.getOrPut(playlistId) { mutableListOf() }.add(episodeId)
+    }
+
+    override suspend fun removeEpisodeFromPlaylist(playlistId: String, episodeId: String) = Unit
 }
 
 private class FakePlaybackController : PodcastPlaybackController {

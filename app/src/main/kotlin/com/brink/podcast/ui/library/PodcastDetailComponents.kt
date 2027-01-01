@@ -2,7 +2,6 @@ package com.brink.podcast.ui.library
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -25,14 +24,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
-import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
 import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.Bookmark
-import androidx.compose.material.icons.rounded.BookmarkBorder
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.DeleteOutline
-import androidx.compose.material.icons.rounded.DownloadForOffline
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.IosShare
 import androidx.compose.material.icons.rounded.MoreHoriz
@@ -40,7 +34,6 @@ import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.RemoveCircleOutline
 import androidx.compose.material.icons.rounded.Settings
-import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.StarOutline
 import androidx.compose.material3.CircularProgressIndicator
@@ -74,6 +67,7 @@ import com.brink.podcast.model.Podcast
 import com.brink.podcast.ui.designsystem.components.ArtworkCanvasPalette
 import com.brink.podcast.ui.designsystem.components.ArtworkImage
 import com.brink.podcast.ui.designsystem.components.BrinkInlineProgressBar
+import com.brink.podcast.ui.designsystem.components.EpisodeOverflowMenuTrigger
 import com.brink.podcast.ui.designsystem.components.LiquidDownloadButton
 import com.brink.podcast.ui.designsystem.components.SeamlessArtworkHero
 import com.brink.podcast.ui.designsystem.components.formatCapsuleMinutes
@@ -648,7 +642,11 @@ internal fun BorderlessPodcastEpisodeRow(
     isBookmarked: Boolean = false,
     isDownloading: Boolean = false,
     failureTick: Int = 0,
+    onEnqueueLast: (() -> Unit)? = null,
     onToggleBookmark: (() -> Unit)? = null,
+    onAddToPlaylist: (() -> Unit)? = null,
+    onToggleStar: (() -> Unit)? = null,
+    onTogglePlayed: (() -> Unit)? = null,
 ) {
     val artworkUrl = episode.effectiveArtworkUrl.ifBlank { podcastArtworkUrl }
     val plainDescription = remember(episode.description) {
@@ -770,12 +768,17 @@ internal fun BorderlessPodcastEpisodeRow(
                     )
                 }
                 PodcastEpisodeOverflowButton(
-                    isDownloaded = episode.isDownloaded,
+                    episode = episode,
                     isDownloading = isDownloading,
                     isBookmarked = isBookmarked,
                     iconTint = theme.inkPrimary.copy(alpha = 0.72f),
+                    onOpenEpisode = onOpenEpisode,
                     onEnqueueNext = onEnqueueNext,
+                    onEnqueueLast = onEnqueueLast,
                     onToggleBookmark = onToggleBookmark,
+                    onAddToPlaylist = onAddToPlaylist,
+                    onToggleStar = onToggleStar,
+                    onTogglePlayed = onTogglePlayed,
                     onToggleDownload = onToggleDownload,
                     onShareEpisode = onShareEpisode,
                 )
@@ -863,23 +866,40 @@ internal fun PodcastStatusCard(
 
 @Composable
 private fun PodcastEpisodeOverflowButton(
-    isDownloaded: Boolean,
+    episode: Episode,
     isDownloading: Boolean,
     isBookmarked: Boolean,
     iconTint: Color,
+    onOpenEpisode: () -> Unit,
     onEnqueueNext: () -> Unit,
+    onEnqueueLast: (() -> Unit)?,
     onToggleBookmark: (() -> Unit)?,
+    onAddToPlaylist: (() -> Unit)?,
+    onToggleStar: (() -> Unit)?,
+    onTogglePlayed: (() -> Unit)?,
     onToggleDownload: () -> Unit,
     onShareEpisode: () -> Unit,
 ) {
-    var showMenu by remember { mutableStateOf(false) }
-    Box {
+    EpisodeOverflowMenuTrigger(
+        episode = episode,
+        isBookmarked = isBookmarked,
+        isDownloading = isDownloading,
+        onEnqueueNext = onEnqueueNext,
+        onEnqueueLast = onEnqueueLast,
+        onToggleBookmark = onToggleBookmark,
+        onAddToPlaylist = onAddToPlaylist,
+        onToggleStar = onToggleStar,
+        onTogglePlayed = onTogglePlayed,
+        onToggleDownload = onToggleDownload,
+        onOpenEpisode = onOpenEpisode,
+        onShare = onShareEpisode,
+    ) { expanded, onOpen ->
         Box(
             modifier = Modifier
-                .liquidMenuTriggerMorph(expanded = showMenu)
+                .liquidMenuTriggerMorph(expanded = expanded)
                 .size(32.dp)
                 .clip(CircleShape)
-                .clickable { showMenu = true },
+                .clickable(onClick = onOpen),
             contentAlignment = Alignment.Center,
         ) {
             Icon(
@@ -888,60 +908,6 @@ private fun PodcastEpisodeOverflowButton(
                 tint = iconTint,
                 modifier = Modifier.size(18.dp),
             )
-        }
-        LiquidGlassDropdownMenu(
-            expanded = showMenu,
-            onDismissRequest = { showMenu = false },
-        ) {
-            LiquidGlassMenuItem(
-                text = "Play Next",
-                icon = Icons.AutoMirrored.Rounded.PlaylistAdd,
-                onClick = {
-                    showMenu = false
-                    onEnqueueNext()
-                },
-            )
-            if (onToggleBookmark != null) {
-                LiquidGlassMenuItem(
-                    text = if (isBookmarked) "Remove Bookmark" else "Bookmark",
-                    icon = if (isBookmarked) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder,
-                    onClick = {
-                        showMenu = false
-                        onToggleBookmark()
-                    },
-                )
-            }
-            if (!isDownloaded) {
-                LiquidGlassMenuItem(
-                    text = if (isDownloading) "Cancel Download" else "Download",
-                    icon = Icons.Rounded.DownloadForOffline,
-                    enabled = true,
-                    onClick = {
-                        showMenu = false
-                        onToggleDownload()
-                    },
-                )
-            }
-            LiquidGlassMenuItem(
-                text = "Share Episode",
-                icon = Icons.Rounded.Share,
-                onClick = {
-                    showMenu = false
-                    onShareEpisode()
-                },
-            )
-            if (isDownloaded) {
-                LiquidGlassMenuDivider()
-                LiquidGlassMenuItem(
-                    text = "Remove Download",
-                    icon = Icons.Rounded.DeleteOutline,
-                    destructive = true,
-                    onClick = {
-                        showMenu = false
-                        onToggleDownload()
-                    },
-                )
-            }
         }
     }
 }

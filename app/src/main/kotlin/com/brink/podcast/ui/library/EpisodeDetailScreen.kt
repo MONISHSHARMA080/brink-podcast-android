@@ -65,7 +65,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.brink.podcast.model.Bookmark
 import com.brink.podcast.model.Chapter
 import com.brink.podcast.model.Episode
-import com.brink.podcast.model.Playlist
 import com.brink.podcast.ui.designsystem.components.SeamlessArtworkHero
 import com.brink.podcast.ui.designsystem.components.SeamlessArtworkTopOffset
 import com.brink.podcast.ui.designsystem.components.SystemPlatformActions
@@ -86,10 +85,10 @@ import com.brink.podcast.ui.designsystem.liquid.LiquidGlassMenuHost
 import com.brink.podcast.ui.designsystem.liquid.LiquidGlassSurface
 import com.brink.podcast.ui.designsystem.liquid.LiquidGlassTokens
 import com.brink.podcast.ui.designsystem.liquid.computeHeroStageHeight
+import com.brink.podcast.ui.designsystem.liquid.heroEpisodeTitleStyle
 import com.brink.podcast.ui.designsystem.liquid.optionalAnimateEnterExit
 import com.brink.podcast.ui.designsystem.liquid.optionalSharedBounds
 import com.brink.podcast.ui.designsystem.liquid.optionalSharedElement
-import com.brink.podcast.ui.designsystem.liquid.heroEpisodeTitleStyle
 import com.brink.podcast.ui.designsystem.liquid.rememberHeroContainerOverlayClip
 import com.brink.podcast.ui.designsystem.liquid.resolveCanvasTopBarAppearance
 import com.brink.podcast.ui.designsystem.theme.BrinkDestructive
@@ -154,6 +153,7 @@ fun EpisodeDetailScreen(
         onToggleBookmark = viewModel::toggleBookmark,
         onAddQuickBookmark = viewModel::addQuickBookmark,
         onDeleteBookmark = viewModel::deleteBookmark,
+        onEnqueueLast = viewModel::enqueueLast,
         onAddEpisodeToPlaylist = viewModel::addEpisodeToPlaylist,
         onCreatePlaylistAndAddEpisode = viewModel::createPlaylistAndAddEpisode,
         onDismissStatus = viewModel::dismissStatus,
@@ -184,6 +184,7 @@ internal fun EpisodeDetailContent(
     onToggleBookmark: () -> Unit,
     onAddQuickBookmark: () -> Unit,
     onDeleteBookmark: (String) -> Unit,
+    onEnqueueLast: () -> Unit = {},
     onAddEpisodeToPlaylist: (String) -> Unit = {},
     onCreatePlaylistAndAddEpisode: (String) -> Unit = {},
     onDismissStatus: () -> Unit = {},
@@ -358,6 +359,7 @@ internal fun EpisodeDetailContent(
             onPlayEpisode = onPlayEpisode,
             onToggleDownload = onToggleDownload,
             onEnqueueNext = onEnqueueNext,
+            onEnqueueLast = onEnqueueLast,
             onToggleStarred = onToggleStarred,
             onTogglePlayed = onTogglePlayed,
             onShare = { episode?.let { SystemPlatformActions.shareEpisode(context, it) } },
@@ -368,12 +370,23 @@ internal fun EpisodeDetailContent(
                 .then(transitionModifiers.topBar),
         )
 
-        EpisodeDetailPlaylistDialogHost(
+        LiquidAddToPlaylistOverlay(
             visible = showAddToPlaylistDialog && episode != null,
+            backdrop = contentBackdrop,
+            tintColor = canvasTop,
+            isLightArtwork = isLightCanvas,
             playlists = uiState.playlists,
+            episodeTitle = episode?.title,
             onDismiss = { showAddToPlaylistDialog = false },
-            onSelectPlaylist = onAddEpisodeToPlaylist,
-            onCreateAndAdd = onCreatePlaylistAndAddEpisode,
+            onSelectPlaylist = { playlistId ->
+                onAddEpisodeToPlaylist(playlistId)
+                showAddToPlaylistDialog = false
+            },
+            onCreateAndAdd = { name ->
+                onCreatePlaylistAndAddEpisode(name)
+                showAddToPlaylistDialog = false
+            },
+            modifier = Modifier.align(Alignment.BottomCenter),
         )
 
         uiState.statusMessage?.let { message ->
@@ -732,7 +745,6 @@ private fun EpisodeStatusPill(
     }
 }
 
-
 private fun isChapterActive(activePos: Long?, chapters: List<Chapter>, index: Int): Boolean {
     if (activePos == null) return false
     val startMs = chapters[index].startMs
@@ -830,29 +842,6 @@ private fun FullBleedBookmarkRow(
             )
         }
     }
-}
-
-@Composable
-private fun EpisodeDetailPlaylistDialogHost(
-    visible: Boolean,
-    playlists: List<Playlist>,
-    onDismiss: () -> Unit,
-    onSelectPlaylist: (String) -> Unit,
-    onCreateAndAdd: (String) -> Unit,
-) {
-    if (!visible) return
-    AddToPlaylistDialog(
-        playlists = playlists,
-        onDismiss = onDismiss,
-        onSelectPlaylist = { playlistId ->
-            onSelectPlaylist(playlistId)
-            onDismiss()
-        },
-        onCreateAndAdd = { name ->
-            onCreateAndAdd(name)
-            onDismiss()
-        },
-    )
 }
 
 private fun isBackdropLayerEnabled(glassiness: Float): Boolean =
