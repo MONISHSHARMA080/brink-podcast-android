@@ -5,9 +5,8 @@ import com.brink.podcast.model.Episode
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.isActive
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -15,6 +14,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 internal class EpisodeDownloadCoordinator(
@@ -40,17 +40,20 @@ internal class EpisodeDownloadCoordinator(
         episode: Episode,
         downloadedMessage: String = "Episode downloaded",
         deletedMessage: String = "Download deleted",
-        shouldShowBanner: () -> Boolean = { true },
+        isActiveScreen: () -> Boolean = { true },
+        showDownloadedWhenOtherActive: Boolean = true,
     ) {
         if (episode.isDownloaded) {
             scope.launch {
                 episodeRepository.deleteDownload(episode.id)
-                statusBanner.show(deletedMessage)
+                if (isActiveScreen()) {
+                    statusBanner.show(deletedMessage)
+                }
             }
             return
         }
         if (isDownloading(episode.id)) {
-            cancelDownload(episode.id)
+            cancelDownload(episode.id, isActiveScreen)
             return
         }
 
@@ -62,9 +65,10 @@ internal class EpisodeDownloadCoordinator(
                 statusBanner.show("Downloading episode…", autoDismiss = false)
                 episodeRepository.downloadEpisode(episode.id)
                     .onSuccess {
-                        if (shouldShowBanner()) {
+                        if (!isActiveScreen()) return@onSuccess
+                        if (showDownloadedWhenOtherActive || episodeRepository.downloadingEpisodeIds.value.isEmpty()) {
                             statusBanner.show(downloadedMessage)
-                        } else if (episodeRepository.downloadingEpisodeIds.value.isNotEmpty()) {
+                        } else {
                             statusBanner.show("Downloading episode…", autoDismiss = false)
                         }
                     }
@@ -75,7 +79,7 @@ internal class EpisodeDownloadCoordinator(
                         _failureTicks.update { current ->
                             current + (episode.id to ((current[episode.id] ?: 0) + 1))
                         }
-                        if (shouldShowBanner()) {
+                        if (isActiveScreen()) {
                             val reason = error.message?.takeIf { it.isNotBlank() } ?: "Couldn't download episode"
                             statusBanner.show(reason, isError = true)
                         }
@@ -88,10 +92,12 @@ internal class EpisodeDownloadCoordinator(
         activeJobs[episode.id] = job
     }
 
-    private fun cancelDownload(episodeId: String) {
+    private fun cancelDownload(episodeId: String, isActiveScreen: () -> Boolean) {
         _pendingIds.update { it - episodeId }
         activeJobs.remove(episodeId)?.cancel()
         episodeRepository.cancelDownload(episodeId)
-        statusBanner.show("Download cancelled")
+        if (isActiveScreen()) {
+            statusBanner.show("Download cancelled")
+        }
     }
 }
