@@ -206,42 +206,32 @@ class NowPlayingSpeedAndBookmarkTest {
 
         composeRule.mainClock.autoAdvance = false
 
-        // 1. Resting dark player with 1× speed button at bottom center
         advanceFrames(count = 10, stepMs = 50L, aliasAt = mapOf(0 to "review_dark_player_1x.png"))
 
-        // 2. Tap 1× speed button -> Playback Effects modal sheet opens
         composeRule.onNodeWithTag("player_speed_button").performClick()
         advanceFrames(count = 12, stepMs = 50L, aliasAt = mapOf(10 to "review_playback_effects_open.png"))
 
-        // 3. Select 1.5× preset
         composeRule.onNodeWithText("1.5×").performClick()
         advanceFrames(count = 10, stepMs = 50L)
 
-        // 4. Select 1.25× preset (tests 5-char speed label in circular button)
         composeRule.onNodeWithText("1.25×").performClick()
         advanceFrames(count = 10, stepMs = 50L)
 
-        // 5. Close Playback Effects -> back to player showing 1.25× at bottom center
         composeRule.onNodeWithContentDescription("Close playback effects").performClick()
         advanceFrames(count = 12, stepMs = 50L, aliasAt = mapOf(10 to "review_dark_player_125x.png"))
 
-        // 6. Open 3-dot menu -> shows Bookmark (and no Playback Speed & Effects)
         composeRule.onNodeWithContentDescription("Playback options").performClick()
         advanceFrames(count = 14, stepMs = 50L, aliasAt = mapOf(8 to "review_menu_bookmark_off.png"))
 
-        // 7. Tap Bookmark -> menu closes and episode is bookmarked
         composeRule.onNodeWithText("Bookmark").performClick()
         advanceFrames(count = 8, stepMs = 50L)
 
-        // 8. Reopen 3-dot menu -> shows Remove Bookmark with filled bookmark icon
         composeRule.onNodeWithContentDescription("Playback options").performClick()
         advanceFrames(count = 14, stepMs = 50L, aliasAt = mapOf(8 to "review_menu_bookmark_on.png"))
 
-        // 9. Dismiss menu cleanly
         composeRule.onNodeWithText("Remove Bookmark").performClick()
         advanceFrames(count = 6, stepMs = 50L)
 
-        // 10. Capture light-canvas static review snapshot at 2× for visual-design-review
         composeRule.mainClock.autoAdvance = true
         uiState = samplePlayerState(
             artworkUrl = lightArtworkUri,
