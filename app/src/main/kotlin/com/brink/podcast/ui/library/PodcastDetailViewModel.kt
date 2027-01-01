@@ -155,6 +155,7 @@ class PodcastDetailViewModel(
                 )
             }
         }
+        .distinctUntilChanged()
         .flowOn(defaultDispatcher)
         .stateIn(
             scope = viewModelScope,
@@ -536,7 +537,8 @@ class PodcastDetailViewModel(
                 episode = episode,
                 downloadedMessage = "Downloaded episode",
                 deletedMessage = "Removed download",
-                shouldShowBanner = { episodeRepository.downloadingEpisodeIds.value.isEmpty() },
+                isActiveScreen = { activePodcastId.value == episode.podcastId },
+                showDownloadedWhenOtherActive = false,
             )
         }
     }

@@ -359,6 +359,13 @@ private suspend fun loadAndCachePalette(
     val extracted = withContext(ioDispatcher) {
         runSuspendCatching {
             val loader = SingletonImageLoader.get(context)
+            val cachedImage = loader.memoryCache?.get(MemoryCache.Key(cleanedUrl))?.image
+            if (cachedImage != null) {
+                val fromMemory = withContext(defaultDispatcher) {
+                    extractPaletteFromCoilImage(cachedImage)
+                }
+                if (fromMemory != null) return@runSuspendCatching fromMemory
+            }
             val request = ImageRequest.Builder(context)
                 .data(cleanedUrl)
                 .size(SAMPLE_SIZE_PX)
@@ -425,26 +432,6 @@ internal suspend fun cacheArtworkPaletteFromImage(
     extractAndCacheFromImage(cleanedUrl = cleanedUrl, image = image)
 }
 
-private fun resolveMemoryCachePalette(
-    context: Context,
-    cleanedUrl: String,
-): Pair<ArtworkCanvasPalette, Boolean>? {
-    val memoryImage = SingletonImageLoader.get(context)
-        .memoryCache
-        ?.get(MemoryCache.Key(cleanedUrl))
-        ?.image
-        ?: return null
-    val extracted = extractPaletteFromCoilImage(memoryImage) ?: return null
-    val rawBitmap = (memoryImage as? BitmapImage)?.bitmap
-    val isSampleSized = rawBitmap != null &&
-        rawBitmap.width <= SAMPLE_SIZE_PX &&
-        rawBitmap.height <= SAMPLE_SIZE_PX
-    if (isSampleSized) {
-        ArtworkPaletteCache.put(cleanedUrl, extracted)
-    }
-    return extracted to !isSampleSized
-}
-
 suspend fun prefetchArtworkCanvasPalette(
     context: Context,
     artworkUrl: String?,
@@ -487,7 +474,6 @@ private data class PaletteResolution(
     val palette: ArtworkCanvasPalette,
     val isPending: Boolean,
     val resolvedSynchronously: Boolean = false,
-    val refreshCanonical: Boolean = false,
 )
 
 @Immutable
@@ -496,6 +482,26 @@ private data class PaletteTransitionState(
     val endPalette: ArtworkCanvasPalette,
     val lastWasPending: Boolean,
 )
+
+private fun resolveSampleMemoryCachePalette(
+    context: Context,
+    cleanedUrl: String,
+): ArtworkCanvasPalette? {
+    val memoryImage = SingletonImageLoader.get(context)
+        .memoryCache
+        ?.get(MemoryCache.Key(cleanedUrl))
+        ?.image
+        ?: return null
+    val rawBitmap = (memoryImage as? BitmapImage)?.bitmap ?: return null
+    val isSafeFastSample = !rawBitmap.isRecycled &&
+        rawBitmap.config != Bitmap.Config.HARDWARE &&
+        rawBitmap.width in 1..SAMPLE_SIZE_PX &&
+        rawBitmap.height in 1..SAMPLE_SIZE_PX
+    if (!isSafeFastSample) return null
+    val extracted = extractArtworkCanvasPalette(rawBitmap)
+    ArtworkPaletteCache.put(cleanedUrl, extracted)
+    return extracted
+}
 
 private fun resolveInitialPalette(
     context: Context,
@@ -515,21 +521,12 @@ private fun resolveInitialPalette(
         )
     }
     val cached = ArtworkPaletteCache.get(cleanedUrl)
-    if (cached != null) {
-        return PaletteResolution(
+        ?: resolveSampleMemoryCachePalette(context, cleanedUrl)
+    return if (cached != null) {
+        PaletteResolution(
             palette = cached,
             isPending = false,
             resolvedSynchronously = true,
-        )
-    }
-    val memoryHit = resolveMemoryCachePalette(context, cleanedUrl)
-    return if (memoryHit != null) {
-        val (palette, needsCanonicalRefresh) = memoryHit
-        PaletteResolution(
-            palette = palette,
-            isPending = needsCanonicalRefresh,
-            resolvedSynchronously = true,
-            refreshCanonical = needsCanonicalRefresh,
         )
     } else {
         PaletteResolution(palette = neutralLoadingPalette, isPending = true)
@@ -585,13 +582,11 @@ fun rememberArtworkCanvasPalette(
             val extracted = loadAndCachePalette(
                 context = context,
                 cleanedUrl = cleanedUrl,
-                bypassCache = resolution.refreshCanonical,
             )
             resolution = PaletteResolution(
-                palette = extracted ?: resolution.palette.takeIf { resolution.resolvedSynchronously } ?: fallback,
+                palette = extracted ?: fallback,
                 isPending = false,
                 resolvedSynchronously = false,
-                refreshCanonical = false,
             )
         }
     }

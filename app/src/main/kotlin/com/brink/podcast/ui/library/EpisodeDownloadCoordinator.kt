@@ -21,18 +21,23 @@ internal class EpisodeDownloadCoordinator(
         episode: Episode,
         downloadedMessage: String = "Episode downloaded",
         deletedMessage: String = "Download deleted",
-        shouldShowBanner: () -> Boolean = { true },
+        isActiveScreen: () -> Boolean = { true },
+        showDownloadedWhenOtherActive: Boolean = true,
     ) {
         if (episode.isDownloaded) {
             scope.launch {
                 episodeRepository.deleteDownload(episode.id)
-                statusBanner.show(deletedMessage)
+                if (isActiveScreen()) {
+                    statusBanner.show(deletedMessage)
+                }
             }
             return
         }
         if (episode.id in episodeRepository.downloadingEpisodeIds.value) {
             episodeRepository.cancelDownload(episode.id)
-            statusBanner.show("Download cancelled")
+            if (isActiveScreen()) {
+                statusBanner.show("Download cancelled")
+            }
             return
         }
 
@@ -42,9 +47,10 @@ internal class EpisodeDownloadCoordinator(
             statusBanner.show("Downloading episode…", autoDismiss = false)
             episodeRepository.downloadEpisode(episode.id)
                 .onSuccess {
-                    if (shouldShowBanner()) {
+                    if (!isActiveScreen()) return@onSuccess
+                    if (showDownloadedWhenOtherActive || episodeRepository.downloadingEpisodeIds.value.isEmpty()) {
                         statusBanner.show(downloadedMessage)
-                    } else if (episodeRepository.downloadingEpisodeIds.value.isNotEmpty()) {
+                    } else {
                         statusBanner.show("Downloading episode…", autoDismiss = false)
                     }
                 }
@@ -52,7 +58,7 @@ internal class EpisodeDownloadCoordinator(
                     _failureTicks.update { current ->
                         current + (episode.id to ((current[episode.id] ?: 0) + 1))
                     }
-                    if (shouldShowBanner()) {
+                    if (isActiveScreen()) {
                         val reason = error.message?.takeIf { it.isNotBlank() } ?: "Couldn't download episode"
                         statusBanner.show(reason, isError = true)
                     }

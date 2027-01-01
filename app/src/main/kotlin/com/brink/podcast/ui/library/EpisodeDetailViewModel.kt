@@ -77,22 +77,27 @@ class EpisodeDetailViewModel(
                     episodeRepository.observeBookmarks(episodeId),
                     playlistRepository.observePlaylists(),
                 ) { bookmarks, playlists -> bookmarks to playlists },
-                episodeRepository.downloadingEpisodeIds,
-                downloadCoordinator.failureTicks,
+                episodeRepository.downloadingEpisodeIds
+                    .map { episodeId in it }
+                    .distinctUntilChanged(),
+                downloadCoordinator.failureTicks
+                    .map { it[episodeId] ?: 0 }
+                    .distinctUntilChanged(),
                 statusBanner.state,
-            ) { episodeAndPos, bookmarksAndPlaylists, downloadingIds, failureTicks, status ->
+            ) { episodeAndPos, bookmarksAndPlaylists, isDownloading, failureTick, status ->
                 EpisodeDetailUiState(
                     episode = episodeAndPos.first,
                     bookmarks = bookmarksAndPlaylists.first,
                     playlists = bookmarksAndPlaylists.second,
-                    isDownloading = episodeId in downloadingIds,
-                    downloadFailureTick = failureTicks[episodeId] ?: 0,
+                    isDownloading = isDownloading,
+                    downloadFailureTick = failureTick,
                     activePlaybackPositionMs = episodeAndPos.second,
                     statusMessage = status?.text,
                     statusIsError = status?.isError ?: false,
                 )
             }
         }
+        .distinctUntilChanged()
         .flowOn(defaultDispatcher)
         .stateIn(
             scope = viewModelScope,
@@ -129,7 +134,7 @@ class EpisodeDetailViewModel(
         val episode = uiState.value.episode ?: return
         downloadCoordinator.toggleDownload(
             episode = episode,
-            shouldShowBanner = { activeEpisodeId.value == episode.id },
+            isActiveScreen = { activeEpisodeId.value == episode.id },
         )
     }
 

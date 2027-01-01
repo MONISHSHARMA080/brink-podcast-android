@@ -9,6 +9,7 @@ import coil3.request.ImageRequest
 import coil3.size.Size
 import com.brink.podcast.analytics.OnboardingAnalytics
 import com.brink.podcast.analytics.OnboardingExperimentAssignment
+import com.brink.podcast.data.repository.DefaultDispatcher
 import com.brink.podcast.data.repository.IoDispatcher
 import com.brink.podcast.data.repository.PodcastRepository
 import com.brink.podcast.data.repository.SettingsRepository
@@ -105,6 +106,7 @@ class OnboardingViewModel(
     private val settingsRepository: SettingsRepository,
     private val onboardingAnalytics: OnboardingAnalytics,
     @IoDispatcher private val ioDispatcher: CoroutineDispatcher,
+    @DefaultDispatcher private val defaultDispatcher: CoroutineDispatcher,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(
@@ -138,10 +140,12 @@ class OnboardingViewModel(
         viewModelScope.launch {
             val deviceCountry = resolveDeviceCountryCode()
             val (localCharts, globalCharts) = fetchRegionalAndGlobalCharts(deviceCountry)
-            val merged = OnboardingCatalog.mergeRegionalAndGlobalCharts(
-                localCharts = localCharts,
-                globalCharts = globalCharts,
-            )
+            val merged = withContext(defaultDispatcher) {
+                OnboardingCatalog.mergeRegionalAndGlobalCharts(
+                    localCharts = localCharts,
+                    globalCharts = globalCharts,
+                )
+            }
             _uiState.update { it.copy(topics = merged) }
             prewarmTopicArtwork(merged)
         }
@@ -369,11 +373,13 @@ class OnboardingViewModel(
                 countryCode = deviceCountry,
                 genreId = topic.appleGenreId,
             )
-            val mergedShows = mergeGenreShows(
-                topicId = topic.id,
-                curatedShows = topic.shows,
-                charts = charts,
-            )
+            val mergedShows = withContext(defaultDispatcher) {
+                mergeGenreShows(
+                    topicId = topic.id,
+                    curatedShows = topic.shows,
+                    charts = charts,
+                )
+            }
             updateGenreFeed(topicId) { current ->
                 current.copy(
                     allLoadedShows = mergeUniqueShows(mergedShows, current.allLoadedShows),
@@ -406,7 +412,9 @@ class OnboardingViewModel(
                 offset = offset,
             ).getOrDefault(emptyList())
 
-            val mapped = fetched.map { it.toOnboardingShow(topicId = topic.id) }
+            val mapped = withContext(defaultDispatcher) {
+                fetched.map { it.toOnboardingShow(topicId = topic.id) }
+            }
 
             updateGenreFeed(topicId) { current ->
                 val combined = mergeUniqueShows(current.allLoadedShows, mapped)
