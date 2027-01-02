@@ -22,8 +22,6 @@ android {
         applicationId = "com.brink.podcast"
         minSdk = 30
         targetSdk = 36
-        versionCode = 48
-        versionName = "1.0.1"
 
         val posthogApiKey = providers.gradleProperty("POSTHOG_API_KEY").orNull
             ?: providers.environmentVariable("POSTHOG_API_KEY").orNull
@@ -145,15 +143,27 @@ android {
 }
 
 androidComponents {
-    val releaseVersionCode = providers.gradleProperty("VERSION_CODE")
+    val gitTag = providers.exec {
+        workingDir = rootProject.projectDir
+        isIgnoreExitValue = true
+        commandLine("git", "describe", "--tags", "--abbrev=0", "--match", "v[0-9]*")
+    }.standardOutput.asText.map { it.trim() }
+
+    val resolvedVersionName = providers.gradleProperty("VERSION_NAME")
+        .orElse(providers.environmentVariable("VERSION_NAME"))
+        .orElse(gitTag)
+        .map { it.trim().removePrefix("v").ifEmpty { "0.0.0-dev" } }
+
+    val resolvedVersionCode = providers.gradleProperty("VERSION_CODE")
         .orElse(providers.environmentVariable("VERSION_CODE"))
         .orElse(providers.environmentVariable("GITHUB_RUN_NUMBER"))
-        .map { it.toIntOrNull()?.coerceAtLeast(3) ?: 48 }
-        .orElse(48)
+        .orElse(gitTag.map { Regex("""-build\.(\d+)""").find(it)?.groupValues?.get(1).orEmpty() })
+        .map { it.toIntOrNull()?.coerceAtLeast(1) ?: 1 }
 
-    onVariants(selector().withBuildType("release")) { variant ->
+    onVariants { variant ->
         variant.outputs.forEach { output ->
-            output.versionCode.set(releaseVersionCode)
+            output.versionCode.set(resolvedVersionCode)
+            output.versionName.set(resolvedVersionName)
         }
     }
 }
