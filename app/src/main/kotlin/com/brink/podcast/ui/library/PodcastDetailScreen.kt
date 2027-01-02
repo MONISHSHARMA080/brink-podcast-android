@@ -284,6 +284,7 @@ fun PodcastDetailScreen(
             isLightArtwork = palette.isLightCanvas,
             playlists = uiState.playlists,
             episodeTitle = addToPlaylistEpisode?.title,
+            episodeArtworkUrl = addToPlaylistEpisode?.effectiveArtworkUrl,
             showScrim = false,
             onDismiss = { addToPlaylistEpisode = null },
             onSelectPlaylist = { playlistId ->

@@ -226,6 +226,7 @@ enum class ThemeMode {
 
 enum class LibraryFilter {
     All,
+    PlayLater,
     InProgress,
     Downloaded,
     Bookmarks,

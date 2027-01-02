@@ -1,5 +1,6 @@
 package com.brink.podcast.ui.home
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionScope
@@ -39,6 +40,9 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -79,6 +83,7 @@ fun HomeScreen(
     onOpenSearch: () -> Unit,
     onOpenHeroEpisode: (Episode) -> Unit = { onOpenEpisode(it.id) },
     bottomContentPadding: PaddingValues = PaddingValues(bottom = 172.dp),
+    onModalOverlayVisibilityChanged: (Boolean) -> Unit = {},
     sharedTransitionScope: SharedTransitionScope? = null,
     animatedVisibilityScope: AnimatedVisibilityScope? = null,
     viewModel: HomeViewModel = metroViewModel(),
@@ -105,6 +110,7 @@ fun HomeScreen(
         onAddEpisodeToPlaylist = viewModel::addEpisodeToPlaylist,
         onCreatePlaylistAndAddEpisode = viewModel::createPlaylistAndAddEpisode,
         bottomContentPadding = bottomContentPadding,
+        onModalOverlayVisibilityChanged = onModalOverlayVisibilityChanged,
         sharedTransitionScope = sharedTransitionScope,
         animatedVisibilityScope = animatedVisibilityScope,
     )
@@ -133,6 +139,7 @@ internal fun HomeScreenContent(
     onAddEpisodeToPlaylist: (String, String) -> Unit = { _, _ -> },
     onCreatePlaylistAndAddEpisode: (String, String) -> Unit = { _, _ -> },
     bottomContentPadding: PaddingValues = PaddingValues(bottom = 172.dp),
+    onModalOverlayVisibilityChanged: (Boolean) -> Unit = {},
     initialHeroPage: Int = 0,
     initialHeroPageOffsetFraction: Float = 0f,
     sharedTransitionScope: SharedTransitionScope? = null,
@@ -142,6 +149,17 @@ internal fun HomeScreenContent(
     val isDark = LocalIsDarkTheme.current
     val screenBackdrop = rememberLayerBackdrop()
     var addToPlaylistEpisode by remember { mutableStateOf<Episode?>(null) }
+    val showModalOverlay = addToPlaylistEpisode != null
+    val latestOnModalOverlayVisibilityChanged by rememberUpdatedState(onModalOverlayVisibilityChanged)
+    LaunchedEffect(showModalOverlay) {
+        latestOnModalOverlayVisibilityChanged(showModalOverlay)
+    }
+    DisposableEffect(Unit) {
+        onDispose { latestOnModalOverlayVisibilityChanged(false) }
+    }
+    BackHandler(enabled = showModalOverlay) {
+        addToPlaylistEpisode = null
+    }
     val pagerState = rememberLoopingHeroPagerState(
         cardCount = uiState.upNextCards.size,
         initialRealPage = initialHeroPage,
@@ -273,6 +291,7 @@ internal fun HomeScreenContent(
             isLightArtwork = !isDark,
             playlists = uiState.playlists,
             episodeTitle = addToPlaylistEpisode?.title,
+            episodeArtworkUrl = addToPlaylistEpisode?.effectiveArtworkUrl,
             onDismiss = { addToPlaylistEpisode = null },
             onSelectPlaylist = { playlistId ->
                 addToPlaylistEpisode?.let { onAddEpisodeToPlaylist(playlistId, it.id) }

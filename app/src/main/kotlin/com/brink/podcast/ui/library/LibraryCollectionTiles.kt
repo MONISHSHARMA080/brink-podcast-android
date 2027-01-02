@@ -21,6 +21,7 @@ import androidx.compose.material.icons.automirrored.rounded.PlaylistPlay
 import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.DownloadForOffline
 import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -36,6 +37,7 @@ import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -55,6 +57,7 @@ private data class LibraryTileEntry(
     val countLabel: String,
     val icon: ImageVector,
     val previews: List<ArtworkStackItem>,
+    val testTag: String? = null,
     val onClick: () -> Unit,
 )
 
@@ -69,6 +72,16 @@ internal fun CollectionFoldersGrid(
     onOpenPlaylist: (String) -> Unit = {},
 ) {
     val tiles = buildList {
+        add(
+            LibraryTileEntry(
+                title = "Play Later",
+                countLabel = formatFolderCount(counts.playLater, "episode", "episodes", "0 episodes"),
+                icon = Icons.Rounded.Schedule,
+                previews = previews.playLater,
+                testTag = "library_tile_play_later",
+                onClick = { onSelectFilter(LibraryFilter.PlayLater) },
+            ),
+        )
         add(
             LibraryTileEntry(
                 title = "Liked",
@@ -155,6 +168,7 @@ private fun CollectionFolderCard(
 
     Column(
         modifier = modifier
+            .then(entry.testTag?.let { Modifier.testTag(it) } ?: Modifier)
             .clip(RoundedCornerShape(24.dp))
             .clickable(onClick = entry.onClick),
         horizontalAlignment = Alignment.CenterHorizontally,

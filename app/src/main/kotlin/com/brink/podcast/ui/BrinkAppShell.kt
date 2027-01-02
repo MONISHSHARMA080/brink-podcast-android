@@ -350,6 +350,7 @@ private fun BrinkNavContentHost(
                             onOpenContinueListening = { onNavigateTo(BrinkRoute.ContinueListening) },
                             onOpenSearch = { onSelectTab(BrinkRoute.Search) },
                             bottomContentPadding = bottomPadding,
+                            onModalOverlayVisibilityChanged = onModalOverlayVisibilityChanged,
                             sharedTransitionScope = navSharedTransitionScope,
                             animatedVisibilityScope = navVisibilityScope,
                         )
@@ -366,6 +367,7 @@ private fun BrinkNavContentHost(
                             onNavigateTo(BrinkRoute.EpisodeDetail(episodeId))
                         },
                         bottomContentPadding = bottomPadding,
+                        onModalOverlayVisibilityChanged = onModalOverlayVisibilityChanged,
                     )
                 }
 
@@ -379,6 +381,7 @@ private fun BrinkNavContentHost(
                         },
                         onOpenSearch = { onSelectTab(BrinkRoute.Search) },
                         bottomContentPadding = bottomPadding,
+                        onModalOverlayVisibilityChanged = onModalOverlayVisibilityChanged,
                     )
                 }
 
@@ -443,6 +446,7 @@ private fun BrinkNavContentHost(
                         podcastTitleHint = route.podcastTitleHint,
                         titleHint = route.titleHint,
                         artworkUrlHint = route.artworkUrlHint,
+                        onModalOverlayVisibilityChanged = onModalOverlayVisibilityChanged,
                         sharedTransitionScope = navSharedTransitionScope,
                         animatedVisibilityScope = navVisibilityScope,
                     )
