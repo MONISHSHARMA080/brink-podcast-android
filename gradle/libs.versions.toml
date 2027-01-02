@@ -9,6 +9,7 @@ protobufPlugin = "0.10.1"
 detekt = "2.0.0-alpha.8"
 composeRules = "0.6.10"
 coreKtx = "1.17.0"
+coreSplashscreen = "1.2.0"
 activityCompose = "1.12.0"
 lifecycle = "2.10.0"
 composeBom = "2026.12.00"
@@ -27,6 +28,7 @@ roborazzi = "1.81.0"
 
 [libraries]
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
+androidx-core-splashscreen = { group = "androidx.core", name = "core-splashscreen", version.ref = "coreSplashscreen" }
 androidx-activity-compose = { group = "androidx.activity", name = "activity-compose", version.ref = "activityCompose" }
 androidx-lifecycle-runtime-ktx = { group = "androidx.lifecycle", name = "lifecycle-runtime-ktx", version.ref = "lifecycle" }
 androidx-lifecycle-runtime-compose = { group = "androidx.lifecycle", name = "lifecycle-runtime-compose", version.ref = "lifecycle" }
