@@ -700,6 +700,7 @@ private fun AppleTvHeroActionRow(
             LiquidGlassDropdownMenu(
                 expanded = showMenu,
                 onDismissRequest = { showMenu = false },
+                triggerIconSize = 22.dp,
             ) {
                 EpisodeOverflowMenuItems(
                     isStarred = episode.isStarred,

@@ -1,5 +1,19 @@
 package com.brink.podcast.ui.designsystem.liquid
 
+import android.graphics.BlurMaskFilter
+import android.graphics.Paint as FrameworkPaint
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.ContentDrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.unit.dp
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
@@ -243,4 +257,108 @@ internal fun computeMorphSurfaceFrame(
         sizeProgress = sizeT,
         blurProgress = blurProgress,
     )
+}
+
+private const val MORPH_SETTLE_THRESHOLD = 0.995f
+private const val EXIT_HANDOFF_FADE_THRESHOLD = 0.018f
+
+internal fun resolveCachedShadowFilter(
+    cache: Array<BlurMaskFilter?>,
+    radiusPx: Int,
+): BlurMaskFilter {
+    val idx = radiusPx.coerceIn(1, cache.lastIndex)
+    val existing = cache[idx]
+    if (existing != null) return existing
+    val created = BlurMaskFilter(idx.toFloat(), BlurMaskFilter.Blur.NORMAL)
+    cache[idx] = created
+    return created
+}
+
+internal fun shouldClipMorphShaderSurface(frame: MorphSurfaceFrame): Boolean =
+    frame.progress < MORPH_SETTLE_THRESHOLD || frame.sizeProgress < MORPH_SETTLE_THRESHOLD
+
+internal fun computeMorphExitHandoffAlpha(
+    progress: Float,
+    isClosing: Boolean,
+): Float = if (isClosing && progress < EXIT_HANDOFF_FADE_THRESHOLD) {
+    (progress / EXIT_HANDOFF_FADE_THRESHOLD).coerceIn(0f, 1f)
+} else {
+    1f
+}
+
+internal fun ContentDrawScope.drawMorphShaderClipAndRim(
+    frame: MorphSurfaceFrame,
+    isDark: Boolean,
+    glassiness: Float,
+    morphClipPath: Path,
+    shadowPaint: FrameworkPaint,
+    shadowBlurCache: Array<BlurMaskFilter?>,
+    lastShadowBlurPx: IntArray,
+) {
+    if (!shouldClipMorphShaderSurface(frame)) {
+        drawContent()
+        return
+    }
+    val radius = frame.cornerRadiusPx
+    val shadowBlurPx = lerp(6.dp.toPx(), (18f * glassiness).dp.toPx(), frame.progress)
+    val shadowOffsetYPx = lerp(3.dp.toPx(), 8.dp.toPx(), frame.progress)
+    val shadowAlpha = (if (isDark) 0.30f else 0.14f) * glassiness * lerp(0.55f, 1f, frame.progress)
+    if (shadowAlpha > 0.005f) {
+        val quantizedBlur = shadowBlurPx.roundToInt().coerceIn(1, shadowBlurCache.lastIndex)
+        drawIntoCanvas { canvas ->
+            shadowPaint.color = android.graphics.Color.argb(
+                (shadowAlpha * 255f).toInt().coerceIn(0, 255),
+                0,
+                0,
+                0,
+            )
+            if (shadowPaint.maskFilter == null || lastShadowBlurPx[0] != quantizedBlur) {
+                shadowPaint.maskFilter = resolveCachedShadowFilter(shadowBlurCache, quantizedBlur)
+                lastShadowBlurPx[0] = quantizedBlur
+            }
+            canvas.nativeCanvas.drawRoundRect(
+                frame.left,
+                frame.top + shadowOffsetYPx,
+                frame.left + frame.width,
+                frame.top + frame.height + shadowOffsetYPx,
+                radius,
+                radius,
+                shadowPaint,
+            )
+        }
+    }
+    morphClipPath.reset()
+    morphClipPath.addRoundRect(
+        RoundRect(
+            left = frame.left,
+            top = frame.top,
+            right = frame.left + frame.width,
+            bottom = frame.top + frame.height,
+            cornerRadius = CornerRadius(radius, radius),
+        ),
+    )
+    clipPath(morphClipPath) {
+        this@drawMorphShaderClipAndRim.drawContent()
+    }
+    val rimBlend = (1f - frame.sizeProgress).coerceIn(0f, 1f)
+    if (rimBlend > 0.01f) {
+        val topLeft = Offset(frame.left, frame.top)
+        val rimBrush = Brush.linearGradient(
+            colorStops = arrayOf(
+                0.0f to Color.White.copy(alpha = 0.88f * rimBlend * glassiness),
+                0.30f to Color.White.copy(alpha = 0.28f * rimBlend * glassiness),
+                0.60f to Color.Transparent,
+                1.0f to Color.White.copy(alpha = 0.65f * rimBlend * glassiness),
+            ),
+            start = topLeft,
+            end = Offset(frame.left + frame.width, frame.top + frame.height),
+        )
+        drawRoundRect(
+            brush = rimBrush,
+            topLeft = topLeft,
+            size = Size(frame.width, frame.height),
+            cornerRadius = CornerRadius(radius, radius),
+            style = Stroke(width = 1.15.dp.toPx()),
+        )
+    }
 }
