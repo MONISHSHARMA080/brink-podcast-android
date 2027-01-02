@@ -167,7 +167,7 @@ fun Modifier.liquidMenuTriggerMorph(
         animationSpec = if (expanded) {
             tween(durationMillis = 16)
         } else {
-            tween(durationMillis = 48, delayMillis = 210)
+            tween(durationMillis = 44, delayMillis = 250)
         },
         label = "liquidMenuTriggerHandoffAlpha",
     )
@@ -459,18 +459,6 @@ private fun rememberMorphSurfaceStyle(): MorphSurfaceStyle {
     }
 }
 
-private fun resolveCachedShadowFilter(
-    cache: Array<BlurMaskFilter?>,
-    radiusPx: Int,
-): BlurMaskFilter {
-    val idx = radiusPx.coerceIn(1, cache.lastIndex)
-    val existing = cache[idx]
-    if (existing != null) return existing
-    val created = BlurMaskFilter(idx.toFloat(), BlurMaskFilter.Blur.NORMAL)
-    cache[idx] = created
-    return created
-}
-
 private fun DrawScope.drawMorphGlassPlatter(
     frame: MorphSurfaceFrame,
     style: MorphSurfaceStyle,
@@ -617,6 +605,10 @@ private fun LiquidGlassMorphSurface(
         val refractionHeight = tokens.refractionHeight
         val refractionAmount = tokens.refractionAmount
         val expandedShape = remember { RoundedCornerShape(MENU_EXPANDED_CORNER_RADIUS) }
+        val morphClipPath = remember { Path() }
+        val shadowPaint = remember { FrameworkPaint(FrameworkPaint.ANTI_ALIAS_FLAG) }
+        val shadowBlurCache = remember { arrayOfNulls<BlurMaskFilter>(MAX_CACHED_SHADOW_BLUR_PX + 1) }
+        val lastShadowBlurPx = remember { intArrayOf(-1) }
         val highlight = remember(tokens) {
             Highlight(
                 width = tokens.highlightWidth,
@@ -648,7 +640,23 @@ private fun LiquidGlassMorphSurface(
                 full.height.coerceAtLeast(1).toFloat(),
             )
         }
-        Box(modifier = modifier) {
+        Box(
+            modifier = modifier.drawWithContent {
+                val frame = frameProvider(
+                    size.width.coerceAtLeast(1f),
+                    size.height.coerceAtLeast(1f),
+                )
+                drawMorphShaderClipAndRim(
+                    frame = frame,
+                    isDark = style.isDark,
+                    glassiness = style.glassiness,
+                    morphClipPath = morphClipPath,
+                    shadowPaint = shadowPaint,
+                    shadowBlurCache = shadowBlurCache,
+                    lastShadowBlurPx = lastShadowBlurPx,
+                )
+            },
+        ) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -818,7 +826,14 @@ private fun LiquidGlassMorphMenuContent(
 
     Layout(
         modifier = modifier.graphicsLayer {
-            alpha = if (anchorGeometryProvider().resolved) 1f else 0f
+            if (!anchorGeometryProvider().resolved) {
+                alpha = 0f
+                return@graphicsLayer
+            }
+            alpha = computeMorphExitHandoffAlpha(
+                progress = progressState.value.coerceIn(0f, 1f),
+                isClosing = !expandedState.targetState,
+            )
         },
         content = {
             LiquidGlassMorphSurface(

@@ -26,12 +26,15 @@ import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import com.brink.podcast.model.ThemeMode
 import com.brink.podcast.ui.designsystem.theme.BrinkTheme
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -166,6 +169,56 @@ class LiquidGlassMenuHostTest {
         assertEquals(20, result.top)
         assertEquals(50, result.right)
         assertEquals(60, result.bottom)
+    }
+
+    @Test
+    fun morphShaderSurfaceClipsToCircleDuringMorphAndUnclipsWhenSettled() {
+        val geometry = LiquidMenuAnchorGeometry(
+            resolved = true,
+            anchorSizePx = IntSize(138, 138),
+            anchorOffsetInMenuPx = IntOffset(500, 1200),
+            placedAbove = true,
+            rightAligned = true,
+        )
+        val startFrame = computeMorphSurfaceFrame(
+            fullWidth = 750f,
+            fullHeight = 1100f,
+            anchorGeometry = geometry,
+            rawProgress = 0f,
+            expandedRadiusPx = 90f,
+            travelArcPullPx = 78f,
+        )
+        assertEquals(69f, startFrame.cornerRadiusPx, 0.5f)
+        assertTrue(shouldClipMorphShaderSurface(startFrame))
+
+        val midFrame = computeMorphSurfaceFrame(
+            fullWidth = 750f,
+            fullHeight = 1100f,
+            anchorGeometry = geometry,
+            rawProgress = 0.5f,
+            expandedRadiusPx = 90f,
+            travelArcPullPx = 78f,
+        )
+        assertTrue(shouldClipMorphShaderSurface(midFrame))
+
+        val settledFrame = computeMorphSurfaceFrame(
+            fullWidth = 750f,
+            fullHeight = 1100f,
+            anchorGeometry = geometry,
+            rawProgress = 1f,
+            expandedRadiusPx = 90f,
+            travelArcPullPx = 78f,
+        )
+        assertEquals(90f, settledFrame.cornerRadiusPx, 0.5f)
+        assertFalse(shouldClipMorphShaderSurface(settledFrame))
+    }
+
+    @Test
+    fun morphExitHandoffAlphaCrossFadesOnlyDuringFinalClosingLanding() {
+        assertEquals(1f, computeMorphExitHandoffAlpha(progress = 0f, isClosing = false), 0.001f)
+        assertEquals(1f, computeMorphExitHandoffAlpha(progress = 0.05f, isClosing = true), 0.001f)
+        assertEquals(0.5f, computeMorphExitHandoffAlpha(progress = 0.009f, isClosing = true), 0.01f)
+        assertEquals(0f, computeMorphExitHandoffAlpha(progress = 0f, isClosing = true), 0.001f)
     }
 }
 
