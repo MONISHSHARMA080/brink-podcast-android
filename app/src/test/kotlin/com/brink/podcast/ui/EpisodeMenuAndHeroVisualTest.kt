@@ -16,6 +16,7 @@ import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
@@ -35,6 +36,9 @@ import com.brink.podcast.ui.home.HomeScreenContent
 import com.brink.podcast.ui.home.HomeUiState
 import com.brink.podcast.ui.library.EpisodeDetailContent
 import com.brink.podcast.ui.library.EpisodeDetailUiState
+import com.brink.podcast.ui.library.ArtworkStackItem
+import com.brink.podcast.ui.library.LibraryCollectionPreviews
+import com.brink.podcast.ui.library.LibraryQuickCounts
 import com.brink.podcast.ui.library.LibraryScreenContent
 import com.brink.podcast.ui.library.LibraryUiState
 import com.brink.podcast.ui.library.PodcastDetailContent
@@ -44,6 +48,8 @@ import com.github.takahirom.roborazzi.RoborazziOptions
 import com.github.takahirom.roborazzi.RoborazziTaskType
 import com.github.takahirom.roborazzi.captureRoboImage
 import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -526,6 +532,102 @@ class EpisodeMenuAndHeroVisualTest {
 
     private fun shouldRecordVideoFrames(): Boolean =
         System.getenv(VIDEO_CAPTURE_ENV) == "1"
+
+
+    @Test
+    fun libraryCollectionsGridDisplaysPlayLaterTileAndNavigates() {
+        val decoderArt = stageAndPreloadArtwork("artwork/decoder_jensen_huang.jpg")
+        var selectedFilter: LibraryFilter? = null
+        val uiState = LibraryUiState(
+            selectedFilter = LibraryFilter.All,
+            quickCounts = LibraryQuickCounts(playLater = 1),
+            collectionPreviews = LibraryCollectionPreviews(
+                playLater = listOf(
+                    ArtworkStackItem(
+                        seedId = "podcast-decoder",
+                        title = "Decoder with Nilay Patel",
+                        artworkUrl = decoderArt,
+                    ),
+                ),
+            ),
+        )
+
+        composeRule.setContent {
+            BrinkTheme(themeMode = ThemeMode.Dark, glassiness = 0.65f) {
+                LibraryScreenContent(
+                    uiState = uiState,
+                    onOpenPodcast = {},
+                    onOpenEpisode = {},
+                    onOpenSearch = {},
+                    onToggleQuickFilter = { selectedFilter = it },
+                    onResetFilter = {},
+                    onRefresh = {},
+                    onPlayEpisode = {},
+                    onEnqueueNext = {},
+                    onDismissError = {},
+                    bottomContentPadding = PaddingValues(bottom = 24.dp),
+                )
+            }
+        }
+        settleAsyncArtwork()
+
+        composeRule.onNodeWithText("5 COLLECTIONS").assertIsDisplayed()
+        composeRule.onNodeWithTag("library_tile_play_later").assertIsDisplayed()
+        composeRule.onNodeWithText("Play Later").assertIsDisplayed()
+        composeRule.onNodeWithText("1 episode").assertIsDisplayed()
+
+        if (shouldRecordReviewSnapshots()) {
+            captureReviewImage("review_library_play_later_dark.png")
+        }
+
+        composeRule.onNodeWithTag("library_tile_play_later").performClick()
+        composeRule.waitForIdle()
+        assertEquals(LibraryFilter.PlayLater, selectedFilter)
+    }
+
+    @Test
+    fun newPlaylistLiquidGlassSheetRendersAndNotifiesShellModalVisibility() {
+        val modalVisibilityHistory = mutableListOf<Boolean>()
+        val uiState = LibraryUiState(selectedFilter = LibraryFilter.Playlists)
+
+        composeRule.setContent {
+            BrinkTheme(themeMode = ThemeMode.Dark, glassiness = 0.65f) {
+                LibraryScreenContent(
+                    uiState = uiState,
+                    onOpenPodcast = {},
+                    onOpenEpisode = {},
+                    onOpenSearch = {},
+                    onToggleQuickFilter = {},
+                    onResetFilter = {},
+                    onRefresh = {},
+                    onPlayEpisode = {},
+                    onEnqueueNext = {},
+                    onDismissError = {},
+                    onModalOverlayVisibilityChanged = { modalVisibilityHistory.add(it) },
+                    bottomContentPadding = PaddingValues(bottom = 24.dp),
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText("Create Playlist").performClick()
+        composeRule.waitForIdle()
+
+        assertTrue(modalVisibilityHistory.last())
+        composeRule.onNodeWithTag("dialog_playlist_name").assertIsDisplayed()
+        composeRule.onNodeWithText("New Playlist").assertIsDisplayed()
+        composeRule.onNodeWithTag("dialog_playlist_input").assertIsDisplayed()
+        composeRule.onNodeWithTag("dialog_playlist_cancel").assertIsDisplayed()
+        composeRule.onNodeWithTag("dialog_playlist_confirm").assertIsDisplayed()
+
+        if (shouldRecordReviewSnapshots()) {
+            captureReviewImage("review_new_playlist_sheet_dark.png")
+        }
+
+        composeRule.onNodeWithTag("dialog_playlist_cancel").performClick()
+        composeRule.waitForIdle()
+        assertFalse(modalVisibilityHistory.last())
+    }
 
     private fun shouldRecordReviewSnapshots(): Boolean =
         System.getenv(REVIEW_CAPTURE_ENV) == "1"

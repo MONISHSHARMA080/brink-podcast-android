@@ -1,6 +1,7 @@
 package com.brink.podcast.ui.home
 
 import androidx.compose.foundation.BorderStroke
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -31,6 +32,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -79,6 +83,7 @@ fun ContinueListeningScreen(
     onOpenPodcast: (String) -> Unit,
     onOpenEpisode: (String) -> Unit,
     bottomContentPadding: PaddingValues = PaddingValues(bottom = 148.dp),
+    onModalOverlayVisibilityChanged: (Boolean) -> Unit = {},
     viewModel: HomeViewModel = metroViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -103,6 +108,7 @@ fun ContinueListeningScreen(
         onAddEpisodeToPlaylist = viewModel::addEpisodeToPlaylist,
         onCreatePlaylistAndAddEpisode = viewModel::createPlaylistAndAddEpisode,
         bottomContentPadding = bottomContentPadding,
+        onModalOverlayVisibilityChanged = onModalOverlayVisibilityChanged,
     )
 }
 
@@ -128,11 +134,23 @@ internal fun ContinueListeningScreenContent(
     onAddEpisodeToPlaylist: (String, String) -> Unit = { _, _ -> },
     onCreatePlaylistAndAddEpisode: (String, String) -> Unit = { _, _ -> },
     bottomContentPadding: PaddingValues = PaddingValues(bottom = 148.dp),
+    onModalOverlayVisibilityChanged: (Boolean) -> Unit = {},
 ) {
     val colors = LocalBrinkColors.current
     val isDark = LocalIsDarkTheme.current
     val screenBackdrop = rememberLayerBackdrop()
     var addToPlaylistEpisode by remember { mutableStateOf<Episode?>(null) }
+    val showModalOverlay = addToPlaylistEpisode != null
+    val latestOnModalOverlayVisibilityChanged by rememberUpdatedState(onModalOverlayVisibilityChanged)
+    LaunchedEffect(showModalOverlay) {
+        latestOnModalOverlayVisibilityChanged(showModalOverlay)
+    }
+    DisposableEffect(Unit) {
+        onDispose { latestOnModalOverlayVisibilityChanged(false) }
+    }
+    BackHandler(enabled = showModalOverlay) {
+        addToPlaylistEpisode = null
+    }
 
     Box(modifier = modifier.fillMaxSize()) {
         LiquidGlassPullToRefreshBox(

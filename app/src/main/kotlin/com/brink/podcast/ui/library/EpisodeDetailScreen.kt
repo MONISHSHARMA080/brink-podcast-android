@@ -1,6 +1,7 @@
 package com.brink.podcast.ui.library
 
 import android.os.Build
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionScope
@@ -39,6 +40,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -130,6 +132,7 @@ fun EpisodeDetailScreen(
     podcastTitleHint: String? = null,
     titleHint: String? = null,
     artworkUrlHint: String? = null,
+    onModalOverlayVisibilityChanged: (Boolean) -> Unit = {},
     sharedTransitionScope: SharedTransitionScope? = null,
     animatedVisibilityScope: AnimatedVisibilityScope? = null,
     viewModel: EpisodeDetailViewModel = metroViewModel(key = "episode_detail_$episodeId"),
@@ -164,6 +167,7 @@ fun EpisodeDetailScreen(
         podcastTitleHint = podcastTitleHint,
         titleHint = titleHint,
         artworkUrlHint = artworkUrlHint,
+        onModalOverlayVisibilityChanged = onModalOverlayVisibilityChanged,
         sharedTransitionScope = sharedTransitionScope,
         animatedVisibilityScope = animatedVisibilityScope,
     )
@@ -195,6 +199,7 @@ internal fun EpisodeDetailContent(
     podcastTitleHint: String? = null,
     titleHint: String? = null,
     artworkUrlHint: String? = null,
+    onModalOverlayVisibilityChanged: (Boolean) -> Unit = {},
     sharedTransitionScope: SharedTransitionScope? = null,
     animatedVisibilityScope: AnimatedVisibilityScope? = null,
 ) {
@@ -202,6 +207,17 @@ internal fun EpisodeDetailContent(
     val episode = uiState.episode
     var showMoreMenu by remember { mutableStateOf(false) }
     var showAddToPlaylistDialog by rememberSaveable { mutableStateOf(false) }
+    val showModalOverlay = showAddToPlaylistDialog && episode != null
+    val latestOnModalOverlayVisibilityChanged by rememberUpdatedState(onModalOverlayVisibilityChanged)
+    LaunchedEffect(showModalOverlay) {
+        latestOnModalOverlayVisibilityChanged(showModalOverlay)
+    }
+    DisposableEffect(Unit) {
+        onDispose { latestOnModalOverlayVisibilityChanged(false) }
+    }
+    BackHandler(enabled = showModalOverlay) {
+        showAddToPlaylistDialog = false
+    }
 
     val heroPreview = resolveEpisodeHeroPreview(
         episode = episode,
