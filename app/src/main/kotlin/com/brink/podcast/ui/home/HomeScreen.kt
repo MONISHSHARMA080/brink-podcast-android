@@ -291,6 +291,7 @@ internal fun HomeScreenContent(
             isLightArtwork = !isDark,
             playlists = uiState.playlists,
             episodeTitle = addToPlaylistEpisode?.title,
+            episodeArtworkUrl = addToPlaylistEpisode?.effectiveArtworkUrl,
             onDismiss = { addToPlaylistEpisode = null },
             onSelectPlaylist = { playlistId ->
                 addToPlaylistEpisode?.let { onAddEpisodeToPlaylist(playlistId, it.id) }
