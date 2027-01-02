@@ -247,7 +247,7 @@ dependencies {
 
     implementation(libs.bundles.ktor)
 
-    implementation(libs.metro.viewmodel-compose)
+    implementation(libs.metro.viewmodel.compose)
 
     implementation(libs.kyant.backdrop)
 
