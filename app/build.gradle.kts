@@ -247,7 +247,7 @@ dependencies {
 
     implementation(libs.bundles.ktor)
 
-    implementation(libs.metro.viewmodel.compose)
+    implementation(libs.metro.viewmodel-compose)
 
     implementation(libs.kyant.backdrop)
 
@@ -265,7 +265,7 @@ dependencies {
     testImplementation(libs.robolectric)
     testImplementation(libs.roborazzi)
     testImplementation(libs.roborazzi.compose)
-    testImplementation(libs.roborazzi.junit_rule)
+    testImplementation(libs.roborazzi.junit.rule)
 
     detektPlugins(libs.compose.rules.detekt)
 }
