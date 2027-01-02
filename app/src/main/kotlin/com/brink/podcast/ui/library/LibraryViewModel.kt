@@ -14,6 +14,7 @@ import com.brink.podcast.model.Episode
 import com.brink.podcast.model.LibraryFilter
 import com.brink.podcast.model.Playlist
 import com.brink.podcast.model.Podcast
+import com.brink.podcast.model.QueueEntry
 import com.brink.podcast.playback.PodcastPlaybackController
 import dev.zacsweers.metro.ContributesIntoMap
 import dev.zacsweers.metro.Inject
@@ -40,6 +41,7 @@ data class ArtworkStackItem(
 
 @Immutable
 data class LibraryCollectionPreviews(
+    val playLater: List<ArtworkStackItem> = emptyList(),
     val downloads: List<ArtworkStackItem> = emptyList(),
     val bookmarks: List<ArtworkStackItem> = emptyList(),
     val playlists: List<ArtworkStackItem> = emptyList(),
@@ -48,6 +50,7 @@ data class LibraryCollectionPreviews(
 
 @Immutable
 data class LibraryQuickCounts(
+    val playLater: Int = 0,
     val downloads: Int = 0,
     val bookmarks: Int = 0,
     val playlists: Int = 0,
@@ -98,8 +101,9 @@ class LibraryViewModel(
         episodeRepository.observeAllEpisodes(),
         episodeRepository.observeAllBookmarks(),
         playlistRepository.observePlaylists(),
-    ) { podcasts, episodes, bookmarks, playlists ->
-        LibraryDataSnapshot(podcasts, episodes, bookmarks, playlists)
+        queueRepository.observeQueue(),
+    ) { podcasts, episodes, bookmarks, playlists, queueEntries ->
+        LibraryDataSnapshot(podcasts, episodes, bookmarks, playlists, queueEntries)
     }
 
     private val selectedPlaylistEpisodes = selectedPlaylistId.flatMapLatest { playlistId ->
@@ -274,6 +278,7 @@ internal data class LibraryDataSnapshot(
     val episodes: List<Episode>,
     val bookmarks: List<Bookmark>,
     val playlists: List<Playlist>,
+    val queueEntries: List<QueueEntry> = emptyList(),
 )
 
 private data class LibraryNavigationState(
@@ -293,6 +298,9 @@ internal fun buildLibraryUiState(
 ): LibraryUiState {
     val bookmarkedEpisodeIds = data.bookmarks.mapTo(HashSet()) { it.episodeId }
     val sortedEpisodes = data.episodes.sortedByDescending { it.publishedEpochMs }
+    val playLaterEpisodes = data.queueEntries
+        .sortedBy { it.queueOrder }
+        .map { it.episode }
     val downloadedEpisodes = mutableListOf<Episode>()
     val bookmarkedEpisodes = mutableListOf<Episode>()
     val starredEpisodes = mutableListOf<Episode>()
@@ -307,19 +315,21 @@ internal fun buildLibraryUiState(
         }
     }
 
-    val filteredPodcasts = filterPodcasts(
-        podcasts = data.podcasts,
-        matchedEpisodes = matchedEpisodes,
-        filter = filter,
-    )
-
     val filteredEpisodes = when (filter) {
         LibraryFilter.All -> sortedEpisodes
+        LibraryFilter.PlayLater -> playLaterEpisodes
         LibraryFilter.Playlists -> selectedPlaylistEpisodes
         else -> matchedEpisodes
     }
 
+    val filteredPodcasts = filterPodcasts(
+        podcasts = data.podcasts,
+        matchedEpisodes = if (filter == LibraryFilter.PlayLater) playLaterEpisodes else matchedEpisodes,
+        filter = filter,
+    )
+
     val quickCounts = LibraryQuickCounts(
+        playLater = playLaterEpisodes.size,
         downloads = downloadedEpisodes.size,
         bookmarks = data.bookmarks.size,
         playlists = data.playlists.size,
@@ -347,6 +357,7 @@ internal fun buildLibraryUiState(
         .toList()
 
     val collectionPreviews = LibraryCollectionPreviews(
+        playLater = extractDistinctEpisodeArtworks(playLaterEpisodes),
         downloads = extractDistinctEpisodeArtworks(downloadedEpisodes),
         bookmarks = extractDistinctEpisodeArtworks(bookmarkedEpisodes),
         playlists = playlistCollectionPreviews,
@@ -431,7 +442,7 @@ private fun matchesEpisodeFilter(
     filter: LibraryFilter,
     bookmarkedEpisodeIds: Set<String>,
 ): Boolean = when (filter) {
-    LibraryFilter.All, LibraryFilter.Playlists -> false
+    LibraryFilter.All, LibraryFilter.PlayLater, LibraryFilter.Playlists -> false
     LibraryFilter.InProgress -> !episode.isPlayed && episode.positionMs > 0L
     LibraryFilter.Downloaded -> episode.isDownloaded
     LibraryFilter.Bookmarks -> episode.id in bookmarkedEpisodeIds
@@ -447,6 +458,7 @@ private fun filterPodcasts(
     LibraryFilter.All, LibraryFilter.Playlists -> podcasts
     LibraryFilter.Starred -> podcasts.filter { it.isStarred }
     LibraryFilter.Unplayed -> podcasts.filter { it.unplayedCount > 0 }
+    LibraryFilter.PlayLater,
     LibraryFilter.Downloaded,
     LibraryFilter.InProgress,
     LibraryFilter.Bookmarks,

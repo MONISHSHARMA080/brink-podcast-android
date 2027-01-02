@@ -1,5 +1,6 @@
 package com.brink.podcast.ui.library
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
@@ -13,6 +14,9 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -39,6 +43,7 @@ fun LibraryScreen(
     onOpenEpisode: (String) -> Unit,
     onOpenSearch: () -> Unit,
     bottomContentPadding: PaddingValues = PaddingValues(bottom = 156.dp),
+    onModalOverlayVisibilityChanged: (Boolean) -> Unit = {},
     viewModel: LibraryViewModel = metroViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -69,6 +74,7 @@ fun LibraryScreen(
         onPlayPlaylist = viewModel::playPlaylist,
         onDismissError = viewModel::dismissError,
         bottomContentPadding = bottomContentPadding,
+        onModalOverlayVisibilityChanged = onModalOverlayVisibilityChanged,
     )
 }
 
@@ -100,6 +106,7 @@ internal fun LibraryScreenContent(
     onRemoveEpisodeFromPlaylist: (String, String) -> Unit = { _, _ -> },
     onPlayPlaylist: (List<Episode>) -> Unit = {},
     bottomContentPadding: PaddingValues = PaddingValues(bottom = 156.dp),
+    onModalOverlayVisibilityChanged: (Boolean) -> Unit = {},
 ) {
     val colors = LocalBrinkColors.current
     val isDark = LocalIsDarkTheme.current
@@ -108,7 +115,22 @@ internal fun LibraryScreenContent(
     var renamingPlaylist by remember { mutableStateOf<Playlist?>(null) }
     var addToPlaylistEpisode by remember { mutableStateOf<Episode?>(null) }
 
-    val isSmartCollectionDetail = uiState.selectedFilter == LibraryFilter.Downloaded ||
+    val showModalOverlay = showCreatePlaylistDialog || renamingPlaylist != null || addToPlaylistEpisode != null
+    val latestOnModalOverlayVisibilityChanged by rememberUpdatedState(onModalOverlayVisibilityChanged)
+    LaunchedEffect(showModalOverlay) {
+        latestOnModalOverlayVisibilityChanged(showModalOverlay)
+    }
+    DisposableEffect(Unit) {
+        onDispose { latestOnModalOverlayVisibilityChanged(false) }
+    }
+    BackHandler(enabled = showModalOverlay) {
+        showCreatePlaylistDialog = false
+        renamingPlaylist = null
+        addToPlaylistEpisode = null
+    }
+
+    val isSmartCollectionDetail = uiState.selectedFilter == LibraryFilter.PlayLater ||
+        uiState.selectedFilter == LibraryFilter.Downloaded ||
         uiState.selectedFilter == LibraryFilter.Bookmarks ||
         uiState.selectedFilter == LibraryFilter.Starred
     val isDrilledIn = uiState.selectedFilter == LibraryFilter.Playlists || isSmartCollectionDetail
@@ -146,7 +168,7 @@ internal fun LibraryScreenContent(
                 if (!isDrilledIn) {
                     item(key = "nav_bar") {
                         LibraryIosNavBar(
-                            collectionCount = 3 + maxOf(1, uiState.playlists.size),
+                            collectionCount = 4 + maxOf(1, uiState.playlists.size),
                             onAddFeed = onOpenSearch,
                         )
                         Spacer(Modifier.height(12.dp))

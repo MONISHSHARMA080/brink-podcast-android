@@ -5,6 +5,7 @@ import com.brink.podcast.model.Episode
 import com.brink.podcast.model.LibraryFilter
 import com.brink.podcast.model.Playlist
 import com.brink.podcast.model.Podcast
+import com.brink.podcast.model.QueueEntry
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -85,5 +86,54 @@ class LibraryViewModelTest {
         assertEquals(2, state.collectionPreviews.bookmarks.size)
         assertEquals(3, state.collectionPreviews.playlists.size)
         assertEquals(3, state.collectionPreviews.liked.size)
+    }
+
+    @Test
+    fun buildLibraryUiStatePopulatesPlayLaterCountPreviewsAndQueueOrder() {
+        val podcasts = listOf(
+            Podcast(id = "pod-1", feedUrl = "https://example.com/1.xml", title = "Hard Fork", author = "NYT"),
+            Podcast(id = "pod-2", feedUrl = "https://example.com/2.xml", title = "Decoder", author = "The Verge"),
+        )
+        val episodes = listOf(
+            Episode(
+                id = "ep-a",
+                podcastId = "pod-1",
+                podcastTitle = "Hard Fork",
+                title = "Episode A",
+                audioUrl = "https://example.com/a.mp3",
+                publishedEpochMs = 1_765_000_000_000L,
+                durationMs = 1_800_000L,
+            ),
+            Episode(
+                id = "ep-b",
+                podcastId = "pod-2",
+                podcastTitle = "Decoder",
+                title = "Episode B",
+                audioUrl = "https://example.com/b.mp3",
+                publishedEpochMs = 1_765_100_000_000L,
+                durationMs = 2_400_000L,
+            ),
+        )
+        val queue = listOf(
+            QueueEntry(episode = episodes[1], queueOrder = 1),
+            QueueEntry(episode = episodes[0], queueOrder = 0),
+        )
+
+        val state = buildLibraryUiState(
+            data = LibraryDataSnapshot(
+                podcasts = podcasts,
+                episodes = episodes,
+                bookmarks = emptyList(),
+                playlists = emptyList(),
+                queueEntries = queue,
+            ),
+            selectedPlaylistId = null,
+            selectedPlaylistEpisodes = emptyList(),
+            filter = LibraryFilter.PlayLater,
+        )
+
+        assertEquals(2, state.quickCounts.playLater)
+        assertEquals(2, state.collectionPreviews.playLater.size)
+        assertEquals(listOf("ep-a", "ep-b"), state.filteredEpisodes.map { it.id })
     }
 }

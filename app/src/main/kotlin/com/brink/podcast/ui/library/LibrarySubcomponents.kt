@@ -281,10 +281,10 @@ internal fun LibraryEmptyState(
                 color = colors.textPrimary,
             )
             Text(
-                text = if (selectedFilter == LibraryFilter.All) {
-                    "Subscribe via the podcast directory or paste any RSS feed URL."
-                } else {
-                    "Episodes you save here will appear automatically."
+                text = when (selectedFilter) {
+                    LibraryFilter.All -> "Subscribe via the podcast directory or paste any RSS feed URL."
+                    LibraryFilter.PlayLater -> "Choose Play Later on any episode to queue it here."
+                    else -> "Episodes you save here will appear automatically."
                 },
                 style = MaterialTheme.typography.bodyMedium,
                 color = colors.textSecondary,
@@ -304,6 +304,7 @@ internal fun LibraryEmptyState(
 
 internal fun LibraryFilter.displayLabel(): String = when (this) {
     LibraryFilter.All -> "All Episodes"
+    LibraryFilter.PlayLater -> "Play Later"
     LibraryFilter.InProgress -> "In Progress"
     LibraryFilter.Downloaded -> "Downloads"
     LibraryFilter.Bookmarks -> "Bookmarks"
