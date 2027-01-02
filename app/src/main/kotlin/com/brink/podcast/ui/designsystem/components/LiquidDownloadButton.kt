@@ -255,12 +255,17 @@ private fun DownloadButtonGlyph(
         label = "liquidDownloadButtonState",
     ) { target ->
         when (target) {
-            DownloadButtonState.Idle -> Icon(
-                imageVector = Icons.Rounded.ArrowDownward,
-                contentDescription = contentDescription,
-                tint = iconTint,
-                modifier = Modifier.size(iconSize),
-            )
+            DownloadButtonState.Idle -> Box(
+                modifier = Modifier.fillMaxSize(),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.ArrowDownward,
+                    contentDescription = contentDescription,
+                    tint = iconTint,
+                    modifier = Modifier.size(iconSize),
+                )
+            }
 
             DownloadButtonState.Downloading -> DownloadingAnimatedGlyph(
                 buttonSize = buttonSize,
@@ -269,12 +274,17 @@ private fun DownloadButtonGlyph(
                 contentDescription = contentDescription,
             )
 
-            DownloadButtonState.Downloaded -> Icon(
-                imageVector = Icons.Rounded.DownloadDone,
-                contentDescription = contentDescription,
-                tint = iconTint,
-                modifier = Modifier.size(iconSize),
-            )
+            DownloadButtonState.Downloaded -> Box(
+                modifier = Modifier.fillMaxSize(),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.DownloadDone,
+                    contentDescription = contentDescription,
+                    tint = iconTint,
+                    modifier = Modifier.size(iconSize),
+                )
+            }
         }
     }
 }

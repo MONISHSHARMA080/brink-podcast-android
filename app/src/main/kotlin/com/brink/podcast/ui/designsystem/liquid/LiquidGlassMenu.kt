@@ -105,7 +105,6 @@ private const val MENU_MAX_WIDTH_DP = 258
 private const val GLYPH_FADE_END = 0.38f
 private const val MAX_CACHED_BLUR_PX = 48
 private const val MAX_CACHED_SHADOW_BLUR_PX = 96
-private const val CORNER_QUANTIZE_STEP_PX = 2f
 
 private val MENU_ENTER_PROGRESS_SPRING = spring<Float>(dampingRatio = 0.76f, stiffness = 289f)
 private val MENU_EXIT_PROGRESS_SPRING = spring<Float>(dampingRatio = 0.86f, stiffness = 324f)
@@ -642,8 +641,6 @@ private fun LiquidGlassMorphSurface(
                 alpha = tokens.innerShadowAlpha,
             )
         }
-        val cachedShapeRadiusPx = remember { floatArrayOf(-1f) }
-        val cachedShapeRef = remember { arrayOf<Shape>(expandedShape) }
         val currentFrame: () -> MorphSurfaceFrame = {
             val full = fullSizeProvider()
             frameProvider(
@@ -657,26 +654,7 @@ private fun LiquidGlassMorphSurface(
                     .fillMaxSize()
                     .drawBackdrop(
                         backdrop = backdrop,
-                        shape = {
-                            val full = fullSizeProvider()
-                            val fullW = full.width.coerceAtLeast(1).toFloat()
-                            val fullH = full.height.coerceAtLeast(1).toFloat()
-                            val frame = frameProvider(fullW, fullH)
-                            if (frame.sizeProgress >= 0.99f && frame.progress >= 0.99f) {
-                                expandedShape
-                            } else {
-                                val minScale = min(frame.width / fullW, frame.height / fullH).coerceAtLeast(0.05f)
-                                val maxRadius = min(fullW, fullH) / 2f
-                                val rawRadius = (frame.cornerRadiusPx / minScale).coerceIn(0f, maxRadius)
-                                val quantized = ((rawRadius / CORNER_QUANTIZE_STEP_PX).roundToInt() * CORNER_QUANTIZE_STEP_PX)
-                                    .coerceIn(0f, maxRadius)
-                                if (cachedShapeRadiusPx[0] != quantized) {
-                                    cachedShapeRadiusPx[0] = quantized
-                                    cachedShapeRef[0] = createMorphBackdropShape(quantized)
-                                }
-                                cachedShapeRef[0]
-                            }
-                        },
+                        shape = { expandedShape },
                         effects = {
                             if (tokens.vibrancyEnabled) {
                                 vibrancy()
