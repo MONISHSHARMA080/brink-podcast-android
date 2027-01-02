@@ -59,4 +59,53 @@ class PodcastModelsTest {
         assertEquals("fr", options.first().code)
         assertEquals(ChartCountry.PRESETS.size + 1, options.size)
     }
+
+    @Test
+    fun resolveCountryCodeFromSignals_prioritizesNetworkThenSimThenTimeZoneThenLocale() {
+        assertEquals(
+            "in",
+            resolveCountryCodeFromSignals(
+                networkCountryIso = "IN",
+                simCountryIso = "GB",
+                timeZoneRegion = "DE",
+                localeCountry = "US",
+            ),
+        )
+        assertEquals(
+            "in",
+            resolveCountryCodeFromSignals(
+                networkCountryIso = "",
+                simCountryIso = "in",
+                timeZoneRegion = "DE",
+                localeCountry = "US",
+            ),
+        )
+        assertEquals(
+            "in",
+            resolveCountryCodeFromSignals(
+                networkCountryIso = null,
+                simCountryIso = "",
+                timeZoneRegion = "IN",
+                localeCountry = "US",
+            ),
+        )
+        assertEquals(
+            "gb",
+            resolveCountryCodeFromSignals(
+                networkCountryIso = "",
+                simCountryIso = "",
+                timeZoneRegion = "001",
+                localeCountry = "GB",
+            ),
+        )
+        assertEquals(
+            "us",
+            resolveCountryCodeFromSignals(
+                networkCountryIso = "",
+                simCountryIso = null,
+                timeZoneRegion = "001",
+                localeCountry = "",
+            ),
+        )
+    }
 }

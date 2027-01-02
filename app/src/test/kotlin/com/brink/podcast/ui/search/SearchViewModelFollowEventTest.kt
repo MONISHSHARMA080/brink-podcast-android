@@ -1,10 +1,13 @@
 package com.brink.podcast.ui.search
 
 import android.os.Looper
+import com.brink.podcast.data.DeviceCountryProvider
 import com.brink.podcast.data.repository.EpisodeRepository
 import com.brink.podcast.data.repository.PodcastRepository
 import com.brink.podcast.data.repository.SettingsRepository
 import com.brink.podcast.model.Bookmark
+import com.brink.podcast.model.ChartCountry
+import com.brink.podcast.model.ChartPodcast
 import com.brink.podcast.model.DirectoryPodcast
 import com.brink.podcast.model.Episode
 import com.brink.podcast.model.PlaybackSnapshot
@@ -63,6 +66,9 @@ class SearchViewModelFollowEventTest {
             settingsRepository = FakeSearchSettingsRepository(),
             playbackController = FakeSearchPlaybackController(),
             notificationPermissionRequester = notificationPermissionRequester,
+            deviceCountryProvider = object : DeviceCountryProvider {
+                override fun countryCode(): String = "in"
+            },
             defaultDispatcher = Dispatchers.Main.immediate,
         )
         collectorScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -99,10 +105,18 @@ class SearchViewModelFollowEventTest {
         drainMain()
         assertEquals(1, requestCount)
     }
+
+    @Test
+    fun init_defaultsTopPodcastsCountryToDeviceCountryProvider() {
+        drainMain()
+        assertEquals(ChartCountry.INDIA, viewModel.uiState.value.selectedCountry)
+        assertEquals("in", podcastRepo.lastTopPodcastsCountryCode)
+    }
 }
 
 private class FakeSearchPodcastRepository : PodcastRepository {
     var subscribeHandler: (String) -> Result<Podcast> = { Result.failure(IllegalStateException("No handler")) }
+    var lastTopPodcastsCountryCode: String? = null
 
     override fun observePodcasts(): Flow<List<Podcast>> = flowOf(emptyList())
     override fun observePodcast(podcastId: String): Flow<Podcast?> = flowOf(null)
@@ -123,6 +137,10 @@ private class FakeSearchPodcastRepository : PodcastRepository {
     ) = Unit
     override suspend fun unsubscribe(podcastId: String) = Unit
     override suspend fun searchDirectory(query: String): Result<List<DirectoryPodcast>> = Result.success(emptyList())
+    override suspend fun fetchTopPodcasts(countryCode: String, limit: Int): Result<List<ChartPodcast>> {
+        lastTopPodcastsCountryCode = countryCode
+        return Result.success(emptyList())
+    }
 }
 
 private class FakeSearchEpisodeRepository : EpisodeRepository {

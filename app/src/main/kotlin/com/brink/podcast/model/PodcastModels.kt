@@ -108,8 +108,23 @@ data class DirectoryPodcast(
     val episodeCount: Int = 0,
 )
 
+fun normalizeCountryCode(raw: String?): String? =
+    raw?.trim()?.lowercase(Locale.ROOT)?.takeIf { it.length == 2 && it.all { c -> c in 'a'..'z' } }
+
 fun resolveDeviceCountryCode(raw: String? = Locale.getDefault().country): String =
-    raw?.trim()?.lowercase(Locale.ROOT)?.takeIf { it.length == 2 && it.all { c -> c in 'a'..'z' } } ?: "us"
+    normalizeCountryCode(raw) ?: "us"
+
+fun resolveCountryCodeFromSignals(
+    networkCountryIso: String? = null,
+    simCountryIso: String? = null,
+    timeZoneRegion: String? = null,
+    localeCountry: String? = Locale.getDefault().country,
+): String =
+    normalizeCountryCode(networkCountryIso)
+        ?: normalizeCountryCode(simCountryIso)
+        ?: normalizeCountryCode(timeZoneRegion)
+        ?: normalizeCountryCode(localeCountry)
+        ?: "us"
 
 fun countryCodeToFlagEmoji(code: String): String {
     val upper = code.trim().uppercase(Locale.ROOT)

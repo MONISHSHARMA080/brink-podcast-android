@@ -2,6 +2,7 @@ package com.brink.podcast.ui.search
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.brink.podcast.data.DeviceCountryProvider
 import com.brink.podcast.data.repository.DefaultDispatcher
 import com.brink.podcast.data.repository.EpisodeRepository
 import com.brink.podcast.data.repository.PodcastRepository
@@ -98,12 +99,14 @@ class SearchViewModel(
     private val settingsRepository: SettingsRepository,
     private val playbackController: PodcastPlaybackController,
     private val notificationPermissionRequester: NotificationPermissionRequester,
+    deviceCountryProvider: DeviceCountryProvider,
     @DefaultDispatcher defaultDispatcher: CoroutineDispatcher,
 ) : ViewModel() {
 
+    private val initialCountry = ChartCountry.fromCountryCode(deviceCountryProvider.countryCode())
     private val query = MutableStateFlow("")
     private val directoryState = MutableStateFlow(DirectorySearchState())
-    private val topChartsState = MutableStateFlow(TopChartsState())
+    private val topChartsState = MutableStateFlow(TopChartsState(selectedCountry = initialCountry))
     private val statusBanner = StatusBannerController(viewModelScope)
 
     private val _navigationEvents = MutableSharedFlow<ResolvedChartPodcastEvent>(extraBufferCapacity = 1)
@@ -185,7 +188,7 @@ class SearchViewModel(
         .stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(5_000),
-            initialValue = SearchUiState(),
+            initialValue = SearchUiState(selectedCountry = initialCountry),
         )
 
     init {
