@@ -41,6 +41,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -393,6 +394,7 @@ internal fun EpisodeDetailContent(
             isLightArtwork = isLightCanvas,
             playlists = uiState.playlists,
             episodeTitle = episode?.title,
+            episodeArtworkUrl = episode?.effectiveArtworkUrl,
             onDismiss = { showAddToPlaylistDialog = false },
             onSelectPlaylist = { playlistId ->
                 onAddEpisodeToPlaylist(playlistId)

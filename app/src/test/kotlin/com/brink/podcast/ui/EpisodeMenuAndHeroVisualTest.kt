@@ -19,6 +19,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.dp
 import coil3.SingletonImageLoader
 import coil3.request.ImageRequest
@@ -267,12 +268,23 @@ class EpisodeMenuAndHeroVisualTest {
     @Test
     fun addToPlaylistLiquidGlassSheetRendersInDarkTheme() {
         val decoderArt = stageAndPreloadArtwork("artwork/decoder_jensen_huang.jpg")
+        val unhedgedArt = stageAndPreloadArtwork("artwork/unhedged_ft.jpg")
         val episode = sampleDecoderEpisode(decoderArt)
         val uiState = EpisodeDetailUiState(
             episode = episode,
             playlists = listOf(
-                Playlist(id = "pl-1", name = "Morning Commute", episodeCount = 3),
-                Playlist(id = "pl-2", name = "Deep Dives", episodeCount = 1),
+                Playlist(
+                    id = "pl-1",
+                    name = "Morning Commute",
+                    episodeCount = 3,
+                    coverArtworkUrls = listOf(decoderArt, unhedgedArt),
+                ),
+                Playlist(
+                    id = "pl-2",
+                    name = "Deep Dives",
+                    episodeCount = 1,
+                    coverArtworkUrls = listOf(unhedgedArt),
+                ),
             ),
         )
 
@@ -304,22 +316,46 @@ class EpisodeMenuAndHeroVisualTest {
 
         composeRule.onNodeWithText("Add to Playlist").assertIsDisplayed()
         composeRule.onNodeWithText("Morning Commute").assertIsDisplayed()
-        composeRule.onNodeWithText("Create & Add").assertIsDisplayed()
+        composeRule.onNodeWithTag("dialog_playlist_new_trigger").assertIsDisplayed()
+        composeRule.onNodeWithTag("playlist_picker_add_pl-1").assertIsDisplayed()
 
         if (shouldRecordReviewSnapshots()) {
             captureReviewImage("review_add_to_playlist_sheet_dark.png")
+        }
+
+        composeRule.onNodeWithTag("dialog_playlist_new_trigger").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("New Playlist").assertIsDisplayed()
+        composeRule.onNodeWithTag("dialog_playlist_back").assertIsDisplayed()
+        composeRule.onNodeWithTag("dialog_playlist_confirm").assertIsDisplayed()
+        composeRule.onNodeWithTag("dialog_playlist_input").performTextInput("Weekend Walks")
+        composeRule.waitForIdle()
+
+        if (shouldRecordReviewSnapshots()) {
+            captureReviewImage("review_add_to_playlist_morphed_dark.png")
         }
     }
 
     @Test
     fun addToPlaylistLiquidGlassSheetRendersInLightTheme() {
         val unhedgedArt = stageAndPreloadArtwork("artwork/unhedged_ft.jpg")
+        val decoderArt = stageAndPreloadArtwork("artwork/decoder_jensen_huang.jpg")
         val episode = sampleUnhedgedEpisode(unhedgedArt)
         val uiState = EpisodeDetailUiState(
             episode = episode,
             playlists = listOf(
-                Playlist(id = "pl-1", name = "Morning Commute", episodeCount = 3),
-                Playlist(id = "pl-2", name = "Deep Dives", episodeCount = 1),
+                Playlist(
+                    id = "pl-1",
+                    name = "Morning Commute",
+                    episodeCount = 3,
+                    coverArtworkUrls = listOf(unhedgedArt, decoderArt),
+                ),
+                Playlist(
+                    id = "pl-2",
+                    name = "Deep Dives",
+                    episodeCount = 1,
+                    coverArtworkUrls = listOf(decoderArt),
+                ),
             ),
         )
 
@@ -351,9 +387,20 @@ class EpisodeMenuAndHeroVisualTest {
 
         composeRule.onNodeWithText("Add to Playlist").assertIsDisplayed()
         composeRule.onNodeWithText("Morning Commute").assertIsDisplayed()
+        composeRule.onNodeWithTag("dialog_playlist_new_trigger").assertIsDisplayed()
 
         if (shouldRecordReviewSnapshots()) {
             captureReviewImage("review_add_to_playlist_sheet_light.png")
+        }
+
+        composeRule.onNodeWithTag("dialog_playlist_new_trigger").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("New Playlist").assertIsDisplayed()
+        composeRule.onNodeWithTag("dialog_playlist_input").performTextInput("Weekend Walks")
+        composeRule.waitForIdle()
+
+        if (shouldRecordReviewSnapshots()) {
+            captureReviewImage("review_add_to_playlist_morphed_light.png")
         }
     }
 
