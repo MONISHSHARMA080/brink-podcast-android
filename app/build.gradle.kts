@@ -146,7 +146,7 @@ androidComponents {
     val gitTag = providers.exec {
         workingDir = rootProject.projectDir
         isIgnoreExitValue = true
-        commandLine("git", "describe", "--tags", "--abbrev=0", "--match", "v[0-9]*")
+        commandLine("git", "describe", "--tags", "--abbrev=0", "--match", "v*.*.*")
     }.standardOutput.asText.map { it.trim() }
 
     val resolvedVersionName = providers.gradleProperty("VERSION_NAME")
@@ -157,7 +157,7 @@ androidComponents {
     val resolvedVersionCode = providers.gradleProperty("VERSION_CODE")
         .orElse(providers.environmentVariable("VERSION_CODE"))
         .orElse(providers.environmentVariable("GITHUB_RUN_NUMBER"))
-        .orElse(gitTag.map { Regex("""-build\.(\d+)""").find(it)?.groupValues?.get(1).orEmpty() })
+        .orElse(gitTag.map { it.substringAfter("-build.", "").takeWhile(Char::isDigit) })
         .map { it.toIntOrNull()?.coerceAtLeast(1) ?: 1 }
 
     onVariants { variant ->
