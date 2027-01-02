@@ -11,6 +11,8 @@ import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -109,6 +111,47 @@ class LiquidGlassMenuHostTest {
     }
 
     @Test
+    fun openingAndClosingHostedMenuDoesNotRecomposeHostContent() {
+        var hostContentRecompositions = 0
+
+        composeRule.setContent {
+            BrinkTheme(themeMode = ThemeMode.Dark, glassiness = 0.65f) {
+                val backdrop = rememberLayerBackdrop(
+                    onDraw = {
+                        drawRect(Color(0xFF141820))
+                        drawContent()
+                    },
+                )
+                LiquidGlassMenuHost(
+                    backdrop = backdrop,
+                    modifier = Modifier.fillMaxSize(),
+                ) {
+                    SideEffect { hostContentRecompositions++ }
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .layerBackdrop(backdrop)
+                            .padding(24.dp),
+                    ) {
+                        IsolatedMenuTrigger(modifier = Modifier.align(Alignment.TopEnd))
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        val baselineCount = hostContentRecompositions
+
+        composeRule.onNodeWithContentDescription("Open menu").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Play Next").assertIsDisplayed()
+
+        composeRule.onNodeWithText("Play Next").performClick()
+        composeRule.waitForIdle()
+
+        assertEquals(baselineCount, hostContentRecompositions)
+    }
+
+    @Test
     fun morphBackdropShapeIsCornerBasedShapeForApi33LensCompatibility() {
         assertTrue(createMorphBackdropShape(0f) is CornerBasedShape)
         assertTrue(createMorphBackdropShape(30f) is CornerBasedShape)
@@ -123,5 +166,31 @@ class LiquidGlassMenuHostTest {
         assertEquals(20, result.top)
         assertEquals(50, result.right)
         assertEquals(60, result.bottom)
+    }
+}
+
+@Composable
+private fun IsolatedMenuTrigger(modifier: Modifier = Modifier) {
+    var expanded by remember { mutableStateOf(false) }
+    Box(modifier = modifier) {
+        IconButton(
+            onClick = { expanded = true },
+            modifier = Modifier.size(40.dp),
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.MoreHoriz,
+                contentDescription = "Open menu",
+            )
+        }
+        LiquidGlassDropdownMenu(
+            expanded = expanded,
+            onDismissRequest = { expanded = false },
+        ) {
+            LiquidGlassMenuItem(
+                text = "Play Next",
+                icon = Icons.Rounded.PlayArrow,
+                onClick = { expanded = false },
+            )
+        }
     }
 }

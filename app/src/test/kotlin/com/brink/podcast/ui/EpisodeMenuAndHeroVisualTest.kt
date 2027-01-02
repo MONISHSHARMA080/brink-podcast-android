@@ -1,7 +1,14 @@
 package com.brink.podcast.ui
 
 import androidx.activity.ComponentActivity
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.isPopup
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
@@ -20,7 +27,10 @@ import com.brink.podcast.model.LibraryFilter
 import com.brink.podcast.model.Playlist
 import com.brink.podcast.model.Podcast
 import com.brink.podcast.model.ThemeMode
+import com.brink.podcast.ui.designsystem.liquid.LiquidGlassMenuHost
 import com.brink.podcast.ui.designsystem.theme.BrinkTheme
+import com.kyant.backdrop.backdrops.layerBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import com.brink.podcast.ui.home.HomeScreenContent
 import com.brink.podcast.ui.home.HomeUiState
 import com.brink.podcast.ui.library.EpisodeDetailContent
@@ -418,6 +428,105 @@ class EpisodeMenuAndHeroVisualTest {
         }
     }
 
+    @Test
+    fun homeHeroTripleDotMenuMorphsSmoothlyOverCarousel() {
+        val unhedgedArt = stageAndPreloadArtwork("artwork/unhedged_ft.jpg")
+        val decoderArt = stageAndPreloadArtwork("artwork/decoder_jensen_huang.jpg")
+        val episodes = listOf(
+            sampleUnhedgedEpisode(unhedgedArt),
+            sampleDecoderEpisode(decoderArt),
+        )
+        val uiState = HomeUiState(
+            upNextCards = episodes,
+            recentReleases = episodes,
+            continueListening = episodes,
+        )
+
+        composeRule.setContent {
+            BrinkTheme(themeMode = ThemeMode.Dark, glassiness = 0.65f) {
+                val backdrop = rememberLayerBackdrop(
+                    onDraw = {
+                        drawRect(Color(0xFF0E1117))
+                        drawContent()
+                    },
+                )
+                LiquidGlassMenuHost(
+                    backdrop = backdrop,
+                    modifier = Modifier.fillMaxSize(),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .layerBackdrop(backdrop),
+                    ) {
+                        HomeScreenContent(
+                            uiState = uiState,
+                            onOpenPodcast = {},
+                            onOpenEpisode = {},
+                            onOpenLibrary = {},
+                            onOpenSearch = {},
+                            onRefresh = {},
+                            onPlayEpisode = {},
+                            onEnqueueNext = {},
+                            onDismissError = {},
+                            bottomContentPadding = PaddingValues(bottom = 24.dp),
+                        )
+                    }
+                }
+            }
+        }
+        settleAsyncArtwork()
+
+        val heroTrigger = composeRule.onNode(
+            hasContentDescription("Episode actions") and
+                hasAnyAncestor(hasTestTag("home_hero_active_page")),
+        )
+
+        if (shouldRecordVideoFrames()) {
+            val videoDir = File(VIDEO_FRAMES_DIR)
+            videoDir.mkdirs()
+            var frameIdx = 0
+            fun snap() {
+                val name = "frame_%03d.png".format(frameIdx++)
+                composeRule.activity.window.decorView.captureRoboImage(
+                    filePath = "$VIDEO_FRAMES_DIR/$name",
+                    roborazziOptions = ReviewCaptureOptions,
+                )
+            }
+            repeat(6) { snap() }
+            composeRule.mainClock.autoAdvance = false
+            heroTrigger.performClick()
+            repeat(22) {
+                composeRule.mainClock.advanceTimeBy(33L)
+                snap()
+            }
+            composeRule.mainClock.autoAdvance = true
+            composeRule.waitForIdle()
+            repeat(12) { snap() }
+            composeRule.mainClock.autoAdvance = false
+            composeRule.onNodeWithText("Play Next").performClick()
+            repeat(16) {
+                composeRule.mainClock.advanceTimeBy(33L)
+                snap()
+            }
+            composeRule.mainClock.autoAdvance = true
+            composeRule.waitForIdle()
+            repeat(6) { snap() }
+            heroTrigger.performClick()
+            composeRule.waitForIdle()
+        } else {
+            heroTrigger.performClick()
+            composeRule.waitForIdle()
+        }
+
+        UNIFIED_MENU_LABELS.forEach { label ->
+            composeRule.onNodeWithText(label).assertIsDisplayed()
+        }
+    }
+
+    private fun shouldRecordVideoFrames(): Boolean =
+        System.getenv(VIDEO_CAPTURE_ENV) == "1"
+
     private fun shouldRecordReviewSnapshots(): Boolean =
         System.getenv(REVIEW_CAPTURE_ENV) == "1"
 
@@ -508,6 +617,8 @@ private val UNIFIED_MENU_LABELS = listOf(
 
 private const val REVIEW_CAPTURE_ENV = "BRINK_VISUAL_REVIEW"
 private const val REVIEW_SNAPSHOT_DIR = "build/outputs/roborazzi/review"
+private const val VIDEO_CAPTURE_ENV = "BRINK_VIDEO_CAPTURE"
+private const val VIDEO_FRAMES_DIR = "build/outputs/roborazzi/video_frames"
 
 @OptIn(ExperimentalRoborazziApi::class)
 private val ReviewCaptureOptions = RoborazziOptions(
