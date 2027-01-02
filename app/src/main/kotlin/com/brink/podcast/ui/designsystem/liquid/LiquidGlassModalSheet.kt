@@ -59,6 +59,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -245,6 +246,7 @@ fun LiquidGlassModalSheet(
     heightFraction: Float? = null,
     floatingInset: Boolean = false,
     frostedLightSurface: Boolean = false,
+    headerLeading: @Composable () -> Unit = {},
     headerTrailing: @Composable () -> Unit = {},
     content: @Composable ColumnScope.() -> Unit,
 ) {
@@ -329,6 +331,7 @@ fun LiquidGlassModalSheet(
                             subtitle = subtitle,
                             handleColor = visuals.handleColor,
                             dragState = dragState,
+                            headerLeading = headerLeading,
                             headerTrailing = headerTrailing,
                         )
 
@@ -354,6 +357,7 @@ private fun ModalSheetHeader(
     subtitle: String?,
     handleColor: Color,
     dragState: SheetDismissDragState,
+    headerLeading: @Composable () -> Unit,
     headerTrailing: @Composable () -> Unit,
 ) {
     val colors = LocalBrinkColors.current
@@ -362,7 +366,7 @@ private fun ModalSheetHeader(
             .fillMaxWidth()
             .verticalDismissDrag(enabled = true, dragState = dragState)
             .padding(horizontal = 16.dp)
-            .padding(top = 10.dp, bottom = 12.dp),
+            .padding(top = 10.dp, bottom = 14.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Box(
@@ -374,10 +378,13 @@ private fun ModalSheetHeader(
         )
         Spacer(Modifier.height(10.dp))
         Box(modifier = Modifier.fillMaxWidth()) {
+            Box(modifier = Modifier.align(Alignment.CenterStart)) {
+                headerLeading()
+            }
             Column(
                 modifier = Modifier
                     .align(Alignment.Center)
-                    .padding(horizontal = 76.dp),
+                    .padding(horizontal = 58.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Text(
@@ -394,7 +401,7 @@ private fun ModalSheetHeader(
                     textAlign = TextAlign.Center,
                 )
                 if (!subtitle.isNullOrBlank()) {
-                    Spacer(Modifier.height(2.dp))
+                    Spacer(Modifier.height(4.dp))
                     Text(
                         text = subtitle,
                         style = tabularTextStyle(
@@ -848,5 +855,69 @@ private fun Modifier.sheetBounds(
             .fillMaxSize()
             .statusBarsPadding()
             .padding(top = topPadding)
+    }
+}
+
+private data class CircleIconButtonPalette(
+    val fill: Color,
+    val border: Color,
+    val tint: Color,
+)
+
+private fun resolveCircleIconButtonPalette(
+    isDark: Boolean,
+    textPrimary: Color,
+    enabled: Boolean,
+    prominent: Boolean,
+): CircleIconButtonPalette {
+    val base = if (isDark) Color.White else Color.Black
+    val inverted = if (isDark) Color.Black else Color.White
+    if (prominent && enabled) {
+        return CircleIconButtonPalette(
+            fill = base,
+            border = Color.Transparent,
+            tint = inverted,
+        )
+    }
+    val fillAlpha = if (isDark) 0.14f else 0.08f
+    val borderAlpha = if (isDark) 0.20f else 0.14f
+    return CircleIconButtonPalette(
+        fill = base.copy(alpha = fillAlpha),
+        border = base.copy(alpha = borderAlpha),
+        tint = if (enabled) textPrimary else textPrimary.copy(alpha = 0.52f),
+    )
+}
+
+@Composable
+fun LiquidSheetCircleIconButton(
+    icon: ImageVector,
+    contentDescription: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    prominent: Boolean = false,
+) {
+    val palette = resolveCircleIconButtonPalette(
+        isDark = LocalIsDarkTheme.current,
+        textPrimary = LocalBrinkColors.current.textPrimary,
+        enabled = enabled,
+        prominent = prominent,
+    )
+
+    Box(
+        modifier = modifier
+            .size(34.dp)
+            .clip(CircleShape)
+            .background(palette.fill)
+            .border(0.5.dp, palette.border, CircleShape)
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = contentDescription,
+            tint = palette.tint,
+            modifier = Modifier.size(18.dp),
+        )
     }
 }

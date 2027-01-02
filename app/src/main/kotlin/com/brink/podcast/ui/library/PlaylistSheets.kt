@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -25,19 +24,27 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.PlaylistPlay
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -47,7 +54,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.brink.podcast.model.Playlist
 import com.brink.podcast.ui.designsystem.liquid.LiquidGlassModalSheet
-import com.brink.podcast.ui.designsystem.liquid.LiquidSheetDonePill
+import com.brink.podcast.ui.designsystem.liquid.LiquidSheetCircleIconButton
 import com.brink.podcast.ui.designsystem.liquid.LiquidSheetEnter
 import com.brink.podcast.ui.designsystem.liquid.LiquidSheetExit
 import com.brink.podcast.ui.designsystem.liquid.LiquidSheetScrim
@@ -61,6 +68,7 @@ import com.kyant.backdrop.Backdrop
 
 private val PlaylistRowShape = RoundedCornerShape(16.dp)
 private val PlaylistFieldShape = RoundedCornerShape(16.dp)
+private val PlaylistBadgeShape = RoundedCornerShape(22.dp)
 
 @Composable
 fun LiquidAddToPlaylistOverlay(
@@ -85,7 +93,15 @@ fun LiquidAddToPlaylistOverlay(
         subtitle = episodeTitle?.takeIf { it.isNotBlank() },
         showScrim = showScrim,
         onDismiss = onDismiss,
-        modifier = modifier,
+        headerLeading = {
+            LiquidSheetCircleIconButton(
+                icon = Icons.Rounded.Close,
+                contentDescription = "Cancel",
+                onClick = onDismiss,
+                modifier = Modifier.testTag("dialog_playlist_cancel"),
+            )
+        },
+        modifier = modifier.testTag("dialog_playlist_add"),
     ) {
         AddToPlaylistSheetBody(
             playlists = playlists,
@@ -108,6 +124,10 @@ internal fun LiquidPlaylistNameOverlay(
     modifier: Modifier = Modifier,
     initialName: String = "",
 ) {
+    val nameState = rememberTextFieldState(initialText = initialName)
+    val trimmedName = nameState.text.toString().trim()
+    val canSubmit = trimmedName.isNotEmpty()
+
     LiquidPlaylistSheetHost(
         visible = visible,
         backdrop = backdrop,
@@ -115,12 +135,31 @@ internal fun LiquidPlaylistNameOverlay(
         isLightArtwork = isLightArtwork,
         title = title,
         onDismiss = onDismiss,
-        modifier = modifier,
+        headerLeading = {
+            LiquidSheetCircleIconButton(
+                icon = Icons.Rounded.Close,
+                contentDescription = "Cancel",
+                onClick = onDismiss,
+                modifier = Modifier.testTag("dialog_playlist_cancel"),
+            )
+        },
+        headerTrailing = {
+            LiquidSheetCircleIconButton(
+                icon = Icons.Rounded.Check,
+                contentDescription = confirmLabel,
+                enabled = canSubmit,
+                prominent = true,
+                onClick = { if (canSubmit) onConfirm(trimmedName) },
+                modifier = Modifier.testTag("dialog_playlist_confirm"),
+            )
+        },
+        modifier = modifier.testTag("dialog_playlist_name"),
     ) {
         PlaylistNameSheetBody(
-            initialName = initialName,
-            confirmLabel = confirmLabel,
-            onConfirm = onConfirm,
+            visible = visible,
+            nameState = nameState,
+            canSubmit = canSubmit,
+            onConfirm = { onConfirm(trimmedName) },
         )
     }
 }
@@ -136,6 +175,8 @@ private fun LiquidPlaylistSheetHost(
     modifier: Modifier = Modifier,
     subtitle: String? = null,
     showScrim: Boolean = true,
+    headerLeading: @Composable () -> Unit = {},
+    headerTrailing: @Composable () -> Unit = {},
     content: @Composable () -> Unit,
 ) {
     val isDark = LocalIsDarkTheme.current
@@ -171,7 +212,8 @@ private fun LiquidPlaylistSheetHost(
                 onDismiss = onDismiss,
                 visible = visible,
                 floatingInset = true,
-                headerTrailing = { LiquidSheetDonePill(label = "Cancel", onClick = onDismiss) },
+                headerLeading = headerLeading,
+                headerTrailing = headerTrailing,
             ) {
                 content()
             }
@@ -193,15 +235,14 @@ private fun AddToPlaylistSheetBody(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .navigationBarsPadding()
-            .padding(bottom = 14.dp),
+            .padding(bottom = 18.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         if (playlists.isNotEmpty()) {
             LazyColumn(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(max = 240.dp),
+                    .heightIn(max = 260.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 itemsIndexed(playlists, key = { _, playlist -> playlist.id }) { _, playlist ->
@@ -223,6 +264,10 @@ private fun AddToPlaylistSheetBody(
                 color = colors.textSecondary,
                 modifier = Modifier.padding(start = 2.dp),
             )
+        } else {
+            PlaylistIconBadge(
+                modifier = Modifier.align(Alignment.CenterHorizontally),
+            )
         }
 
         LiquidPlaylistInputField(
@@ -243,32 +288,59 @@ private fun AddToPlaylistSheetBody(
 
 @Composable
 private fun PlaylistNameSheetBody(
-    initialName: String,
-    confirmLabel: String,
-    onConfirm: (String) -> Unit,
+    visible: Boolean,
+    nameState: TextFieldState,
+    canSubmit: Boolean,
+    onConfirm: () -> Unit,
 ) {
-    val nameState = rememberTextFieldState(initialText = initialName)
-    val trimmedName = nameState.text.toString().trim()
-    val canSubmit = trimmedName.isNotEmpty()
+    val focusRequester = remember { FocusRequester() }
+    LaunchedEffect(visible) {
+        if (visible) {
+            focusRequester.requestFocus()
+        }
+    }
 
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .navigationBarsPadding()
-            .padding(bottom = 14.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+            .padding(top = 6.dp, bottom = 22.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
+        PlaylistIconBadge()
+
         LiquidPlaylistInputField(
             state = nameState,
             placeholder = "Playlist name",
             onSubmit = {
-                if (canSubmit) onConfirm(trimmedName)
+                if (canSubmit) onConfirm()
             },
+            modifier = Modifier.focusRequester(focusRequester),
         )
-        LiquidPlaylistPrimaryButton(
-            label = confirmLabel,
-            enabled = canSubmit,
-            onClick = { onConfirm(trimmedName) },
+    }
+}
+
+@Composable
+private fun PlaylistIconBadge(
+    modifier: Modifier = Modifier,
+) {
+    val isDark = LocalIsDarkTheme.current
+    val badgeFill = BrinkPlaylistsAccent.copy(alpha = if (isDark) 0.24f else 0.14f)
+    val badgeBorder = if (isDark) Color.White.copy(alpha = 0.14f) else BrinkPlaylistsAccent.copy(alpha = 0.22f)
+
+    Box(
+        modifier = modifier
+            .size(72.dp)
+            .clip(PlaylistBadgeShape)
+            .background(badgeFill)
+            .border(0.75.dp, badgeBorder, PlaylistBadgeShape),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            imageVector = Icons.AutoMirrored.Rounded.PlaylistPlay,
+            contentDescription = null,
+            tint = if (isDark) Color.White else BrinkPlaylistsAccent,
+            modifier = Modifier.size(34.dp),
         )
     }
 }
@@ -357,46 +429,74 @@ private fun LiquidPlaylistInputField(
     state: TextFieldState,
     placeholder: String,
     onSubmit: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val colors = LocalBrinkColors.current
     val isDark = LocalIsDarkTheme.current
     val fieldFill = if (isDark) Color.White.copy(alpha = 0.10f) else Color.Black.copy(alpha = 0.06f)
     val fieldBorder = if (isDark) Color.White.copy(alpha = 0.16f) else Color.Black.copy(alpha = 0.10f)
 
-    Box(
-        modifier = Modifier
+    Row(
+        modifier = modifier
             .fillMaxWidth()
             .clip(PlaylistFieldShape)
             .background(fieldFill)
             .border(0.5.dp, fieldBorder, PlaylistFieldShape)
             .padding(horizontal = 14.dp, vertical = 13.dp),
-        contentAlignment = Alignment.CenterStart,
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        if (state.text.isEmpty()) {
-            Text(
-                text = placeholder,
-                style = TextStyle(
+        Box(
+            modifier = Modifier.weight(1f),
+            contentAlignment = Alignment.CenterStart,
+        ) {
+            if (state.text.isEmpty()) {
+                Text(
+                    text = placeholder,
+                    style = TextStyle(
+                        fontSize = 15.sp,
+                        lineHeight = 20.sp,
+                        fontWeight = FontWeight.Normal,
+                    ),
+                    color = colors.textPrimary.copy(alpha = 0.56f),
+                )
+            }
+            BasicTextField(
+                state = state,
+                lineLimits = TextFieldLineLimits.SingleLine,
+                textStyle = TextStyle(
                     fontSize = 15.sp,
                     lineHeight = 20.sp,
-                    fontWeight = FontWeight.Normal,
+                    fontWeight = FontWeight.Medium,
+                    color = colors.textPrimary,
                 ),
-                color = colors.textPrimary.copy(alpha = 0.56f),
+                cursorBrush = SolidColor(colors.accentBrink),
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                onKeyboardAction = { onSubmit() },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("dialog_playlist_input"),
             )
         }
-        BasicTextField(
-            state = state,
-            lineLimits = TextFieldLineLimits.SingleLine,
-            textStyle = TextStyle(
-                fontSize = 15.sp,
-                lineHeight = 20.sp,
-                fontWeight = FontWeight.Medium,
-                color = colors.textPrimary,
-            ),
-            cursorBrush = SolidColor(colors.accentBrink),
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-            onKeyboardAction = { onSubmit() },
-            modifier = Modifier.fillMaxWidth(),
-        )
+        if (state.text.isNotEmpty()) {
+            Box(
+                modifier = Modifier
+                    .size(22.dp)
+                    .clip(CircleShape)
+                    .background(
+                        if (isDark) Color.White.copy(alpha = 0.16f) else Color.Black.copy(alpha = 0.10f),
+                    )
+                    .clickable(role = Role.Button, onClick = { state.clearText() }),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Close,
+                    contentDescription = "Clear playlist name",
+                    tint = colors.textPrimary.copy(alpha = 0.78f),
+                    modifier = Modifier.size(13.dp),
+                )
+            }
+        }
     }
 }
 
